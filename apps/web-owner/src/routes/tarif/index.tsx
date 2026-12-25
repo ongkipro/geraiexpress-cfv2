@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { CheckIcon, ClockIcon, DownloadIcon, Grid3x3Icon, PercentIcon, SearchIcon, Settings2Icon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TrendingDownIcon } from "lucide-react"
+import { CheckIcon, ClockIcon, DownloadIcon, Grid3x3Icon, PercentIcon, SearchIcon, Settings2Icon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { CauseBadges, formatDate, RecheckButton } from "../../components/page"
+import { CauseBadges, formatDate, MetricStrip, RecheckButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
@@ -207,14 +207,19 @@ function GeraiList() {
     },
   ]
 
+  const metrics: Array<{ label: string; value: number; tone?: "warn"; icon: LucideIcon; to?: string }> = [
+    { icon: StoreIcon, label: "Gerai aktif", value: items.length },
+    { icon: CheckIcon, label: "Layanan sesuai", value: items.reduce((n, g) => n + g.sesuai, 0) },
+    { icon: ClockIcon, label: "Perlu ditindaklanjuti", value: data.work, tone: data.work ? "warn" : undefined, to: "/tarif?tab=permintaan" },
+    { icon: TrendingDownIcon, label: CAUSE_TILE.lebih_rendah, value: data.counts.lebih_rendah, tone: data.counts.lebih_rendah ? "warn" : undefined, to: "/tarif?tab=permintaan&sebab=lebih_rendah" },
+  ]
+
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <div className="@container">
+      <MetricStrip items={metrics} />
+      <div className="@container hidden md:block">
         <MetricGrid>
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={items.length} />
-          <MetricCard icon={CheckIcon} label="Layanan sesuai" value={items.reduce((n, g) => n + g.sesuai, 0)} />
-          <MetricCard icon={ClockIcon} label="Perlu ditindaklanjuti" value={data.work} tone={data.work ? "warn" : undefined} to="/tarif?tab=permintaan" />
-          <MetricCard icon={TrendingDownIcon} label={CAUSE_TILE.lebih_rendah} value={data.counts.lebih_rendah} tone={data.counts.lebih_rendah ? "warn" : undefined} to="/tarif?tab=permintaan&sebab=lebih_rendah" />
+          {metrics.map((m) => <MetricCard key={m.label} {...m} />)}
         </MetricGrid>
       </div>
 
