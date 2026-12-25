@@ -96,6 +96,8 @@ const MAX_PILIH = 50
 const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
 // The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled, whose
 // cancel is not settled, or that the courier refused.
+/** Paid at the counter while the INV is still a draft (spec 04 §3.1). */
+const unissued = (r: Row) => r.dispatch_state === "draft" && r.counter_payment_status === "paid"
 const payable = (r: Row) => r.counter_payment_status === "unpaid" && !["cancelled", "cancel_in_flight", "cancel_unknown"].includes(r.dispatch_state) && !r.courier_refused
 // `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
 // in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
@@ -443,7 +445,7 @@ export function KirimanPage() {
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <ListStatus dispatchState={r.dispatch_state} status={r.status} /> },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <><ListStatus dispatchState={r.dispatch_state} status={r.status} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</> },
               // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-1 [tr:hover_&]:bg-slate-50", cell: (r) => (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
@@ -466,6 +468,7 @@ export function KirimanPage() {
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
                 <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
                 <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /></p>
+                {unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}
                 {payable(r) ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
               </div>
             )}

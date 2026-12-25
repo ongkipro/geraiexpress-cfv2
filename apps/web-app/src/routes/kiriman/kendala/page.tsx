@@ -25,7 +25,8 @@ import { ClaimForm, PacketPanel } from "./claim"
 // `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 type Bucket = "tidak_bergerak" | "gagal_antar" | "selisih_berat" | "bisa_klaim" | "bertentangan" | "perlu_tindakan"
-interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; claim_kind: string | null; countdown: { label: string; tone: string; expired: boolean } | null; claim: { id: string; status: string; ticketId: string | null } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string }>; courier_note: { text: string; at: number } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null }
+interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; note: string | null } }
+interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; needs: "paid_unissued" | "cancelled_after_handover" | null }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
   { id: "gagal_antar", label: "Gagal Antar" },
@@ -37,23 +38,34 @@ const BUCKETS: Array<{ id: Bucket; label: string }> = [
 const BAND: Record<string, string> = { "48j-4h": "48 jam–4 hari", "5-14h": "5–14 hari", "15-30h": "15–30 hari", ">30h": "> 30 hari" }
 const CLAIM_STATUS: Record<string, string> = { draft: "Draf klaim", submitted: "Diajukan", approved: "Disetujui", rejected: "Ditolak", paid: "Dibayar", expired: "Kedaluwarsa" }
 const TONE: Record<string, string> = { danger: "bg-danger text-white", warn: "bg-warn-bg text-foreground border border-warn", safe: "bg-safe-bg text-foreground border border-safe", muted: "bg-muted text-muted-foreground" }
+const kindTitle = (kind: string) => (kind === "isi_kurang" ? "Isi Kurang" : kind === "rusak" ? "Rusak" : "Hilang")
+/** What the owner records about a claim outside a Mengantar ticket, each behind one confirmation. */
+type Decision = "approved" | "rejected" | "paid" | "closed"
+const DECISION: Record<Decision, { title: string; confirm: string; done: string; text: (inv: string) => string }> = {
+  approved: { title: "Tandai klaim disetujui?", confirm: "Ya, Disetujui", done: "Klaim disetujui.", text: (inv) => `Status klaim ${inv} akan dicatat sebagai Disetujui.` },
+  rejected: { title: "Tandai klaim ditolak?", confirm: "Ya, Ditolak", done: "Klaim ditolak.", text: (inv) => `Status klaim ${inv} akan dicatat sebagai Ditolak.` },
+  paid: { title: "Tandai klaim sudah dibayar?", confirm: "Ya, Sudah Dibayar", done: "Klaim ditandai sudah dibayar.", text: (inv) => `Catat bahwa ganti rugi ${inv} sudah diterima di saldo Mengantar. Catatan ini tidak mengubah saldo.` },
+  closed: { title: "Tutup tanpa klaim?", confirm: "Ya, Tutup", done: "Kiriman ditutup dan dicatat tidak diklaim.", text: (inv) => `Batas waktu klaim ${inv} sudah lewat. Kiriman ini dicatat Tidak diklaim dan keluar dari Bisa Klaim.` },
+}
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) : "—")
 
 export function Kendala() {
   const w = useWorkspace()
   const owner = isOwner(w)
-  const search = useSearch({ strict: false }) as { tab?: string; bucket?: string; umur?: string }
+  const search = useSearch({ strict: false }) as { tab?: string; bucket?: string; umur?: string; perlu?: string }
   const navigate = useNavigate()
   const bucket: Bucket = BUCKETS.some((b) => b.id === search.bucket) ? (search.bucket as Bucket) : "tidak_bergerak"
   // `umur` (from Beranda): the same age bands as its count, so the list holds exactly what was counted.
   const umur = bucket === "tidak_bergerak" && (search.umur === "2-4" || search.umur === "5+") ? search.umur : null
-  const view = umur ? `${bucket}:${umur}` : bucket
+  // `perlu=ajukan` (from Beranda): only the claims that still have to be filed.
+  const filing = bucket === "bisa_klaim" && search.perlu === "ajukan"
+  const view = umur ? `${bucket}:${umur}` : filing ? `${bucket}:ajukan` : bucket
   const [pageState, setPageState] = useState<{ view: string; page: number }>({ view, page: 1 })
   const page = pageState.view === view ? pageState.page : 1
   const setPage = (nextPage: number) => setPageState({ view, page: nextPage })
   const selectBucket = (next: Bucket, age: string | null = null) => {
     setPageState({ view: age ? `${next}:${age}` : next, page: 1 })
-    const { umur: _u, ...rest } = search
+    const { umur: _u, perlu: _p, ...rest } = search
     void navigate({ to: "/kiriman", search: { ...rest, tab: "kendala", bucket: next, ...(age ? { umur: age } : {}) } as never, replace: true })
   }
   const [d, setD] = useState<{ counts: Record<Bucket, number>; rows: Row[] } | null>(null)
@@ -66,7 +78,7 @@ export function Kendala() {
   const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     const mine = ++gen.current
-    api<{ counts: Record<Bucket, number>; rows: Row[] }>(`/exceptions?bucket=${bucket}${umur ? `&umur=${encodeURIComponent(umur)}` : ""}`)
+    api<{ counts: Record<Bucket, number>; rows: Row[] }>(`/exceptions?bucket=${bucket}${umur ? `&umur=${encodeURIComponent(umur)}` : ""}${filing ? "&perlu=ajukan" : ""}`)
       .then((x) => {
         if (mine !== gen.current) return
         setErrState(null)
@@ -79,7 +91,7 @@ export function Kendala() {
         setErrState({ view, msg: e instanceof ApiError ? e.body.message : "Kendala tidak dapat dimuat." })
         setLoadedView(view)
       })
-  }, [bucket, umur, view, mark])
+  }, [bucket, umur, filing, view, mark])
   useTabReturnReload(load, loadedAt)
   useEffect(() => {
     load()
@@ -114,10 +126,10 @@ export function Kendala() {
           </button>
         ))}
       </div>
-      {umur ? (
+      {umur || filing ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-          <span>Tidak bergerak {umur === "2-4" ? "2–4 hari" : "5 hari lebih"}</span>
-          <Button type="button" variant="outline" className="h-11 md:h-8" onClick={() => selectBucket("tidak_bergerak")}>
+          <span>{filing ? "Klaim belum diajukan" : `Tidak bergerak ${umur === "2-4" ? "2–4 hari" : "5 hari lebih"}`}</span>
+          <Button type="button" variant="outline" className="h-11 md:h-8" onClick={() => selectBucket(bucket)}>
             Tampilkan semua
           </Button>
         </div>
@@ -140,16 +152,22 @@ export function Kendala() {
           </div>
         )
       })()}
-      <p className="text-base md:text-sm text-muted-foreground">Batas klaim mengikuti ketentuan Mengantar per ekspedisi. Batas berbasis hari kerja ditampilkan sebagai hari kalender, jadi bisa lebih cepat dari sebenarnya.</p>
+      <p className="text-base md:text-sm text-muted-foreground">Batas klaim mengikuti ketentuan Mengantar per ekspedisi. Batas SiCepat dan iDexpress dihitung per hari kerja, belum termasuk hari libur nasional.</p>
     </div>
   )
 }
 
+/** `Bisa Klaim — sisa 3 hari`; with two kinds each chip names its own. */
+function chipText(o: ClaimOption, many: boolean): string {
+  if (many) return `${kindTitle(o.kind)} — ${o.countdown.label}`
+  return o.countdown.label.startsWith("sisa") ? `Bisa Klaim — ${o.countdown.label}` : o.countdown.label
+}
+
 function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; owner: boolean; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<boolean> }) {
   const [note, setNote] = useState(r.conflict_note ?? "")
-  const [confirmDecision, setConfirmDecision] = useState<"approved" | "rejected" | null>(null)
+  const [confirmDecision, setConfirmDecision] = useState<Decision | null>(null)
   const [ticketOpen, setTicketOpen] = useState(false)
-  const [claiming, setClaiming] = useState(false)
+  const [claiming, setClaiming] = useState<string | null>(null)
   const [packetOpen, setPacketOpen] = useState(false)
   const [appealOpen, setAppealOpen] = useState(false)
   const appeal = r.awb && r.weight_appeal ? r.weight_appeal : null
@@ -158,6 +176,11 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
   // One ticket per resi and type: an existing one is opened, never asked again.
   const ticket = r.tickets.find((t) => t.type === suggestion.type)
   const claimTicket = r.tickets.find((t) => t.type === "damaged")
+  // The window is for filing: with a ticket or a claim that was sent it no longer matters (spec 04 §3.2).
+  const unsent = !claimTicket && (!r.claim || r.claim.status === "draft" || r.claim.status === "expired")
+  const options = r.claim_options
+  const late = unsent && options.length > 0 && options.every((o) => o.countdown.expired)
+  const openKinds = options.filter((o) => !o.countdown.expired)
   const bandLabel = r.band ? BAND[r.band] ?? r.band : null
   return (
     <Panel as="li" className="flex flex-col gap-2 md:p-4">
@@ -174,10 +197,20 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         </span>
       </div>
       {r.awb && !ticket ? <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier, trackingId: r.awb }} suggested={suggestion} /> : null}
+      {r.needs === "paid_unissued" ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-base font-medium md:text-sm">Sudah dibayar, resi belum terbit</p>
+          <LinkButton to="/kiriman/$slug" params={{ slug: r.slug } as never} variant="outline">Buka & Terbitkan</LinkButton>
+        </div>
+      ) : (
       <p className="text-base md:text-sm">
         Pindai terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
         {r.adjustment_idr ? <span className="font-medium"> · penyesuaian Mengantar {rp(r.adjustment_idr)}</span> : null}
       </p>
+      )}
+      {r.needs === "cancelled_after_handover" ? <p className="text-base md:text-sm">Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur.</p> : null}
+      {r.hold ? <p className={`w-fit rounded-full px-3 py-1 text-base font-medium tabular-nums md:text-sm ${TONE[r.hold.tone] ?? TONE.muted}`}>{r.hold.label}</p> : null}
+      {r.reported_lost && unsent && !late ? <p className="text-base md:text-sm">Kurir melaporkan paket hilang. Ajukan klaim sebelum batas waktunya.</p> : null}
       {bucket === "gagal_antar" ? (
         <p className="text-base break-words md:text-sm">
           {r.courier_note ? `Keterangan kurir: ${r.courier_note.text} · ${when(r.courier_note.at)}` : "Keterangan belum dikirim ekspedisi. Buka INV lalu tekan Sinkronkan Status."}
@@ -198,55 +231,61 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
       {appeal && appealOpen ? <AppealPanel r={r} appeal={appeal} /> : null}
       {r.claim_kind && (r.claim || !claimTicket) ? (
         <div className="flex flex-wrap items-center gap-2">
-          {/* The window is for filing: with a ticket the claim is filed and follows Mengantar (spec 04 §3.2). */}
-          {r.countdown && !claimTicket ? <span className={`inline-flex h-8 items-center rounded-full px-3 text-base md:text-sm font-medium ${TONE[r.countdown.tone] ?? TONE.muted}`}>{r.countdown.expired ? "Kedaluwarsa" : `Bisa Klaim — ${r.countdown.label}`}</span> : null}
+          {unsent ? options.map((o) => <span key={o.kind} className={`inline-flex min-h-8 items-center rounded-full px-3 py-1 text-base md:text-sm font-medium ${TONE[o.countdown.tone] ?? TONE.muted}`}>{chipText(o, options.length > 1)}</span>) : null}
           {r.claim ? (
             <>
-              <span className="text-base md:text-sm">Klaim {claimKindLabel(r.claim_kind)}: {CLAIM_STATUS[r.claim.status] ?? r.claim.status}</span>
+              <span className="text-base md:text-sm">Klaim {claimKindLabel(r.claim_kind)}: {r.claim.status === "paid" && !r.claim.refunded ? "Dibayar (dicatat pemilik)" : CLAIM_STATUS[r.claim.status] ?? r.claim.status}</span>
               <Button variant="ghost" className="text-primary" aria-expanded={packetOpen} onClick={() => setPacketOpen((x) => !x)}>Paket klaim</Button>
               {claimTicket && claimTicket !== ticket ? <LinkButton to="/tiket/$ticketId" params={{ ticketId: claimTicket.ticketId } as never} variant="outline">Lihat Tiket</LinkButton> : null}
-              {r.claim.status === "draft" && !claimTicket ? <Button variant="outline" disabled={busy} onClick={() => act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: "submitted" } }), "Klaim ditandai sudah diajukan ke Mengantar.")}>Tandai Sudah Diajukan</Button> : null}
+              {unsent ? <Button variant="outline" disabled={busy} onClick={() => act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: "submitted" } }), "Klaim ditandai sudah diajukan ke Mengantar.")}>Tandai Sudah Diajukan</Button> : null}
               {owner && r.claim.status === "submitted" && !claimTicket ? (
                 <>
                   <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("approved")}>Disetujui</Button>
                   <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("rejected")}>Ditolak</Button>
                 </>
               ) : null}
+              {owner && r.claim.status === "approved" && !claimTicket ? <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("paid")}>Tandai Sudah Dibayar</Button> : null}
             </>
-          ) : !r.countdown?.expired && !claiming ? (
-            <Button disabled={busy} onClick={() => setClaiming(true)}>Ajukan Klaim</Button>
+          ) : claiming ? null : options.length > 1 ? (
+            openKinds.map((o) => <Button key={o.kind} disabled={busy} onClick={() => setClaiming(o.kind)}>{kindTitle(o.kind)}</Button>)
+          ) : openKinds[0] ? (
+            <Button disabled={busy} onClick={() => setClaiming(openKinds[0]!.kind)}>Ajukan Klaim</Button>
           ) : null}
+          {owner && late ? <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("closed")}>Tutup, Tidak Diklaim</Button> : null}
         </div>
       ) : null}
-      {claiming && r.claim_kind && !r.claim ? (
+      {unsent && options.length > 1 && openKinds.length > 0 ? <p className="text-base text-muted-foreground md:text-sm">Paket tiba terbuka. Pilih jenis klaim yang sesuai.</p> : null}
+      {unsent ? options.filter((o) => o.countdown.note).map((o) => <p key={o.kind} className="text-base text-muted-foreground md:text-sm">{o.countdown.note}</p>) : null}
+      {late && r.claim ? <p className="text-base text-muted-foreground md:text-sm">Batas waktu sudah lewat. Tandai hanya bila tiket klaim sudah dikirim ke Mengantar.</p> : null}
+      {claiming && !r.claim ? (
         <ClaimForm
           slug={r.slug}
+          kind={claiming}
           busy={busy}
-          onCancel={() => setClaiming(false)}
-          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind, ...b } }), "Draf klaim dibuat. Pemilik gerai mengirimnya lewat Siapkan Klaim ke Mengantar.").then((ok) => { if (ok) setClaiming(false) })}
+          onCancel={() => setClaiming(null)}
+          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: claiming, ...b } }), "Draf klaim dibuat. Pemilik gerai mengirimnya lewat Siapkan Klaim ke Mengantar.").then((ok) => { if (ok) setClaiming(null) })}
         />
       ) : null}
       {packetOpen && r.claim ? <PacketPanel claimId={r.claim.id} slug={r.slug} /> : null}
       <AlertDialog open={confirmDecision !== null} onOpenChange={(o) => !o && !busy && setConfirmDecision(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmDecision === "approved" ? "Tandai klaim disetujui?" : "Tandai klaim ditolak?"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              Status klaim <strong className="text-foreground">INV {r.slug.toUpperCase()}</strong> akan dicatat sebagai {confirmDecision === "approved" ? "Disetujui" : "Ditolak"}.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{confirmDecision ? DECISION[confirmDecision].title : ""}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmDecision ? DECISION[confirmDecision].text(`INV ${r.slug.toUpperCase()}`) : ""}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Batal</AlertDialogCancel>
             <AlertDialogAction
-              variant={confirmDecision === "rejected" ? "destructive" : "default"}
+              variant={confirmDecision === "rejected" || confirmDecision === "closed" ? "destructive" : "default"}
               disabled={busy}
               onClick={() => {
-                const status = confirmDecision
+                const d = confirmDecision
                 setConfirmDecision(null)
-                if (status && r.claim) void act(() => api(`/claims/${r.claim!.id}/status`, { body: { status } }), status === "approved" ? "Klaim disetujui." : "Klaim ditolak.")
+                if (d === "closed") void act(() => api(`/shipments/${r.slug}/claim/close`, { body: { kind: r.claim_kind } }), DECISION.closed.done)
+                else if (d && r.claim) void act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: d } }), DECISION[d].done)
               }}
             >
-              {confirmDecision === "approved" ? "Ya, Disetujui" : "Ya, Ditolak"}
+              {confirmDecision ? DECISION[confirmDecision].confirm : ""}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

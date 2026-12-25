@@ -66,6 +66,7 @@ const EVENT_LABEL: Record<string, string> = {
   IRREGULARITY: "Kendala pengiriman",
   "SHIPMENT DAMAGE": "Paket rusak",
   MISSING: "Paket dilaporkan hilang",
+  "PARCEL LOST": "Paket dilaporkan hilang",
   "CLAIM PROCESS": "Klaim sedang diproses",
   "CLOSE BY SYSTEM": "Ditutup otomatis",
   "TAKE SELF": "Pengambilan mandiri",

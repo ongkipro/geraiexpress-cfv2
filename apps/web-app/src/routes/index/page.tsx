@@ -44,13 +44,13 @@ interface OwnerData {
   couriers: Array<{ courier: string; shipments: number; delivered: number; rts: number; estimated_margin_idr: number }>
   topSenders: Array<{ id: string; name: string; reseller: boolean; shipments: number }>
   sources: Array<{ channel: string; shipments: number }>
-  actions: { unpaid: number; unpaidHold: number; stuck: number; stuck2to4: number; stuck5plus: number; failed: number; variance: number; readyForPickup: number; ticketsReplied: number; claimsOpen: number }
+  actions: { unpaid: number; unpaidHold: number; stuck: number; stuck2to4: number; stuck5plus: number; failed: number; deliveryFailed: number; claimable: number; variance: number; readyForPickup: number; ticketsReplied: number; claimsOpen: number }
 }
 interface CounterData {
   /** Still served by the API; Shift Loket UI is deferred (DEC-241, TASK-704). */
   shift: { id: string; opened_at: number } | null
   today: { shipments: number; unpaid: number }
-  actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number; ticketsReplied: number }
+  actions: { unpaid: number; unpaidHold: number; failed: number; deliveryFailed: number; claimable: number; readyForPickup: number; ticketsReplied: number }
   drafts: Array<{ slug: string; recipient: string | null; created_at: number }>
 }
 /** Sent only until the gerai's first resi. `done: null` = the server does not know. */
@@ -373,7 +373,9 @@ const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
     tone: "danger",
     icon: TriangleAlertIcon,
     items: [
-      { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.failed, label: "Kiriman perlu tindakan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.claimable, label: "Klaim belum diajukan", to: "/kiriman?tab=kendala&bucket=bisa_klaim&perlu=ajukan", tone: "danger" },
+      { n: a.deliveryFailed, label: "Gagal diantar", to: "/kiriman?tab=kendala&bucket=gagal_antar", tone: "danger" },
       { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
       { n: a.stuck5plus, label: "Tidak bergerak 5 hari lebih", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=5%2B", tone: "danger" },
       { n: a.variance, label: "Selisih rekonsiliasi", to: "/keuangan?tab=selisih", tone: "danger" },
@@ -406,7 +408,9 @@ const counterWork = (a: CounterData["actions"]): WorkGroup[] => [
     tone: "danger",
     icon: TriangleAlertIcon,
     items: [
-      { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.failed, label: "Kiriman perlu tindakan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.claimable, label: "Klaim belum diajukan", to: "/kiriman?tab=kendala&bucket=bisa_klaim&perlu=ajukan", tone: "danger" },
+      { n: a.deliveryFailed, label: "Gagal diantar", to: "/kiriman?tab=kendala&bucket=gagal_antar", tone: "danger" },
       { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
     ],
   },
