@@ -23,8 +23,8 @@ V="$root/node_modules/.bin/vitest"
   && node scripts/ci/bundle-audit.mjs --client-only >/dev/null 2>&1 && echo "CLEAN: bundle audit GREEN" || { echo "CLEAN: build or bundle audit unexpectedly RED"; exit 1; }
 
 # 1. broken unit test
-echo 'import { it, expect } from "vitest"; it("broken fixture", () => expect(1).toBe(2))' > packages/domain/test/zz-broken.test.ts
-expect_red unit "$V run --project unit packages/domain/test/zz-broken.test.ts" "broken fixture"
+printf '%s\n' 'import { it, expect } from "vitest"' 'it("broken fixture", () => expect(1).toBe(2))' > packages/domain/test/zz-broken.test.ts
+expect_red unit "$V run --project unit packages/domain/test/zz-broken.test.ts" "expected 1 to be 2"
 rm packages/domain/test/zz-broken.test.ts
 
 # 2. emitted source map
@@ -41,10 +41,11 @@ cp /tmp/gx-owner.bak "$f"
 # 4. unprotected route (a public /api/app route outside the allowlist)
 python3 - <<'PY'
 p='apps/worker/src/api/app.ts'; s=open(p).read()
-s=s.replace('  return app\n}', '  r("GET", "/kiriman-bocor", "public", "role", async () => ok({}))\n\n  return app\n}', 1)
-open(p,'w').write(s)
+new=s.replace('  return app\n}', '  r("GET", "/kiriman-bocor", "public", "role", async () => ok({}))\n\n  return app\n}', 1)
+assert new != s, 'app.ts changed shape: the fixture route was not added'
+open(p,'w').write(new)
 PY
-expect_red route "cd apps/worker && $root/apps/worker/node_modules/.bin/vitest run test/ci/route-scan.test.ts" "public route outside the allowlist"
+expect_red route "cd apps/worker && $root/apps/worker/node_modules/.bin/vitest run test/ci/route-scan.test.ts" "app GET /kiriman-bocor: public route outside the allowlist"
 
 echo "fixtures red: $pass/4"
 [ "$pass" -eq 4 ]

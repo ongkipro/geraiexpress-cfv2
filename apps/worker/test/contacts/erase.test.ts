@@ -261,12 +261,15 @@ describe("Hapus Data Pribadi", () => {
     const [OLD, NEW] = ["085712348821", "085712340099"]
     const d1 = async (phone: string) => env.DB.prepare("SELECT delivered_count AS d, rts_count AS r FROM recipient_risk_index WHERE tenant_id = ? AND phone_hmac = ?").bind(t.tenantId, await phoneHmac(env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)).first()
     const both = async () => [await d1(OLD), await d1(NEW)]
-    const flush = () => t.vault.flushOutbox(Date.now() + 3_600_000)
-    // A flush that is already running (the object's own alarm) is shared, with its own clock: ask until nothing waits.
-    const drain = async () => {
-      for (let i = 0; i < 20 && (await rows(t, "SELECT id FROM outbox")).length; i++) await t.vault.flushOutbox(Date.now() + 24 * 3_600_000)
-      expect(await rows(t, "SELECT id FROM outbox")).toEqual([])
+    // A flush that is already running (the object's own alarm) is shared, with its own clock and rows: ask until
+    // nothing that is due `at` waits.
+    const deliver = async (at: number) => {
+      const due = () => rows(t, "SELECT id FROM outbox WHERE next_attempt_at <= ?", at)
+      for (let i = 0; i < 20 && (await due()).length; i++) await t.vault.flushOutbox(at)
+      expect(await due()).toEqual([])
     }
+    const flush = () => deliver(Date.now() + 3_600_000)
+    const drain = () => deliver(Date.now() + 24 * 3_600_000)
     const edit = async (id: string, phone: string) => expect((await appPost(`/contacts/recipients/${id}`, t.cookie, { phone })).status).toBe(200)
     const count = async (id: string, outcome: "delivered" | "rts") => expect((await t.vault.recordRecipientCodOutcome(t.tenantId, id, outcome)).ok).toBe(true)
     // D1 refuses for a while: what waits now is retried only after everything that comes later.
