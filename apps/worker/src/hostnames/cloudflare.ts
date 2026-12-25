@@ -15,6 +15,8 @@ export interface CfQuota { allocated: number; used: number; exceeded: boolean; h
 export interface SaasClient {
   create(hostname: string, method: "http" | "txt"): Promise<CfHostname>
   get(id: string): Promise<CfHostname | null>
+  /** The custom hostname of our zone with exactly this name, when the reply that carried its id was lost. */
+  find(hostname: string): Promise<CfHostname | null>
   /** Same `ssl` → restart validation; a different method switches DCV (spec 11 §5 step 4). */
   patch(id: string, method: "http" | "txt"): Promise<CfHostname>
   remove(id: string): Promise<void>
@@ -62,6 +64,7 @@ export function saasClient(env: Pick<Env, "CF_SAAS_API_TOKEN" | "GX_ENV"> & { CF
         throw e
       }
     },
+    find: async (hostname) => (await call<CfHostname[]>("GET", `?hostname.exact=${encodeURIComponent(hostname)}`)).find((h) => h.hostname === hostname) ?? null,
     patch: (id, method) => call<CfHostname>("PATCH", `/${encodeURIComponent(id)}`, { ssl: SSL(method) }),
     remove: async (id) => {
       try {
@@ -77,7 +80,7 @@ export function saasClient(env: Pick<Env, "CF_SAAS_API_TOKEN" | "GX_ENV"> & { CF
 const notReady = async (): Promise<never> => {
   throw new CfError(503, [], "Cloudflare for SaaS is not configured for this environment")
 }
-const unconfigured: SaasClient = { create: notReady, get: notReady, patch: notReady, remove: notReady, quota: notReady }
+const unconfigured: SaasClient = { create: notReady, get: notReady, find: notReady, patch: notReady, remove: notReady, quota: notReady }
 
 // ---- deterministic fake (tests + local) ---------------------------------------------------------------------------
 
@@ -113,6 +116,11 @@ const mockSaas: SaasClient = {
     mockCf.calls.push(`get ${id}`)
     if (mockCf.fail === "get") throw new CfError(503, [], "unavailable")
     const h = mockCf.hosts.get(id)
+    return h ? structuredClone(h) : null
+  },
+  async find(hostname) {
+    mockCf.calls.push(`find ${hostname}`)
+    const h = [...mockCf.hosts.values()].find((x) => x.hostname === hostname)
     return h ? structuredClone(h) : null
   },
   async patch(id, method) {

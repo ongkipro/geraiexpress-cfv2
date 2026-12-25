@@ -143,11 +143,16 @@ export async function createAtCloudflare(env: Env2, hostname: string, now: numbe
   if (!slot.allowed) return "throttled"
   let cf: CfHostname
   try {
-    cf = await saas.create(hostname, row.ssl_method ?? "http")
+    cf = await saas.create(hostname, row.ssl_method ?? "http").catch(async (e: unknown) => {
+      // 1406 = duplicate. When it is in our own zone, an earlier create worked and only its reply was lost: D1 gives a
+      // name to one gerai at a time, so that hostname is this row's. A failed lookup is retried by the queue.
+      const own = e instanceof CfError && e.codes.includes(1406) ? await saas.find(hostname) : null
+      if (own && own.status !== "deleted" && own.status !== "pending_deletion") return own
+      throw e
+    })
   } catch (e) {
-    // 1406 = already exists in the zone (a previous attempt succeeded but we lost the reply, or another account
-    // holds it): record and let the owner see the remedy instead of retrying forever.
-    // Never over a row that a concurrent delivery of the same message already completed.
+    // Refused (also a duplicate held by another account): record it and let the owner see the remedy instead of
+    // retrying forever. Never over a row that a concurrent delivery of the same message already completed.
     if (e instanceof CfError && e.status >= 400 && e.status < 500 && e.status !== 429) {
       await env.DB.prepare("UPDATE tenant_hostnames SET state = 'failed', state_changed_at = ?1, verification_errors_json = ?2, last_checked_at = ?1 WHERE hostname = ?3 AND state = 'pending' AND cf_custom_hostname_id IS NULL").bind(now, JSON.stringify([e.message.slice(0, 200)]), hostname).run()
       emit("hostname.lifecycle", { state: "create_failed" }, { status: e.status }, { env: env.GX_ENV, severity: "warn" })
@@ -155,13 +160,13 @@ export async function createAtCloudflare(env: Env2, hostname: string, now: numbe
     }
     throw e
   }
-  // Conditional: a concurrent delivery of the same message may have stored its id first; then ours is a duplicate
-  // at Cloudflare and is deleted at once (each one is billed until deleted).
+  // Conditional: a concurrent delivery may have stored an id first, or the owner removed the domain. An id that no row
+  // holds is deleted at once (each one is billed until deleted); the same id found by both deliveries is kept.
   const res = await env.DB.prepare("UPDATE tenant_hostnames SET cf_custom_hostname_id = ?1, cf_status = ?2, cf_ssl_status = ?3, dns_records_json = ?4, verification_errors_json = ?5, last_checked_at = ?6 WHERE hostname = ?7 AND state = 'pending' AND cf_custom_hostname_id IS NULL")
     .bind(cf.id, cf.status, cf.ssl.status, recordsOf(cf), errorsOf(cf), now, hostname)
     .run()
   if (!res.meta.changes) {
-    await saas.remove(cf.id)
+    if ((await reread(env, hostname))?.cf_custom_hostname_id !== cf.id) await saas.remove(cf.id)
     return "skipped"
   }
   emit("hostname.lifecycle", { state: "created" }, {}, { env: env.GX_ENV })

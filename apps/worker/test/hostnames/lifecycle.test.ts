@@ -159,15 +159,47 @@ describe("custom domain lifecycle", () => {
     const busy = { create: async () => Promise.reject(new CfError(429, [], "rate limited")) } as unknown as SaasClient
     await expect(createAtCloudflare(env, "hilang.tokopoll.id", t0, busy)).rejects.toThrow("rate limited")
     expect((await row("hilang.tokopoll.id"))!.state).toBe("pending")
+    const removed: string[] = []
     // Two deliveries of one create: the other stored its id while ours was refused as a duplicate.
     const duplicate = {
       create: async () => {
         await env.DB.prepare("UPDATE tenant_hostnames SET cf_custom_hostname_id = 'cf-lain' WHERE hostname = 'hilang.tokopoll.id'").run()
         throw new CfError(409, [1406], "Duplicate custom hostname found.")
       },
+      find: async () => ({ id: "cf-lain", hostname: "hilang.tokopoll.id", status: "pending", ssl: { status: "initializing", method: "http" } }),
+      remove: async (id: string) => void removed.push(id),
     } as unknown as SaasClient
     expect(await createAtCloudflare(env, "hilang.tokopoll.id", t0, duplicate)).toBe("skipped")
+    expect(removed).toEqual([])
     expect(await row("hilang.tokopoll.id")).toMatchObject({ state: "pending", cf_custom_hostname_id: "cf-lain", verification_errors_json: null })
+  })
+
+  it("a create whose reply was lost takes over the hostname already in our zone; one held elsewhere is refused", async () => {
+    const t = await pro("cdbalas")
+    const at = Date.now()
+    const add = (h: string) =>
+      env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, ssl_method, created_at, state_changed_at, probe_failures) VALUES (?, ?, 'custom', 'primary', 'pending', 'http', ?, ?, 0)").bind(h, t.tenantId, at, at).run()
+    const removed: string[] = []
+    const cf = (found: (h: string) => Promise<unknown>) =>
+      ({ create: async () => Promise.reject(new CfError(409, [1406], "Duplicate custom hostname found.")), find: found, remove: async (id: string) => void removed.push(id) }) as unknown as SaasClient
+    const mine = async (hostname: string) => ({ id: `cf-${hostname}`, hostname, status: "pending", ssl: { status: "pending_validation", method: "http", validation_records: [] } })
+    await add("balas.tokobalas.id")
+    // The lookup fails: the message is delivered again and the row stays as it was.
+    await expect(createAtCloudflare(env, "balas.tokobalas.id", at, cf(async () => Promise.reject(new CfError(503, [], "unavailable"))))).rejects.toThrow("unavailable")
+    expect((await row("balas.tokobalas.id"))!.state).toBe("pending")
+    expect(await createAtCloudflare(env, "balas.tokobalas.id", at, cf(mine))).toBe("created")
+    expect(await row("balas.tokobalas.id")).toMatchObject({ state: "pending", cf_custom_hostname_id: "cf-balas.tokobalas.id", verification_errors_json: null })
+    await add("orang.tokobalas.id")
+    expect(await createAtCloudflare(env, "orang.tokobalas.id", at, cf(async () => null))).toBe("skipped")
+    expect(await row("orang.tokobalas.id")).toMatchObject({ state: "failed", cf_custom_hostname_id: null })
+    // Removed by the owner while the lookup ran: no row holds the id, so it is deleted at Cloudflare.
+    await add("batal.tokobalas.id")
+    const late = async (h: string) => {
+      await env.DB.prepare("UPDATE tenant_hostnames SET state = 'purged' WHERE hostname = ?").bind(h).run()
+      return mine(h)
+    }
+    expect(await createAtCloudflare(env, "batal.tokobalas.id", at, cf(late))).toBe("skipped")
+    expect(removed).toEqual(["cf-batal.tokobalas.id"])
   })
 
   it("reaper: pending/failed ≥ 7 days and moved are deleted at Cloudflare and purged; younger pending and active stay", async () => {
