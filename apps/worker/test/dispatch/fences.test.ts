@@ -375,6 +375,48 @@ describe("a batch known as paid is only read back (F3)", () => {
     expect(mockSeller.payUnpaidCalls).toBe(2)
   })
 
+  it.each([["klik", 1], ["jam", 0]])("a read-back of a half-paid batch that crashed keeps the meaning of that run (%s): the unpaid INV is paid later", async (name, clicks) => {
+    const t = await checkoutGerai(`lunasseparuhputus${name}`)
+    const [a, b] = await heldPair(t)
+    const batch = orderOf(a).batch_id
+    orderOf(b).batch_id = "other-batch"
+    mockFaults.payUnpaid = "failed_after_pay"
+    mockFaults.readBackFailFor = new Set([orderOf(a).ORDER_ID, orderOf(b).ORDER_ID])
+    expect(await pay(t, a)).toMatchObject({ code: "STILL_UNPAID" })
+    // The isolate dies while the click on B reads back: the row it wrote before that is all that is left of it.
+    let die!: () => void
+    const dead = new Promise<void>((r) => (die = r))
+    const hang = vi.spyOn(MengantarPublicClient.prototype, "getOrder").mockImplementation(async () => {
+      await dead
+      throw new Error("never answered")
+    })
+    const click = pay(t, b)
+    await vi.waitFor(() => expect(hang).toHaveBeenCalled())
+    const journal = () => sql<{ k: string; r: string }>(t, "SELECT idempotency_key AS k, request_json AS r FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') ORDER BY created_at, rowid")
+    const left = await journal()
+    expect(left).toHaveLength(2)
+    die()
+    await click
+    hang.mockRestore()
+    await sql(t, "UPDATE dispatch_journal SET state = 'in_flight', error = NULL, result_json = NULL, request_json = ? WHERE idempotency_key = ?", left[1]!.r, left[1]!.k)
+    delete mockFaults.readBackFailFor
+    orderOf(b).batch_id = batch
+    if (clicks) {
+      expect(await pay(t, a)).toMatchObject({ state: "issued" })
+      expect(await pay(t, b)).toMatchObject({ state: "issued" })
+    } else {
+      await rich(t)
+      for (let i = 0; i < 2; i++) {
+        await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+        await t.vault.recoverUnpaid(t.tenantId)
+      }
+      expect(await ship(t, a)).toMatchObject({ dispatch_state: "issued" })
+      expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+    }
+    expect(mockSeller.payUnpaidCalls).toBe(2)
+    expect(await journal()).toEqual([])
+  })
+
   it("the later read-back of a run that failed midway keeps its meaning when it finds the AWB", async () => {
     const t = await checkoutGerai("lunasseparuhawb")
     const [a, b] = await heldPair(t)

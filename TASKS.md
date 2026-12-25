@@ -139,9 +139,8 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 
 ## Agent-ready
 
-- **TASK-764 (scheduled production probes really run, DEC-288, R1) — OPEN:** done when `gh run list --workflow
-  probes-production.yml --event schedule` shows a green run. GitHub starts these schedules rarely or late; the workflow
-  stays because it is the only check from outside Cloudflare.
+- **TASK-764 (scheduled production probes really run, DEC-288, R1) — DONE 2026-12-25:** three scheduled runs passed
+  (2026-12-24 19:14 and 23:46, 2026-12-25 05:51 UTC). GitHub starts them rarely or late.
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
   `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
   failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.

@@ -4,7 +4,7 @@ Updated: 2026-12-25
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
 State: LIVE; the wave of 2026-12-25 is on `main`, next step staging.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
-Independent-Review-Head: `0cba1e47`
+Independent-Review-Head: `610fe1b6`
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Handoff
@@ -36,7 +36,7 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
   of a contact's personal data, retention of old rows (DEC-294, DEC-295, DEC-297, DEC-308, DEC-309).
 - **Console:** alerts, Mengantar API health, email release, audit detail, discount work (DEC-312).
 
-**Checks on the final code:** typecheck, lint, 537 unit and 1,436 Workers tests, build and bundle audit passed; browser figures in
+**Checks on the final code:** typecheck, lint, 537 unit and 1,440 Workers tests, build and bundle audit passed; browser figures in
 `BUILD-LOG.md`. Details: `BUILD-LOG.md`.
 
 **Proven only against the mock, documents or synthetic rows, never on a real order:** cancel read-back and its refund,

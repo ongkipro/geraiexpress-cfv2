@@ -21,7 +21,7 @@ import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type Noti
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
@@ -1699,7 +1699,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
       if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
       if (!this.keyVersionCurrent(key.version)) return { ok: false, error: { status: 409, code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
-      if (ready.q.expires_at < now + (Date.now() - started)) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
+      if (ready.q.expires_at < now + (Date.now() - started) || movedOrigin(sql, ready.q.origin_area_id)) return { ok: false, error: QUOTE_EXPIRED }
       // The owner moved the outlet, or another parcel learned that Mengantar no longer has the address.
       if (this.pickupOutlet()?.mengantar_address_id !== pickup.value.addressId) return { ok: false, error: { status: 409, code: "PICKUP_CHANGED", message: "Alamat jemput gerai baru saja berubah. Kiriman belum diterbitkan; terbitkan sekali lagi." } }
       const claim = this.ctx.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
@@ -2009,7 +2009,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           r = reserveApiSpend(sql, apiSpend, held.map((h) => ({ slug: h.slug, amount: spendAmount(latestQuote(sql, h.slug)) })), now)
           if (r === "cap") return r
         }
-        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'pay_unpaid', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ batch_id: s.mengantar_batch_object_id, readBackOnly: unresolved, providerKey: unresolved ? null : providerKey }), now, now)
+        // A read-back of a batch whose run failed midway says so from its first row: a crash after this line must not
+        // leave an attempt that looks like a whole payment.
+        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'pay_unpaid', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ batch_id: s.mengantar_batch_object_id, readBackOnly: unresolved, providerKey: unresolved ? null : providerKey, ...(halfPaidBatch(sql, s.mengantar_batch_object_id) ? { partial: 1 } : {}) }), now, now)
         return r
       })
       if (capped === "cap") return { ok: false, error: CAP_REACHED }
@@ -2373,10 +2375,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * The outlet is read again after every wait: another parcel may have registered its address meanwhile, and the owner
    * may have moved it, in which case the lookups start over.
    */
-  private async pickupFor(tenantId: string, q: { courier_code: string; service_code: string; billable_weight_gram: number; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
+  private async pickupFor(tenantId: string, q: { courier_code: string; service_code: string; billable_weight_gram: number; origin_area_id: string; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
     const sql = this.ctx.storage.sql
     const o = this.pickupOutlet()
     if (!o?.mengantar_area_id) return { ok: false, error: { status: 409, code: "NO_PICKUP_AREA", message: "Titik jemput gerai belum diatur." } }
+    // The outlet moved to another area after the price was read: that price is not for the new place.
+    if (movedOrigin(sql, q.origin_area_id)) return { ok: false, error: QUOTE_EXPIRED }
     // Mengantar requires PICKUP_PIC_PHONE and PICKUP_ADDRESS when the address is registered (v2.0.0 add-users-address).
     if (!o.mengantar_address_id && (!(o.whatsapp ?? o.pic_phone) || !o.street_address)) {
       return { ok: false, error: { status: 409, code: "PICKUP_CONTACT_REQUIRED", message: "Alamat lengkap dan nomor WhatsApp gerai belum diisi. Lengkapi di Pengaturan › Profil Gerai." } }
@@ -2920,6 +2924,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const verdict = payVerdict(attempt, reads)
         const closes = verdict === "settled" || verdict === "unpaid"
         sql.exec("UPDATE dispatch_journal SET state = ?, updated_at = ? WHERE idempotency_key = ?", closes ? (paid ? "done" : "failed") : "unknown", at, j.idempotency_key)
+        // The other open attempts of the batch are read-backs of the same payment: this answer closes them too.
+        if (closes && s.mengantar_batch_object_id)
+          sql.exec(
+            "UPDATE dispatch_journal SET state = 'failed', error = COALESCE(error, 'closed by the read-back of the batch'), updated_at = ? WHERE slug IN (SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?) AND op = 'pay_unpaid' AND state IN ('in_flight','unknown')",
+            at,
+            s.mengantar_batch_object_id,
+          )
         if (verdict === "accepted") acceptBatchPay(sql, s.mengantar_batch_object_id)
       })
       if (!readFailed) out.resolved++

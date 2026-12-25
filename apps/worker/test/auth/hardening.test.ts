@@ -437,6 +437,28 @@ describe("SEC-A11: only the request that used up the token has an effect", () =>
     }
   })
 
+  it("invitation: a password changed or an account blocked while it is accepted joins no gerai and opens no session", async () => {
+    const o = await appUser("keras-undang3@contoh.test")
+    await env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('keras-t3', 'keras-t3', 'Keras', 'active', 1, 1)").run()
+    const u = await appUser("keras-ikut@contoh.test")
+    const before = await live(u.id)
+    const accept = (e: Env, token: string) => acceptInvitation(e, { token, name: null, password: PASSWORD, device: device(), now: Date.now(), ipHash: ip(), origin: APP })
+    await createInvitation(env, { tenantId: "keras-t3", tenantName: "Keras", inviterId: o.id, inviterName: "Ani", email: "keras-ikut@contoh.test", origin: APP, now: Date.now() })
+    const token = (await mailTo("kasir_invite", "keras-ikut@contoh.test")).link.split("#")[1]!
+    const old = await passwordOf(u.id)
+    const members = () => count("SELECT COUNT(*) AS n FROM tenant_members WHERE tenant_id = 'keras-t3'")
+    for (const change of ["password_hash = 'lain'", "status = 'disabled'"]) {
+      const e = racing("UPDATE invitations SET consumed_at", () => env.DB.prepare(`UPDATE users SET ${change} WHERE id = ?`).bind(u.id).run())
+      expect(await refusal(accept(e as Env, token)), change).toBe("LOGIN_FAILED")
+      expect([await members(), await live(u.id)], change).toEqual([0, before])
+      await env.DB.prepare("UPDATE users SET password_hash = ?, status = 'active' WHERE id = ?").bind(old, u.id).run()
+    }
+    // The refusals used nothing up. A change right before the session still opens none.
+    const late = racing("INSERT INTO sessions", () => env.DB.prepare("UPDATE users SET password_hash = 'lain' WHERE id = ?").bind(u.id).run())
+    expect(await refusal(accept(late as Env, token))).toBe("LOGIN_FAILED")
+    expect([await members(), await live(u.id)]).toEqual([1, before])
+  })
+
   it("sign-up ticket and invitation that expire in between create no account and no membership", async () => {
     const now = Date.now()
     const { otpId } = await requestSignupOtp(env, { email: "keras-tiket@contoh.test", ipHash: ip(), origin: APP, now })

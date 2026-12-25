@@ -539,16 +539,20 @@ export async function acceptInvitation(
   env: AuthEnv,
   input: { token: unknown; name: unknown; password: unknown; device: DeviceInput; now: number; ipHash: string; origin: string },
 ): Promise<{ userId: string; tenantId: string; sessionToken: string; maxAgeSeconds: number; newDevice: boolean }> {
+  const wrong = "Kata sandi salah untuk akun dengan email ini."
+  // A reset, change or block that lands while the password was being compared wins: no membership and no session.
+  const passwordChanged = () => new AppError(401, "LOGIN_FAILED", wrong)
   const row = await openInvitation(env, typeof input.token === "string" ? input.token : "", input.now)
   const existing = await env.DB.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(row.email).first<{ id: string; password_hash: string; status: string }>()
   let userId: string
   const stmts: D1PreparedStatement[] = [
     // One active gerai per account (spec 05 §2): login opens a single gerai and no switcher exists. Decided in this
     // statement, so of two invitations accepted at once one is refused and stays usable.
-    env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 AND NOT EXISTS (${otherGerai("?2", "?4")})`),
+    env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 AND NOT EXISTS (${otherGerai("?2", "?4")})
+       AND (?5 IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ?2 AND password_hash = ?5 AND status = 'active'))`),
   ]
   if (existing) {
-    const triesBack = await tryPassword(env, { email: row.email, ctx: "app", device: input.device, ipHash: input.ipHash, now: input.now }, "Kata sandi salah untuk akun dengan email ini.", async () =>
+    const triesBack = await tryPassword(env, { email: row.email, ctx: "app", device: input.device, ipHash: input.ipHash, now: input.now }, wrong, async () =>
       existing.status === "active" && (await verifyPassword(typeof input.password === "string" ? input.password : "", env.AUTH_SESSION_PEPPER, existing.password_hash)))
     await env.DB.batch(triesBack)
     userId = existing.id
@@ -563,7 +567,7 @@ export async function acceptInvitation(
       ).bind(userId, row.email, name, await hashPassword(password, env.AUTH_SESSION_PEPPER), input.now),
     )
   }
-  stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash, row.tenant_id)
+  stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash, row.tenant_id, existing?.password_hash ?? null)
   // The membership is written only if THIS request consumed the invitation: the statement before it (that one, or the
   // new account's insert that depends on it) changed one row.
   stmts.push(
@@ -581,16 +585,23 @@ export async function acceptInvitation(
     throw err
   }
   if ((results[0]?.meta.changes ?? 0) !== 1) {
+    if (existing && !(await env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND status = 'active'").bind(existing.id, existing.password_hash).first())) throw passwordChanged()
     // Reached only with the right password, so a link holder without it learns nothing about other gerai.
     const other = await env.DB.prepare(otherGerai("?1", "?2")).bind(userId, row.tenant_id).first()
     if (other) throw new AppError(409, "OTHER_GERAI", "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain.")
     throw new AppError(400, "INVITE_INVALID", "Undangan sudah dipakai.")
   }
-  const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now, proven: !!existing })
   // An existing account signs in here too: the same new-device check as login. A new account's first device is known.
   const device = existing
     ? await signInDevice(env, { userId, email: row.email, ctx: "app", device: input.device, origin: input.origin, now: input.now })
     : { isNew: false, statements: [deviceSeen(env.DB, userId, input.device.hash, input.now)] }
-  await env.DB.batch([session.statement, ...device.statements, ...endReplaced(env.DB, input.device, input.now)])
+  const proof = existing ? [env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ? AND password_hash = ? AND status = 'active'").bind(input.now, existing.id, existing.password_hash)] : []
+  try {
+    await env.DB.batch([...proof, session.statement, ...device.statements, ...endReplaced(env.DB, input.device, input.now)])
+  } catch (err) {
+    if (existing && String(err).includes("NOT NULL constraint failed: sessions.user_id")) throw passwordChanged()
+    throw err
+  }
   return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, newDevice: device.isNew }
 }

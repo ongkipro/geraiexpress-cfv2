@@ -62,6 +62,8 @@ export function latestQuote(sql: SqlStorage, slug: string): QuoteRow | null {
   return movedOrigin(sql, q.origin_area_id) ? { ...q, expires_at: Math.min(q.expires_at, q.quoted_at) } : q
 }
 
+export const QUOTE_EXPIRED: DispatchError = { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." }
+
 /** True when the gerai's pickup point is now in another area than the one the price was read for. */
 export function movedOrigin(sql: SqlStorage, originAreaId: string): boolean {
   const area = sql.exec<{ a: string | null }>("SELECT mengantar_area_id AS a FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.a
@@ -209,7 +211,7 @@ export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { o
   if (s.mengantar_order_code) return { ok: false, error: REFUSED_ORDER_OPEN }
   const q = latestQuote(sql, slug)
   if (!q) return { ok: false, error: { status: 409, code: "NO_QUOTE", message: "Ongkir belum dihitung." } }
-  if (q.expires_at < now) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
+  if (q.expires_at < now) return { ok: false, error: QUOTE_EXPIRED }
   const sender = s.sender_contact_id ? usableSender(sql, String(s.sender_contact_id)) : null
   const recipient = s.recipient_contact_id ? usableRecipient(sql, String(s.recipient_contact_id)) : null
   const fields: Record<string, string> = {}

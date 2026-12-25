@@ -1,4 +1,4 @@
-# CI (spec 07 §6, TASK-109): pnpm check + Playwright on every push and PR. Read-only token; no secrets (fork-safe).
+# CI (spec 07 §6, TASK-109): pnpm check + Playwright, in parallel jobs, on every push and PR. Read-only token; no secrets (fork-safe).
 name: ci
 on:
   push:
@@ -26,18 +26,46 @@ jobs:
       - name: Local secrets for tests (synthetic, never real)
         run: cp .dev.vars.example .dev.vars
       - run: pnpm check
-      - name: Install Playwright Chromium and WebKit
-        run: pnpm exec playwright install --with-deps chromium webkit
-      - name: Playwright (390 / 768 / 1280, WebKit iPhone)
+  # One runner per Playwright project: together they no longer fit in one job. The run is green only when all are.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: phone-390
+            browser: chromium
+          - project: tablet-768
+            browser: chromium
+          - project: desktop-1280
+            browser: chromium
+          - project: iphone-webkit
+            browser: webkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Local secrets for tests (synthetic, never real)
+        run: cp .dev.vars.example .dev.vars
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Playwright (${{ matrix.project }})
         env:
           CI: "1"
           GX_E2E_PORT: "8787"
-        run: pnpm e2e
+        run: pnpm e2e --project=${{ matrix.project }}
       - name: Upload Playwright evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ github.run_id }}
+          name: playwright-report-${{ matrix.project }}-${{ github.run_id }}
           path: playwright-report
           retention-days: 14
           if-no-files-found: ignore

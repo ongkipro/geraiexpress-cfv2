@@ -300,6 +300,23 @@ describe("next pickup on the courier card", () => {
       }
     })
 
+    it("an outlet moved to another area while the coverage is read or the parcel waits sends nothing at the old price", async () => {
+      const far = (t: T, name: string) => t.vault.upsertDefaultOutlet(t.tenantId, { name, areaId: "5fc641c1f8f44b34aa4cbe15", picPhone: "081200000000", street: "Jl. Jauh No. 3" })
+      for (const [name, fault, sent] of [["pindahareacek", "estimateGate", 0], ["pindahareaantre", "orderGate", 1]] as const) {
+        const t = await checkoutGerai(name)
+        const inv = [await readyInv(t), ...(sent ? [await readyInv(t)] : [])]
+        const before = calls("/order").length
+        const open = gate(fault)
+        const running = inv.map((s) => t.vault.dispatchShipment(t.tenantId, s, "u"))
+        await pause()
+        await far(t, name)
+        open()
+        const results = await Promise.all(running)
+        expect(results.at(-1), name).toMatchObject({ ok: false, error: { status: 409, code: "QUOTE_EXPIRED" } })
+        expect(calls("/order").length - before, name).toBe(sent)
+      }
+    })
+
     it("an outlet moved while the parcel waits for its turn sends nothing; the next press books the new place", async () => {
       const t = await checkoutGerai("pindahantre")
       const [first, second] = [await readyInv(t), await readyInv(t)]

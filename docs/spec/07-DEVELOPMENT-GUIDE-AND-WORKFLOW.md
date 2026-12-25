@@ -160,8 +160,8 @@ are manual, labelled, and never part of CI.
 
 ## 6. CI and Deploy Pipeline (GitHub Actions, M1)
 
-- `ci.yml` on push to `main` and every PR: `pnpm install --frozen-lockfile` → `pnpm check` → Playwright (Chromium, 390/768/1280) →
-  upload evidence; actions pinned by SHA, `permissions: contents: read`, no secrets on PR from forks.
+- `ci.yml` on push to `main` and every PR: a `check` job (`pnpm install --frozen-lockfile` → `pnpm check`) and
+  beside it one `e2e` job per Playwright project (Chromium 390/768/1280, WebKit iPhone), each uploading its evidence; actions pinned by SHA, `permissions: contents: read`, no secrets on PR from forks.
 - `deploy-staging.yml` (DEC-253): owner-dispatched only (`workflow_dispatch` with a full `sha`; the dispatch is the
   owner's approval, not GitHub Required reviewers). A secret-less `verify` job checks ref `refs/heads/main`, owner as
   actor and re-run actor, the SHA on main and a green `ci.yml` push run on main for it; then the `deploy` job (GitHub

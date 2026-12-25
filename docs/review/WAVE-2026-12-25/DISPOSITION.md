@@ -78,7 +78,17 @@ Reviewer: Gemini family through the agy CLI, read-only, diff only. Implementer: 
 | 6 | P2 | A Selisih row stayed open after its adjustment failed or changed | Fixed, TASK-804 third round |
 | 7 | P3 | A partly unknown invoice was summed instead of staying unknown | Fixed, TASK-804 third round |
 
-## 9. Not reviewed by the second family
+## 9. Final pass over all repairs (`8cb1a0d2`..`610fe1b6`): CHANGES_REQUIRED
 
-The third repair rounds, the customer display code (TASK-806), the resume of Paket Massal (TASK-808) and TASK-815. They
-have their own tests, and each lane was checked by an agent that did not write it.
+This pass covered the third repair rounds, the customer display code (TASK-806), the resume of Paket Massal (TASK-808)
+and TASK-815.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| 1 | P1 | A click that crashed while it read back a half-paid batch could mark the unpaid INV as paid for good | Fixed: the new attempt carries `partial` from its first row, and one conclusive read-back closes every open attempt of the batch |
+| 2 | P1 | An outlet moved to another area during the issue sent the parcel from there at the old price | Fixed: `pickupFor` and the check before the journal refuse with `QUOTE_EXPIRED` |
+| 3 | P2 | An invitation accepted while the password changed or the account was blocked still joined and opened a session | Fixed: the invitation and the session are both bound to the compared password hash and an active account |
+
+## 10. Not reviewed by the second family
+
+The three fixes of section 9 and the split of the CI jobs. Each fix has a test that fails on the code before it.
