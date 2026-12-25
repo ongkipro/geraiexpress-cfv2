@@ -1,0 +1,106 @@
+import { useState } from "react"
+import { Button } from "../../../components/ui/button"
+import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
+import { Input } from "../../../components/ui/input"
+import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
+import { rp } from "../../kasir/quote-panel"
+import { type Detail, newKey } from "./types"
+
+/** Owner-only reversal of one recorded sender payout (spec 03 §1.2, `void_sender_payout`); corrects the record only. */
+export function VoidPayout({ slug, receiptId, reload }: { slug: string; receiptId: string; reload: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [key] = useState(newKey)
+  if (!open) return <div className="w-full"><Button variant="outline" size="sm" className="max-md:h-11" onClick={() => setOpen(true)}>Batalkan pencairan</Button></div>
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (pending || reason.trim().length < 5) return
+        setPending(true)
+        setError(null)
+        try {
+          const res = await fetch(`/api/app/shipments/${slug}/cod-payout`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ op: "void", receiptId, reason: reason.trim() }) })
+          const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
+          if (!j?.ok) setError(j?.error?.message ?? "Pembatalan pencairan gagal dicatat.")
+        } catch {
+          setError("Koneksi terputus saat membatalkan pencairan. Coba lagi.")
+        } finally {
+          setPending(false)
+          reload()
+        }
+      }}
+      className="flex w-full flex-col gap-2"
+      noValidate
+    >
+      <Field data-invalid={error ? true : undefined}>
+        <FieldLabel htmlFor={`batal-cair-${receiptId}`}>Alasan membatalkan pencairan (dicatat)</FieldLabel>
+        <Input id={`batal-cair-${receiptId}`} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+        {error ? <FieldError>{error}</FieldError> : <FieldDescription>Minimal 5 karakter. Hanya catatan gerai yang dikoreksi; uang yang sudah diserahkan tidak ikut kembali.</FieldDescription>}
+      </Field>
+      <div className="flex gap-2"><Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Ya, Batalkan Pencairan"}</Button><Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>Kembali</Button></div>
+    </form>
+  )
+}
+
+export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
+  const s = d.shipment
+  const payable = Number(s.sender_cod_payable_idr ?? 0)
+  const paid = Number((s as Record<string, unknown>).sender_cod_paid_idr ?? 0)
+  const settled = (s as Record<string, unknown>).cod_credit_settled === true
+  const [amount, setAmount] = useState("")
+  const [method, setMethod] = useState<"tunai" | "transfer">("tunai")
+  const [override, setOverride] = useState("")
+  const [msg, setMsg] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [key, setKey] = useState(newKey)
+  const remaining = payable - paid
+  const canPay = settled || owner
+  async function pay() {
+    if (pending || !canPay) return
+    setPending(true)
+    setMsg(null)
+    try {
+      const res = await fetch(`/api/app/shipments/${s.slug}/cod-payout`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ amountIdr: Number(amount.replace(/\D/g, "")), method, override: settled ? undefined : override }) })
+      const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
+      if (!j?.ok) setMsg(j?.error?.message ?? "Pencairan COD gagal dicatat.")
+      else {
+        // A partial payout is done: the next one is a new money event with its own key.
+        setKey(newKey())
+        setAmount("")
+        setOverride("")
+      }
+    } catch {
+      setMsg("Koneksi terputus saat mencatat pencairan COD. Coba lagi.")
+    } finally {
+      setPending(false)
+      reload()
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <p className="text-base md:text-sm font-medium tabular-nums">Hak COD pengirim {rp(payable)} · sudah dibayar {rp(paid)} · sisa {rp(remaining)}</p>
+      {remaining > 0 ? (
+        <>
+          {!settled ? <p className="text-base md:text-sm text-muted-foreground">Dana COD belum masuk ke saldo Mengantar.{owner ? " Pemilik bisa bayar lebih dulu dengan alasan." : " Hanya pemilik gerai yang dapat mencairkan sebelum dana masuk."}</p> : null}
+          {canPay ? (
+            <>
+              <div className="flex flex-wrap items-end gap-2">
+                <Field><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="w-40 tabular-nums" /></Field>
+                <ToggleGroup value={[method]} onValueChange={(v) => v[0] && setMethod(v[0] as "tunai" | "transfer")} variant="outline" aria-label="Cara pencairan">
+                  <ToggleGroupItem value="tunai">Tunai</ToggleGroupItem>
+                  <ToggleGroupItem value="transfer">Transfer</ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              {!settled && owner ? <Field><FieldLabel htmlFor="lebih-dulu">Alasan bayar sebelum cair</FieldLabel><Input id="lebih-dulu" value={override} onChange={(e) => setOverride(e.target.value)} maxLength={200} /></Field> : null}
+              <div><Button variant="outline" onClick={pay} disabled={pending || !amount || (!settled && override.trim().length < 5)}>{pending ? "Memproses…" : "Cairkan ke Pengirim"}</Button></div>
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {msg ? <p role="alert" className="text-base md:text-sm text-danger">{msg}</p> : null}
+    </div>
+  )
+}

@@ -2,7 +2,7 @@ import { useParams, useRouter } from "@tanstack/react-router"
 import { geraiHost } from "../../lib/gerai-host"
 import { ArrowLeftIcon, ExternalLinkIcon, FileTextIcon, ShieldCheckIcon } from "lucide-react"
 import { LinkButton } from "@shared/components/admin/link-button"
-import { ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { ErrorState, KeyValueList, KeyValueRow, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { formatDate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
@@ -23,15 +23,6 @@ interface Detail {
   slugReady: boolean
   partnerTransport: string
   outlet: { name: string; picName: string; picPhone: string; areaLabel: string; streetAddress: string; areaId: string; latitude?: number | null; longitude?: number | null }
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid gap-1 py-2.5 sm:grid-cols-[200px_1fr]">
-      <dt className="text-xs text-muted-foreground sm:text-sm">{label}</dt>
-      <dd className="min-w-0 break-words text-sm">{children}</dd>
-    </div>
-  )
 }
 
 export function PengajuanPage() {
@@ -55,12 +46,12 @@ export function PengajuanPage() {
       </PageHeader>
       <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
         <SectionCard icon={FileTextIcon} title="Data pengajuan">
-          <dl className="divide-y divide-slate-100">
-            <Row label="Pemohon">{data.applicant_name} · {data.applicant_email}</Row>
-            <Row label="WhatsApp gerai"><span className="tabular-nums">{data.contact_whatsapp}</span></Row>
-            <Row label="Email akun Mengantar"><span className="break-all">{data.seller_email}</span></Row>
-            <Row label="Alamat gerai"><span className="font-mono text-xs break-all">{geraiHost(data.slug)}</span></Row>
-            <Row label="Titik jemput">
+          <KeyValueList className="divide-y divide-slate-100">
+            <KeyValueRow layout="grid" label="Pemohon">{data.applicant_name} · {data.applicant_email}</KeyValueRow>
+            <KeyValueRow layout="grid" label="WhatsApp gerai"><span className="tabular-nums">{data.contact_whatsapp}</span></KeyValueRow>
+            <KeyValueRow layout="grid" label="Email akun Mengantar"><span className="break-all">{data.seller_email}</span></KeyValueRow>
+            <KeyValueRow layout="grid" label="Alamat gerai"><span className="font-mono text-xs break-all">{geraiHost(data.slug)}</span></KeyValueRow>
+            <KeyValueRow layout="grid" label="Titik jemput">
               <div className="flex flex-col gap-1.5">
                 <span>{data.outlet.streetAddress}, {data.outlet.areaLabel}</span>
                 {typeof data.outlet.latitude === "number" && typeof data.outlet.longitude === "number" && Number.isFinite(data.outlet.latitude) && Number.isFinite(data.outlet.longitude) && !(data.outlet.latitude === 0 && data.outlet.longitude === 0) ? (
@@ -79,11 +70,11 @@ export function PengajuanPage() {
                   <span className="text-xs text-muted-foreground">Titik koordinat peta belum diisi (opsional, wajib untuk Pos Indonesia).</span>
                 )}
               </div>
-            </Row>
-            <Row label="Penanggung jawab">{data.outlet.picName} · <span className="tabular-nums">{data.outlet.picPhone}</span></Row>
-            <Row label="Diajukan"><span className="tabular-nums">{formatDate(data.submitted_at)}</span></Row>
-            {data.decision_reason ? <Row label="Alasan keputusan">{data.decision_reason}</Row> : null}
-          </dl>
+            </KeyValueRow>
+            <KeyValueRow layout="grid" label="Penanggung jawab">{data.outlet.picName} · <span className="tabular-nums">{data.outlet.picPhone}</span></KeyValueRow>
+            <KeyValueRow layout="grid" label="Diajukan"><span className="tabular-nums">{formatDate(data.submitted_at)}</span></KeyValueRow>
+            {data.decision_reason ? <KeyValueRow layout="grid" label="Alasan keputusan">{data.decision_reason}</KeyValueRow> : null}
+          </KeyValueList>
         </SectionCard>
         <SectionCard icon={ShieldCheckIcon} title="Kesiapan">
           <ul className="flex flex-col gap-3">

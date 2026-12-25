@@ -158,7 +158,7 @@ function EmailCheck() {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted-foreground">Tidak ada email ke alamat ini dalam 90 hari</p>}
+          ) : <EmptyState icon={MailIcon} title="Tidak ada email ke alamat ini dalam 90 hari" />}
         </div>
       ) : null}
     </section>

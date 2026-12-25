@@ -507,7 +507,7 @@ export function KirimanPage() {
         </SectionCard>
       )}
       {sel.length > 0 ? (
-        <div role="region" aria-label="Kiriman dipilih" data-bulk-bar className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-1 rounded-xl border bg-white px-3 py-2 shadow-lg motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+        <div role="region" aria-label="Kiriman dipilih" data-bulk-bar className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 shadow-[0_1px_3px_rgba(15,23,42,0.12)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-base font-medium tabular-nums md:text-sm" aria-live="polite">{sel.length} dipilih</span>
             <span className="flex items-center gap-1">

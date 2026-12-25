@@ -16,7 +16,7 @@ import { prepareImage } from "../../../lib/prepare-image"
 import { courierLabel } from "../../../lib/status"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
-import { ChoiceGroup, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { ChoiceGroup, EmptyState, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { shownStatus, type TicketType } from "../../tiket/model"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
@@ -97,7 +97,7 @@ export function MejaRetur() {
       {last ? <LastIntake r={last} /> : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
       <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`}>
-        {d.open.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada paket retur yang menunggu.</p> : (
+        {d.open.length === 0 ? <EmptyState icon={PackageCheckIcon} title="Tidak ada paket retur yang menunggu." /> : (
           <div className="flex flex-col gap-3">
             <ul className="flex flex-col gap-3">
               {openPaged.items.map((r) => <OpenRow key={r.slug} r={r} owner={isOwner(w)} onChange={(m) => { setMsg(m); load() }} />)}

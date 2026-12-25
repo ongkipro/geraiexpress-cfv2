@@ -1,0 +1,20 @@
+import type { MaskPreset } from "../../components/masking/preset-picker"
+import type { Contact } from "../kiriman/detail"
+import type { QuoteCard } from "./quote-panel"
+
+export interface Claim { slug: string; senderId: string; recipientId: string; destination: { id: string; label: string }; weightGram: number; cod: boolean; codGoodsIdr: number; content: string }
+export type Method = "qris" | "tunai" | "transfer" | "later"
+export type Recipient = Contact & { mengantar_area_id?: string | null }
+export interface Score { state: "ok" | "forbidden" | "limited" | "unavailable" | "invalid"; grade?: string | null; approximate?: boolean; total?: number; rts?: number }
+/** Why an answer has no resi (spec 09 §3.2): the server names it, the screen only shows it. */
+export interface Cause { cause?: string | null; cause_message?: string | null }
+export interface Issued extends Cause { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
+/** A cash payment recorded on this screen: what the counter must hand back. */
+export interface Cash { receivedIdr: number; changeIdr: number }
+
+export const newKey = () => crypto.randomUUID().replace(/-/g, "")
+/** Every customer-facing amount the operator confirms (counter due, recipient collection, sender COD payout). */
+export const amountsOf = (c: QuoteCard) => [c.counterDueIdr, c.codCollectionTotalIdr, c.senderCodPayableIdr].join("|")
+
+/** Refusals of the courier's pickup, not of the parcel: pressing again changes nothing, another courier does. */
+export const NO_BOOKING = ["PICKUP_UNAVAILABLE", "NO_PICKUP_SLOT", "PICKUP_PINPOINT_REQUIRED"]

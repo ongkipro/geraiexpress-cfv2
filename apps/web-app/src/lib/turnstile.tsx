@@ -127,7 +127,7 @@ export function SecurityStatus({ ts }: { ts: { hasWidget: boolean; ready: boolea
   if (!ts.hasWidget || ts.failed) return null
   return (
     <p data-security-status data-state={ts.ready ? "ok" : "pending"} aria-live="polite" className="-mt-1 flex h-4 items-center justify-center gap-1.5 text-xs leading-4 font-medium text-slate-500">
-      <span aria-hidden className={ts.ready ? "text-green-700" : undefined}>{ts.ready ? "●" : "○"}</span>
+      <span aria-hidden className={ts.ready ? "text-safe" : undefined}>{ts.ready ? "●" : "○"}</span>
       {ts.ready ? "Koneksi terverifikasi · Proteksi Cloudflare aktif" : "Memverifikasi koneksi aman…"}
     </p>
   )

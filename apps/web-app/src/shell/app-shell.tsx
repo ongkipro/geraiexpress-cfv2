@@ -409,7 +409,7 @@ export function AppShell() {
       bottomBar={commitFlow ? undefined : <BottomBar path={path} menus={w.menus} creates={creates} kiriman={w.badges.kiriman} tiket={w.badges.tiket ?? 0} />}
     >
       {w.demo ? (
-        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/90 bg-blue-50/80 px-3.5 py-2.5 text-sm text-slate-800">
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-brand-tint px-3.5 py-2.5 text-sm text-slate-800">
           <div className="min-w-0">
             <span className="font-semibold text-slate-950">Mode Demo (Hanya Baca)</span>
             <span className="mx-1.5 text-slate-400">·</span>
@@ -540,7 +540,7 @@ function BottomBar({ path, menus, creates, kiriman, tiket }: { path: string; men
     menus.includes("kiriman") ? <BottomLink key="kiriman" to="/kiriman" label="Kiriman" icon={TruckIcon} active={section === "kiriman"} badge={kiriman ? { count: kiriman, label: `${kiriman} perlu tindakan` } : undefined} /> : null,
     creates.length ? (
       <button key="buat" type="button" onClick={() => setCreateOpen(true)} aria-haspopup="dialog" aria-expanded={createOpen} className="group flex flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-        <span aria-hidden className={`flex size-9 items-center justify-center rounded-full transition-colors motion-reduce:transition-none ${primaryCta(path) ? "bg-primary text-primary-foreground group-hover:bg-primary/90 group-active:bg-primary/80" : "border-2 border-primary bg-card text-primary group-hover:bg-primary/5 group-active:bg-primary/10"}`}>
+        <span aria-hidden className={`flex size-9 items-center justify-center rounded-full transition-colors motion-reduce:transition-none ${primaryCta(path) ? "bg-primary text-primary-foreground group-hover:bg-primary/90 group-active:bg-primary/80" : "border-2 border-primary bg-card text-primary group-hover:bg-brand-tint/60 group-active:bg-brand-tint"}`}>
           <PlusIcon className="size-5" />
         </span>
         Buat

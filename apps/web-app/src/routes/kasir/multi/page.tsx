@@ -13,7 +13,7 @@ import { StepTitle } from "../quote-panel"
 import { PartyPicker, type Contact } from "../../kiriman/detail"
 import { SenderForm } from "../../kontak/pengirim"
 import { ContactDialog } from "../../kontak/shared"
-import { SectionCard } from "../../../components/admin/page"
+import { SectionCard, StickyActionBar } from "../../../components/admin/page"
 import { CourierLogo } from "../../../components/admin/courier-logo"
 import { PickupChip } from "../pickup-chip"
 import { usePosConfig } from "../../../lib/pos-config"
@@ -353,11 +353,11 @@ export function PaketMassalPage() {
 
         {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
         {/* Phones: the single primary stays in reach under a long list of rows (DEC-260 §1.5; the bottom nav is off here). */}
-        <div data-commit-bar className="flex flex-wrap items-center gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:bg-card max-md:p-3">
+        <StickyActionBar mode="responsive">
           <Button size="lg" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>
           <Link to="/kiriman/massal" className="inline-flex h-11 items-center px-2 text-base md:text-sm text-primary underline-offset-4 hover:underline">Riwayat Massal</Link>
           {!sender ? <span className="text-xs text-muted-foreground">Pilih pengirim dulu untuk mengaktifkan tombol.</span> : !serviceOk ? <span className="text-xs text-muted-foreground">Pilih ekspedisi pada kategori yang aktif.</span> : null}
-        </div>
+        </StickyActionBar>
       </div>
     </div>
   )

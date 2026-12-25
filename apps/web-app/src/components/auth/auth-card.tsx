@@ -307,10 +307,17 @@ export function SignInLink() {
 }
 
 // Inline status text with a coloured left rule (no nested box inside the card).
-export function FormAlert({ tone = "danger", children }: { tone?: "danger" | "safe" | "warn"; children: ReactNode }) {
-  const cls = tone === "safe" ? "border-safe text-safe" : tone === "warn" ? "border-warn text-warn" : "border-danger text-danger"
+export function FormAlert({ tone = "danger", children }: { tone?: "danger" | "safe" | "warn" | "info"; children: ReactNode }) {
+  const cls =
+    tone === "safe"
+      ? "border-safe text-safe"
+      : tone === "warn"
+        ? "border-warn text-warn"
+        : tone === "info"
+          ? "border-primary text-primary"
+          : "border-danger text-danger"
   return (
-    <p role={tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base font-medium md:text-sm ${cls}`}>
+    <p role={tone === "danger" || tone === "warn" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base font-medium md:text-sm ${cls}`}>
       {children}
     </p>
   )

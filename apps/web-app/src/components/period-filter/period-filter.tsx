@@ -204,7 +204,7 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
     onPick(r.period)
   }
   const presetRow = (key: string, label: string, active: boolean, onClick: () => void) => (
-    <button key={key} type="button" aria-pressed={active} onClick={onClick} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "bg-primary/10 text-primary" : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70"}`}>
+    <button key={key} type="button" aria-pressed={active} onClick={onClick} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "bg-brand-tint text-primary" : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70"}`}>
       {label}
       {active ? <CheckIcon aria-hidden className="size-3.5" /> : null}
     </button>

@@ -1,0 +1,253 @@
+import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { ArrowRightIcon, BanknoteIcon, ChartColumnIcon, CircleCheckIcon, GaugeIcon, HistoryIcon, PackageIcon, PieChartIcon, ReceiptIcon, TrophyIcon, WalletIcon } from "lucide-react"
+import { useMemo, useState } from "react"
+import { CourierLogo } from "../../components/admin/courier-logo"
+import { DataTableShell } from "../../components/admin/data-table"
+import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
+import { LinkButton } from "../../components/admin/link-button"
+import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge } from "../../components/admin/page"
+import { readTime } from "../../components/balance-advice"
+import { PeriodFilter } from "../../components/period-filter/period-filter"
+import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
+import { courierLabel, statusLabel } from "../../lib/status"
+import { pct } from "../../lib/trend"
+import { wibClock } from "../../lib/utils"
+import { useWorkspace } from "../../shell/workspace"
+import { rp } from "../kasir/quote-panel"
+import { short, CHANNEL, nf, OWNER_SHORTCUTS, statusTone, ownerWork, bucketLabel, useDashboard } from "./types"
+import { PaymentBadge, WorkCard, FirstShipmentCard, Figures, Figure, ChartCard, MobileHero, Shortcuts, MobileWork, FigureRail } from "./work-cards"
+
+export function OwnerDashboard() {
+  const search = useSearch({ strict: false }) as { periode?: string; dari?: string; sampai?: string }
+  const navigate = useNavigate()
+  // The WIB "today" is read once per mount (a dashboard open across midnight keeps its range until reload).
+  const [mountedAt] = useState(() => Date.now())
+  const period = useMemo(() => periodFromParams(search, mountedAt), [search, mountedAt])
+  const { data, error, loading, load, loadedAt } = useDashboard(paramsOf(period))
+  const phone = useIsMobile()
+  const tablet = useIsTablet()
+  const w = useWorkspace()
+  const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
+  const header = (
+    <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}>
+      {/* No `Buat Kiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
+      <PeriodFilter value={period} onChange={setPeriod} />
+    </PageHeader>
+  )
+  // Phones and tablets: the hero (with the period control) is the first child in the loading and the loaded tree alike,
+  // so React keeps the same PeriodFilter instance — an open period list is not torn down when the data arrives.
+  const hero = (stats?: Array<{ label: string; value: string }>) => (
+    <MobileHero
+      greeting={`Halo, ${w.user.name}`}
+      tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+      stats={stats ?? [{ label: "Kiriman", value: "…" }, { label: "Dibayar", value: "…" }, { label: "Belum dibayar", value: "…" }]}
+      footer={<PeriodFilter value={period} onChange={setPeriod} />}
+    />
+  )
+  if (error) return <div>{header}<ErrorState message={error} onRetry={load} /></div>
+  if (!data || data.kind !== "owner") {
+    if (phone) return <div className="flex flex-col gap-5">{hero()}<Shortcuts items={OWNER_SHORTCUTS} /><LoadingState label="Memuat beranda" rows={4} /></div>
+    if (tablet) return <div className="flex flex-col gap-4 md:gap-5"><>{hero()}<Shortcuts items={OWNER_SHORTCUTS} /></><LoadingState label="Memuat beranda" rows={4} /></div>
+    return <div>{header}<LoadingState label="Memuat beranda" rows={4} /></div>
+  }
+  const d = data.data
+  const k = d.kpi
+  const heroStats = [
+    { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
+    { label: "Dibayar", value: short(k.paidIdr) },
+    { label: "Belum dibayar", value: short(k.unpaidIdr) },
+  ]
+  // Until the first resi an empty queue is not shown ("Semua beres" would mislead); the checklist takes its place. While
+  // a Mengantar setup callout is up (shell), that callout is the one next step and the checklist waits.
+  const first = w.hints.mengantarSetup ? null : data.firstShipment
+  const work = ownerWork(d.actions)
+  const showWork = d.hasIssued || work.some((g) => g.items.some((x) => x.n > 0))
+  const vs = `vs ${rangeLabel(previousOf(period))}`
+  // A period figure opens the list on the same period, and `terbit=1` keeps it to the INVs the figure counts; the `Perlu dikerjakan` counts are all-time and open it without one.
+  const inPeriod = (to: string) => `${to}${to.includes("?") ? "&" : "?"}${new URLSearchParams(paramsOf(period)).toString()}`
+  const shipTrend = pct(k.shipments, k.shipmentsPrev)
+  const paidTrend = pct(k.paidIdr, k.paidPrevIdr)
+  const paidFooter = [
+    `Tunai ${short(k.paidByMethod.tunai)}`,
+    `QRIS ${short(k.paidByMethod.qris)}`,
+    `Transfer ${short(k.paidByMethod.transfer)}`,
+    ...(k.paidByMethod.deposit ? [`Deposit ${short(k.paidByMethod.deposit)}`] : []),
+  ].join(" · ")
+  const rest = (
+    <>
+      <ChartCard
+        description={`${nf.format(d.chart.reduce((a, r) => a + r.nonCod + r.cod, 0))} paket · ${period.granularity === "hour" ? "per jam" : period.granularity === "day" ? "per hari" : "per minggu"}`}
+      >
+        {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
+          <EmptyState icon={ChartColumnIcon} title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
+        ) : <LazyBarChart
+          data={d.chart}
+          xKey="bucket"
+          stacked
+          series={[
+            { key: "nonCod", label: "Non-COD", color: "var(--chart-1)" },
+            { key: "cod", label: "COD", color: "var(--chart-2)" },
+          ]}
+          xLabel={(b) => bucketLabel(period, String(b))}
+          caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
+        />}
+      </ChartCard>
+      <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
+        <SectionCard
+          id="riwayat"
+          icon={HistoryIcon}
+          title="Riwayat pengiriman"
+          description="Kiriman terbaru di periode ini"
+          inlineAction
+          action={
+            <LinkButton variant="outline" size="sm" to="/kiriman">
+              Semua <ArrowRightIcon aria-hidden data-icon="inline-end" />
+            </LinkButton>
+          }
+          flush
+        >
+          <DataTableShell
+            bare
+            caption="Riwayat pengiriman"
+            rows={d.recent}
+            rowKey={(r) => r.slug}
+            empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
+            columns={[
+              { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
+              { key: "kurir", header: "Ekspedisi", cell: (r) => courierLabel(r.courier) },
+              { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true, wrap: true },
+              { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => rp(r.due) },
+              { key: "bayar", header: "Pembayaran", cell: (r) => <PaymentBadge payment={r.payment} method={r.method} /> },
+              { key: "status", header: "Status", cell: (r) => <StatusBadge tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusBadge> },
+            ]}
+            mobile={(r) => (
+              <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="flex flex-col gap-1.5 text-sm">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-primary tabular-nums">INV {r.slug.toUpperCase()}</span>
+                  <span className="tabular-nums">{rp(r.due)}</span>
+                </span>
+                <span className="text-muted-foreground">{courierLabel(r.courier)} · {r.recipient ?? "—"}</span>
+                <span className="flex flex-wrap gap-2">
+                  <PaymentBadge payment={r.payment} method={r.method} />
+                  <StatusBadge tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusBadge>
+                </span>
+              </Link>
+            )}
+          />
+        </SectionCard>
+        <SectionCard id="kurir" icon={GaugeIcon} title="Performa ekspedisi" description="Paket, laba, terkirim dan retur per kurir" flush>
+          <DataTableShell
+            bare
+            caption="Performa ekspedisi"
+            rows={d.couriers}
+            rowKey={(c) => c.courier}
+            empty={<EmptyState icon={GaugeIcon} title="Belum ada kiriman" body="Performa tiap ekspedisi muncul setelah resi pertama terbit pada periode ini." />}
+            columns={[
+              {
+                key: "kurir",
+                header: "Kurir",
+                cell: (c) => (
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
+                    <span>{courierLabel(c.courier)}</span>
+                  </span>
+                ),
+              },
+              { key: "paket", header: "Paket", align: "right", cell: (c) => nf.format(c.shipments) },
+              { key: "laba", header: "Laba", align: "right", cell: (c) => short(c.estimated_margin_idr) },
+              { key: "terkirim", header: "Terkirim", align: "right", cell: (c) => nf.format(c.delivered) },
+              { key: "retur", header: "Retur", align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
+            ]}
+            mobile={(c) => (
+              <div className="flex flex-col gap-1.5 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
+                    <span>{courierLabel(c.courier)}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums">{nf.format(c.shipments)} paket</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                  <span>Laba {short(c.estimated_margin_idr)}</span>
+                  <span>Terkirim {nf.format(c.delivered)}</span>
+                  <span>Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
+                </div>
+              </div>
+            )}
+          />
+        </SectionCard>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 md:gap-5">
+        <SectionCard id="top" icon={TrophyIcon} title="Pengirim teratas" description="Berdasarkan jumlah paket di periode ini">
+          {d.topSenders.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Belum ada pengirim pada periode ini.</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {d.topSenders.map((s, i) => (
+                <ShareBar key={s.id} label={`${i + 1}. ${s.name}${s.reseller ? " · reseller" : ""}`} value={s.shipments} total={Math.max(1, d.topSenders[0]!.shipments)} suffix={`${nf.format(s.shipments)} paket`} />
+              ))}
+            </div>
+          )}
+        </SectionCard>
+        <SectionCard id="sumber" icon={PieChartIcon} title="Sumber order" description="Bagian dari seluruh kiriman periode ini">
+          {d.sources.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Belum ada kiriman pada periode ini.</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {d.sources.map((s) => (
+                <ShareBar key={s.channel} label={CHANNEL[s.channel] ?? "Saluran lain"} value={s.shipments} total={Math.max(1, k.shipments)} />
+              ))}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+    </>
+  )
+  if (phone) {
+    return (
+      <div className={`flex flex-col gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
+        {hero(heroStats)}
+        <Shortcuts items={OWNER_SHORTCUTS} />
+        {showWork ? <MobileWork groups={work} /> : null}
+        {first ? <FirstShipmentCard data={first} /> : null}
+        <FigureRail label="Ringkasan periode" items={[
+          { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: inPeriod("/kiriman?terbit=1") },
+          { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined, warn: k.unpaidCount > 0 },
+          { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan" },
+          { icon: ChartColumnIcon, label: "Estimasi Laba", value: short(k.estimated_margin_idr), to: inPeriod("/keuangan?tab=laba") },
+          { icon: CircleCheckIcon, label: "Laba Kas", value: short(k.cash_profit_idr), to: inPeriod("/keuangan?tab=laba") },
+        ]} />
+        {rest}
+      </div>
+    )
+  }
+  return (
+    <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
+      {tablet ? (
+        <>
+          {hero(heroStats)}
+          <Shortcuts items={OWNER_SHORTCUTS} />
+        </>
+      ) : header}
+      {showWork ? <WorkCard groups={work} /> : null}
+      {first ? <FirstShipmentCard data={first} /> : null}
+      {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
+          separate figures, never summed. */}
+      <Figures label="Ringkasan periode">
+        <Figure icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to={inPeriod("/kiriman?terbit=1")} />
+        <Figure icon={BanknoteIcon} label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to={inPeriod("/keuangan?tab=aktivitas")} />
+        <Figure icon={ReceiptIcon} label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined} warn={k.unpaidCount > 0} />
+        <Figure
+          icon={WalletIcon} label="Saldo Mengantar aman"
+          value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
+          footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}${k.balance.syncedAt ? ` · dicek ${readTime(k.balance.syncedAt)}` : ""}`}
+          to="/keuangan"
+        />
+        <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to={inPeriod("/keuangan?tab=laba")} />
+        <Figure icon={CircleCheckIcon} label="Laba Kas" value={short(k.cash_profit_idr)} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
+      </Figures>
+      {rest}
+    </div>
+  )
+}

@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { CheckIcon, ChevronDownIcon, CircleCheckIcon, CopyIcon, EyeOffIcon, InboxIcon, PlugZapIcon, SearchIcon, SendIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { LinkButton } from "@shared/components/admin/link-button"
-import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, SectionCard } from "@shared/components/admin/page"
+import { EmptyState, ErrorState, FilterChip, LoadingState, MetricCard, MetricGrid, SectionCard } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Checkbox } from "@shared/components/ui/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@shared/components/ui/collapsible"
@@ -29,8 +29,6 @@ const DRAFT_KEY = "permintaan-diskon"
 type View = "gerai" | "layanan"
 
 const recheckDone = (d: unknown) => recheckText(d as Parameters<typeof recheckText>[0])
-
-const activeFilterCls = (on: boolean) => (on ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60" : undefined)
 
 /** `Tarif › Permintaan`: every open discount with its reason, grouped, and the one message to Mengantar. */
 export function RequestList() {
@@ -167,9 +165,9 @@ export function RequestList() {
             {chips.map(([id, label, n]) => {
               const on = filter === id
               return (
-                <Button key={id} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => go({ sebab: id === "semua" ? undefined : id })}>
+                <FilterChip key={id} active={on} onClick={() => go({ sebab: id === "semua" ? undefined : id })}>
                   {label} <span className="tabular-nums">{nf.format(n)}</span>
-                </Button>
+                </FilterChip>
               )
             })}
           </div>
@@ -182,9 +180,9 @@ export function RequestList() {
               {([["gerai", "Per gerai"], ["layanan", "Per layanan"]] as const).map(([id, label]) => {
                 const on = view === id
                 return (
-                  <Button key={id} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => go({ tampil: id === "layanan" ? "layanan" : undefined })}>
+                  <FilterChip key={id} active={on} onClick={() => go({ tampil: id === "layanan" ? "layanan" : undefined })}>
                     {label}
-                  </Button>
+                  </FilterChip>
                 )
               })}
             </div>

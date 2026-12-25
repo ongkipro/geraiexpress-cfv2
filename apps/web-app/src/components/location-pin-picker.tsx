@@ -345,7 +345,7 @@ export function LocationPinPicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <Button type="button" variant="outline" onClick={locateMe} disabled={locating} className="h-11 w-full border-primary/30 bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary sm:w-auto sm:self-start md:h-9">
+      <Button type="button" variant="outline" onClick={locateMe} disabled={locating} className="h-11 w-full border-primary/30 bg-brand-tint font-semibold text-primary hover:bg-brand-tint-strong/60 hover:text-primary sm:w-auto sm:self-start md:h-9">
         <LocateFixedIcon aria-hidden /> {locating ? "Mendeteksi lokasi…" : "Pakai lokasi saya"}
       </Button>
 
@@ -396,7 +396,7 @@ export function LocationPinPicker({
         {/* Center drop pin */}
         <div aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-full">
           <div className={`flex flex-col items-center transition-transform duration-100 ${drag ? "-translate-y-1.5 scale-105" : ""}`}>
-            <span className={`grid size-9 place-items-center rounded-full shadow-md ring-2 ring-white ${hasValidPin ? "bg-primary text-white" : "bg-slate-700 text-white"}`}>
+            <span className={`grid size-9 place-items-center rounded-full shadow-xs ring-2 ring-white ${hasValidPin ? "bg-primary text-white" : "bg-slate-700 text-white"}`}>
               <MapPinIcon className="size-5" />
             </span>
             <span className="h-2 w-0.5 bg-slate-900/70" />

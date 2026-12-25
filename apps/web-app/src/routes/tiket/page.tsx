@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { MessageSquareIcon, PlusIcon, RefreshCwIcon, SearchIcon, TicketIcon } from "lucide-react"
 import { cn } from "cn"
-import { CalloutAlert, EmptyState, PageHeader, StatusBadge } from "../../components/admin/page"
+import { CalloutAlert, EmptyState, FilterChip, PageHeader, StatusBadge } from "../../components/admin/page"
 import { LinkButton } from "../../components/admin/link-button"
 import { PageNav } from "../../components/admin/pagination"
 import { Button } from "../../components/ui/button"
@@ -175,19 +175,15 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       <div role="group" aria-label="Jenis tiket" className="flex flex-wrap items-center gap-1.5">
         <span className="text-xs text-muted-foreground">Jenis:</span>
         {([undefined, "order", "klaim", "klaim_ditolak"] as const).map((j) => (
-          <button
+          <FilterChip
             key={j ?? "semua"}
-            type="button"
-            aria-pressed={search.jenis === j}
+            active={search.jenis === j}
+            pill
             // A refused claim can sit in any status tab, so its chip looks at all of them.
             onClick={() => go({ jenis: j, page: undefined, ...(j === "klaim_ditolak" ? { tab: "semua" as const } : {}) })}
-            className={cn(
-              "h-11 rounded-full border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm",
-              search.jenis === j ? "border-primary bg-brand-tint font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
-            )}
           >
             {j === "order" ? "Pengiriman" : j === "klaim" ? "Klaim" : j === "klaim_ditolak" ? "Klaim Ditolak" : "Semua"}
-          </button>
+          </FilterChip>
         ))}
       </div>
       <Rows

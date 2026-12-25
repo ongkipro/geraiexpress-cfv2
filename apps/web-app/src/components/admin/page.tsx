@@ -123,7 +123,7 @@ export function TrendBadge({ trend }: { trend: Trend }) {
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
-        good === true ? "bg-emerald-500/12 text-emerald-700" : good === false ? "bg-rose-500/12 text-rose-700" : "bg-slate-100 text-muted-foreground",
+        good === true ? "bg-safe-bg text-safe" : good === false ? "bg-danger-bg text-danger" : "bg-slate-100 text-muted-foreground",
       )}
       aria-label={`${trend.value > 0 ? "naik" : trend.value < 0 ? "turun" : "tetap"} ${Math.abs(trend.value)}% ${trend.label}`}
     >
@@ -206,7 +206,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 
 /** DEC-281: an empty state leads with a meaning icon on a tinted tile (green when "nothing to do" is good news); it
  *  settles in with a short fade/zoom, none under reduced motion. */
-export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary" }: { title: string; body: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
+export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary" }: { title: string; body?: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
   return (
     <Empty className="border-0 py-10">
       <EmptyHeader>
@@ -214,7 +214,7 @@ export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone =
           <Icon className="size-6" strokeWidth={1.75} />
         </span>
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{body}</EmptyDescription>
+        {body ? <EmptyDescription>{body}</EmptyDescription> : null}
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}
     </Empty>
@@ -472,5 +472,124 @@ export function TabStrip({
         })}
       </ul>
     </nav>
+  )
+}
+
+/**
+ * Phones only: compact KPI strip so four tiles do not push lists a screen down.
+ * Desktop keeps `MetricCard` / `MetricGrid` inside `hidden md:block`.
+ */
+export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn" }> }) {
+  return (
+    <dl className="grid auto-cols-fr grid-flow-col divide-x divide-slate-100 rounded-xl border border-slate-200 bg-white md:hidden">
+      {items.map((m) => (
+        <div key={m.label} className="flex min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
+          <dt className="text-xs leading-tight text-muted-foreground">{m.label}</dt>
+          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>{m.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/**
+ * Shared toggleable filter chip (DEC-278 brand-blue active tint, >= 44px phone height).
+ */
+export function FilterChip({
+  active,
+  pill,
+  size = "sm",
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "variant"> & { active: boolean; pill?: boolean }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size={size}
+      aria-pressed={active}
+      className={cn(
+        "max-md:min-h-11",
+        pill && "rounded-full",
+        active
+          ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60 hover:text-primary"
+          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Shared semantic key-value list (`<dl>`) for summaries, side peeks, and detail records.
+ */
+export function KeyValueList({ className, children, ...rest }: React.ComponentProps<"dl">) {
+  return (
+    <dl className={cn("min-w-0", className)} {...rest}>
+      {children}
+    </dl>
+  )
+}
+
+export function KeyValueRow({
+  label,
+  children,
+  layout = "between",
+  className,
+  labelClassName,
+  valueClassName,
+}: {
+  label: ReactNode
+  children: ReactNode
+  layout?: "between" | "grid"
+  className?: string
+  labelClassName?: string
+  valueClassName?: string
+}) {
+  return (
+    <div
+      className={cn(
+        layout === "grid" ? "grid gap-1 py-2.5 sm:grid-cols-[200px_1fr]" : "flex justify-between gap-4 py-2.5",
+        className,
+      )}
+    >
+      <dt className={cn("text-xs text-muted-foreground", layout === "grid" ? "sm:text-sm" : "shrink-0", labelClassName)}>{label}</dt>
+      <dd className={cn("min-w-0 break-words", layout === "grid" ? "text-sm" : "text-right", valueClassName)}>{children}</dd>
+    </div>
+  )
+}
+
+/**
+ * Shared bottom commit/action bar (`data-commit-bar`) with iOS safe-area padding.
+ * `phone` = fixed below `md` (`md:hidden`); `compact` = fixed below `lg` (`lg:hidden`, e.g. POS tablet);
+ * `responsive` = fixed below `md`, inline on `md+`; `always` = fixed on phone, sticky card on `md+`.
+ */
+export function StickyActionBar({
+  mode = "responsive",
+  className,
+  children,
+}: {
+  mode?: "phone" | "compact" | "responsive" | "always"
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      data-commit-bar
+      className={cn(
+        mode === "phone" &&
+          "fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200/80 bg-card/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xs md:hidden",
+        mode === "compact" &&
+          "fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200/80 bg-card/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xs lg:hidden",
+        mode === "responsive" &&
+          "flex flex-wrap items-center gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:border-slate-200/80 max-md:bg-card/95 max-md:px-3 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:backdrop-blur-xs",
+        mode === "always" &&
+          "fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 bg-white/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-1px_2px_rgba(15,23,42,0.04)] backdrop-blur-xs md:sticky md:bottom-4 md:rounded-xl md:border md:border-slate-200 md:px-4 md:pb-3",
+        className,
+      )}
+    >
+      {children}
+    </div>
   )
 }

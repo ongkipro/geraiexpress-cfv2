@@ -193,3 +193,24 @@ Round 5 refines the high-frequency counter, shipment, exception-handling, mini-s
 - **Pickup, Kendala & Klaim, & Meja Retur (`routes/kiriman/{pickup,kendala,retur}/page.tsx`):** Added `<CourierLogo>` and `<StatusBadge>` to `PickupQueue`, `KendalaRow`, and `OpenRow`; wrapped `Riwayat Surat Jalan`, `Terima paket retur`, `Di gerai, menunggu diambil`, `Retur dalam perjalanan`, and `Sudah diserahkan (7 hari)` in `<SectionCard icon>`; replaced raw styled `<a>` actions with `<AnchorButton>`; ensured `>= 44px` phone hit heights on `Surat Jalan` and `INV` links; switched `Kendala` active bucket tint to `bg-brand-tint` and replaced raw `TONE` pills with semantic tinted pills; wrapped `IncomingRow`'s `ReasonForm` with `basis-full`.
 - **Keuangan (`768px`) & Mini-Site DNS (`routes/keuangan/page.tsx`, `routes/pengaturan/mini-site/page.tsx`):** Marked secondary columns `wide: true` with `lg:hidden` inline metadata inside primary cells across `OwedList`, `ActivityView` (`Aktivitas` tab: `cair`, `void`, `batal` condensed under `Nama`), `Daftar pembatalan`, and `AccessLog`, added `wrap: true` on `Mutations` `ref`, and replaced the bare `<p>` empty state in `AccessLog` with `<EmptyState>`. Aligned `DnsTable` to 3 matching columns (`Tipe`, `Nama`, `Isi`), eliminating the orphan 4th header column, and highlighted `owner_proof` TXT notes inline.
 - **Evidence basis (public products & design systems):** Patterns follow published docs across Shopify POS / Square POS (non-truncated billed weight and single primary CTA), Shippo / ShipStation (work-queue tab counts and courier identity), Shopify Polaris (tinted text+icon badges and exception triage), Stripe Dashboard (tablet-768 column condensation and aligned DNS proof tables), and IBM Carbon Design System (auto-centered scrollable tabs and shared card-table framing).
+
+
+---
+
+## 11. Round 6 — Components & Section Architecture
+
+Date: 2026-12-25
+Branch: `task-1225-uiux8` (base `161cd464` on `int-1225`)
+
+Round 6 converges repeated UI patterns across both `app.` and `owner.` onto the shared kit in `apps/web-app/src/components/admin/page.tsx`, removes remaining raw status colors and heavy shadows, and splits the six largest route files into named section modules with zero behavior, route, permission, or copy-meaning changes.
+
+- **New shared primitives (`apps/web-app/src/components/admin/page.tsx`, `auth-card.tsx`):** Added `FilterChip` (replaces 3 duplicated `activeFilterCls` helpers and 3 inline filter-button sets across `owner/gerai`, `owner/tarif`, `owner/tarif/permintaan`, `owner/pengawasan/kondisi`, `app/kiriman/kendala`, and `app/tiket`), `KeyValueList` / `KeyValueRow` (replaces 3 private `Row` helpers in `kasir/index`, `kiriman/peek`, and `owner/gerai/pengajuan`), and `StickyActionBar` (`data-commit-bar` with iOS safe-area padding, replacing 6 duplicated bottom bars across `kasir/index`, `kasir/multi`, `kiriman/cetak-massal`, `kiriman/detail`, and `pengaturan/index/shared`). Moved `MetricStrip` from `apps/web-owner/src/components/page.tsx` into the shared kit. Added optional `tone="info"` to `FormAlert` and made `EmptyState` `body` optional (converting 4 bare `<p>` empty states verbatim). Reused `PageHeader` in `SettingsLayout` and the settings directory.
+- **Token & contract cleanup:** Replaced raw `emerald`/`rose`/`amber`/`green`/`blue` status classes and `bg-primary/10` fills with semantic tokens (`safe`, `warn`, `danger`, `brand-tint`) across `admin/page.tsx`, `operational-status.tsx`, `lib/turnstile.tsx`, `shell/app-shell.tsx`, `location-pin-picker.tsx`, and `period-filter.tsx`. Lowered `location-pin-picker` pin shadow to `shadow-xs` and `[data-bulk-bar]` shadow in `kiriman/index/page.tsx` to `shadow-[0_1px_3px_rgba(15,23,42,0.12)]` to meet `design/admin-contract.json` (`shadowBlur max: 3`).
+- **Section splits (pure moves, 6 screens, zero behavior change):**
+  - `apps/web-app/src/routes/kiriman/detail.tsx` (`1,502 → 68` lines) → `detail/{types,party-picker,summary,cancel,checkout,progress,cod-payout,issued}`
+  - `apps/web-app/src/routes/kasir/quote-panel.tsx` (`721 → 43` lines) → `kasir/{quote-model,package-fields,courier-results}` (all public exports re-exported)
+  - `apps/web-app/src/routes/kasir/index.tsx` (`1,094 → 627` lines) → `kasir/{types,scan-box,party-step,issued-panel}`
+  - `apps/web-app/src/routes/index/page.tsx` (`808 → 8` lines) → `index/{types,work-cards,owner-home,counter-home}`
+  - `apps/web-app/src/routes/keuangan/page.tsx` (`730 → 143` lines) → `keuangan/{types,owed-list,mutations,profits,activity,discrepancies}`
+  - `apps/web-owner/src/routes/tarif/index.tsx` (`827 → 61` lines) → `tarif/{types,gerai-list,policy,policy-dialogs}`
+- **Copy & naming invariants:** Verified zero stray user-facing `"mini-site"` labels remain (`Situs Gerai` everywhere), zero `"Mengantar PDF"` references, and zero changed product sentences.

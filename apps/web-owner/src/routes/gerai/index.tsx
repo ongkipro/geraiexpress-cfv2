@@ -5,10 +5,10 @@ import { ArrowDownWideNarrowIcon, CircleCheckIcon, GlobeIcon, HourglassIcon, Inb
 import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
-import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { EmptyState, ErrorState, FilterChip, LoadingState, MetricCard, MetricGrid, MetricStrip, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "@shared/components/admin/pagination"
-import { DEMO_NOTE, formatDate, GeraiLink, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
+import { DEMO_NOTE, formatDate, GeraiLink, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { dayText, dirChips, volumeText, type DirStatus } from "../../lib/directory"
 import { sellerLine, type SellerState } from "../../lib/seller-state"
@@ -23,8 +23,6 @@ const nf = new Intl.NumberFormat("id-ID")
 interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; decided_at: number | null; decision_reason: string | null; state: string }
 interface GeraiItem extends SellerState { id: string; slug: string; name: string; status: string; masking_enabled: number; approved_at: number | null; returns: ReturnRate; paket_7h: number | null; paket_7h_sebelumnya: number | null; terakhir_kirim: string | null; baru: boolean; demo?: boolean }
 interface Summary { pending: number; active: number; suspended: number; onboarding: number; statuses: Record<DirStatus, number> }
-
-const activeFilterCls = (on: boolean) => (on ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60" : undefined)
 
 export function GeraiPage() {
   const { tab, status, sort, keputusan } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision }
@@ -111,7 +109,7 @@ function Applications({ refreshTick, decision }: { refreshTick: number; decision
         {DECISIONS.map((d) => {
           const on = d.value === decision
           return (
-            <Button key={d.label} type="button" variant="outline" aria-pressed={on} className={`h-11 md:h-9 ${activeFilterCls(on) ?? ""}`} onClick={() => void navigate({ to: "/gerai", search: { tab: "pengajuan", keputusan: d.value } })}>{d.label}</Button>
+            <FilterChip key={d.label} active={on} size="default" onClick={() => void navigate({ to: "/gerai", search: { tab: "pengajuan", keputusan: d.value } })}>{d.label}</FilterChip>
           )
         })}
       </div>
@@ -205,14 +203,14 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
         {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => {
           const on = status === id
           return (
-            <Button key={label} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
+            <FilterChip key={label} active={on} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
               {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
-            </Button>
+            </FilterChip>
           )
         })}
-        <Button type="button" size="sm" variant="outline" aria-pressed={sort === "volume"} className={`max-md:min-h-11 md:ml-auto ${activeFilterCls(sort === "volume") ?? ""}`} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
+        <FilterChip active={sort === "volume"} className="md:ml-auto" onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
           <ArrowDownWideNarrowIcon aria-hidden /> Paket terbanyak
-        </Button>
+        </FilterChip>
       </div>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>

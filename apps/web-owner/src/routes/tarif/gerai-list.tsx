@@ -1,0 +1,150 @@
+import { DataTableShell, type Column } from "@shared/components/admin/data-table"
+import { LinkButton } from "@shared/components/admin/link-button"
+import { EmptyState, ErrorState, FilterChip, LoadingState, MetricCard, MetricGrid, MetricStrip, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "@shared/components/admin/pagination"
+import { Button } from "@shared/components/ui/button"
+import { Input } from "@shared/components/ui/input"
+import { CheckIcon, ClockIcon, PercentIcon, SearchIcon, StoreIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
+import { useMemo, useState } from "react"
+import { CauseBadges } from "../../components/page"
+import { CAUSE_TILE, type CauseCounts } from "../../lib/discount"
+import { geraiHost } from "../../lib/gerai-host"
+import { useApi } from "../../lib/use-api"
+import { type GeraiFilter, type GeraiRow, FILTER_TABS } from "./types"
+
+export function GeraiList() {
+  const { data, error, loading, reload } = useApi<{ items: GeraiRow[]; counts: CauseCounts; work: number }>("/tarif/gerai")
+  const [q, setQ] = useState("")
+  const [filter, setFilter] = useState<GeraiFilter>("semua")
+  const pageKey = `${q.trim()}|${filter}`
+  const [pageState, setPageState] = useState({ key: pageKey, page: 1 })
+  const page = pageState.key === pageKey ? pageState.page : 1
+
+  const items = useMemo(() => data?.items ?? [], [data])
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return items.filter((g) => {
+      if (filter === "perlu" && g.perlu === 0) return false
+      if (filter === "sesuai" && (g.total === 0 || g.sesuai !== g.total)) return false
+      if (!needle) return true
+      return g.name.toLowerCase().includes(needle) || g.slug.toLowerCase().includes(needle)
+    })
+  }, [items, q, filter])
+  const paged = paginate(filtered, page, DEFAULT_PAGE_SIZE)
+  const hasFilter = Boolean(q.trim() || filter !== "semua")
+
+  if (loading) return <LoadingState />
+  if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
+
+  const cols: Array<Column<GeraiRow>> = [
+    {
+      key: "name",
+      header: "Gerai",
+      wrap: true,
+      cell: (g) => (
+        <div className="flex max-w-64 min-w-0 flex-col">
+          <span className="font-medium break-words text-slate-950" title={g.name}>{g.name}</span>
+          <span className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</span>
+        </div>
+      ),
+    },
+    {
+      // One status column (three count columns pushed `Atur Diskon` off a 1280 px screen).
+      key: "status",
+      header: "Status layanan",
+      wrap: true,
+      cell: (g) => (
+        <div className="flex flex-wrap gap-1.5 tabular-nums">
+          <CauseBadges sesuai={g.sesuai} causes={g.causes} />
+          {g.margin_negatif > 0 ? <StatusBadge tone="danger">{g.margin_negatif} margin negatif</StatusBadge> : null}
+        </div>
+      ),
+    },
+    {
+      key: "total",
+      header: "Total layanan",
+      align: "right",
+      wide: true,
+      cell: (g) => <span className="tabular-nums text-muted-foreground">{g.total}</span>,
+    },
+    {
+      key: "act",
+      header: "Aksi",
+      align: "right",
+      cell: (g) => (
+        <LinkButton size="sm" variant="outline" to="/tarif/$tenantId" params={{ tenantId: g.id } as never}>
+          Atur Diskon
+        </LinkButton>
+      ),
+    },
+  ]
+
+  const metrics: Array<{ label: string; value: number; tone?: "warn"; icon: LucideIcon; to?: string }> = [
+    { icon: StoreIcon, label: "Gerai aktif", value: items.length },
+    { icon: CheckIcon, label: "Layanan sesuai", value: items.reduce((n, g) => n + g.sesuai, 0) },
+    { icon: ClockIcon, label: "Perlu ditindaklanjuti", value: data.work, tone: data.work ? "warn" : undefined, to: "/tarif?tab=permintaan" },
+    { icon: TrendingDownIcon, label: CAUSE_TILE.lebih_rendah, value: data.counts.lebih_rendah, tone: data.counts.lebih_rendah ? "warn" : undefined, to: "/tarif?tab=permintaan&sebab=lebih_rendah" },
+  ]
+
+  return (
+    <div className="flex flex-col gap-4 md:gap-5">
+      <MetricStrip items={metrics} />
+      <div className="@container hidden md:block">
+        <MetricGrid>
+          {metrics.map((m) => <MetricCard key={m.label} {...m} />)}
+        </MetricGrid>
+      </div>
+
+      <SectionCard icon={PercentIcon} title="Ringkasan Diskon per Gerai" description="Klik Atur Diskon untuk melihat perbandingan Master Mengantar, Margin Platform, dan Diskon Gerai per layanan." flush>
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
+          <div className="relative w-full md:max-w-xs">
+            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau slug gerai…" className="pl-9" aria-label="Cari gerai" />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status diskon">
+            {FILTER_TABS.map((f) => {
+              const on = filter === f.id
+              return (
+                <FilterChip key={f.id} active={on} onClick={() => setFilter(f.id)}>
+                  {f.label}
+                </FilterChip>
+              )
+            })}
+          </div>
+        </div>
+        <DataTableShell
+          bare
+          caption="Diskon per gerai"
+          columns={cols}
+          rows={paged.items}
+          rowKey={(g) => g.id}
+          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={(p) => setPageState({ key: pageKey, page: p })} itemLabel="gerai" /> : undefined}
+          empty={
+            <EmptyState
+              title={items.length === 0 ? "Belum ada gerai" : "Tidak ada gerai cocok"}
+              body={items.length === 0 ? "Aturan diskon dibuat otomatis saat pengajuan gerai disetujui." : "Ubah kata kunci atau filter status di atas."}
+              action={hasFilter ? <Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setFilter("semua") }}>Hapus Filter</Button> : undefined}
+            />
+          }
+          mobile={(g) => (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium text-slate-950">{g.name}</div>
+                  <div className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</div>
+                </div>
+                <LinkButton size="sm" variant="outline" to="/tarif/$tenantId" params={{ tenantId: g.id } as never}>
+                  Atur
+                </LinkButton>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-xs tabular-nums">
+                <CauseBadges sesuai={g.sesuai} causes={g.causes} />
+                {g.margin_negatif > 0 ? <StatusBadge tone="danger">{g.margin_negatif} margin negatif</StatusBadge> : null}
+              </div>
+            </div>
+          )}
+        />
+      </SectionCard>
+    </div>
+  )
+}

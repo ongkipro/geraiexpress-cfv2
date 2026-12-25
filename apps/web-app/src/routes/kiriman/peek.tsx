@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRightIcon } from "lucide-react"
 import { CourierLogo } from "../../components/admin/courier-logo"
+import { KeyValueList, KeyValueRow } from "../../components/admin/page"
 import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs"
@@ -110,8 +111,8 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                 <TabsTrigger value="riwayat">Riwayat</TabsTrigger>
               </TabsList>
               <TabsContent value="ringkasan" className="pt-2">
-                <dl className="flex flex-col divide-y text-sm">
-                  <Row label="Penerima">
+                <KeyValueList className="flex flex-col divide-y text-sm">
+                  <KeyValueRow label="Penerima">
                     {ready.recipient ? (
                       <>
                         <span className="font-medium">{ready.recipient.name ?? "—"}</span>
@@ -119,8 +120,8 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                         {ready.recipient.street_address ? <span className="block text-xs text-muted-foreground">{ready.recipient.street_address}{ready.recipient.subdistrict_name ? `, ${ready.recipient.subdistrict_name}` : ""}{ready.recipient.postal_code ? ` ${ready.recipient.postal_code}` : ""}</span> : null}
                       </>
                     ) : "Belum tercatat"}
-                  </Row>
-                  <Row label="Kurir & resi">
+                  </KeyValueRow>
+                  <KeyValueRow label="Kurir & resi">
                     <span className="inline-flex items-center justify-end gap-2">
                       <CourierLogo code={s.courier_code} name={courierLabel(s.courier_code)} decorative className="size-7 shrink-0 p-0.5" />
                       <span>
@@ -128,17 +129,17 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                         <span className="block font-mono text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
                       </span>
                     </span>
-                  </Row>
-                  {ready.quote ? <Row label="Berat ditagih"><span className="tabular-nums">{(billedGram(ready.quote) / 1000).toLocaleString("id-ID")} kg</span></Row> : null}
-                  <Row label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></Row>
-                  <Row label="Ongkir"><span className="tabular-nums">{rp(s.publish_shipping_idr)}</span></Row>
-                  {s.packing_addon_idr ? <Row label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></Row> : null}
-                  {s.counter_service_fee_idr ? <Row label="Biaya layanan loket"><span className="tabular-nums">{rp(s.counter_service_fee_idr)}</span></Row> : null}
-                  {s.promo_discount_idr ? <Row label="Promo"><span className="tabular-nums">−{rp(s.promo_discount_idr)}</span></Row> : null}
-                  {s.cod_fee_mode !== "none" ? <Row label="Ditagih kurir ke penerima"><span className="tabular-nums">{rp(s.cod_collection_total_idr)}</span></Row> : null}
-                  <Row label="Bayar di loket"><strong className="tabular-nums">{rp(s.counter_due_idr)}</strong></Row>
-                  {s.created_at ? <Row label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></Row> : null}
-                </dl>
+                  </KeyValueRow>
+                  {ready.quote ? <KeyValueRow label="Berat ditagih"><span className="tabular-nums">{(billedGram(ready.quote) / 1000).toLocaleString("id-ID")} kg</span></KeyValueRow> : null}
+                  <KeyValueRow label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></KeyValueRow>
+                  <KeyValueRow label="Ongkir"><span className="tabular-nums">{rp(s.publish_shipping_idr)}</span></KeyValueRow>
+                  {s.packing_addon_idr ? <KeyValueRow label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></KeyValueRow> : null}
+                  {s.counter_service_fee_idr ? <KeyValueRow label="Biaya layanan loket"><span className="tabular-nums">{rp(s.counter_service_fee_idr)}</span></KeyValueRow> : null}
+                  {s.promo_discount_idr ? <KeyValueRow label="Promo"><span className="tabular-nums">−{rp(s.promo_discount_idr)}</span></KeyValueRow> : null}
+                  {s.cod_fee_mode !== "none" ? <KeyValueRow label="Ditagih kurir ke penerima"><span className="tabular-nums">{rp(s.cod_collection_total_idr)}</span></KeyValueRow> : null}
+                  <KeyValueRow label="Bayar di loket"><strong className="tabular-nums">{rp(s.counter_due_idr)}</strong></KeyValueRow>
+                  {s.created_at ? <KeyValueRow label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></KeyValueRow> : null}
+                </KeyValueList>
               </TabsContent>
               <TabsContent value="riwayat" className="pt-3">
                 {ready.events.length === 0 ? (
@@ -167,14 +168,5 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
         </div>
       </SheetContent>
     </Sheet>
-  )
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4 py-2.5">
-      <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right break-words">{children}</dd>
-    </div>
   )
 }

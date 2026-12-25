@@ -60,8 +60,8 @@ infra/partner-relay/*
 | `apps/worker/src/do/gerai-vault/*` | 29 |
 | `apps/web-app/src/*` | 11 |
 | `apps/web-app/src/routes/*` | 16 |
-| `apps/web-app/src/routes/kasir/*` | 10 |
-| `apps/web-app/src/routes/kiriman/*` | 10 |
+| `apps/web-app/src/routes/kasir/*` | 17 |
+| `apps/web-app/src/routes/kiriman/*` | 11 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
 | `apps/web-app/src/components/*` | 9 |
 | `apps/web-app/src/print/*` | 3 |
@@ -273,7 +273,14 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 - [apps/web-app/src/routes/kasir](apps/web-app/src/routes/kasir): the counter; every screen a Kasir works in before a resi exists.
 - [apps/web-app/src/routes/kasir/index.tsx](apps/web-app/src/routes/kasir/index.tsx): `Kiriman Satuan`: sender, recipient, package, courier, then payment, print and WhatsApp proof on one screen.
+- [apps/web-app/src/routes/kasir/party-step.tsx](apps/web-app/src/routes/kasir/party-step.tsx): sender and recipient step, with WhatsApp check and recipient risk.
+- [apps/web-app/src/routes/kasir/scan-box.tsx](apps/web-app/src/routes/kasir/scan-box.tsx): claim of a Kirim dari Rumah code by scan or typing.
+- [apps/web-app/src/routes/kasir/issued-panel.tsx](apps/web-app/src/routes/kasir/issued-panel.tsx): the result after issuing, and the step bar.
+- [apps/web-app/src/routes/kasir/types.ts](apps/web-app/src/routes/kasir/types.ts): types and amount helpers of this screen.
 - [apps/web-app/src/routes/kasir/quote-panel.tsx](apps/web-app/src/routes/kasir/quote-panel.tsx): weight, COD and options form with the courier price table; shared with Cek Ongkir, and drops answers to a superseded quote.
+- [apps/web-app/src/routes/kasir/quote-model.ts](apps/web-app/src/routes/kasir/quote-model.ts): quote form state (`useQuoteForm`), types and the weight, pickup and packing rules.
+- [apps/web-app/src/routes/kasir/package-fields.tsx](apps/web-app/src/routes/kasir/package-fields.tsx): the package fields and packing choice.
+- [apps/web-app/src/routes/kasir/courier-results.tsx](apps/web-app/src/routes/kasir/courier-results.tsx): the courier price list, sortable.
 - [apps/web-app/src/routes/kasir/cek-cepat.tsx](apps/web-app/src/routes/kasir/cek-cepat.tsx): `Cek Ongkir`: calculator without an INV; a row opens Kiriman Satuan prefilled.
 - [apps/web-app/src/routes/kasir/cek-resi](apps/web-app/src/routes/kasir/cek-resi): `Cek Resi`: one search by INV, AWB or phone; another seller's AWB gets the courier's public page.
 - [apps/web-app/src/routes/kasir/multi](apps/web-app/src/routes/kasir/multi): `Paket Massal` setup: sender, courier, rows by hand or an Excel/CSV upload (≤ 200 rows); checking continues on the batch page.
@@ -286,6 +293,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/routes/kiriman](apps/web-app/src/routes/kiriman): shipment hub; `pickup`, `kendala` and `retur` are tabs of the list page.
 - [apps/web-app/src/routes/kiriman/index](apps/web-app/src/routes/kiriman/index): `Daftar Kiriman`: tabs with counts, search, filters, bulk bar, and the `Tandai Lunas` row action.
 - [apps/web-app/src/routes/kiriman/detail.tsx](apps/web-app/src/routes/kiriman/detail.tsx): `Detail Kiriman`: parties, payment and `Tandai Lunas`, status timeline, print, WhatsApp proof, COD payout, cancel; re-reads the INV after every action, and an unresolved outcome is never shown as success.
+- [apps/web-app/src/routes/kiriman/detail](apps/web-app/src/routes/kiriman/detail): its sections: `checkout.tsx` before the resi, `issued.tsx` after it, `progress.tsx`, `cod-payout.tsx`, `cancel.tsx`, `party-picker.tsx`.
 - [apps/web-app/src/routes/kiriman/peek.tsx](apps/web-app/src/routes/kiriman/peek.tsx), [apps/web-app/src/routes/kiriman/quick-peek.tsx](apps/web-app/src/routes/kiriman/quick-peek.tsx): read-only side panel for one INV (≥ 1024 px, DEC-276) from the list, Kendala and Meja Retur.
 - [apps/web-app/src/routes/kiriman/recent-inv.tsx](apps/web-app/src/routes/kiriman/recent-inv.tsx): warning that a parcel may already have an INV (entered twice); it never blocks the counter.
 - [apps/web-app/src/routes/kiriman/pickup](apps/web-app/src/routes/kiriman/pickup): `Pickup & Surat Jalan`: queue per courier, scan into the manifest, driver, handover (serah terima) with a signature or photo as bukti.
@@ -322,7 +330,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-owner/src/routes/index](apps/web-owner/src/routes/index): `Ringkasan` with the same kit as the gerai dashboard.
 - [apps/web-owner/src/routes/gerai](apps/web-owner/src/routes/gerai): Gerai list, detail and `pengajuan.tsx` (approve or reject an application), custom-hostname states in operator words.
 - [apps/web-owner/src/routes/pengawasan](apps/web-owner/src/routes/pengawasan): cross-tenant read-only search and COD risk radar.
-- [apps/web-owner/src/routes/tarif](apps/web-owner/src/routes/tarif): `Tarif & Kurir`: discount per gerai (`gerai.tsx`), request list, partner schedule, base discount monitor.
+- [apps/web-owner/src/routes/tarif](apps/web-owner/src/routes/tarif): `Tarif & Kurir`: discount per gerai (`gerai-list.tsx`, `gerai.tsx`), request list, partner schedule, base discount monitor.
 - [apps/web-owner/src/routes/sistem](apps/web-owner/src/routes/sistem): integration and relay health, Mengantar Partner config, audit log, admin access, company profile.
 - [apps/web-owner/src/routes/akun](apps/web-owner/src/routes/akun), [apps/web-owner/src/routes/masuk](apps/web-owner/src/routes/masuk), [apps/web-owner/src/routes/totp](apps/web-owner/src/routes/totp): own profile and security, sign-in, TOTP challenge (enrolment QR shown once).
 

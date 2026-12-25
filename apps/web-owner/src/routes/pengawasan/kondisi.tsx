@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { ActivityIcon, RefreshCwIcon } from "lucide-react"
 import { DataTableShell } from "@shared/components/admin/data-table"
-import { EmptyState, ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { EmptyState, ErrorState, FilterChip, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { formatDate, GeraiLink, HashTarget } from "../../components/page"
 import { conditionChips, CONDITION_FILTERS, matchesCondition, type Condition, type ConditionFilter } from "../../lib/conditions"
@@ -44,16 +44,9 @@ export function GeraiConditions({ ready }: { ready: boolean }) {
                 {CONDITION_FILTERS.map((f) => {
                   const active = filter === f.value
                   return (
-                    <Button
-                      key={f.value}
-                      type="button"
-                      variant="outline"
-                      aria-pressed={active}
-                      onClick={() => setFilter(f.value)}
-                      className={`h-11 md:h-9 ${active ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60" : ""}`}
-                    >
+                    <FilterChip key={f.value} active={active} size="default" onClick={() => setFilter(f.value)}>
                       {f.label} ({data.items.filter((c) => matchesCondition(c, f.value)).length.toLocaleString("id-ID")})
-                    </Button>
+                    </FilterChip>
                   )
                 })}
               </div>

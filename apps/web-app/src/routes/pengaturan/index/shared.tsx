@@ -7,6 +7,7 @@ import { Button } from "../../../components/ui/button"
 import { Card } from "../../../components/ui/card"
 import { Skeleton } from "../../../components/ui/skeleton"
 import { FormAlert } from "../../../components/auth/auth-card"
+import { PageHeader, StickyActionBar } from "../../../components/admin/page"
 import { isOwner, refreshCounterStatus, useWorkspace, type Workspace } from "../../../shell/workspace"
 import { api, ApiError } from "../../../lib/api"
 import { focusFirstInvalid } from "../../../lib/focus-invalid"
@@ -157,13 +158,7 @@ export function SettingsLayout({ title, description, actions, children }: { titl
         <Link to="/pengaturan" className="inline-flex h-11 w-fit items-center gap-1.5 rounded-xs pr-2 text-sm font-medium text-muted-foreground transition-colors hover:text-slate-950 active:text-primary lg:hidden">
           <ArrowLeftIcon aria-hidden className="size-4" /> Semua Pengaturan
         </Link>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
-            {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
-          </div>
-          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
-        </div>
+        <PageHeader title={title} description={description}>{actions}</PageHeader>
       </div>
       {children}
     </>
@@ -194,10 +189,7 @@ export function PengaturanIndexPage() {
   if (desktop) return <Navigate to={groups[0]!.items[0]!.to} replace />
   return (
     <div className="flex max-w-2xl flex-col gap-5 pb-24 md:pb-0">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">Pengaturan</h1>
-        <p className="text-sm text-muted-foreground">Kelola profil gerai, ekspedisi, label struk, domain situs gerai, dan integrasi API.</p>
-      </div>
+      <PageHeader title="Pengaturan" description="Kelola profil gerai, ekspedisi, label struk, domain situs gerai, dan integrasi API." />
       {groups.map((g) => (
         <section key={g.label} aria-labelledby={`g-${g.label}`} className="flex flex-col gap-2">
           <h2 id={`g-${g.label}`} className="px-1 text-xs font-medium text-muted-foreground">{g.label}</h2>
@@ -226,11 +218,11 @@ export function SaveBar({ dirty, pending, onCancel, onSave }: { dirty: boolean; 
   }, [dirty])
   if (!dirty) return null
   return (
-    <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-end gap-2 border-t bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-1px_2px_rgba(15,23,42,0.04)] md:sticky md:bottom-4 md:rounded-xl md:border md:border-slate-200 md:px-4 md:pb-3">
+    <StickyActionBar mode="always">
       <span className="mr-auto flex items-center gap-2 text-sm text-muted-foreground"><span aria-hidden className="size-2 rounded-full bg-warn" />Ada perubahan belum disimpan</span>
       <Button variant="outline" onClick={onCancel} disabled={pending}>Batal</Button>
       <Button onClick={onSave} disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>
-    </div>
+    </StickyActionBar>
   )
 }
 

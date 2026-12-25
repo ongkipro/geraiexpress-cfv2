@@ -318,7 +318,7 @@ export function ManifestPage() {
       ) : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard id="dipindai" icon={PackageCheckIcon} title={<>Dipindai ({b.items.length})</>}>
-          {b.items.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Belum ada paket.</p> : (
+          {b.items.length === 0 ? <EmptyState title="Belum ada paket." /> : (
             <ul className="divide-y">
               {b.items.map((i) => (
                 <li key={i.slug} className="flex flex-wrap items-center justify-between gap-2 py-2 text-base md:text-sm">

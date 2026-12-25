@@ -16,7 +16,7 @@ import { rawParam } from "../../../lib/utils"
 import { FORMAT_LABEL, fetchPrint, printPdf, PrintError, savedPdfFormat, type Format } from "../../../print/print"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { QuickPeek } from "../quick-peek"
-import { CheckboxField, SectionCard, TabStrip } from "../../../components/admin/page"
+import { CheckboxField, SectionCard, StickyActionBar, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 
 // `Cetak Resi Massal` (visual 07, DEC-225/229): filter by print status, courier and period, select up to 50 with a live
@@ -246,10 +246,10 @@ export function CetakMassalPage() {
           {skipped.map((x) => <li key={x.message}><span className="font-medium tabular-nums">{x.slugs.map((s) => `INV ${s.toUpperCase()}`).join(", ")}</span>: {x.message}</li>)}
         </ul>
       ) : null}
-      <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mt-4 md:border-0 md:bg-transparent md:p-0">
+      <StickyActionBar mode="responsive" className="justify-between gap-3 px-4 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <span className="text-base md:text-sm tabular-nums">{sel.size} / {MAX} dipilih</span>
         <Button size="lg" onClick={go} disabled={pending || (picked ?? saved) === null || sel.size === 0 || (anyReprint && reason.trim().length < 3)}>{pending ? "Menyiapkan…" : `Cetak (${sel.size})`}</Button>
-      </div>
+      </StickyActionBar>
     </div>
   )
 }

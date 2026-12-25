@@ -18,7 +18,7 @@ import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { BATCH_STATE, type BulkRow, type BulkView } from "./shared"
 import { BalanceAdvice } from "../../../components/balance-advice"
-import { CheckboxField, ChoiceGroup, Panel, ItemList, StatusBadge, type StatusTone } from "../../../components/admin/page"
+import { CheckboxField, ChoiceGroup, EmptyState, Panel, ItemList, StatusBadge, type StatusTone } from "../../../components/admin/page"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
 // totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (≤ 50 per PDF).
@@ -152,7 +152,7 @@ function ReadyList({ batch, rows, owner, editing, onEdit, onChange }: { batch: s
   }
   // One row is edited at a time: an unsaved change is never lost by opening another row, nor created at its old price.
   const open = rows.some((r) => r.row_no === editing) ? editing : null
-  if (!rows.length) return <p className="py-4 text-base md:text-sm text-muted-foreground">Belum ada baris yang siap.</p>
+  if (!rows.length) return <EmptyState title="Belum ada baris yang siap." />
   return (
     <ItemList>
       {rows.map((r) => (

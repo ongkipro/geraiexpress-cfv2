@@ -40,9 +40,9 @@ export function rememberOpsStatus(cacheKey: string, icon: OpsIcon) {
 }
 
 const TONE: Record<OpsTone, { icon: typeof ActivityIcon; className: string; badge: string }> = {
-  problem: { icon: TriangleAlertIcon, className: "text-rose-600 hover:text-rose-700", badge: "bg-danger" },
-  setup: { icon: ListTodoIcon, className: "text-amber-600 hover:text-amber-700", badge: "bg-warn" },
-  healthy: { icon: CircleCheckIcon, className: "text-emerald-600 hover:text-emerald-700", badge: "" },
+  problem: { icon: TriangleAlertIcon, className: "text-danger hover:text-danger/80", badge: "bg-danger" },
+  setup: { icon: ListTodoIcon, className: "text-warn hover:text-warn/80", badge: "bg-warn" },
+  healthy: { icon: CircleCheckIcon, className: "text-safe hover:text-safe/80", badge: "" },
   unknown: { icon: ActivityIcon, className: "text-slate-500 hover:text-slate-900", badge: "" },
 }
 
