@@ -212,9 +212,10 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   const kept = [...sShip].filter(([slug, s]) => !taken.has(slug) && !same(s, rShip.get(slug)!)).length
   if (kept) report.keptRestored.shipments = kept
 
-  // What a member put away after the restore point stays put away; both only hide while Mengantar still says the same.
+  // What a member put away after the restore point stays put away, and a ticket brought back stays back (`handled_at` is
+  // the snapshot's, also when empty); both only hide while Mengantar still says the same.
   for (const [slug, s] of sShip) if (s.return_closed_elsewhere_at != null) sql.exec("UPDATE shipments SET return_closed_elsewhere_at = ? WHERE slug = ? AND return_closed_elsewhere_at IS NULL", s.return_closed_elsewhere_at as number, slug)
-  for (const m of snap("mengantar_tickets")) if (m.handled_at != null) sql.exec("UPDATE mengantar_tickets SET handled_at = ? WHERE ticket_id = ? AND handled_at IS NULL", m.handled_at as number, m.ticket_id as string)
+  for (const m of snap("mengantar_tickets")) if (m.handled_at !== undefined) sql.exec("UPDATE mengantar_tickets SET handled_at = ? WHERE ticket_id = ?", m.handled_at as number | null, m.ticket_id as string)
 
   // 5. What the copied INVs refer to.
   const refs = (c: string) => new Set(invs.map((s) => text(s[c])).filter((v): v is string => !!v))

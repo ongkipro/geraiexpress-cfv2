@@ -931,7 +931,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {cancelNotice ? (
                 <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{cancelNotice}</p>
               ) : (
-                <ShipmentProgress returnElsewhere={d.return_elsewhere} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+                <ShipmentProgress returnElsewhere={d.return_elsewhere || (s.status === "provider_returned" && !!s.return_closed_elsewhere_at)} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
               )}
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
@@ -1389,7 +1389,7 @@ function SuratJalan({ slug, batch, canUndo, onUndone }: { slug: string; batch: s
         <ReasonForm
           title="Paket masih di gerai"
           label="Alasan paket masih di gerai (dicatat)"
-          hint="Hanya serah terima paket ini yang dibatalkan; paketnya kembali menunggu kurir."
+          hint="Hanya serah terima paket ini yang dibatalkan; paketnya kembali ke antrean Pickup. Status dan jadwal jemput di Mengantar tidak berubah."
           submitLabel="Ya, Batalkan Serah Terima"
           onSubmit={(reason) => api(`/shipments/${slug}/still-here`, { body: { reason } }).then(onUndone)}
           onCancel={() => setOpen(false)}

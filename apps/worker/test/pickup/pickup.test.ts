@@ -460,6 +460,17 @@ describe("DESK-09 Paket Masih di Gerai", () => {
     expect(((await (await post(`/pickup/${await openJt(t.cookie)}/scan`, t.cookie, { code: b!.awb })).json()) as Scan).data.scan.result).toBe("added")
   })
 
+  it("a courier webhook that is stored but not applied yet also comes first; news of another parcel does not matter", async () => {
+    const t = await checkoutGerai("masihantre")
+    const { invs: [a, b] } = await handed(t, 2)
+    await runInDurableObject(t.vault, (_i, st) =>
+      void st.storage.sql.exec("INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES ('w1', '1', ?1, ?1, ?2, 'received')", Date.now(), JSON.stringify({ cnote_no: a!.awb, status_category: "PICKED UP", status: "PICKED UP" })))
+    expect(await undo(t, a!.slug)).toEqual({ status: 409, code: "COURIER_NEWS_PENDING" })
+    expect((await undo(t, b!.slug)).status).toBe(200)
+    expect(await t.vault.applyWebhook(t.tenantId, "w1")).toMatchObject({ ok: true, value: { state: "applied", status: "in_transit" } })
+    expect(await undo(t, a!.slug)).toEqual({ status: 409, code: "COURIER_HAS_IT" })
+  })
+
   it("the customer page and the claim clock forget the handover that did not happen", async () => {
     const t = await checkoutGerai("masihlacak")
     const { invs: [a, b] } = await handed(t, 2)

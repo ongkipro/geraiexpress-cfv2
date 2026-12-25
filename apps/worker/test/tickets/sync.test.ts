@@ -458,6 +458,8 @@ describe("TIKET-12 Tidak Perlu Dibalas", () => {
     const done = (await json<ListBody>(await appGet("/tickets?tab=selesai", t.cookie))).data
     expect(done.items).toMatchObject([{ ticketId: "TK0000001", status: "Replied", handled: true }])
     expect(done.counts).toEqual({ perlu_dibalas: 0, diproses: 0, selesai: 1, semua: 1 })
+    // The time of the answer that was read is kept, not the time of the press: an answer from that same second still counts.
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT handled_at FROM mengantar_tickets").one())).toEqual({ handled_at: at })
     // Mengantar still waits, so the background walk goes on and finds the next answer.
     expect(await ticketTimer(t)).not.toBeNull()
     // Other news of the ticket is no answer.
