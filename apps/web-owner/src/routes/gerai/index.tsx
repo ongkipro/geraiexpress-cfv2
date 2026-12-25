@@ -13,17 +13,18 @@ import { dayText, dirChips, volumeText, type DirStatus } from "../../lib/directo
 import { sellerLine, type SellerState } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
 
+type Decision = "ditolak" | "semua"
 type Tab = "pengajuan" | "direktori" | "domain"
 /** `GET /gerai` returns at most this many rows, newest first. */
 const DIR_LIMIT = 200
 const nf = new Intl.NumberFormat("id-ID")
 
-interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; state: string }
+interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; decided_at: number | null; decision_reason: string | null; state: string }
 interface GeraiItem extends SellerState { id: string; slug: string; name: string; status: string; masking_enabled: number; approved_at: number | null; returns: ReturnRate; paket_7h: number | null; paket_7h_sebelumnya: number | null; terakhir_kirim: string | null; baru: boolean; demo?: boolean }
 interface Summary { pending: number; active: number; suspended: number; onboarding: number; statuses: Record<DirStatus, number> }
 
 export function GeraiPage() {
-  const { tab, status, sort } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume" }
+  const { tab, status, sort, keputusan } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision }
   const navigate = useNavigate()
   const router = useRouter()
   const current: Tab = tab ?? "pengajuan"
@@ -62,16 +63,46 @@ export function GeraiPage() {
           </TabsList>
         </div>
       </Tabs>
-      {current === "pengajuan" ? <Applications refreshTick={refreshTick} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
+      {current === "pengajuan" ? <Applications refreshTick={refreshTick} decision={keputusan} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
     </div>
   )
 }
 
-function Applications({ refreshTick }: { refreshTick: number }) {
-  const { data, error, loading, reload } = useApi<{ items: AppItem[] }>("/gerai/applications")
+const DECISIONS: Array<{ value?: Decision; label: string }> = [{ label: "Perlu ditinjau" }, { value: "ditolak", label: "Ditolak" }, { value: "semua", label: "Semua" }]
+const DECIDED: Record<string, { tone: "safe" | "danger" | "warn"; label: string }> = { approved: { tone: "safe", label: "Disetujui" }, rejected: { tone: "danger", label: "Ditolak" }, submitted: { tone: "warn", label: "Menunggu ditinjau" } }
+
+/** What was decided, when and why. */
+function DecisionText({ a }: { a: AppItem }) {
+  const d = DECIDED[a.state]
+  return (
+    <span className="flex flex-col items-start gap-1 whitespace-normal">
+      <StatusBadge tone={d?.tone ?? "muted"}>{d?.label ?? "Status lain"}</StatusBadge>
+      {a.decided_at ? <span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.decided_at)}</span> : null}
+      {a.decision_reason ? <span className="max-w-sm break-words text-sm">{a.decision_reason}</span> : null}
+    </span>
+  )
+}
+
+/** An approved application is a gerai now; every other one opens its own detail. */
+function ApplicationName({ a, className }: { a: AppItem; className: string }) {
+  return a.state === "approved" ? (
+    <Link to="/gerai/$slug" params={{ slug: a.slug }} className={className}>{a.business_name}</Link>
+  ) : (
+    <Link to="/gerai/pengajuan/$id" params={{ id: a.id }} className={className}>{a.business_name}</Link>
+  )
+}
+
+function Applications({ refreshTick, decision }: { refreshTick: number; decision?: Decision }) {
+  const navigate = useNavigate()
+  const { data, error, loading, reload } = useApi<{ items: AppItem[] }>(`/gerai/applications${decision ? `?state=${decision === "ditolak" ? "rejected" : "all"}` : ""}`)
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
-    <SectionCard icon={HourglassIcon} title="Menunggu ditinjau" description="Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar." flush>
+    <SectionCard icon={HourglassIcon} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar."} flush>
+      <div role="group" aria-label="Saring pengajuan" className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3 md:px-5">
+        {DECISIONS.map((d) => (
+          <Button key={d.label} type="button" variant={d.value === decision ? "default" : "outline"} aria-pressed={d.value === decision} className="h-11 md:h-9" onClick={() => void navigate({ to: "/gerai", search: { tab: "pengajuan", keputusan: d.value } })}>{d.label}</Button>
+        ))}
+      </div>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>
       ) : error ? (
@@ -79,30 +110,30 @@ function Applications({ refreshTick }: { refreshTick: number }) {
       ) : (
         <DataTableShell
           bare
-          caption="Pengajuan gerai menunggu ditinjau"
+          caption={decision ? "Pengajuan gerai" : "Pengajuan gerai menunggu ditinjau"}
           rows={data?.items ?? []}
           rowKey={(a) => a.id}
-          empty={<EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada pengajuan yang perlu ditinjau" body="Gerai baru langsung aktif dan tampil di Direktori Gerai." />}
+          empty={
+            decision ? (
+              <EmptyState title={decision === "ditolak" ? "Belum ada pengajuan yang ditolak." : "Belum ada pengajuan."} body="Keputusan tampil di sini beserta alasannya." />
+            ) : (
+              <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada pengajuan yang perlu ditinjau" body="Gerai baru langsung aktif dan tampil di Direktori Gerai." />
+            )
+          }
           columns={[
-            {
-              key: "name",
-              header: "Gerai",
-              cell: (a) => (
-                <Link to="/gerai/pengajuan/$id" params={{ id: a.id }} className="font-medium text-primary underline-offset-4 hover:underline">
-                  {a.business_name}
-                </Link>
-              ),
-            },
+            { key: "name", header: "Gerai", cell: (a) => <ApplicationName a={a} className="font-medium text-primary underline-offset-4 hover:underline" /> },
             { key: "slug", header: "Alamat gerai", cell: (a) => <span className="font-mono text-xs">{geraiHost(a.slug)}</span> },
-            { key: "area", header: "Wilayah titik jemput", cell: (a) => a.area ?? "—" },
+            ...(decision ? [{ key: "keputusan", header: "Keputusan", cell: (a: AppItem) => <DecisionText a={a} /> }] : []),
+            { key: "area", header: "Wilayah titik jemput", wide: Boolean(decision), cell: (a) => a.area ?? "—" },
             { key: "submitted", header: "Diajukan", cell: (a) => <span className="text-muted-foreground tabular-nums">{formatDate(a.submitted_at)}</span> },
           ]}
           mobile={(a) => (
-            <Link to="/gerai/pengajuan/$id" params={{ id: a.id }} className="flex min-h-11 flex-col justify-center gap-0.5">
-              <span className="font-medium text-primary">{a.business_name}</span>
+            <div className="flex flex-col gap-0.5">
+              <ApplicationName a={a} className="flex min-h-11 items-center font-medium text-primary" />
               <span className="text-xs text-muted-foreground">{geraiHost(a.slug)}</span>
               <span className="text-xs text-muted-foreground tabular-nums">{a.area ? `${a.area} · ` : ""}{formatDate(a.submitted_at)}</span>
-            </Link>
+              {decision ? <DecisionText a={a} /> : null}
+            </div>
           )}
         />
       )}

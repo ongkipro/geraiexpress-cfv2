@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
+import { LinkButton } from "@shared/components/admin/link-button"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
@@ -12,6 +13,7 @@ import { bpsText, CAUSE_TILE, recheckText, type CauseCounts, type DiscountCause 
 import { dayText, volumeText } from "../../lib/directory"
 import { errorHint, KYC } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
+import { OwnerContact } from "./pemilik"
 
 interface DiscountRule {
   service_code: string
@@ -179,6 +181,7 @@ export function GeraiDetailPage() {
         <Button variant="outline" render={<Link to="/gerai" search={{ tab: "direktori" }} />}>
           <ArrowLeftIcon aria-hidden /> Direktori
         </Button>
+        <LinkButton variant="outline" to="/sistem" search={{ tab: "audit", gerai: data.slug } as never}>Riwayat perubahan</LinkButton>
         {data.demo ? <StatusBadge tone="primary">Demo</StatusBadge> : null}
         {data.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}
@@ -260,7 +263,10 @@ export function GeraiDetailPage() {
           </ul>
         </SectionCard>
       </div>
-      <TicketCounts slug={data.slug} />
+      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-2">
+        <TicketCounts slug={data.slug} />
+        <OwnerContact key={data.slug} slug={data.slug} />
+      </div>
       <SectionCard
         icon={PercentIcon} title="Diskon Ekspedisi Mengantar"
         description={
