@@ -20,6 +20,8 @@ export interface FinanceView {
   /** Every open Selisih; `discrepancies` holds the newest 100 of them. */
   discrepancyCount: number
   reserve: ReserveRow[]
+  /** COD paid out to senders minus reversals, today (WIB); null = neither happened today. Never part of `counterToday`. */
+  codPaidOutToday: { tunai: number; transfer: number } | null
   shifts: Array<{ id: string; opened_at: number; closed_at: number | null; variance_idr: number | null; expected_cash_idr: number | null; counted_cash_idr: number | null; state: string }>
 }
 
@@ -31,6 +33,15 @@ export const CASH_PROFIT_SQL = `CASE WHEN s.counter_payment_status IN ('paid','n
          WHEN s.cod_fee_mode != 'none' AND s.reconciled_provider_cod_credit_idr IS NOT NULL THEN s.reconciled_provider_cod_credit_idr - s.sender_cod_payable_idr + s.packing_addon_idr + COALESCE(s.counter_service_fee_idr, 0) - COALESCE(s.promo_discount_idr, 0)
     END END`
 
+/** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. */
+export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost')"
+/** A returned or lost COD INV without a COD credit: its Laba Kas is not waiting for a reconciliation. */
+export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND ${COD_LOST_STATUS_SQL})`
+
+/** `Utang COD ke pengirim`: one rule for the figure and its list (`payableRows`). */
+export const PAYABLE_WHERE = `s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.status != 'cancelled'
+    AND (s.status = 'delivered' OR s.reconciled_provider_cod_credit_idr IS NOT NULL) AND s.sender_cod_payable_idr > COALESCE(s.sender_cod_paid_idr, 0)`
+
 /**
  * `period` moves the profit summary only; balance, reserve, COD waiting, debt to senders and Selisih are the state at
  * `now`. API v1 and MCP pass no period: they stay on the last 30 days.
@@ -40,14 +51,23 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
   const st = sql.exec<{ last_error: string | null }>("SELECT last_error FROM finance_sync_state WHERE id = 1").toArray()[0]
   const res = reserveOf(sql)
   const reserve = res.total
-  const codWaiting = sql.exec<{ c: number; s: number }>("SELECT COUNT(*) AS c, SUM(expected_provider_cod_credit_idr) AS s FROM shipments WHERE cod_fee_mode != 'none' AND dispatch_state = 'issued' AND reconciled_provider_cod_credit_idr IS NULL AND status NOT IN ('cancelled','lost','rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender')").one()
+  const codWaiting = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(s.expected_provider_cod_credit_idr) AS s FROM shipments s WHERE s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.status != 'cancelled' AND NOT ${COD_LOST_STATUS_SQL}`).one()
   const today = resolvePreset("today", now)
   const counter = { tunai: 0, qris: 0, transfer: 0 }
   for (const r of sql.exec<{ method: string; total: number }>("SELECT method, SUM(CASE WHEN event = 'mark_paid' THEN amount_idr WHEN event = 'void_payment' THEN -amount_idr ELSE 0 END) AS total FROM counter_receipts WHERE created_at >= ? AND created_at < ? GROUP BY method", today.fromMs, today.toMs)) {
     if (r.method in counter) counter[r.method as keyof typeof counter] = n(r.total)
   }
+  const paidOut = sql
+    .exec<{ c: number; tunai: number | null; transfer: number | null }>(
+      `SELECT COUNT(*) AS c, SUM(CASE WHEN method = 'tunai' THEN v END) AS tunai, SUM(CASE WHEN method = 'transfer' THEN v END) AS transfer
+       FROM (SELECT method, CASE WHEN event = 'sender_cod_payout' THEN amount_idr ELSE -amount_idr END AS v FROM counter_receipts
+             WHERE event IN ('sender_cod_payout','void_sender_payout') AND created_at >= ? AND created_at < ?)`,
+      today.fromMs,
+      today.toMs,
+    )
+    .one()
   const hold = sql.exec<{ c: number; s: number }>("SELECT COUNT(*) AS c, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr, 0) + COALESCE(s.insurance_fee_idr, 0)) AS s FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.dispatch_state = 'provider_unpaid_hold'").one()
-  const payable = n(sql.exec<{ s: number }>("SELECT SUM(sender_cod_payable_idr - COALESCE(sender_cod_paid_idr, 0)) AS s FROM shipments WHERE cod_fee_mode != 'none' AND dispatch_state = 'issued' AND status != 'cancelled' AND (status = 'delivered' OR reconciled_provider_cod_credit_idr IS NOT NULL) AND sender_cod_payable_idr > COALESCE(sender_cod_paid_idr, 0)").one().s)
+  const payable = n(sql.exec<{ s: number }>(`SELECT SUM(s.sender_cod_payable_idr - COALESCE(s.sender_cod_paid_idr, 0)) AS s FROM shipments s WHERE ${PAYABLE_WHERE}`).one().s)
   const profit = sql
     .exec<{ est: number; cash: number }>(
       `SELECT SUM(q.estimated_margin_idr) AS est, SUM(${CASH_PROFIT_SQL}) AS cash FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
@@ -75,6 +95,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
       .toArray(),
     discrepancyCount: sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM finance_discrepancies WHERE resolved_at IS NULL").one().c,
     reserve: res.rows,
+    codPaidOutToday: paidOut.c ? { tunai: n(paidOut.tunai), transfer: n(paidOut.transfer) } : null,
     shifts: sql.exec<FinanceView["shifts"][number]>("SELECT id, opened_at, closed_at, variance_idr, expected_cash_idr, counted_cash_idr, state FROM cashier_shifts ORDER BY opened_at DESC LIMIT 30").toArray(),
   }
 }
