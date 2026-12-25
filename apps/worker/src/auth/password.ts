@@ -1,5 +1,7 @@
 // PBKDF2-SHA256, 100,000 iterations, 16-byte random salt, plus server pepper (spec 05 §2.1). Format:
 // "pbkdf2-sha256$<iterations>$<salt b64url>$<hash b64url>". The iteration count is stored so it can be raised later.
+import { COMMON_PASSWORDS } from "./common-passwords"
+
 const te = new TextEncoder()
 export const PBKDF2_ITERATIONS = 100_000
 export const PASSWORD_MIN = 8
@@ -36,7 +38,12 @@ export function passwordProblem(password: string, email?: string): string | null
   if (email && password.toLowerCase().includes(email.split("@")[0]!.toLowerCase()) && email.split("@")[0]!.length >= 4) {
     return "Kata sandi jangan memuat alamat email Anda."
   }
-  if (/^(.)\1+$/.test(password) || /^(12345678|password|katasandi|qwertyui)/i.test(password)) return "Kata sandi terlalu mudah ditebak."
+  // Without case, spaces and symbols: "Gerai Express 2026!" is still the brand name.
+  const plain = password.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+  if (/geraiexpress|geraimitra|mengantar/.test(plain)) return "Kata sandi jangan memuat nama GeraiExpress, GeraiMitra, atau Mengantar."
+  // A common word stays easy to guess with up to six digits around it ("rahasia123").
+  const word = plain.replace(/^\d{1,6}(?=\D)/, "").replace(/(?<=\D)\d{1,6}$/, "")
+  if (!password.trim() || /^(.)\1+$/.test(password) || /^(12345678|password|katasandi|qwertyui)/i.test(password) || COMMON_PASSWORDS.has(plain) || COMMON_PASSWORDS.has(word)) return "Kata sandi terlalu mudah ditebak."
   return null
 }
 
