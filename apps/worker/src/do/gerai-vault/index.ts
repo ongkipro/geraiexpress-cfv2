@@ -17,7 +17,7 @@ import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
 import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
-import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
+import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
@@ -89,6 +89,7 @@ import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
 import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -772,56 +773,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async addNotification(tenantId: string, n: { kind: NotificationKind; audience: "all" | "owner"; title: string; body?: string | null; link?: string | null; dedupeKey?: string }, now: number = Date.now()): Promise<VaultResult<string>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const id = n.dedupeKey ? `d:${n.dedupeKey}`.slice(0, 120) : crypto.randomUUID()
-    this.ctx.storage.sql.exec(
-      "INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
-      id,
-      tenantId,
-      n.kind,
-      n.audience,
-      n.title.slice(0, 160),
-      n.body?.slice(0, 500) ?? null,
-      safeLink(n.link),
-      now,
-    )
-    // Keep the table bounded: 90 days. A `waiting:*` item (one per kind) is open work: only `settleWaiting` removes it.
-    this.ctx.storage.sql.exec("DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE created_at < ? AND id NOT LIKE 'waiting:%')", now - 90 * 24 * 3600_000)
-    this.ctx.storage.sql.exec("DELETE FROM notifications WHERE created_at < ? AND id NOT LIKE 'waiting:%'", now - 90 * 24 * 3600_000)
-    return { ok: true, value: id }
+    return { ok: true, value: addNotification(this.ctx.storage.sql, tenantId, n, now) }
   }
 
-  /** Newest first for one user; owner-only items are excluded for cashiers at the source. */
   async listNotifications(tenantId: string, viewer: { userId: string; role: "gerai_admin" | "cashier" }, limit = 100): Promise<VaultResult<{ items: NotificationItem[]; unread: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const audience = viewer.role === "gerai_admin" ? "('all','owner')" : "('all')"
-    const rows = this.ctx.storage.sql
-      .exec<{ id: string; kind: NotificationKind; title: string; body: string | null; link: string | null; created_at: number; read_at: number | null }>(
-        `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at FROM notifications n
-         LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ?
-         WHERE n.audience IN ${audience} ORDER BY n.created_at DESC LIMIT ?`,
-        viewer.userId,
-        Math.min(200, Math.max(1, limit)),
-      )
-      .toArray()
-    const unread = this.ctx.storage.sql
-      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ? WHERE n.audience IN ${audience} AND r.read_at IS NULL`, viewer.userId)
-      .one().n
-    return { ok: true, value: { items: rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, link: r.link, createdAt: r.created_at, readAt: r.read_at })), unread } }
+    return { ok: true, value: listNotifications(this.ctx.storage.sql, viewer, limit) }
   }
 
-  /** Marks the given ids (or all visible ones) read for this user only. */
   async markNotificationsRead(tenantId: string, viewer: { userId: string; role: "gerai_admin" | "cashier" }, ids: string[] | "all", now: number = Date.now()): Promise<VaultResult<number>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const audience = viewer.role === "gerai_admin" ? "('all','owner')" : "('all')"
-    let n = 0
-    this.ctx.storage.transactionSync(() => {
-      const visible = this.ctx.storage.sql.exec<{ id: string }>(`SELECT id FROM notifications WHERE audience IN ${audience}`).toArray().map((r) => r.id)
-      const target = ids === "all" ? visible : ids.filter((id) => visible.includes(id))
-      for (const id of target) n += this.ctx.storage.sql.exec("INSERT INTO notification_reads (notification_id, user_id, read_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING notification_id", id, viewer.userId, now).toArray().length
-    })
-    return { ok: true, value: n }
+    return { ok: true, value: markNotificationsRead(this.ctx.storage, viewer, ids, now) }
   }
 
   // ---- Discount verification (TASK-207) -----------------------------------------------------------------------------
