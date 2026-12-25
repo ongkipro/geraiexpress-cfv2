@@ -913,6 +913,10 @@ describe("review of 2026-12-25: a claim is refused, paid and followed only on ce
     expect(await state(t, "zzxxzz4")).toEqual({ hilang: ["rejected", null] })
     await refund(t, "telat3", "JX0000030002")
     expect(await state(t, "zzxxzz4")).toEqual({ hilang: ["paid", "telat3"] })
+    // A paid claim no longer says that it was given up; the owner's own words stay.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'rejected', paid_invoice_id = NULL, note = 'Tidak diklaim. Resi basah' WHERE shipment_slug = 'zzxxzz4'"))
+    await refund(t, "telat3", "JX0000030002")
+    expect([await claimRow(t, "zzxxzz3", "hilang"), await claimRow(t, "zzxxzz4", "hilang")]).toMatchObject([{ status: "paid", note: null }, { status: "paid", note: "Resi basah" }])
     // Without a refund the window still counts.
     expect(await code(await claim(t, "zzxxzz5", "hilang"))).toEqual({ status: 409, code: "CLAIM_EXPIRED" })
     expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => r.slug)).toEqual(["zzxxzz5"])

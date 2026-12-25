@@ -45,7 +45,7 @@ const DECISION: Record<Decision, { title: string; confirm: string; done: string;
   approved: { title: "Tandai klaim disetujui?", confirm: "Ya, Disetujui", done: "Klaim disetujui.", text: (inv) => `Status klaim ${inv} akan dicatat sebagai Disetujui.` },
   rejected: { title: "Tandai klaim ditolak?", confirm: "Ya, Ditolak", done: "Klaim ditolak.", text: (inv) => `Status klaim ${inv} akan dicatat sebagai Ditolak.` },
   paid: { title: "Tandai klaim sudah dibayar?", confirm: "Ya, Sudah Dibayar", done: "Klaim ditandai sudah dibayar.", text: (inv) => `Catat bahwa ganti rugi ${inv} sudah diterima di saldo Mengantar. Catatan ini tidak mengubah saldo.` },
-  closed: { title: "Tutup tanpa klaim?", confirm: "Ya, Tutup", done: "Kiriman ditutup dan dicatat tidak diklaim.", text: (inv, late) => `Batas waktu klaim ${inv} ${late ? "sudah" : "mungkin sudah"} lewat. Kiriman ini dicatat Tidak diklaim dan keluar dari Bisa Klaim.` },
+  closed: { title: "Tutup tanpa klaim?", confirm: "Ya, Tutup", done: "Kiriman sudah keluar dari Bisa Klaim.", text: (inv, late) => `Batas waktu klaim ${inv} ${late ? "sudah" : "mungkin sudah"} lewat. Kiriman ini dicatat Tidak diklaim dan keluar dari Bisa Klaim.` },
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) : "—")
 

@@ -48,7 +48,7 @@ Query parameters sent by the SDK (`packages/mengantar-sdk/src/public/client.ts`)
 | **`typeWithdraw`** | **Observed** (live prod `/invoices`) | Seller balance withdrawal to bank (`statusCleared`, positive raw `amount` debiting balance). | Normalize `amount_idr = -|amount|`; record payout in mirror & update `synced_balance_idr`. |
 | `typeCorrection`, `typeDeduction`, `typeMismatchM/P`, `typeAddBalanceCredit`, `typeWithdrawal`, `typeWithdrawApi`, or **any unknown `type`** | *Bundle-derived / Open-ended* | Additional adjustment or future provider types. | Never drop unknown types: persist verbatim in `mengantar_invoice_mirror` and surface unlinked/unrecognized rows in the **`Selisih Sync`** review tab. |
 
-**Findings follow the invoice.** Each read of an invoice replaces its open `Selisih` rows by what it finds now: a row whose order was linked since, that moved to another INV, or whose invoice failed goes away. A row the owner closed stays closed. `balance_gap` rows belong to the running-balance check (§4).
+**Findings follow the invoice.** Each read of an invoice replaces its open `Selisih` rows by what it finds now: a row whose order was linked since, that moved to another INV, or whose invoice failed or expired (nothing was debited or credited) goes away. A row of an unknown type stays. A row the owner closed stays closed. `balance_gap` rows belong to the running-balance check (§4).
 
 ---
 

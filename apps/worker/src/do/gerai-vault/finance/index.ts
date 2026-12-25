@@ -180,9 +180,10 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
     )
   })
   // What this read finds. A finding of an earlier read that no longer holds (linked since, moved to another INV, failed)
-  // goes away; one the owner closed stays closed.
+  // goes away; one the owner closed stays closed. A failed or expired invoice moved nothing, so nothing has to be matched.
   const found: string[] = []
   const finding = (kind: string, slug: string | null, expected: number | null, actual: number | null, detail: string): void => {
+    if (kind !== "unknown_type" && (status === "statusFailed" || status === "statusExpired")) return
     found.push(`${kind} ${slug ?? ""}`)
     flag(sql, id, kind, slug, expected, actual, detail, now)
   }

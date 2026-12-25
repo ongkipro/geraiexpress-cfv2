@@ -412,6 +412,23 @@ describe("a finding lasts as long as the invoice says so (F6)", () => {
     expect([await found(t, "adj"), await weight(t)]).toEqual([[{ kind: "adjustment", slug: y.slug, open: 0 }], []])
   })
 
+  it("an unknown order needs matching only while the invoice can still move money: failed or expired leaves nothing open", async () => {
+    const t = await checkoutGerai("selisihgagal")
+    const cases = [
+      { _id: "batch", type: "typePayment", amount: 1, description: "Payment for Non-COD batch B-1", subItems: [{ cnote_no: "JX0000000009", amount: -1 }] },
+      { _id: "retur", type: "typePayment", amount: 1, description: "Payment for returned order JX0000000009" },
+      { _id: "cod", type: "typeReconciliation", amount: 1, subItems: [{ cnote_no: "JX0000000009", amount: 1 }] },
+      { _id: "klaim", type: "typeRefund", amount: -1, description: "Claim approved for damaged or lost order JX0000000009" },
+    ]
+    for (const c of cases)
+      for (const status of ["statusFailed", "statusExpired"]) {
+        await read(t, { ...c, status: "statusPending" })
+        expect([c._id, (await found(t, c._id)).map((f) => f.kind)]).toEqual([c._id, ["unmatched"]])
+        await read(t, { ...c, status })
+        expect([c._id, status, await found(t, c._id)]).toEqual([c._id, status, []])
+      }
+  })
+
   it("siblings: a line that links while another stays unknown, and a debit that now equals the estimate", async () => {
     const t = await checkoutGerai("selisihbaris")
     const x = await inv(t)

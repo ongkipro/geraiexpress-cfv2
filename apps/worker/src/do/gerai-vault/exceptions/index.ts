@@ -475,14 +475,17 @@ export function syncClaimsFromTickets(sql: SqlStorage, now: number): ClaimMove[]
 /**
  * A Mengantar `typeRefund` linked to an INV pays one claim of it (spec 09 §2.2), whatever the local state: the refund is
  * the stronger evidence, also for a draft, an expired one, or, when nothing else is there, one that was rejected or given
- * up. A claim the owner marked paid by hand gets the invoice. That claim comes first. An INV a refund already settled gets no second paid claim, not from the same invoice read
- * again and not from another one (a split refund). The sync calls it only for a refund of kind `claim` (`refundKind`).
+ * up (its note `Tidak diklaim` goes, it is no longer true). A claim the owner marked paid by hand gets the invoice. That
+ * claim comes first. An INV a refund already settled gets no second paid claim, not from the same invoice read again and
+ * not from another one (a split refund). The sync calls it only for a refund of kind `claim` (`refundKind`).
  */
 export function markClaimPaid(sql: SqlStorage, slug: string, invoiceId: string, now: number): number {
   if (sql.exec("SELECT 1 FROM shipment_claims WHERE shipment_slug = ? AND status = 'paid' AND paid_invoice_id IS NOT NULL", slug).toArray().length) return 0
   return sql
     .exec(
-      `UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ? WHERE id = (
+      `UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ?,
+         note = CASE WHEN status = 'rejected' AND note = '${NOT_CLAIMED}' THEN NULL WHEN status = 'rejected' AND note LIKE '${NOT_CLAIMED}. %' THEN SUBSTR(note, ${NOT_CLAIMED.length + 3}) ELSE note END
+       WHERE id = (
          SELECT id FROM shipment_claims WHERE shipment_slug = ? AND (status IN ('approved','submitted','draft','expired','rejected') OR (status = 'paid' AND paid_invoice_id IS NULL))
          ORDER BY CASE status WHEN 'paid' THEN 0 WHEN 'approved' THEN 1 WHEN 'submitted' THEN 2 WHEN 'rejected' THEN 4 ELSE 3 END, created_at DESC, id DESC LIMIT 1) RETURNING id`,
       invoiceId,
