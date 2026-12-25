@@ -3,7 +3,7 @@
 import { env } from "cloudflare:workers"
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { PartnerClient } from "@gx/mengantar-sdk"
+import { PartnerClient, partnerSignature } from "@gx/mengantar-sdk"
 import { sha256Hex } from "../../src/crypto"
 import { decryptString } from "../../src/crypto/aead"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
@@ -478,17 +478,19 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
   })
 
   it("a stray line break around a deploy secret never reaches the signature", async () => {
-    const seen: string[] = []
+    const seen: Array<{ signature: string | null; expected: string }> = []
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
-      seen.push(new Headers(init?.headers).get("partner-id") ?? "")
+      const h = new Headers(init?.headers)
+      seen.push({ signature: h.get("signature"), expected: await partnerSignature({ method: "POST", path: "/api/partner/v1/sellers/list", body: String(init?.body), timestamp: h.get("timestamp")!, secret: "rahasia" }) })
       return Response.json({ success: true, data: { sellers: [], total: 0 } })
     })
     try {
-      await (await resolvePartnerClient({ ...env, MENGANTAR_PARTNER_ORIGIN: "https://partner.invalid", MENGANTAR_PARTNER_ID: "pid\n", MENGANTAR_PARTNER_SECRET: "rahasia\n" } as unknown as Env)).list()
+      await (await resolvePartnerClient({ ...env, MENGANTAR_PARTNER_ORIGIN: "https://partner.invalid", MENGANTAR_PARTNER_SECRET: "rahasia\n" } as unknown as Env)).list()
     } finally {
       fetchSpy.mockRestore()
     }
-    expect(seen).toEqual(["pid"])
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.signature).toBe(seen[0]!.expected)
   })
 
   it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {
