@@ -93,7 +93,8 @@ counts as "already here". Everybody else adds the CNAME and nothing more.
   found yet. The page shows the record, with the reason, in the DNS table (remedy `owner_txt`).
 
 Every write after a Cloudflare call is bound to the registration that was read (host, gerai, `created_at`, Cloudflare id):
-a name purged and registered again meanwhile is never touched by the older answer.
+a name purged and registered again meanwhile is never touched by the older answer. A removal, and `Periksa Lagi`, also skip
+a name that another gerai registered since the caller listed it.
 
 The owner is told in the app (vault notification with a fixed id per event, link `/pengaturan/mini-site`): when an
 active host becomes `moved`, with the last day to restore the DNS (`releaseAt`, the reaper run that would release it),

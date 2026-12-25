@@ -7,7 +7,7 @@ import { hostCache } from "../../src/host/lookup"
 import { probeSignature } from "../../src/host/classify"
 import { mayPointHere, mockDns, dnsClient } from "../../src/hostnames/dns"
 import { CfError, mockCf, saasClient, type SaasClient } from "../../src/hostnames/cloudflare"
-import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, purgeHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, requestDomain, type DomainRow } from "../../src/hostnames/service"
+import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, purgeDomain, purgeHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, requestDomain, type DomainRow } from "../../src/hostnames/service"
 import { appGet, appPost, seedConnected } from "../webhooks/helpers"
 import { checkoutGerai } from "../dispatch/helpers"
 
@@ -394,6 +394,24 @@ describe("custom domain lifecycle", () => {
       }
     })
 
+    it("a TXT found by one check is not lost to a slower check that read before it was there", async () => {
+      const t = await pro("cdsusul")
+      mockDns.records.set("A kirim.tokosusul.id", ["104.16.0.1"])
+      await add(t, "kirim.tokosusul.id")
+      await ready("kirim.tokosusul.id")
+      const p = (await proof("kirim.tokosusul.id"))!
+      const slow = {
+        query: async () => {
+          mockDns.records.set(`TXT ${p.name}`, [p.value])
+          expect((await poll("kirim.tokosusul.id"))!.state).toBe("active")
+          return []
+        },
+      }
+      await refreshHost(env, "kirim.tokosusul.id", Date.now(), { probeFetch: probeVia(new Set(["kirim.tokosusul.id"])), dns: slow })
+      expect(await row("kirim.tokosusul.id")).toMatchObject({ state: "active" })
+      expect(await proof("kirim.tokosusul.id")).toEqual({ ...p, verified_at: expect.any(Number) })
+    })
+
     it("a name another gerai took and gave up during the check is not handed over without a proof", async () => {
       const a = await pro("cdsela")
       const b = await pro("cdselb")
@@ -448,6 +466,22 @@ describe("custom domain lifecycle", () => {
         expect(await row(h)).toEqual(fresh)
         expect(removed).toEqual(refused ? [] : ["cf-a"])
       }
+    })
+
+    it("while root + www are removed one after the other, or checked again by the gerai that had them", async () => {
+      const h = "tokolepas.id"
+      const { change } = await handover("cdlepasa", "cdlepasb", h)
+      const a = (await row(h))!.tenant_id
+      await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, ssl_method, cf_custom_hostname_id, created_at, probe_failures) VALUES (?, ?, 'custom', 'redirect', 'pending', 'http', 'cf-www', 1, 0)").bind(`www.${h}`, a).run()
+      let fresh: unknown
+      await purgeDomain(env, a, Date.now(), { remove: async () => void (fresh = await change()) } as unknown as SaasClient)
+      expect((await row(`www.${h}`))!.state).toBe("purged")
+      expect(fresh).toMatchObject({ state: "pending" })
+      expect(await row(h)).toEqual(fresh)
+      await env.DB.prepare("UPDATE tenant_hostnames SET cf_custom_hostname_id = 'cf-b' WHERE hostname = ?").bind(h).run()
+      const asked: string[] = []
+      expect(await refreshHost(env, h, Date.now(), { tenantId: a, method: "txt", probeFetch: wrongProbe, saas: { patch: async () => (asked.push("patch"), ready(h)) } as unknown as SaasClient })).toBeNull()
+      expect(asked).toEqual([])
     })
 
     it("while the hostname is polled, validated again, or probed", async () => {

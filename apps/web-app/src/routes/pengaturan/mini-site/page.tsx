@@ -31,7 +31,7 @@ const STATE: Record<string, { label: string }> = {
 }
 const PROOF_WHY: Record<OwnerProof["reason"], string> = {
   held: "Bukti domain ini milik Anda. Diminta karena nama ini pernah dipakai gerai lain.",
-  dns: "Bukti domain ini milik Anda. Diminta karena DNS domain ini sudah terpasang sebelum didaftarkan di sini.",
+  dns: "Bukti domain ini milik Anda. Diminta karena DNS domain ini sudah terpasang, atau tidak bisa kami baca, saat domain didaftarkan.",
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum")
 const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms)

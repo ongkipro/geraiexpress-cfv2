@@ -215,10 +215,10 @@ export async function probeHost(env: Pick<Env, "PROBE_SECRET">, hostname: string
 }
 
 /** Poll one host (cron + `Periksa Lagi`); `restart` sends the same-method PATCH first (spec 11 §5 step 4). */
-export async function refreshHost(env: Env2, hostname: string, now: number, opts: { restart?: boolean; method?: "http" | "txt"; probeFetch: ProbeFetch; saas?: SaasClient; dns?: DnsClient }): Promise<DomainRow | null> {
+export async function refreshHost(env: Env2, hostname: string, now: number, opts: { restart?: boolean; method?: "http" | "txt"; probeFetch: ProbeFetch; saas?: SaasClient; dns?: DnsClient; /** Only while this gerai holds the name. */ tenantId?: string }): Promise<DomainRow | null> {
   const saas = opts.saas ?? saasClient(env)
   const row = await env.DB.prepare(`SELECT ${COLS} FROM tenant_hostnames WHERE hostname = ? AND kind = 'custom'`).bind(hostname).first<DomainRow>()
-  if (!row || row.state === "purged") return null
+  if (!row || row.state === "purged" || (opts.tenantId && row.tenant_id !== opts.tenantId)) return null
   if (!row.cf_custom_hostname_id) {
     if (row.state === "pending") await env.HOSTNAME_QUEUE.send({ kind: "create", hostname } satisfies HostMessage)
     return row
@@ -241,7 +241,9 @@ export async function refreshHost(env: Env2, hostname: string, now: number, opts
   }
   const proof = proofOf(row)
   if (proof?.verified_at === null && (await hasTxt(opts.dns ?? dnsClient(env), proof.name, proof.value))) proof.verified_at = now
-  const stored = await env.DB.prepare(`UPDATE tenant_hostnames SET cf_status = ?1, cf_ssl_status = ?2, dns_records_json = ?3, verification_errors_json = ?4, last_checked_at = ?5 WHERE ${sameRow(6)} AND state != 'purged'`)
+  // A proof that a check running beside this one found stays found, also when this one still read "no record".
+  const found = "json_extract(dns_records_json, '$.owner_proof.verified_at')"
+  const stored = await env.DB.prepare(`UPDATE tenant_hostnames SET cf_status = ?1, cf_ssl_status = ?2, dns_records_json = CASE WHEN ${found} IS NULL THEN ?3 ELSE json_set(?3, '$.owner_proof.verified_at', ${found}) END, verification_errors_json = ?4, last_checked_at = ?5 WHERE ${sameRow(6)} AND state != 'purged'`)
     .bind(cf.status, cf.ssl.status, recordsOf(cf, proof), errorsOf(cf), now, ...of(row))
     .run()
   // Purged, perhaps registered again since: nothing of this answer belongs to that row.
@@ -265,7 +267,7 @@ export async function refreshHost(env: Env2, hostname: string, now: number, opts
       if (row.state !== "active") {
         if (!(await setState(env, row, "active", now, { activated_at: now }))) return tellMoved(env, hostname, now)
         if (row.role === "primary" && row.activated_at === null)
-        await sendAlert(env, { key: `hostname_active.${hostKey(hostname)}`, severity: "warn", text: `Domain ${hostname} aktif. Tambahkan ke widget Turnstile (runbook 2.1).` }, now)
+          await sendAlert(env, { key: `hostname_active.${hostKey(hostname)}`, severity: "warn", text: `Domain ${hostname} aktif. Tambahkan ke widget Turnstile (runbook 2.1).` }, now)
       }
       await env.DB.prepare(`UPDATE tenant_hostnames SET probe_ok_at = ?1, probe_failures = 0 WHERE ${sameRow(2)}`).bind(now, ...of(row)).run()
     } else {
@@ -376,17 +378,18 @@ export async function pollHosts(env: Env2, now: number, probeFetch: ProbeFetch, 
  */
 export async function purgeDomain(env: Env2, tenantId: string, now: number, saas: SaasClient = saasClient(env), tell?: (row: DomainRow) => Promise<void>): Promise<string[]> {
   const rows = (await domainRows(env, tenantId)).reverse()
-  for (const r of rows) await purgeHost(env, r.hostname, now, saas, r.role === "primary" ? tell : undefined)
+  for (const r of rows) await purgeHost(env, r.hostname, now, saas, r.role === "primary" ? tell : undefined, tenantId)
   return rows.map((r) => r.hostname)
 }
 
 /**
  * Owner removal or reaper: DELETE at Cloudflare (stops billing), then `purged`. Never relies on Cloudflare's own deletion.
- * `tell` runs between the two: when it throws, the row stays and the next reaper run repeats both.
+ * `tell` runs between the two: when it throws, the row stays and the next reaper run repeats both. With `tenantId` the
+ * name is left alone when another gerai registered it since the caller listed it.
  */
-export async function purgeHost(env: Env2, hostname: string, now: number, saas: SaasClient = saasClient(env), tell?: (row: DomainRow) => Promise<void>): Promise<void> {
+export async function purgeHost(env: Env2, hostname: string, now: number, saas: SaasClient = saasClient(env), tell?: (row: DomainRow) => Promise<void>, tenantId?: string): Promise<void> {
   const row = await env.DB.prepare(`SELECT ${COLS} FROM tenant_hostnames WHERE hostname = ? AND kind = 'custom'`).bind(hostname).first<DomainRow>()
-  if (!row || row.state === "purged") return
+  if (!row || row.state === "purged" || (tenantId && row.tenant_id !== tenantId)) return
   if (row.cf_custom_hostname_id) await saas.remove(row.cf_custom_hostname_id)
   await tell?.(row)
   const [res] = await env.DB.batch([
@@ -396,7 +399,7 @@ export async function purgeHost(env: Env2, hostname: string, now: number, saas: 
   if ((res?.meta.changes ?? 0) !== 1) {
     const cur = await reread(env, hostname)
     // The queue stored a new Cloudflare id in between: delete that one as well.
-    if (cur && cur.state !== "purged" && cur.tenant_id === row.tenant_id && cur.created_at === row.created_at) return purgeHost(env, hostname, now, saas, tell)
+    if (cur && cur.state !== "purged" && cur.tenant_id === row.tenant_id && cur.created_at === row.created_at) return purgeHost(env, hostname, now, saas, tell, tenantId)
     return
   }
   hostCache.clear()
@@ -439,6 +442,7 @@ export async function reapHosts(env: Env2, now: number, saas: SaasClient = saasC
         const root = (await domainRows(env, r.tenant_id)).find((d) => d.role === "primary")
         await purgeHost(env, r.hostname, now, saas, (row) =>
           tellOwner(env, r.tenant_id, { key: `domain-purged:${row.created_at}:${r.hostname}`, title: `Alamat ${r.hostname} dilepas karena belum mengarah ke GeraiExpress`, body: root?.state === "active" ? "Domain utama tetap aktif." : null }, now),
+          r.tenant_id,
         )
         done.push(r.hostname)
         continue
