@@ -1120,7 +1120,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!lim.allowed) throw new AppError(429, "CHECK_RATE_LIMITED", "Tunggu sebentar sebelum memeriksa lagi.")
     const method = b.method === "txt" || b.method === "http" ? b.method : undefined
     try {
-      for (const d of await domainRows(c.env, m.tenantId)) await refreshHost(c.env, d.hostname, now(), { restart: true, method, probeFetch: (u) => fetch(u, { redirect: "manual", signal: AbortSignal.timeout(10_000) }) })
+      for (const d of await domainRows(c.env, m.tenantId)) await refreshHost(c.env, d.hostname, now(), { tenantId: m.tenantId, restart: true, method, probeFetch: (u) => fetch(u, { redirect: "manual", signal: AbortSignal.timeout(10_000) }) })
     } catch (e) {
       if (e instanceof CfError) throw new AppError(503, "CF_UNAVAILABLE", "Pemeriksaan domain sedang tidak tersedia. Coba lagi beberapa menit lagi.")
       throw e

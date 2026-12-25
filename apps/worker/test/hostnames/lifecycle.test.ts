@@ -5,13 +5,15 @@ import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { probeSignature } from "../../src/host/classify"
+import { mayPointHere, mockDns, dnsClient } from "../../src/hostnames/dns"
 import { CfError, mockCf, saasClient, type SaasClient } from "../../src/hostnames/cloudflare"
-import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, purgeHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, requestDomain, type DomainRow } from "../../src/hostnames/service"
+import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, purgeDomain, purgeHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, requestDomain, type DomainRow } from "../../src/hostnames/service"
 import { appGet, appPost, seedConnected } from "../webhooks/helpers"
 import { checkoutGerai } from "../dispatch/helpers"
 
 beforeEach(async () => {
   mockCf.reset()
+  mockDns.reset()
   hostCache.clear()
   await env.DB.prepare("DELETE FROM auth_throttle WHERE key = 'cf-saas-issue'").run()
 })
@@ -307,6 +309,202 @@ describe("custom domain lifecycle", () => {
     await env.DB.prepare("UPDATE tenant_hostnames SET state_changed_at = ? WHERE hostname = 'tokosetengah.id'").bind(Date.now() - REAP_AFTER_MS - 1).run()
     await reapHosts(env, Date.now())
     expect((await row("www.tokosetengah.id"))!.state).toBe("purged")
+  })
+
+  describe("a domain that may belong to someone else needs a TXT proof before it goes live (F1)", () => {
+    type Proof = { name: string; value: string; reason: string; verified_at: number | null }
+    const proof = async (h: string) => (JSON.parse((await row(h))!.dns_records_json ?? "{}") as { owner_proof?: Proof }).owner_proof
+    const add = async (t: { cookie: string }, hostname: string) => expect((await appPost("/custom-domain", t.cookie, { hostname })).status).toBe(201)
+    const ready = async (h: string) => (await createAtCloudflare(env, h, Date.now()), mockCf.advance(h, "active", "active"))
+    /** Everything the lingering CNAME proves is true: Cloudflare is ready and the host answers the probe. */
+    const poll = (h: string) => refreshHost(env, h, Date.now(), { probeFetch: probeVia(new Set([h])) })
+
+    it("a name another gerai gave up stays closed until its owner's TXT is there, also after removing and adding it again", async () => {
+      const a = await pro("cdasal")
+      await add(a, "kirim.tokoasal.id")
+      await ready("kirim.tokoasal.id")
+      expect((await poll("kirim.tokoasal.id"))!.state).toBe("active")
+      expect(await proof("kirim.tokoasal.id")).toBeUndefined() // an honest first owner is asked for nothing
+      await purgeHost(env, "kirim.tokoasal.id", Date.now())
+
+      const b = await pro("cdserobot")
+      for (let round = 0; round < 2; round++) {
+        await add(b, "kirim.tokoasal.id")
+        await ready("kirim.tokoasal.id")
+        expect((await poll("kirim.tokoasal.id"))!.state).toBe("pending")
+        expect(await proof("kirim.tokoasal.id")).toMatchObject({ name: "_geraiexpress.kirim.tokoasal.id", reason: "held", verified_at: null })
+        hostCache.clear()
+        expect((await site("kirim.tokoasal.id")).status).toBe(404)
+        if (round === 0) await purgeHost(env, "kirim.tokoasal.id", Date.now())
+      }
+      const view = (await (await appGet("/custom-domain", b.cookie)).json()) as { data: { domains: Array<{ remedy: { code: string; text: string }; records: { owner_proof: Proof } }> } }
+      expect(view.data.domains[0]!.remedy).toMatchObject({ code: "owner_txt", text: expect.stringContaining("TXT _geraiexpress") })
+      expect(view.data.domains[0]!.records.owner_proof.value).toMatch(/^geraiexpress-verify=[0-9a-f]{64}$/)
+
+      // The value of the first owner proves nothing for the second; a failed lookup proves nothing either.
+      const right = (await proof("kirim.tokoasal.id"))!.value
+      mockDns.records.set("TXT _geraiexpress.kirim.tokoasal.id", [`geraiexpress-verify=${"0".repeat(64)}`])
+      expect((await poll("kirim.tokoasal.id"))!.state).toBe("pending")
+      mockDns.records.set("TXT _geraiexpress.kirim.tokoasal.id", ["v=spf1 -all", right])
+      mockDns.fail = true
+      expect((await poll("kirim.tokoasal.id"))!.state).toBe("pending")
+      mockDns.fail = false
+      expect((await poll("kirim.tokoasal.id"))!.state).toBe("active")
+      // Found once is enough: the record may be deleted afterwards.
+      mockDns.reset()
+      expect((await poll("kirim.tokoasal.id"))!.state).toBe("active")
+
+      // Another gerai's proof has another value.
+      await purgeHost(env, "kirim.tokoasal.id", Date.now())
+      await add(a, "kirim.tokoasal.id")
+      expect((await proof("kirim.tokoasal.id"))!.value).not.toBe(right)
+    })
+
+    it("a name whose DNS already leads here, or cannot be read, needs the proof; any other address does not", async () => {
+      const t = await pro("cdsudah")
+      const at = async (h: string, ips: string[]) => {
+        mockDns.records.set(`A ${h}`, ips)
+        await add(t, h)
+        const p = await proof(h)
+        await purgeHost(env, h, Date.now())
+        return p?.reason
+      }
+      expect(await at("a.tokosudah.id", ["104.21.7.9"])).toBe("dns")
+      expect(await at("b.tokosudah.id", ["203.0.113.9", "172.67.1.2"])).toBe("dns")
+      expect(await at("c.tokosudah.id", ["203.0.113.9"])).toBeUndefined()
+      expect(await at("d.tokosudah.id", [])).toBeUndefined()
+      mockDns.fail = true
+      expect(await at("e.tokosudah.id", [])).toBe("dns")
+      mockDns.fail = false
+      // Removing it and pointing the DNS away in between does not drop the debt.
+      expect(await at("a.tokosudah.id", [])).toBe("dns")
+    })
+
+    it("root + www share one record at the root name, also when only www leads here", async () => {
+      const t = await pro("cdduasatu")
+      mockDns.records.set("A www.tokoduasatu.id", ["104.16.0.1"])
+      await add(t, "tokoduasatu.id")
+      const p = (await proof("tokoduasatu.id"))!
+      expect(p.name).toBe("_geraiexpress.tokoduasatu.id")
+      expect(await proof("www.tokoduasatu.id")).toEqual(p)
+      mockDns.records.set(`TXT ${p.name}`, [p.value])
+      for (const h of ["tokoduasatu.id", "www.tokoduasatu.id"]) {
+        await ready(h)
+        expect((await poll(h))!.state).toBe("active")
+      }
+    })
+
+    it("a TXT found by one check is not lost to a slower check that read before it was there", async () => {
+      const t = await pro("cdsusul")
+      mockDns.records.set("A kirim.tokosusul.id", ["104.16.0.1"])
+      await add(t, "kirim.tokosusul.id")
+      await ready("kirim.tokosusul.id")
+      const p = (await proof("kirim.tokosusul.id"))!
+      const slow = {
+        query: async () => {
+          mockDns.records.set(`TXT ${p.name}`, [p.value])
+          expect((await poll("kirim.tokosusul.id"))!.state).toBe("active")
+          return []
+        },
+      }
+      await refreshHost(env, "kirim.tokosusul.id", Date.now(), { probeFetch: probeVia(new Set(["kirim.tokosusul.id"])), dns: slow })
+      expect(await row("kirim.tokosusul.id")).toMatchObject({ state: "active" })
+      expect(await proof("kirim.tokosusul.id")).toEqual({ ...p, verified_at: expect.any(Number) })
+    })
+
+    it("a name another gerai took and gave up during the check is not handed over without a proof", async () => {
+      const a = await pro("cdsela")
+      const b = await pro("cdselb")
+      const dns = {
+        query: async () => {
+          await env.DB.prepare("INSERT OR IGNORE INTO tenant_hostnames (hostname, tenant_id, kind, role, state, created_at) VALUES ('kirim.tokosela.id', ?, 'custom', 'primary', 'purged', 1)").bind(a.tenantId).run()
+          return []
+        },
+      }
+      await expect(requestDomain(env, b.tenantId, "kirim.tokosela.id", null, Date.now(), dns)).rejects.toMatchObject({ code: "DOMAIN_TAKEN" })
+      expect(await row("kirim.tokosela.id")).toMatchObject({ tenant_id: a.tenantId, state: "purged" })
+    })
+
+    it("asks DNS over HTTPS as documented, joins split TXT strings, and never reads a failure as no record", async () => {
+      const asked: string[] = []
+      const via = (body: unknown, status = 200) =>
+        dnsClient({ GX_ENV: "production", CF_SAAS_ZONE_ID: "0".repeat(32) } as unknown as Env, (async (u: string, init: RequestInit) => (asked.push(`${u} ${new Headers(init.headers).get("accept")}`), Response.json(body, { status }))) as unknown as typeof fetch)
+      expect(await via({ Status: 0, Answer: [{ type: 5, data: "x.contoh.id." }, { type: 16, data: '"geraiexpress-" "verify=ab"' }] }).query("_geraiexpress.contoh.id", "TXT")).toEqual(["geraiexpress-verify=ab"])
+      expect(asked).toEqual(["https://cloudflare-dns.com/dns-query?name=_geraiexpress.contoh.id&type=TXT application/dns-json"])
+      expect(await mayPointHere(via({ Status: 0, Answer: [{ type: 5, data: "cname.geraimitra.com." }, { type: 1, data: "188.114.96.3" }] }), "contoh.id")).toBe(true)
+      expect(await mayPointHere(via({ Status: 3 }), "contoh.id")).toBe(false)
+      expect(await mayPointHere(via({ Status: 2 }), "contoh.id")).toBe(true)
+      expect(await mayPointHere(via({}, 503), "contoh.id")).toBe(true)
+    })
+  })
+
+  describe("an answer from Cloudflare never lands on a registration made since (F4)", () => {
+    /** The first gerai removes the name while Cloudflare is asked, and a second one registers it. */
+    async function handover(first: string, second: string, h: string) {
+      const a = await pro(first)
+      const b = await pro(second)
+      const old = Date.now() - 60_000
+      await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, ssl_method, cf_custom_hostname_id, created_at, state_changed_at, probe_failures) VALUES (?, ?, 'custom', 'primary', 'pending', 'http', NULL, ?, ?, 0)").bind(h, a.tenantId, old, old).run()
+      const change = async () => {
+        await env.DB.prepare("UPDATE tenant_hostnames SET state = 'purged', cf_custom_hostname_id = NULL WHERE hostname = ?").bind(h).run()
+        // Written straight to the table: the queue must not create it in the middle of the test.
+        await env.DB.prepare("UPDATE tenant_hostnames SET tenant_id = ?, state = 'pending', created_at = ?, state_changed_at = ?, dns_records_json = NULL WHERE hostname = ?").bind(b.tenantId, old + 1, old + 1, h).run()
+        return row(h)
+      }
+      return { change }
+    }
+    const ready = (h: string) => ({ id: "cf-a", hostname: h, status: "active", ssl: { status: "active", method: "http" as const } })
+
+    it("while the hostname is created, or its creation is refused", async () => {
+      for (const [i, refused] of [false, true].entries()) {
+        const h = `buat${i}.tokoserah.id`
+        const { change } = await handover(`cdserah${i}a`, `cdserah${i}b`, h)
+        const removed: string[] = []
+        let fresh: unknown
+        const cf = { create: async () => ((fresh = await change()), refused ? Promise.reject(new CfError(400, [1], "no")) : ready(h)), remove: async (id: string) => void removed.push(id) } as unknown as SaasClient
+        expect(await createAtCloudflare(env, h, Date.now(), cf)).toBe("skipped")
+        expect(await row(h)).toEqual(fresh)
+        expect(removed).toEqual(refused ? [] : ["cf-a"])
+      }
+    })
+
+    it("while root + www are removed one after the other, or checked again by the gerai that had them", async () => {
+      const h = "tokolepas.id"
+      const { change } = await handover("cdlepasa", "cdlepasb", h)
+      const a = (await row(h))!.tenant_id
+      await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, ssl_method, cf_custom_hostname_id, created_at, probe_failures) VALUES (?, ?, 'custom', 'redirect', 'pending', 'http', 'cf-www', 1, 0)").bind(`www.${h}`, a).run()
+      let fresh: unknown
+      await purgeDomain(env, a, Date.now(), { remove: async () => void (fresh = await change()) } as unknown as SaasClient)
+      expect((await row(`www.${h}`))!.state).toBe("purged")
+      expect(fresh).toMatchObject({ state: "pending" })
+      expect(await row(h)).toEqual(fresh)
+      await env.DB.prepare("UPDATE tenant_hostnames SET cf_custom_hostname_id = 'cf-b' WHERE hostname = ?").bind(h).run()
+      const asked: string[] = []
+      expect(await refreshHost(env, h, Date.now(), { tenantId: a, method: "txt", probeFetch: wrongProbe, saas: { patch: async () => (asked.push("patch"), ready(h)) } as unknown as SaasClient })).toBeNull()
+      expect(asked).toEqual([])
+    })
+
+    it("while the hostname is polled, validated again, or probed", async () => {
+      for (const [i, step] of (["get", "gone", "patch", "probe"] as const).entries()) {
+        const h = `periksa${i}.tokoserah.id`
+        const { change } = await handover(`cdcek${i}a`, `cdcek${i}b`, h)
+        await env.DB.prepare("UPDATE tenant_hostnames SET cf_custom_hostname_id = 'cf-a' WHERE hostname = ?").bind(h).run()
+        let fresh: unknown
+        const cf = {
+          get: async () => (step === "probe" ? ready(h) : ((fresh = await change()), step === "gone" ? null : ready(h))),
+          patch: async () => ((fresh = await change()), ready(h)),
+        } as unknown as SaasClient
+        await refreshHost(env, h, Date.now(), {
+          saas: cf,
+          method: step === "patch" ? "txt" : undefined,
+          probeFetch: async (url) => {
+            if (step === "probe") fresh = await change()
+            return probeVia(new Set([h]))(url)
+          },
+        })
+        expect(await row(h), step).toEqual(fresh)
+      }
+    })
   })
 
   describe("a working domain is never released without a word (SITE-02, SITE-11, SITE-05)", () => {

@@ -125,7 +125,10 @@ between steps. No gerai role, API key or MCP client can reach it.
 
 **Switch.** The var `TENANT_RESTORE` must be `on`; any other value refuses with `RESTORE_DISABLED`. It is `off` in
 `env.production`. Turning it on there is a production change that needs the owner's approval, for one restore at a time,
-and only after the drill below has passed.
+and only after the drill below has passed. Keep it `on` until the gerai is released: the restart removes the hold inside
+the object, which asks D1 for it at every start. When D1 does not answer then, a gerai is refused (`TENANT_NOT_READY`,
+until the next answer) where the switch is `on`, and served where it is `off`, because no restart into older data can
+happen there. So while it is `on`, a D1 outage can also refuse other gerai for a moment.
 
 ```sh
 # OPS_TOKEN comes from the environment; it is never typed on the command line.
@@ -137,9 +140,9 @@ gx_restore '{"action":"hold","slug":"<slug>","confirmSlug":"<slug>","admin":"<em
 
 | Step | Extra fields | What it does | State after |
 |---|---|---|---|
-| `hold` | none | Refuses with `NOT_PROVISIONED`, before anything is suspended, when the gerai has no data yet. Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. `WORK_RUNNING` with `writes`: the data kept changing meanwhile. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE` | `held` |
+| `hold` | none | Refuses with `NOT_PROVISIONED`, before anything is suspended, when the gerai has no data yet. Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. `WORK_RUNNING` with `writes`: the data kept changing meanwhile. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE`; every repeat is in the audit log with its own admin and reason (`repeat`, `from`) | `held` |
 | `restore` | `at`: ISO time with offset, such as `2026-12-25T09:30:00+07:00` (Cloudflare calls the moment approximate, so choose one clearly before the damage) | At the earliest 60 s after the hold. Refuses while a provider call runs or when the data no longer equals the snapshot. Saves the undo bookmark in D1, then restarts the object | `restored` |
-| `repair` | optional `accept`: list of INV | Copies back provider calls, receipts, new INVs, scans, the current Mengantar connection and the audit log; raises the versions of the D1 copies; reads up to 40 orders back per call. Repeat until `unresolved` is empty | `restored`, then `repaired` |
+| `repair` | optional `accept`: list of INV | Copies back provider calls, receipts, new INVs, scans, the current Mengantar connection and the audit log; raises the versions of the D1 copies and removes the COD risk row of a phone that no contact has any more; reads up to 40 orders back per call. Repeat until `unresolved` is empty | `restored`, then `repaired` |
 | `undo` | none | Before release only: returns to the moment before the restore; `matchesSnapshot` must be `true` | `undone` |
 | `release` | none | Lifts the hold, gives the gerai its earlier status and queues a finance sync. Refuses while anything is unresolved, or when the data is neither the snapshot nor a repaired restore | `released` |
 

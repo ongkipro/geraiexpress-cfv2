@@ -131,8 +131,11 @@ async function status(env: Env, t: Tenant) {
 async function hold(env: Env, t: Tenant, open: RestoreRow | null, p: { actorId: string; reason: string; now: number; audit: Audit }) {
   const id = open?.id ?? crypto.randomUUID()
   const vault = vaultFor(env, t.id)
-  if (open) expectState(open, ["holding", "held", "undone"])
-  else {
+  if (open) {
+    expectState(open, ["holding", "held", "undone"])
+    // Before anything moves: a repeat may replace the snapshot, often by another person and for another reason.
+    await p.audit("hold", { restoreId: id, repeat: true, from: open.state }).run()
+  } else {
     // Before anything is written: an object without identity can be neither held nor saved.
     if ((await vault.schemaState()).tenantId !== t.id) throw refuse("NOT_PROVISIONED")
     try {

@@ -5,7 +5,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
 import { exportAll } from "../../src/cron/backup"
-import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { userTables } from "../../src/do/gerai-vault/backup"
 import { readBackup } from "../../src/do/gerai-vault/backup/stream"
 import { rotateSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
@@ -166,6 +166,18 @@ describe("hold", () => {
     expect(res.status).toBe(409)
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("RESTORE_OPEN")
     expect(await tenantStatus(t.tenantId)).toBe("suspended")
+  })
+
+  it("a repeated hold is in the audit log with its own admin and reason (F5)", async () => {
+    const t = await checkoutGerai("plhtahan2")
+    const [one, two] = [await superAdmin("tahan2a@pulih.test"), await superAdmin("tahan2b@pulih.test")]
+    expect((await restoreCall(one, "plhtahan2", "hold", { reason: "tahan pertama" })).status).toBe(200)
+    expect((await restoreCall(two, "plhtahan2", "hold", { reason: "snapshot baru" })).status).toBe(200)
+    const log = (await env.DB.prepare("SELECT * FROM audit_logs WHERE tenant_id = ? AND action = 'tenant.restore.hold' ORDER BY at, rowid").bind(t.tenantId).all<Record<string, unknown>>()).results
+    expect(log).toHaveLength(2)
+    expect(JSON.stringify(log[1])).toContain(two.id)
+    expect(JSON.stringify(log[1])).toContain("snapshot baru")
+    expect(JSON.stringify(log[1])).toMatch(/repeat.*held/)
   })
 
   it("lets a running key rotation finish before the object is held", async () => {
@@ -390,6 +402,44 @@ describe("restore and undo", () => {
     await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.alarm())
     expect(await rows(t.tenantId, "SELECT COUNT(*) AS n FROM outbox")).toEqual(waiting)
     expect(await runInDurableObject(t.vault, (_i, s) => s.storage.kv.get("restore_hold"))).toBe((await openRestore(env.DB, t.tenantId))!.id)
+  })
+
+  it("a call that looks for the hold only in the object finds it after the restart (F3)", async () => {
+    const t = await checkoutGerai("plhpagi")
+    const admin = await superAdmin("pagi@pulih.test")
+    expect((await restoreCall(admin, "plhpagi", "hold")).status).toBe(200)
+    const note = { kind: "system" as const, audience: "owner" as const, title: "x", body: null, link: null, dedupeKey: "k" }
+    for (const call of [() => t.vault.addNotification(t.tenantId, note, 1), () => t.vault.pendingKeyRotation(t.tenantId), () => t.vault.returnsElsewhere(t.tenantId)]) {
+      await runInDurableObject(t.vault, (_i, s) => void s.storage.kv.delete("restore_hold"))
+      await evictDurableObject(t.vault)
+      expect(await call()).toEqual({ ok: false, refused: "TENANT_NOT_READY" })
+    }
+  })
+
+  it("a start without D1: refused where a restore can run, until D1 answers; served where the switch is off (F3)", async () => {
+    const t = await checkoutGerai("plhputus")
+    const note = { kind: "system" as const, audience: "owner" as const, title: "x", body: null, link: null, dedupeKey: "k" }
+    for (const [TENANT_RESTORE, silent, first] of [["on", false, { ok: false, refused: "TENANT_NOT_READY" }], ["off", false, { ok: true }], ["off", true, { ok: true }]] as const) {
+      await runInDurableObject(t.vault, async (_i, state) => {
+        let down = true
+        const DB = { prepare: (q: string) => (!down ? env.DB.prepare(q) : silent ? { bind: () => ({ first: () => new Promise(() => undefined) }) } : (() => { throw new Error("D1 unavailable") })()) } // prettier-ignore
+        const started = Date.now()
+        const o = new GeraiVaultDO(state, { ...env, DB, TENANT_RESTORE } as unknown as Env)
+        await state.blockConcurrencyWhile(async () => undefined)
+        if (silent) expect(Date.now() - started).toBeLessThan(5_000)
+        expect(await o.addNotification(t.tenantId, note, 1)).toMatchObject(first)
+        down = false
+        // The refused call asked again; the next one is served.
+        await vi.waitFor(async () => expect(await o.addNotification(t.tenantId, note, 1)).toMatchObject({ ok: true }))
+      })
+    }
+    // With D1 back, a hold is found whatever the switch says.
+    await env.DB.prepare("INSERT INTO tenant_restores (id, tenant_id, state, prior_status, reason, requested_by, created_at, updated_at) SELECT 'rputus', ?1, 'restored', 'active', 'x', user_id, 1, 1 FROM tenant_members WHERE tenant_id = ?1 LIMIT 1").bind(t.tenantId).run()
+    await runInDurableObject(t.vault, async (_i, state) => {
+      const o = new GeraiVaultDO(state, { ...env, TENANT_RESTORE: "off" } as unknown as Env)
+      await state.blockConcurrencyWhile(async () => undefined)
+      expect(await o.addNotification(t.tenantId, note, 1)).toEqual({ ok: false, refused: "TENANT_NOT_READY" })
+    })
   })
 
   it("refuses a restore when the data moved after the snapshot; a new snapshot allows it", async () => {
@@ -684,6 +734,63 @@ describe("repair and release", () => {
     await flush()
     await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 7_200_000))
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ n: 0 })
+  })
+
+  it("an erasure D1 has not heard of yet still reaches it when the restored data does not know the phone's outcome (F2)", async () => {
+    const t = await checkoutGerai("plhiam2")
+    const admin = await superAdmin("pribadi2@pulih.test")
+    const d1 = () => env.DB.prepare("SELECT COUNT(*) AS n FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first<number>("n")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    // The restore point lies before the first COD outcome of this phone.
+    const at = await pitr.mark()
+    await pause()
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered")
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 1000))
+    expect(await d1()).toBe(1)
+    // D1 does not answer the erasure: it waits for its retry when the hold begins.
+    expect((await post(`/contacts/recipients/${t.recipient}/archive`, t.cookie, {})).status).toBe(200)
+    const upsert = (await env.DB.prepare("SELECT * FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first<{ phone_hmac: string; last_event_at: number }>())!
+    expect((await post(`/contacts/recipients/${t.recipient}/erase`, t.cookie, {})).status).toBe(200)
+    await runInDurableObject(t.vault, async (i: GeraiVaultDO, s) => {
+      await i.flushOutbox(Date.now() + 1000)
+      s.storage.sql.exec("DELETE FROM outbox WHERE topic = 'recipient_risk_index'")
+      s.storage.sql.exec("INSERT INTO outbox (topic, entity_key, version, payload_json, attempts, next_attempt_at, created_at) VALUES ('recipient_risk_index', ?, 2, '{\"erased\":true}', 1, ?, 1)", upsert.phone_hmac, Date.now() + 3_600_000)
+    })
+    await env.DB.prepare("INSERT OR REPLACE INTO recipient_risk_index (phone_hmac, tenant_id, delivered_count, rts_count, last_event_at, version) VALUES (?, ?, 1, 0, ?, 1)").bind(upsert.phone_hmac, t.tenantId, upsert.last_event_at).run()
+    await holdAndRestore(admin, t, "plhiam2", at)
+    expect(await restoreCall(admin, "plhiam2", "repair")).toMatchObject({ data: { state: "repaired" } })
+    expect((await restoreCall(admin, "plhiam2", "release")).status).toBe(200)
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 7_200_000))
+    expect(await d1()).toBe(0)
+  })
+
+  it("a contact the restore takes away leaves D1 too, so erasing its phone later leaves nothing behind (F2)", async () => {
+    const t = await checkoutGerai("plhiam3")
+    const admin = await superAdmin("pribadi3@pulih.test")
+    const flush = () => runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 7_200_000))
+    const d1 = () => env.DB.prepare("SELECT COUNT(*) AS n FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first<number>("n")
+    const [contact] = await rows(t.tenantId, "SELECT * FROM recipient_contacts WHERE id = ?", t.recipient)
+    const insert = () => rows(t.tenantId, `INSERT INTO recipient_contacts (${Object.keys(contact!).join(", ")}) VALUES (${Object.keys(contact!).map(() => "?").join(", ")}) RETURNING id`, ...(Object.values(contact!) as string[]))
+    // The restore point lies before the contact.
+    await rows(t.tenantId, "DELETE FROM recipient_contacts RETURNING id")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await insert()
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered")
+    await flush()
+    expect(await d1()).toBe(1)
+    await holdAndRestore(admin, t, "plhiam3", at)
+    expect(await restoreCall(admin, "plhiam3", "repair")).toMatchObject({ data: { state: "repaired" } })
+    expect((await restoreCall(admin, "plhiam3", "release")).status).toBe(200)
+    // The counter types the same customer in again; without an outcome of its own, an erasure has nothing to withdraw.
+    await insert()
+    expect((await post(`/contacts/recipients/${t.recipient}/archive`, t.cookie, {})).status).toBe(200)
+    expect((await post(`/contacts/recipients/${t.recipient}/erase`, t.cookie, {})).status).toBe(200)
+    await flush()
+    expect(await d1()).toBe(0)
   })
 
   it("Paket Massal rows issued after the restore point are not offered or sent again", async () => {
