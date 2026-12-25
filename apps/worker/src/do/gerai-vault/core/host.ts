@@ -3,6 +3,7 @@
 // across an `await`. The class guards every RPC with `refusal` before it calls a body; fences stay fields of the class.
 // The object lives in a protected field of the class: nothing here is reachable over RPC. Add a member when a body needs it.
 import type { Courier } from "@gx/mengantar-sdk"
+import type { NotificationKind } from "../../../notifications"
 import type { ObservedRate, VaultRefusal, VaultResult } from "../types"
 
 /** The registered pickup contact of the default outlet, as Mengantar last got it. */
@@ -37,4 +38,8 @@ export interface VaultHost {
   /** Whether this is still the seller key in use: ask after an `await` on Mengantar. */
   keyVersionCurrent(version: number): boolean
   probeKey(tenantId: string): Promise<VaultResult<"ok" | "rejected" | "unknown" | "none">>
+  addNotification(tenantId: string, n: { kind: NotificationKind; audience: "all" | "owner"; title: string; body?: string | null; link?: string | null; dedupeKey?: string }, now: number): Promise<VaultResult<string>>
+  /** The ticket walk that runs now, and the tickets with a reply on its way: fences of the class (a restore waits for them). */
+  ticketWalking: Promise<void> | null
+  readonly ticketReplying: Set<string>
 }
