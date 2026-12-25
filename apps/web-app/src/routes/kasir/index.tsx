@@ -643,14 +643,15 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
-        if (inv?.paid && ["PROVIDER_REJECTED", "KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"].includes(err.body.code)) {
+        if (inv?.paid && ["QUOTE_EXPIRED", "POS_COD_NOT_ELIGIBLE", "PICKUP_UNAVAILABLE"].includes(err.body.code)) {
+          setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi. Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain.`)
+        } else if (inv?.paid && err.body.code !== "LOCKED") {
+          // Whatever stopped the resi, the sender is at the desk and has paid: every message says so (`LOCKED` already does).
           // The message already says what to do; only the next step depends on what was refused. Without that answer the
           // money warning still stands alone.
           const why = err.body.code === "PROVIDER_REJECTED" ? await api<Cause>(`/shipments/${inv.slug}`).then((x) => x.cause ?? null, () => null) : null
           const next = why === "courier" ? " Batalkan pembayaran lalu INV ini di halaman kiriman." : why && ["route", "limit", "cod_rule"].includes(why) ? " Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain." : ""
           setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi.${next}`)
-        } else if (inv?.paid && ["QUOTE_EXPIRED", "POS_COD_NOT_ELIGIBLE", "PICKUP_UNAVAILABLE"].includes(err.body.code)) {
-          setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi. Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain.`)
         } else if (inv && err.body.code === "QUOTE_EXPIRED") {
           // Nothing was collected: drop the expired price, quote again and keep the same courier when it is still offered.
           setFrozen(null)

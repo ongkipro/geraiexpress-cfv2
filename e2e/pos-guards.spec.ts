@@ -119,6 +119,31 @@ for (const paid of [false, true]) {
   })
 }
 
+// The counter payment is recorded before the resi: whatever stops the resi, the message says not to charge again.
+test("after the payment every refusal says the payment stands, also one that never reached the order", async ({ page }) => {
+  await seeded(page, "e2e-jaga-tl")
+  await quoteJt(page)
+  await parties(page)
+  const answers = [
+    { status: 409, code: "PROVIDER_BUSY", message: "Mengantar masih memproses resi lain untuk kurir ini. Tekan lagi sebentar lagi." },
+    { status: 502, code: "PICKUP_TIME_FAILED", message: "Jadwal jemput belum bisa dipesan ke Mengantar. Coba lagi." },
+  ]
+  let n = 0
+  await page.route("**/api/app/shipments/*/dispatch", async (route) => {
+    const a = answers[n++]
+    if (!a) return route.continue()
+    await route.fulfill({ status: a.status, json: { ok: false, error: { code: a.code, message: a.message, field_errors: {} } } })
+  })
+  const again = page.getByRole("button", { name: /^Terbitkan (Resi )?& Cetak$/ }).last()
+  for (const [i, a] of answers.entries()) {
+    await (i === 0 ? primary(page) : again).click()
+    await expect(page.getByRole("alert").filter({ hasText: a.message, visible: true })).toContainText("Pembayaran sudah tercatat, jangan ditagih lagi.")
+  }
+  // The next press only issues: it does not record a second payment.
+  await again.click()
+  await expect(page.getByText("Resi terbit").first()).toBeVisible()
+})
+
 // Sol R1-1: while a press waits, the parties are locked; an edit that stales the quote supersedes the held freeze —
 // its answer (even a re-priced one) never republishes the checkout; and no party, no freeze.
 test("Sol R1-1: a superseded held freeze never republishes checkout; parties lock while pending; no recipient, no freeze", async ({ page }) => {
