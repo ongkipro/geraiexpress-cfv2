@@ -151,7 +151,8 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
       return {
         // Unlike the sign-up code this one opens an account by itself: never on a lock screen or in a subject log.
         subject: "Kode masuk GeraiExpress",
-        text: `Kode untuk masuk ke akun GeraiExpress Anda: ${otp}\n\nBerlaku 10 menit.\nWaktu: ${when}\nPerangkat: ${device}\n\n${secret}\n${ignore}${textFooter(legal, why)}`,
+        // Previews may come from the text part as well, so the code stands after the warning there too.
+        text: `Berlaku 10 menit. ${secret}\n\nKode untuk masuk ke akun GeraiExpress Anda: ${otp}\n\nWaktu: ${when}\nPerangkat: ${device}\n\n${ignore}${textFooter(legal, why)}`,
         html: layout({
           preheader: `Berlaku 10 menit. ${secret}`,
           title: "Kode masuk Anda",

@@ -83,6 +83,11 @@ test("masuk dengan kode email: dari /masuk, kode salah, kirim ulang, lalu masuk"
   for (let i = 0; i < 31; i++) await page.clock.runFor(1000)
   await page.getByRole("button", { name: "Kirim ulang", exact: true }).click()
   await expect(page.getByText("kode baru sudah kami kirim")).toBeVisible()
+  await expect(field).toBeFocused()
+  // A phone that drops the tab while the mail app is open: the code that just arrived still works.
+  await page.reload()
+  await expect(page.getByText(`Masukkan kode untuk ${email}.`)).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Kirim ulang \(0:\d\d\)$/ })).toBeDisabled()
   let code = first
   await expect.poll(async () => (code = (await lastMail(request, email, "login_code")).code!)).not.toBe(first)
   await field.fill(first)
@@ -95,6 +100,7 @@ test("masuk dengan kode email: dari /masuk, kode salah, kirim ulang, lalu masuk"
   await submit.click()
   await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
   expect(await signedIn(page)).toBe(200)
+  expect(await page.evaluate(() => sessionStorage.getItem("gx-masuk-kode"))).toBeNull()
 })
 
 test("kode email: alamat tanpa akun dijawab sama, lima kode salah menutup dan menyebut jalan lain", async ({ page }, info) => {
@@ -112,6 +118,8 @@ test("kode email: alamat tanpa akun dijawab sama, lima kode salah menutup dan me
   await comfortable(page, "/masuk/kode terkunci", isPhone(info))
   await page.getByRole("button", { name: "Ganti email" }).click()
   await expect(page.getByLabel("Email")).toBeFocused()
+  await page.reload()
+  await expect(page.getByLabel("Email")).toBeVisible()
   await page.getByRole("link", { name: "Masuk dengan kata sandi" }).click()
   await expect(page).toHaveURL(`${APP}/masuk`)
 })
