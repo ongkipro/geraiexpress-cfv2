@@ -78,9 +78,11 @@ Owner, desktop:
 Beranda                                                Hari ini · WIB · Diperbarui 14.05   [Hari ini ▾]
 ┌ Perlu dikerjakan ───────────────────────────────────────────────────────────────────────────────┐
 │ Mendesak                         │ Hari ini                          │ Menunggu orang lain           │
-│ ● Gagal diterbitkan         2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
+│ ● Kiriman perlu tindakan    2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
 │ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
 │ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
+│ ● Klaim belum diajukan      1 ›  │                                   │                               │
+│ ● Gagal diantar             1 ›  │                                   │                               │
 │ ● Selisih rekonsiliasi      1 ›  │                                   │                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  Kiriman 48 · ▲12%   Tercatat dibayar Rp 3.450.000   Belum dibayar Rp 420.000   Estimasi Laba …   Laba Kas …
@@ -91,6 +93,8 @@ Beranda                                                Hari ini · WIB · Diperb
 
 - `Selisih rekonsiliasi` counts only the open rows of `Keuangan › Selisih`; a shift cash difference joins it when
   Shift Loket ships (DEC-241).
+- `Klaim belum diajukan` opens `bucket=bisa_klaim&perlu=ajukan` and `Gagal diantar` opens `bucket=gagal_antar`; both are
+  counts without money, for owner and Kasir, and equal the rows they open (spec 04 §3).
 - Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
   lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
   card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`
@@ -104,7 +108,7 @@ Beranda                                                Hari ini · WIB · Diperb
 - Figures: one row, not tiles. Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
 - Phone: the three columns stack in that order, each row 44 px; figures wrap 2 per line; the chart sits behind
   `Tampilkan grafik`.
-- Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, failed, tiket) and the 3 day figures.
+- Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, perlu tindakan, claims to file, failed delivery, tiket) and the 3 day figures.
 
 ## 4. Lists (Kiriman first, then Tiket, Kontak, Keuangan)
 
