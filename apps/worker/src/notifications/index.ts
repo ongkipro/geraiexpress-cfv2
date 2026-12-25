@@ -1,10 +1,14 @@
+import { CLAIM_UNFILED_SQL } from "../do/gerai-vault/exceptions"
+
 // In-app notifications (TASK-301). Rows live in the tenant object; read state is per user. Feature tasks call
 // `notify(...)` through the vault RPC (`addNotification`) when something needs a human.
 // The final set of kinds is listed in visual 11 §2; a kind without a producer does not belong here.
 export type NotificationKind =
   | WaitingKind
-  /** A Mengantar ticket moved to `Replied` (Perlu Dibalas), TASK-745. */
+  /** Mengantar or the courier answered a ticket (Perlu Dibalas), TASK-745. */
   | "ticket_replied"
+  /** Mengantar approved or disapproved a claim; owner only. */
+  | "claim_decided"
   | "system"
 
 export interface NotificationItem {
@@ -18,10 +22,10 @@ export interface NotificationItem {
 }
 
 /** Work that waits until someone acts: one item per kind for the gerai, raised again instead of repeated. */
-export type WaitingKind = "provider_unpaid_hold" | "reconciliation_needed" | "return_waiting" | "webhook_inactive"
+export type WaitingKind = "provider_unpaid_hold" | "reconciliation_needed" | "return_waiting" | "webhook_inactive" | "claim_waiting"
 
 // Fixed copy: no name, phone, INV, count or amount, so an item never carries PII or money and never goes out of date.
-// Top-up and webhook setup are owner work; the other two are counter work. `open` finds one row still waiting.
+// Top-up and webhook setup are owner work; the others are counter work. `open` finds one row still waiting.
 const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; body: string; link: string; open: string }> = {
   provider_unpaid_hold: {
     audience: "owner",
@@ -51,6 +55,13 @@ const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; b
     link: "/pengaturan/mengantar",
     open: "SELECT 1 FROM mengantar_connections WHERE webhook_state = 'paused' LIMIT 1",
   },
+  claim_waiting: {
+    audience: "all",
+    title: "Ada paket yang bisa diklaim",
+    body: "Batas waktu tiap ekspedisi berbeda. Siapkan buktinya di Kendala & Klaim.",
+    link: "/kiriman?tab=kendala&bucket=bisa_klaim",
+    open: `${CLAIM_UNFILED_SQL} LIMIT 1`,
+  },
 }
 
 /** Something new waits: puts the kind's single item on top and makes it unread again. Safe inside `transactionSync`. */
@@ -74,6 +85,7 @@ export function raiseWaiting(sql: SqlStorage, tenantId: string, kind: WaitingKin
 
 /** Removes the kind's item once nothing waits any more, so the bell never asks for work that is already done. */
 export function settleWaiting(sql: SqlStorage, kind: WaitingKind): void {
+  if (sql.exec("SELECT 1 FROM notifications WHERE id = ?", `waiting:${kind}`).toArray().length === 0) return
   if (sql.exec(WAITING[kind].open).toArray().length > 0) return
   sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", `waiting:${kind}`)
   sql.exec("DELETE FROM notifications WHERE id = ?", `waiting:${kind}`)

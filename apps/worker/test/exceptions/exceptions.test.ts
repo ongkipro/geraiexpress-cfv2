@@ -5,9 +5,10 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockInvoices, resetMock } from "../../src/mengantar/mock"
+import { mockInvoices, mockSeedTicket, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
+import { addCashier, addInv, bell, claimOf, MSG, rewind, tiketGerai } from "../tickets/helpers"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
@@ -212,4 +213,200 @@ describe("Kendala & Klaim", () => {
     expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ s: string }>("SELECT status AS s FROM shipment_claims WHERE id = ?", c.id).one().s)).toBe("expired")
     expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM vault_timers WHERE name = 'claim_expiry'").one().n)).toBe(0)
   })
+})
+
+const iso = (ms: number) => new Date(ms).toISOString()
+type Gerai = Awaited<ReturnType<typeof tiketGerai>>
+type Full = Row & { claim: { id: string; status: string; ticketId: string | null } | null; tickets: Array<{ ticketId: string; type: string; status: string }>; courier_note: { text: string; at: number } | null }
+const bucket = async (cookie: string, b: string) => (await list(cookie, b)) as unknown as { counts: Record<string, number>; rows: Full[] }
+const lostInv = async (t: Gerai, slug: string, awb: string) => {
+  await addInv(t, slug, awb)
+  await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `lost-${slug}`, source: "poll", rawCategory: "LOST", mapped: "lost", eventAt: Date.now(), eventAtText: null }, Date.now()))
+}
+const draft = async (t: Gerai, slug: string) => {
+  const r = await post(`/shipments/${slug}/claim`, t.cookie, { kind: "hilang" })
+  expect(r.status).toBe(200)
+  return ((await r.json()) as { data: { id: string } }).data.id
+}
+const claimMoves = (t: Gerai) =>
+  runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ actor_type: string; metadata_json: string }>("SELECT actor_type, metadata_json FROM audit_logs WHERE action = 'claim.move' ORDER BY at, rowid").toArray().map((a) => ({ actor: a.actor_type, ...(JSON.parse(a.metadata_json) as { from?: string; to: string }) })))
+const walk = async (t: Gerai) => {
+  await rewind(t)
+  await appGet("/tickets", t.cookie)
+}
+/** Puts a ticket into the mirror without the walk, so only the read under test can move the claim. */
+const mirrorOnly = (t: Gerai, slug: string, claimResult: string) =>
+  runInDurableObject(t.vault, (_i, st) => {
+    st.storage.sql.exec("INSERT INTO mengantar_tickets (ticket_id, type, courier, tracking_id, shipment_slug, status, claim_result, created_at, updated_at, mirrored_at) VALUES (?, 'damaged', 'JT', ?, ?, 'Pending', ?, 1000, 2000, 2000) ON CONFLICT(ticket_id) DO UPDATE SET claim_result = excluded.claim_result", `TM-${slug}`, `X${slug}`, slug, claimResult)
+  })
+
+describe("a claim follows its Mengantar ticket (spec 04 §3.2)", () => {
+  it("filing marks it submitted, the deadline then leaves it alone, and it cannot be moved by hand", async () => {
+    const t = await tiketGerai("klaimajukan")
+    await lostInv(t, "k7p2qxa", "JX0000001001")
+    const id = await draft(t, "k7p2qxa")
+    const made = await post("/tickets", t.cookie, { slug: "k7p2qxa", type: "damaged", packageReceived: "not_received", message: MSG })
+    expect(made.status).toBe(200)
+    const ticketId = ((await made.json()) as { data: { ticket: { ticketId: string } } }).data.ticket.ticketId
+    expect(await claimOf(t, "k7p2qxa")).toMatchObject({ status: "submitted", submitted_at: Date.parse(mockTickets.get(ticketId)!.createdAt), decided_at: null })
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET deadline_at = ?", Date.now() - 1))
+    await t.vault.pollStatus(t.tenantId, Date.now())
+    const row = (await bucket(t.cookie, "bisa_klaim")).rows[0]!
+    expect(row).toMatchObject({ slug: "k7p2qxa", claim: { id, status: "submitted", ticketId }, tickets: [{ ticketId, type: "damaged", status: "Open" }] })
+    for (const status of ["approved", "rejected"]) {
+      const r = await post(`/claims/${id}/status`, t.cookie, { status })
+      expect(r.status).toBe(409)
+      expect(((await r.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "CLAIM_FOLLOWS_TICKET", message: "Status klaim ini mengikuti tiket Mengantar." })
+    }
+    // One audited move by the system; a second pass over the same mirror writes nothing.
+    await walk(t)
+    expect(await claimMoves(t)).toEqual([expect.objectContaining({ actor: "system", from: "draft", to: "submitted" })])
+  })
+
+  it("an expired claim found by the walk is submitted again; a rejection, an appeal and an approval follow; the refund then pays it", async () => {
+    const t = await tiketGerai("klaimbanding")
+    await lostInv(t, "m3r8tzb", "JX0000001002")
+    await draft(t, "m3r8tzb")
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'expired'"))
+    const at = Date.now() - 3_600_000
+    mockSeedTicket(t.key, { ticketId: "TC0000002", trackingId: "JX0000001002", type: "damaged", createdAt: iso(at), updatedAt: iso(at) })
+    await appGet("/tickets", t.cookie)
+    expect(await claimOf(t, "m3r8tzb")).toEqual({ status: "submitted", submitted_at: at, decided_at: null })
+    Object.assign(mockTickets.get("TC0000002")!, { claimResult: "Disapproved", status: "Replied", lastReplyFrom: "MENGANTAR", updatedAt: iso(at + 1000) })
+    await walk(t)
+    expect(await claimOf(t, "m3r8tzb")).toEqual({ status: "rejected", submitted_at: at, decided_at: at + 1000 })
+    expect((await bucket(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(0)
+    // The reply itself is the appeal: no walk and no list read in between.
+    expect((await post("/tickets/TC0000002/reply", t.cookie, { message: "Kami ajukan banding, foto terlampir." })).status).toBe(200)
+    expect(await claimOf(t, "m3r8tzb")).toEqual({ status: "submitted", submitted_at: at, decided_at: null })
+    expect((await bucket(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(1)
+    Object.assign(mockTickets.get("TC0000002")!, { claimResult: "Approved", status: "Closed", isForceClosed: true, updatedAt: iso(Date.now() + 5) })
+    await walk(t)
+    expect((await claimOf(t, "m3r8tzb"))!.status).toBe("approved")
+    mockInvoices.push({ _id: "refb", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000001002" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    expect((await claimOf(t, "m3r8tzb"))!.status).toBe("paid")
+    // Paid is final: the ticket never opens it again.
+    await walk(t)
+    expect((await claimOf(t, "m3r8tzb"))!.status).toBe("paid")
+    expect((await claimMoves(t)).map((m) => m.to)).toEqual(["submitted", "rejected", "submitted", "approved"])
+  })
+
+  it("every reader follows the mirror first: opening a draft, the list, the expiry timer, the poll and the finance sync", async () => {
+    const t = await tiketGerai("klaimbaca")
+    await lostInv(t, "p9w4hkc", "JX0000001003")
+    await mirrorOnly(t, "p9w4hkc", "Checking")
+    await draft(t, "p9w4hkc") // the ticket is older than the draft
+    expect(await claimOf(t, "p9w4hkc")).toMatchObject({ status: "submitted", submitted_at: 1000 })
+    const back = () => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'draft', submitted_at = NULL, deadline_at = ?", Date.now() - 1))
+    await back()
+    await bucket(t.cookie, "bisa_klaim")
+    expect((await claimOf(t, "p9w4hkc"))!.status).toBe("submitted")
+    await back()
+    await runInDurableObject(t.vault, async (inst, st) => {
+      st.storage.sql.exec("INSERT INTO vault_timers (name, due_at) VALUES ('claim_expiry', 1) ON CONFLICT(name) DO UPDATE SET due_at = 1")
+      expect(await inst.runTimers(Date.now())).toContain("claim_expiry")
+    })
+    expect((await claimOf(t, "p9w4hkc"))!.status).toBe("submitted")
+    await back()
+    await t.vault.pollStatus(t.tenantId, Date.now())
+    expect((await claimOf(t, "p9w4hkc"))!.status).toBe("submitted")
+    await back()
+    mockInvoices.push({ _id: "refc", type: "typeRefund", status: "statusCleared", amount: 40_000, balanceAmount: 40_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000001003" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    expect((await claimOf(t, "p9w4hkc"))!.status).toBe("paid")
+  })
+
+  it("another gerai's ticket for the same INV number changes nothing here", async () => {
+    const a = await tiketGerai("klaimisoa")
+    const b = await tiketGerai("klaimisob")
+    for (const t of [a, b]) {
+      await lostInv(t, "q4w8rtc", "JX0000001004")
+      await draft(t, "q4w8rtc")
+    }
+    mockSeedTicket(b.key, { ticketId: "TC0000009", trackingId: "JX0000001004", type: "damaged", claimResult: "Approved" })
+    await appGet("/tickets", b.cookie)
+    await appGet("/tickets", a.cookie)
+    expect((await bucket(a.cookie, "bisa_klaim")).rows[0]).toMatchObject({ claim: { status: "draft", ticketId: null }, tickets: [] })
+    expect((await claimOf(b, "q4w8rtc"))!.status).toBe("approved")
+  })
+})
+
+describe("Bisa Klaim holds only open work, and the bell says so", () => {
+  const kendala = async (t: Gerai) => ((await (await appGet("/shipments?tab=kendala", t.cookie)).json()) as { data: { counts: Record<string, number> } }).data.counts.kendala
+
+  it("paid, rejected and decided claims leave the bucket and the badge; an expired one stays", async () => {
+    const t = await tiketGerai("klaimbuka")
+    const slugs = ["aaaaaa2", "aaaaaa3", "aaaaaa4", "aaaaaa5", "aaaaaa6", "aaaaaa7"]
+    for (const [i, s] of slugs.entries()) await lostInv(t, s, `JX000000200${i}`)
+    for (const s of slugs.slice(0, 3)) await draft(t, s)
+    const set = (slug: string, status: string) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = ? WHERE shipment_slug = ?", status, slug))
+    await set(slugs[0]!, "paid")
+    await set(slugs[1]!, "rejected")
+    await set(slugs[2]!, "expired")
+    // No local claim, but Mengantar already decided (or still checks) a ticket made elsewhere.
+    await mirrorOnly(t, slugs[3]!, "Approved")
+    await mirrorOnly(t, slugs[4]!, "Checking")
+    const d = await bucket(t.cookie, "bisa_klaim")
+    expect(d.rows.map((r) => r.slug).sort()).toEqual([slugs[2], slugs[4], slugs[5]])
+    expect(d.counts.bisa_klaim).toBe(3)
+    expect(await kendala(t)).toBe(3)
+    // An appeal brings a decided one back.
+    await mirrorOnly(t, slugs[3]!, "Appeal")
+    expect((await bucket(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(4)
+    expect(await kendala(t)).toBe(4)
+  })
+
+  it("claim_waiting: one fixed item for owner and Kasir, unread again on a new case, gone once every case is filed", async () => {
+    const t = await tiketGerai("klaimbel")
+    const kasir = await addCashier(t, "kasir.bel@contoh.test")
+    type N = { data: { unread: number; items: Array<{ kind: string; title: string; body: string; link: string }> } }
+    const bellOf = async (cookie: string) => ((await (await appGet("/notifications", cookie)).json()) as N).data
+    const item = { kind: "claim_waiting", title: "Ada paket yang bisa diklaim", body: "Batas waktu tiap ekspedisi berbeda. Siapkan buktinya di Kendala & Klaim.", link: "/kiriman?tab=kendala&bucket=bisa_klaim" }
+    await lostInv(t, "bbbbbb2", "JX0000003001")
+    expect(await bellOf(t.cookie)).toMatchObject({ unread: 1, items: [item] })
+    expect((await bellOf(kasir.cookie)).items).toMatchObject([item])
+    await post("/notifications/read", t.cookie, { all: true })
+    // The same status again is no news.
+    await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug: "bbbbbb2", eventKey: "lost-again", source: "webhook", rawCategory: "LOST", mapped: "lost", eventAt: Date.now() + 120_000, eventAtText: null }, Date.now()))
+    expect((await bellOf(t.cookie)).unread).toBe(0)
+    await lostInv(t, "bbbbbb3", "JX0000003002")
+    expect(await bellOf(t.cookie)).toMatchObject({ unread: 1, items: [item] })
+    // A draft is not filed. One case by ticket, the other by hand (outside the API).
+    const id = await draft(t, "bbbbbb3")
+    expect((await post("/tickets", t.cookie, { slug: "bbbbbb2", type: "damaged", packageReceived: "not_received", message: MSG })).status).toBe(200)
+    expect(await bell(t, "claim_waiting")).toHaveLength(1)
+    expect((await post(`/claims/${id}/status`, t.cookie, { status: "submitted" })).status).toBe(200)
+    expect(await bell(t, "claim_waiting")).toEqual([])
+    // A lost parcel the courier finds again needs no claim: the item goes with that scan, before any poll or list read.
+    await lostInv(t, "bbbbbb5", "JX0000003004")
+    expect(await bell(t, "claim_waiting")).toHaveLength(1)
+    await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug: "bbbbbb5", eventKey: "found", source: "webhook", rawCategory: "ON DELIVERY", mapped: "in_transit", eventAt: Date.now() + 120_000, eventAtText: null }, Date.now()))
+    expect(await bell(t, "claim_waiting")).toEqual([])
+    // Lost only after its ticket was made: nothing is left to file.
+    await addInv(t, "bbbbbb4", "JX0000003003")
+    await mirrorOnly(t, "bbbbbb4", "Pending")
+    await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug: "bbbbbb4", eventKey: "lost-late", source: "poll", rawCategory: "LOST", mapped: "lost", eventAt: Date.now(), eventAtText: null }, Date.now()))
+    expect(await bell(t, "claim_waiting")).toEqual([])
+  })
+})
+
+it("Gagal Antar gives the newest failed-delivery sentence, never a transit one; a webhook-only event has none", async () => {
+  const t = await tiketGerai("gagalantar")
+  const at = Date.now() - 86_400_000
+  const see = (slug: string, key: string, mapped: "in_transit" | "undelivery_hold", eventAt: number, statusText: string | null) =>
+    runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `${slug}-${key}`, source: statusText ? "poll" : "webhook", rawCategory: mapped, statusText, mapped, eventAt, eventAtText: null }, Date.now()))
+  await addInv(t, "cccccc2", "JX0000004001")
+  await see("cccccc2", "1", "undelivery_hold", at, "Penerima tidak di tempat")
+  await see("cccccc2", "2", "in_transit", at + 3_600_000, "Paket disimpan di gudang")
+  await see("cccccc2", "3", "undelivery_hold", at + 7_200_000, "Alamat tidak lengkap")
+  await see("cccccc2", "4", "undelivery_hold", at + 10_800_000, null)
+  await addInv(t, "cccccc3", "JX0000004002")
+  await see("cccccc3", "1", "in_transit", at, "Paket keluar gudang")
+  await see("cccccc3", "2", "undelivery_hold", at + 3_600_000, null)
+  await lostInv(t, "cccccc4", "JX0000004003")
+  await see("cccccc4", "0", "undelivery_hold", at, "Penerima pindah")
+  const notes = Object.fromEntries((await bucket(t.cookie, "gagal_antar")).rows.map((r) => [r.slug, r.courier_note]))
+  expect(notes).toEqual({ cccccc2: { text: "Alamat tidak lengkap", at: at + 7_200_000 }, cccccc3: null })
+  expect((await bucket(t.cookie, "bisa_klaim")).rows[0]!.courier_note).toBeNull()
 })

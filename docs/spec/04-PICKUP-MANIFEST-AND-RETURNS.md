@@ -43,15 +43,26 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 
 1. **Five Live Operational Sub-Filters:**
    - `Tidak Bergerak` (`48 jam–4 hari`, `5–14 hari`, `15–30 hari`, `>30 hari` without a tracking scan),
-   - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`),
+   - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`), with the courier's newest failed-delivery
+     sentence and its time (`courier_note`, from the stored history; never an older transit sentence, never a live call).
+     It is labelled `Keterangan kurir`, not a reason: the API promises none, and a webhook event carries no text.
    - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice, with the outlet's recorded and billed weight and, for the owner, the adjustment amount; the courier's own weight is not reported by Mengantar and is never shown; no counter scale photo is captured),
-   - `Bisa Klaim` (eligible lost/damaged shipments).
+   - `Bisa Klaim` (open claim work only): a lost parcel, a damaged return, or a claim opened by hand, until the INV's
+     latest claim is `paid` or `rejected` or its `damaged` ticket is `Approved` or `Disapproved`. An appeal brings it
+     back; an expired claim stays, because Mengantar still accepts a late one. Bucket count and tab badge use the same
+     predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2).
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note; a resolved
      item returns when Mengantar reports a different contradicting status).
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
    - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for the owner's Mengantar claim ticket (§4). `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender.
+   - **A claim follows its ticket.** The newest unpaid claim of an INV takes its state from the INV's `damaged` ticket:
+     `Approved` → `approved`, `Disapproved` → `rejected`, anything else → `submitted` (also from `expired`, and from
+     `rejected` on an appeal). `submitted_at` is the ticket's creation time when still empty. One idempotent pass over the
+     mirror (`syncClaimsFromTickets`) runs before drafts expire, after every ticket read or reply, after a draft is
+     opened and before a finance sync applies refunds; each move is audited as `claim.move` by the system. A manual move
+     then answers `409 CLAIM_FOLLOWS_TICKET`; it stays only for claims filed outside the API.
 3. **Weight Appeal (`Banding selisih berat`, Mengantar Help [`14715375`](https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar), updated 2026-12-16, read 2026-12-25):**
    - An appeal goes through **Mengantar Live Chat**, not a ticket: the ticket API has no weight type. The app sends nothing and records no appeal; Mengantar and the courier decide, and the copy promises no approval and no money back.
    - Deadlines are data in `@gx/domain/claims` (`WEIGHT_APPEAL_RULES`), the one source for this screen, `/bantuan` and `/panduan#banding-berat`. The date is a WIB calendar day in the month after the anchor's month and is itself still on time:
@@ -115,10 +126,13 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
    mirror; when `last_sync_at` is older than 5 minutes the list request runs one incremental walk first: `GET /ticket`
    with `updatedFrom = mark`, `sort=updatedAt`, `asc=1`, `size=100`, at most **5 pages per walk** (the `cursor` is kept
    and the next walk continues it). The first walk starts at `now − 90 days`. A row whose `updatedAt` did not change is
-   skipped. `Perbarui` (manual) uses the same gate and says when the next refresh is possible.
+   skipped, and so is a header older than the stored one. `Perbarui` (manual) uses the same gate and says when the next refresh is possible.
 2. **Background, only while needed:** timer `ticket_sync` every **30 minutes** while the mirror holds at least one
-   ticket that is not done (§4.4 `selesai`); no ticket open → no timer, no upstream call. A ticket that moves to
-   `Replied` adds one notification `ticket_replied` (`Tiket <ticketId> perlu dibalas`, link `/tiket/<ticketId>`).
+   ticket that is not done (§4.4 `selesai`), or a `Closed` one that is not locked and whose last message is ours and at
+   most 7 days old; otherwise no timer, no upstream call. After the first walk, a ticket that moves to `Replied`, or gets
+   another answer while `Replied`, adds one notification `ticket_replied` (`Tiket <ticketId> perlu dibalas`, link
+   `/tiket/<ticketId>`), and a claim decision adds one `claim_decided` for the owner (`Klaim <ticketId> disetujui` or
+   `ditolak`). Neither is added for the member who reads it live; a decision a Kasir reads first still reaches the owner.
 3. **No summary endpoint call:** tab counts are SQL over the mirror.
 4. Upstream failure never empties the mirror: the list is served with `syncState` and its age.
 
@@ -126,7 +140,7 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
 
 | Route | Auth | Body / query → answer |
 |---|---|---|
-| `GET /tickets` | member | `tab=perlu_dibalas\|diproses\|selesai\|semua` (default `perlu_dibalas` when it has rows, else `semua`), `type=order\|klaim`, `q` (INV, resi or ticket number), `page` → `{ items: TicketRow[], counts: { perlu_dibalas, diproses, selesai, semua }, page, pages, syncedAt, syncState }` |
+| `GET /tickets` | member | `tab=perlu_dibalas\|diproses\|selesai\|semua` (default `perlu_dibalas` when it has rows, else `semua`), `type=order\|klaim\|klaim_ditolak` (the last: claims with `Disapproved`; an unknown value is ignored), `q` (INV, resi or ticket number), `page` → `{ items: TicketRow[], counts: { perlu_dibalas, diproses, selesai, semua }, page, pages, syncedAt, syncState }` |
 | `POST /tickets/sync` | member | → same as `GET` (`409 TICKET_SYNC_TOO_SOON` with `retryAt` inside the 5-minute window) |
 | `GET /tickets/:ticketId` | member | live detail → `{ ticket: TicketRow, messages: [{ from, senderName, message, attachments[], createdAt }], deadlines: { returnClaim, lostClaim, damagedClaim }, canReply }`; upserts the header and sets `seen_at` |
 | `POST /tickets` | member (claims admin only) | `{ slug, type, category?, priority?, packageReceived?, message, attachments? }`; courier and resi come from the INV (never the body) → `{ ticket: TicketRow, warning: string\|null, existing, messageSent }` |
@@ -173,4 +187,8 @@ every cross-tenant read.
 
 §3 keeps its buckets and countdowns. Each bucket row whose INV has an AWB gets `Buat Tiket` (opens the create sheet with
 the INV and a suggested type: `Tidak Bergerak` → `order`/`StuckProgress`, `Gagal Antar` → `order`/`RequestRedelivery`,
-`Bisa Klaim` → `damaged`); the local claim packet stays available for cases outside the API.
+`Bisa Klaim` → `damaged`); the local claim packet stays available for cases outside the API. The rows of
+`GET /exceptions` and `GET /returns` carry `tickets: [{ ticketId, type, status }]`: when a ticket of the suggested type
+exists, `Buat Tiket` becomes `Lihat Tiket · <status>`. A damaged return at `Meja Retur` links to `Bisa Klaim` (or to its
+`damaged` ticket) for owner and Kasir; the owner is also offered a return claim (`rts`) on a COD parcel outside SPX that
+has none, the only case where Mengantar returns the fee.

@@ -4,6 +4,7 @@ import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link } from "@tanstack/react-router"
 import { CameraIcon, CheckIcon, CopyIcon, MessageCircleIcon } from "lucide-react"
+import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -14,12 +15,14 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
+import { statusLabel, type TicketType } from "../../tiket/model"
+import { CreateTicketLauncher } from "../../tiket/shipment-section"
 
 // `Meja Retur` (spec 04 §2, ADR-0005, visual 07 `/kiriman/retur/:awb`): scan arriving return → condition + photo →
 // true sender revealed (audited) → `Kirim Kode Ambil` via WhatsApp → handback by code (or owner ID check).
 // Masking-safe names from the server: a masked parcel carries only its printed sender.
 interface Parties { sender: string | null; sender_brand: string | null; recipient: string | null }
-interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number }
+interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number; cod: number; tickets: Array<{ ticketId: string; type: TicketType; status: string }> }
 interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string }> }
 type Intake = { slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
 const parties = (r: Parties) => `${r.sender_brand ?? r.sender ?? "—"} → ${r.recipient ?? "—"}`
@@ -202,6 +205,31 @@ function LastIntake({ r }: { r: Intake }) {
   )
 }
 
+/** A damaged return: the way to its claim. Only the owner files, and a return claim pays back COD orders outside SPX only. */
+function DamagedClaim({ r, owner }: { r: Row; owner: boolean }) {
+  const [ticketOpen, setTicketOpen] = useState(false)
+  const damaged = r.tickets.find((t) => t.type === "damaged")
+  const rts = r.tickets.find((t) => t.type === "rts")
+  return (
+    <div className="flex flex-col gap-2 border-l-4 border-warn pl-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {damaged ? (
+          <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {statusLabel(damaged.status)}</LinkButton>
+        ) : (
+          <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline" size="sm">Buka Bisa Klaim</LinkButton>
+        )}
+        {owner && r.awb_number && r.cod && r.courier_code !== "spx" && !rts ? (
+          <>
+            <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
+            <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier_code, trackingId: r.awb_number }} suggested={{ type: "rts" }} />
+          </>
+        ) : null}
+      </div>
+      <p className="text-base text-muted-foreground md:text-sm">Keputusan klaim ada di Mengantar dan ekspedisi.</p>
+    </div>
+  )
+}
+
 function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m: { tone: "safe" | "danger"; text: string }) => void }) {
   const [code, setCode] = useState("")
   const [reason, setReason] = useState("")
@@ -249,7 +277,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
       </div>
       <p className="text-base md:text-sm font-medium break-words">{parties(r)}</p>
       <p className="text-base md:text-sm">Kondisi: {COND_LABEL[r.condition] ?? r.condition} · simpan sampai {day(r.storage_deadline_at)}{r.conflict ? <span className="font-medium text-danger"> · status bertentangan</span> : null}</p>
-      {r.claim_offered ? <p className="border-l-4 border-warn pl-3 text-base md:text-sm">Paket rusak/terbuka: ajukan klaim retur rusak sebelum batas waktu ekspedisi (Kiriman › Kendala & Klaim).</p> : null}
+      {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
         {share?.url ? <a href={share.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Buka WhatsApp</a> : null}

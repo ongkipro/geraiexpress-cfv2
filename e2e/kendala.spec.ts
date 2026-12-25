@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-405: Kendala & Klaim — a lost J&T parcel shows under `Bisa Klaim` with a countdown chip; `Ajukan Klaim` takes a note
 // and opens a draft with a readable packet; marking it submitted moves the claim on.
@@ -74,7 +74,7 @@ test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ 
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Banding", password: "banding-e2e-kuat-1" } })
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `b${Date.now().toString(36)}`, name: "Gerai Banding", connect: true } })).status()).toBe(201)
-  const row = (slug: string, courier: string, weight_appeal: unknown) => ({ slug, awb: `RESI-${slug.toUpperCase()}`, courier, status: "delivered", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, claim_kind: null, countdown: null, claim: null, adjustment_idr: 7500, actual_weight_gram: 1200, billable_weight_gram: 2000, weight_appeal, conflict_note: null })
+  const row = (slug: string, courier: string, weight_appeal: unknown) => ({ slug, awb: `RESI-${slug.toUpperCase()}`, courier, status: "delivered", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, claim_kind: null, countdown: null, claim: null, tickets: [], courier_note: null, adjustment_idr: 7500, actual_weight_gram: 1200, billable_weight_gram: 2000, weight_appeal, conflict_note: null })
   const rows = [
     row("aaaaaa2", "JNE", { state: "dated", deadline: "2027-01-10", days_left: 16 }),
     row("aaaaaa3", "JT", { state: "dated", deadline: "2026-12-05", days_left: -20 }),
@@ -110,4 +110,69 @@ test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   if (info.project.name === "phone-390") for (const b of await panel.locator('[data-slot="button"], a').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-banding-${info.project.name}.png`, fullPage: true })
+})
+
+// Spec 04 §3.2 and §4.7: a row knows its Mengantar tickets. Every answer is stubbed; the server rules are proven in the
+// worker tests.
+test("Kendala: tiket yang sudah ada, klaim yang mengikuti tiket, keterangan kurir, dan catatan 5 karakter", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const base = { courier: "JT", status: "in_transit", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, claim_kind: null, countdown: null, claim: null, tickets: [], courier_note: null, adjustment_idr: null, actual_weight_gram: 1000, billable_weight_gram: 1000, weight_appeal: null, conflict_note: null }
+  const row = (slug: string, over: Record<string, unknown>) => ({ ...base, slug, awb: `RESI-${slug.toUpperCase()}`, ...over })
+  const countdown = { label: "sisa 2 hari", tone: "warn", expired: false }
+  const byBucket: Record<string, unknown[]> = {
+    gagal_antar: [
+      row("aaaaaa2", { status: "undelivery_hold", tickets: [{ ticketId: "TK0000001", type: "order", status: "Replied" }], courier_note: { text: "Alamat tidak lengkap", at: Date.UTC(2026, 11, 21, 2, 30) } }),
+      row("aaaaaa3", { status: "undelivery_hold", tickets: [{ ticketId: "TK0000002", type: "damaged", status: "Open" }] }),
+      row("aaaaaa4", { status: "undelivery_hold", claim_kind: "rusak", claim: { id: "k0", status: "submitted", ticketId: "TK0000005" }, tickets: [{ ticketId: "TK0000005", type: "damaged", status: "Open" }] }),
+    ],
+    bisa_klaim: [
+      row("bbbbbb2", { claim_kind: "hilang", countdown, claim: { id: "k1", status: "submitted", ticketId: "TK0000003" }, tickets: [{ ticketId: "TK0000003", type: "damaged", status: "Pending" }] }),
+      row("bbbbbb3", { claim_kind: "hilang", countdown, claim: { id: "k2", status: "submitted", ticketId: null } }),
+      row("bbbbbb4", { claim_kind: "hilang", countdown, claim: { id: "k3", status: "draft", ticketId: null } }),
+      row("bbbbbb5", { claim_kind: "hilang", countdown, tickets: [{ ticketId: "TK0000004", type: "damaged", status: "Open" }] }),
+    ],
+    bertentangan: [row("cccccc2", { status: "delivered" })],
+  }
+  await page.route("**/api/app/exceptions?*", (r) => {
+    const b = new URL(r.request().url()).searchParams.get("bucket")!
+    return r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 0, gagal_antar: 3, selisih_berat: 0, bisa_klaim: 4, bertentangan: 1, perlu_tindakan: 0 }, rows: byBucket[b] ?? [] } } })
+  })
+  const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
+  }
+
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=gagal_antar`)
+  await expect(item("aaaaaa2").getByText(/^Keterangan kurir: Alamat tidak lengkap · 21 Des/)).toBeVisible()
+  await expect(item("aaaaaa2").getByRole("link", { name: "Lihat Tiket · Perlu Dibalas" })).toHaveAttribute("href", "/tiket/TK0000001")
+  await expect(item("aaaaaa2").getByRole("button", { name: "Buat Tiket" })).toHaveCount(0)
+  // A ticket of another type does not answer this problem.
+  await expect(item("aaaaaa3").getByText("Keterangan belum dikirim ekspedisi. Buka INV lalu tekan Sinkronkan Status.")).toBeVisible()
+  await expect(item("aaaaaa3").getByRole("button", { name: "Buat Tiket" })).toBeVisible()
+  await expect(item("aaaaaa3").getByRole("link", { name: /^Lihat Tiket/ })).toHaveCount(0)
+  await expect(item("aaaaaa4").getByRole("link", { name: "Lihat Tiket", exact: true })).toHaveAttribute("href", "/tiket/TK0000005")
+  await shot("gagal-antar")
+
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=bisa_klaim`)
+  const followed = item("bbbbbb2")
+  await expect(followed.getByText("Klaim hilang: Diajukan")).toBeVisible()
+  await expect(followed.getByRole("link", { name: "Lihat Tiket · Sedang Diproses" })).toHaveAttribute("href", "/tiket/TK0000003")
+  for (const name of ["Buat Tiket", "Disetujui", "Ditolak", "Tandai Sudah Diajukan"]) await expect(followed.getByRole("button", { name })).toHaveCount(0)
+  await expect(followed.getByText(/^Bisa Klaim/)).toHaveCount(0)
+  // A claim filed outside the API keeps its manual steps.
+  await expect(item("bbbbbb3").getByRole("button", { name: "Disetujui" })).toBeVisible()
+  await expect(item("bbbbbb3").getByRole("button", { name: "Ditolak" })).toBeVisible()
+  await expect(item("bbbbbb4").getByRole("button", { name: "Tandai Sudah Diajukan" })).toBeVisible()
+  await expect(item("bbbbbb5").getByRole("button", { name: "Ajukan Klaim" })).toHaveCount(0)
+  await shot("bisa-klaim")
+
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=bertentangan`)
+  const note = item("cccccc2").getByLabel("Catatan pengecekan (min. 5 karakter)")
+  const save = item("cccccc2").getByRole("button", { name: "Simpan & Tutup" })
+  await note.fill("abcd ")
+  await expect(save).toBeDisabled()
+  await note.fill("abcde")
+  await expect(save).toBeEnabled()
 })

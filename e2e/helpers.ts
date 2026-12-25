@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import type { APIRequestContext } from "@playwright/test"
+import type { APIRequestContext, Page } from "@playwright/test"
 
 export const PORT = Number(process.env.GX_E2E_PORT ?? 8787)
 export const APP = `http://app.geraiexpress.localhost:${PORT}`
@@ -26,3 +26,15 @@ export const uniqueEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-$
 
 /** Phone projects: Chromium at 390 px and WebKit with an iPhone profile (TASK-728, Safari engine on the phone specs). */
 export const isPhone = (info: { project: { name: string } }) => info.project.name === "phone-390" || info.project.name === "iphone-webkit"
+
+/**
+ * A signed-in workspace with every app API answered in the page: for screens whose rows need states the mock server
+ * cannot reach in one run. Routes added later win, so a spec adds its own answers after this. Synthetic data only.
+ */
+export async function stubWorkspace(page: Page, role: "gerai_admin" | "cashier"): Promise<void> {
+  const tenant = { id: "t-contoh", name: "Gerai Contoh", slug: "contoh" }
+  const workspace = { user: { id: "u-contoh", name: "Bu Contoh", email: "contoh@contoh.test" }, tenant: { ...tenant, miniSiteHost: "contoh.geraimitra.localhost", logoUrl: null }, role, menus: ["dashboard", "buat-pengiriman", "kiriman", "kontak", "pengaturan"], badges: { kiriman: 0, notifications: 0, tiket: 0 }, hints: { mengantarWebhook: null }, tenants: [tenant] }
+  await page.route("**/api/app/**", (r) => r.fulfill({ status: 404, json: { ok: false, error: { code: "NOT_FOUND", message: "Tidak ada di uji ini.", field_errors: {} } } }))
+  await page.route("**/api/app/workspace", (r) => r.fulfill({ json: { ok: true, data: workspace } }))
+  await page.route("**/api/app/shipments?*", (r) => r.fulfill({ json: { ok: true, data: { items: [], counts: {}, total: 0, page: 1, pages: 1, nextCursor: null } } }))
+}

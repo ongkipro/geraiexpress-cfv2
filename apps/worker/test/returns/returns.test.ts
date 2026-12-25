@@ -133,4 +133,30 @@ describe("Meja Retur", () => {
     expect((await scan(b.awb)).status).toBe(200)
     expect(await rts()).toBe(2)
   })
+
+  it("the desk says which tickets exist and whether it is COD, and a damaged return raises claim_waiting", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("returrusak")
+    const good = await inReturn(t)
+    const bad = await inReturn(t)
+    const cod = await inReturn(t)
+    const photo = crypto.randomUUID()
+    await runInDurableObject(t.vault, (_i, st) => {
+      const sql = st.storage.sql
+      sql.exec("UPDATE shipments SET cod_fee_mode = 'buyer_bears_fee' WHERE slug = ?", cod.slug)
+      sql.exec("INSERT INTO media_objects (id, tenant_id, purpose, r2_key, content_type, size_bytes, uploaded_by, created_at) VALUES (?, ?, 'return_photo', ?, 'image/jpeg', 10, 'x', ?)", photo, t.tenantId, `t/${t.tenantId}/return_photo/${photo}`, Date.now())
+      sql.exec("INSERT INTO mengantar_tickets (ticket_id, type, tracking_id, shipment_slug, status, claim_result, updated_at, mirrored_at) VALUES ('TR0000001', 'rts', ?, ?, 'Pending', 'Checking', 1, 1)", cod.awb, cod.slug)
+    })
+    const waiting = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ kind: string }>("SELECT kind FROM notifications ORDER BY kind").toArray().map((x) => x.kind))
+    expect((await post("/returns/intake", t.cookie, { code: good.awb, condition: "baik" })).status).toBe(200)
+    expect(await waiting()).toEqual(["return_waiting"])
+    for (const r of [bad, cod]) expect((await post("/returns/intake", t.cookie, { code: r.awb, condition: "penyok_rusak", photoId: photo })).status).toBe(200)
+    expect(await waiting()).toEqual(["claim_waiting", "return_waiting"])
+    const open = ((await (await appGet("/returns", t.cookie)).json()) as { data: { open: Array<{ slug: string; cod: number; tickets: unknown[] }> } }).data.open
+    const by = Object.fromEntries(open.map((r) => [r.slug, { cod: r.cod, tickets: r.tickets }]))
+    expect(by).toEqual({
+      [good.slug]: { cod: 0, tickets: [] },
+      [bad.slug]: { cod: 0, tickets: [] },
+      [cod.slug]: { cod: 1, tickets: [{ ticketId: "TR0000001", type: "rts", status: "Pending" }] },
+    })
+  })
 })
