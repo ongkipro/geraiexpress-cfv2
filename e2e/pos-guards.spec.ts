@@ -104,7 +104,9 @@ for (const paid of [false, true]) {
     if (!paid) await page.getByRole("button", { name: "Bayar nanti" }).click()
     await page.route("**/api/app/shipments/*/dispatch", async (route) => {
       await api.post(`${APP}/api/app/settings/profile`, { headers: { origin: APP, "content-type": "application/json" }, data: { name: "Gerai Jaga", whatsapp: "081200000000", street: "Jl. Contoh No. 1", areaId: "5fc641c1f8f44b34aa4cbe15", areaLabel: "Baleharjo, Sukodono, Sragen" } })
-      await route.continue()
+      // The moved outlet alone would end the quote first (TASK-815, tested below): answered here as the server does when
+      // only the coverage changed.
+      await route.fulfill({ status: 409, json: { ok: false, error: { code: "PICKUP_UNAVAILABLE", message: "Tidak tersedia: kurir tidak menjemput di wilayah gerai. Kiriman belum diterbitkan.", field_errors: {} } } })
     })
     await primary(page).click()
     const alert = page.getByRole("alert").filter({ hasText: "Kiriman belum diterbitkan.", visible: true })
@@ -118,6 +120,22 @@ for (const paid of [false, true]) {
     await page.screenshot({ path: test.info().outputPath("tolak-jemput.png") })
   })
 }
+
+// TASK-815: the outlet moved to another area after the quote: no money and no resi at the old price.
+test("a quote from the old pickup area is counted again before any money", async ({ page }) => {
+  const api = await seeded(page, "e2e-jaga-pg")
+  await quoteJt(page)
+  await parties(page)
+  await page.route("**/api/app/shipments/*/payment", async (route) => {
+    await api.post(`${APP}/api/app/settings/profile`, { headers: { origin: APP, "content-type": "application/json" }, data: { name: "Gerai Jaga", whatsapp: "081200000000", street: "Jl. Contoh No. 1", areaId: "5fc641c1f8f44b34aa4cbe15", areaLabel: "Baleharjo, Sukodono, Sragen" } })
+    await route.continue()
+  })
+  const paid = page.waitForResponse((r) => r.url().endsWith("/payment"))
+  await primary(page).click()
+  expect((await paid).status()).toBe(409)
+  await expect(page.getByRole("alert").filter({ hasText: "dihitung ulang; pembayaran belum dicatat", visible: true })).toBeVisible()
+  await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible()
+})
 
 // TARIF-04: the other two pickup refusals of the issue are the courier's too, and say so before and after the payment.
 for (const [code, message, paid] of [
