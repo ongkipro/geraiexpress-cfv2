@@ -225,6 +225,16 @@ export type ReturnsOp =
   | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } }
   | { op: "elsewhere"; slug: string; reason: unknown }
 
+export type PickupOp =
+  | { op: "queue" }
+  | { op: "open"; courier: string }
+  | { op: "view"; batchId: string }
+  | { op: "scan"; batchId: string; code: string }
+  | { op: "unscan"; batchId: string; slug: string }
+  | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
+  | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
+  | { op: "history"; page: number }
+
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
 /** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */

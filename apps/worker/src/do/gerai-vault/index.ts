@@ -40,7 +40,7 @@ import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError } from "./pickup"
+import { type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { returnRecord, type ReturnError } from "./returns"
 import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
@@ -86,7 +86,7 @@ import {
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
-import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
@@ -94,6 +94,7 @@ import { settingsView, settingsWrite } from "./settings"
 import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contacts/actions"
 import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/actions"
 import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPhotoKey } from "./returns/actions"
+import { pickupOp, manifestData } from "./pickup/actions"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -3007,77 +3008,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async pickupOp(
     tenantId: string,
     actorId: string,
-    op:
-      | { op: "queue" }
-      | { op: "open"; courier: string }
-      | { op: "view"; batchId: string }
-      | { op: "scan"; batchId: string; code: string }
-      | { op: "unscan"; batchId: string; slug: string }
-      | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
-      | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
-      | { op: "history"; page: number },
+    op: PickupOp,
   ): Promise<{ ok: true; value: PickupValue } | { ok: false; refused?: VaultRefusal; error?: PickupError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    const media = (id: string | null, purpose: string) => (id && /^[0-9a-f-]{36}$/.test(id) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose = ?", id, purpose).toArray()[0]?.r2_key ?? null) : null)
-    const out = this.ctx.storage.transactionSync((): { ok: true; value: PickupValue } | { ok: false; error: PickupError } => {
-      switch (op.op) {
-        case "queue":
-          return { ok: true, value: { kind: "queue", groups: pickupQueue(sql, now) } }
-        case "history":
-          return { ok: true, value: { kind: "history", ...listPickupBatches(sql, op.page) } }
-        case "open": {
-          const exists = sql.exec("SELECT 1 FROM shipments WHERE courier_code = ? LIMIT 1", op.courier).toArray().length
-          if (!exists) return { ok: false, error: { status: 404, code: "COURIER_NOT_FOUND", message: "Belum ada kiriman untuk ekspedisi ini." } }
-          const b = openPickupBatch(sql, tenantId, op.courier, actorId, now)
-          return { ok: true, value: { kind: "batch", batch: batchView(sql, b.id)! } }
-        }
-        case "view": {
-          const v = batchView(sql, op.batchId)
-          return v ? { ok: true, value: { kind: "batch", batch: v } } : { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Surat Jalan tidak ditemukan." } }
-        }
-        case "scan": {
-          const r = scanParcel(sql, op.batchId, op.code, actorId, now)
-          if (!r.ok) return r
-          if (r.value.result === "blocked") this.audit(tenantId, now, "user", actorId, "pickup.scan_blocked", { batchId: op.batchId, code: r.value.code, slug: r.value.slug })
-          return { ok: true, value: { kind: "scan", scan: r.value, batch: batchView(sql, op.batchId)! } }
-        }
-        case "unscan": {
-          const r = unscanParcel(sql, op.batchId, op.slug)
-          return r.ok ? { ok: true, value: { kind: "batch", batch: batchView(sql, op.batchId)! } } : r
-        }
-        case "handover": {
-          const sig = media(op.signatureId, "signature")
-          const photo = media(op.photoId, "evidence")
-          const r = handoverBatch(sql, op.batchId, { driverName: op.driverName, driverPhone: op.driverPhone, vehicleNo: op.vehicleNo, signatureKey: sig, photoKey: photo, mode: op.mode, actorId }, now)
-          if (!r.ok) return r
-          this.audit(tenantId, now, "user", actorId, `pickup.${op.mode}`, { batchId: op.batchId, handed: r.value.handed })
-          return { ok: true, value: { kind: "batch", batch: batchView(sql, op.batchId)! } }
-        }
-        case "undo": {
-          if (op.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik gerai yang bisa membatalkan serah terima paket." } }
-          const r = undoHandover(sql, op.slug, op.reason, now)
-          if (!r.ok) return r
-          this.audit(tenantId, now, "user", actorId, "pickup.handover_undone", { slug: op.slug, batchId: r.value.batchId, reason: r.value.reason })
-          return { ok: true, value: { kind: "undone", slug: op.slug } }
-        }
-      }
-    })
-    if (out.ok && (op.op === "handover" || op.op === "undo")) await this.armOutbox() // the new status goes to `shipment_index`
-    return out
+    return pickupOp(this.host, tenantId, actorId, op)
   }
 
-  /** Surat Jalan data for the PDF (recipient initials only). */
   async manifestData(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchView; outlet: { name: string; address: string | null; phone: string | null } } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const v = batchView(sql, batchId)
-    if (!v) return { ok: true, value: null }
-    const o = sql.exec<{ name: string; street_address: string | null; subdistrict_name: string | null; whatsapp: string | null; pic_phone: string | null }>("SELECT name, street_address, subdistrict_name, whatsapp, pic_phone FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    return { ok: true, value: { batch: v, outlet: { name: o?.name ?? "Gerai", address: [o?.street_address, o?.subdistrict_name].filter(Boolean).join(", ") || null, phone: o?.whatsapp ?? o?.pic_phone ?? null } } }
+    return manifestData(this.host, batchId)
   }
 
   // ---- Kiriman list (TASK-311) -----------------------------------------------------------------------------------
