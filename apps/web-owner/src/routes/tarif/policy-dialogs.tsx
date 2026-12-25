@@ -110,7 +110,7 @@ export function CourierBandDialog({ courier, platform, onClose, onSaved }: { cou
 
 export function RuleDialog({ courier, platform, onClose, onSaved }: { courier: CourierPolicyRow; platform: Band; onClose: () => void; onSaved: () => void }) {
   const s = courier.schedule
-  const custom = s !== null && isCustomBand(courier, platform)
+  const custom = isCustomBand(courier, platform)
   const [master, setMaster] = useState(toPctInput(s?.masterDiscountBps ?? 3000))
   const [extra, setExtra] = useState(toPctInput(s?.extraPromoBps ?? 0))
   const [margin, setMargin] = useState(toPctInput(s?.platformMarginBps ?? 500))

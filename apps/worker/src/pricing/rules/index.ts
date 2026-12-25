@@ -264,15 +264,19 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
   const sla = input.applySlaMinutes
   if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: minimum ≤ default ≤ maksimum, 0–100%.")
   if (typeof sla !== "number" || !Number.isSafeInteger(sla) || sla < 1 || sla > 7 * 24 * 60) throw new AppError(422, "INVALID_SLA", "Waktu penerapan tidak valid.")
-  const [before, schedules, bands] = await Promise.all([platformPolicy(env.DB), partnerSchedules(env.DB), courierBands(env.DB)])
-  // The minimum is part of every courier band that follows its rule; a hand-made band stays as it is.
-  const following = [...schedules].filter(([code, s]) => {
-    const cur = bands.get(code)
-    const std = standardBand(s.targetGeraiBps, before)
-    return cur && cur.minBps === std.minBps && cur.defaultBps === std.defaultBps && cur.maxBps === std.maxBps
-  })
+  const before = await platformPolicy(env.DB)
   await env.DB.batch([
-    ...following.map(([code, s]) => bandWrite(env, code, standardBand(s.targetGeraiBps, band), input)),
+    // First, while the old minimum is still stored: every band that follows its rule takes the new minimum, and a
+    // courier with a rule but no band gets one, so the platform ceiling never applies to it. A hand-made band stays.
+    env.DB.prepare(
+      `INSERT INTO courier_discount_policy (courier_code, default_discount_bps, min_discount_bps, max_discount_bps, updated_at, updated_by)
+       SELECT s.courier_code, ${TARGET}, MIN(?1, ${TARGET}), ${TARGET}, ?2, ?3
+       FROM partner_discount_schedule s JOIN platform_pricing_policy p ON p.id = 1
+       LEFT JOIN courier_discount_policy c ON c.courier_code = s.courier_code
+       WHERE c.courier_code IS NULL
+          OR (c.default_discount_bps = ${TARGET} AND c.max_discount_bps = ${TARGET} AND c.min_discount_bps = MIN(p.min_discount_bps, ${TARGET}))
+       ${ON_BAND_CONFLICT}`,
+    ).bind(band.minBps, input.now, input.actorId),
     env.DB.prepare("UPDATE platform_pricing_policy SET default_discount_bps = ?, min_discount_bps = ?, max_discount_bps = ?, apply_sla_minutes = ?, updated_at = ?, updated_by = ? WHERE id = 1").bind(band.defaultBps, band.minBps, band.maxBps, sla, input.now, input.actorId),
     auditStatement(env, { actorId: input.actorId, action: "pricing.platform_policy_update", targetType: "platform_pricing_policy", reason: input.reason, metadata: { from: before, to: { ...band, applySlaMinutes: sla } }, now: input.now }),
   ])
@@ -285,21 +289,12 @@ export async function upsertCourierPolicy(env: Env, input: { courierCode: string
   if (input.band === null) {
     // Back to the courier's own rule. Only a courier without one falls back to the platform band: that band can be
     // above what Mengantar gives (Pos), so dropping the row would open the ceiling.
-    const [platform, schedules] = await Promise.all([platformPolicy(env.DB), partnerSchedules(env.DB)])
-    const schedule = schedules.get(input.courierCode)
-    if (schedule) {
-      const band = standardBand(schedule.targetGeraiBps, platform)
-      await env.DB.batch([
-        bandWrite(env, input.courierCode, band, input),
-        auditStatement(env, { actorId: input.actorId, action: "pricing.courier_policy_update", targetType: "courier_discount_policy", targetId: input.courierCode, reason: input.reason, metadata: band, now: input.now }),
-      ])
-      return band
-    }
     await env.DB.batch([
-      env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = ?").bind(input.courierCode),
+      env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = ?1 AND NOT EXISTS (SELECT 1 FROM partner_discount_schedule WHERE courier_code = ?1)").bind(input.courierCode),
+      ruleBandWrite(env, [input.courierCode], input),
       auditStatement(env, { actorId: input.actorId, action: "pricing.courier_policy_reset", targetType: "courier_discount_policy", targetId: input.courierCode, reason: input.reason, now: input.now }),
     ])
-    return null
+    return (await courierBands(env.DB)).get(input.courierCode) ?? null
   }
   const band = parseDiscountBand((input.band ?? {}) as { defaultBps: unknown; minBps: unknown; maxBps: unknown })
   if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: minimum ≤ default ≤ maksimum, 0–100%.")
@@ -312,6 +307,21 @@ export async function upsertCourierPolicy(env: Env, input: { courierCode: string
 
 /** The band that keeps the platform margin: a gerai starts at `master - margin` and never goes above it (DEC-258). */
 const standardBand = (targetBps: number, platform: DiscountBand): DiscountBand => ({ defaultBps: targetBps, minBps: Math.min(platform.minBps, targetBps), maxBps: targetBps })
+
+const TARGET = "MAX(0, s.master_discount_bps - s.platform_margin_bps)"
+const ON_BAND_CONFLICT = `ON CONFLICT(courier_code) DO UPDATE SET default_discount_bps = excluded.default_discount_bps,
+  min_discount_bps = excluded.min_discount_bps, max_discount_bps = excluded.max_discount_bps, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+
+/** Writes `standardBand` for these couriers from the rows stored at commit time, never from an earlier read, so two admins saving at once cannot bring an old ceiling back. */
+function ruleBandWrite(env: Env, courierCodes: string[], input: { actorId: string; now: number }): D1PreparedStatement {
+  return env.DB.prepare(
+    `INSERT INTO courier_discount_policy (courier_code, default_discount_bps, min_discount_bps, max_discount_bps, updated_at, updated_by)
+     SELECT s.courier_code, ${TARGET}, MIN(p.min_discount_bps, ${TARGET}), ${TARGET}, ?2, ?3
+     FROM partner_discount_schedule s JOIN platform_pricing_policy p ON p.id = 1
+     WHERE s.courier_code IN (SELECT value FROM json_each(?1))
+     ${ON_BAND_CONFLICT}`,
+  ).bind(JSON.stringify(courierCodes), input.now, input.actorId)
+}
 
 function bandWrite(env: Env, courierCode: string, band: DiscountBand, input: { actorId: string; now: number }): D1PreparedStatement {
   return env.DB.prepare(
@@ -354,13 +364,13 @@ export async function updatePartnerSchedule(
   const next: PartnerSchedule = { masterDiscountBps: master, extraPromoBps: extra, extraPromoNote: note, platformMarginBps: margin, targetGeraiBps: master - margin }
   const band = standardBand(next.targetGeraiBps, platform)
   await env.DB.batch([
-    bandWrite(env, input.courierCode, band, input),
     env.DB.prepare(
       `INSERT INTO partner_discount_schedule (courier_code, master_discount_bps, extra_promo_bps, extra_promo_note, platform_margin_bps, updated_at, updated_by)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
        ON CONFLICT(courier_code) DO UPDATE SET
          master_discount_bps = ?2, extra_promo_bps = ?3, extra_promo_note = ?4, platform_margin_bps = ?5, updated_at = ?6, updated_by = ?7`,
     ).bind(input.courierCode, master, extra, note, margin, input.now, input.actorId),
+    ruleBandWrite(env, [input.courierCode], input),
     auditStatement(env, {
       actorId: input.actorId,
       action: "pricing.partner_schedule_update",
@@ -398,28 +408,25 @@ export async function applyScheduleBands(env: Env, input: { actorId: string; rea
     partnerSchedules(env.DB),
     env.DB.prepare("SELECT DISTINCT courier_code FROM courier_service_catalog WHERE is_active = 1").all<{ courier_code: string }>(),
   ])
-  const stmts: D1PreparedStatement[] = []
   const appliedCouriers: Record<string, DiscountBand> = {}
   for (const { courier_code } of activeCouriers.results) {
     const s = schedules.get(courier_code)
-    if (!s) continue
-    const band = standardBand(s.targetGeraiBps, platform)
-    appliedCouriers[courier_code] = band
-    stmts.push(bandWrite(env, courier_code, band, input))
+    if (s) appliedCouriers[courier_code] = standardBand(s.targetGeraiBps, platform)
   }
-  if (stmts.length === 0) return { applied: 0 }
-  stmts.push(
+  const codes = Object.keys(appliedCouriers)
+  if (codes.length === 0) return { applied: 0 }
+  await env.DB.batch([
+    ruleBandWrite(env, codes, input),
     auditStatement(env, {
       actorId: input.actorId,
       action: "pricing.courier_policy_preset_apply",
       targetType: "courier_discount_policy",
       reason: input.reason,
-      metadata: { applied: stmts.length, bands: appliedCouriers },
+      metadata: { applied: codes.length, bands: appliedCouriers },
       now: input.now,
     }),
-  )
-  await env.DB.batch(stmts)
-  return { applied: Object.keys(appliedCouriers).length }
+  ])
+  return { applied: codes.length }
 }
 
 /**

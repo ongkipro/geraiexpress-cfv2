@@ -468,6 +468,30 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
     await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: null, reason: "kembali ke aturan" })
   })
 
+  it("saves at the same moment never leave a ceiling above the stored rule, and a courier without a band is pinned", async () => {
+    const g = await approved("aturanbalap")
+    const stored = () =>
+      env.DB.prepare(
+        `SELECT s.courier_code, c.max_discount_bps AS max, c.min_discount_bps AS min, s.master_discount_bps - s.platform_margin_bps AS target, p.min_discount_bps AS floor
+         FROM partner_discount_schedule s JOIN platform_pricing_policy p ON p.id = 1 LEFT JOIN courier_discount_policy c ON c.courier_code = s.courier_code WHERE s.courier_code = 'JNE'`,
+      ).first<{ max: number; min: number; target: number; floor: number }>()
+    const master = (bps: number) => ownerPost("/tarif/kebijakan/master/JNE", g.admin, { masterDiscountBps: bps, extraPromoBps: 0, platformMarginBps: 500, reason: "simpan bersamaan" })
+    const platform = (minBps: number, maxBps = 2500) => ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps, defaultBps: 2500, maxBps }, applySlaMinutes: 60, reason: "simpan bersamaan" })
+    const reset = () => ownerPost("/tarif/kebijakan/kurir/JNE", g.admin, { band: null, reason: "simpan bersamaan" })
+    for (const [bps, min] of [[2700, 1800], [3000, 2000], [2600, 1900]] as const) {
+      const res = await Promise.all([platform(min), master(bps), reset(), ownerPost("/tarif/kebijakan/terapkan-standar", g.admin, { reason: "simpan bersamaan" })])
+      expect(res.map((r) => r.status)).toEqual([200, 200, 200, 200])
+      const s = (await stored())!
+      expect(s).toMatchObject({ target: bps - 500, max: bps - 500, floor: min, min: Math.min(min, bps - 500) })
+    }
+    await env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'JNE'").run()
+    await master(3000)
+    await env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'JNE'").run()
+    expect((await platform(2000, 3000)).status).toBe(200)
+    expect(await stored()).toMatchObject({ max: 2500, target: 2500 })
+    await platform(2000)
+  })
+
   it("resetting a hand-made band returns to the courier's rule, never to a platform ceiling above what Mengantar gives", async () => {
     const g = await approved("aturanpos")
     expect((await ownerPost("/tarif/kebijakan/kurir/pos", g.admin, { band: { defaultBps: 1000, minBps: 1000, maxBps: 1200 }, reason: "batas khusus pos" })).status).toBe(200)
