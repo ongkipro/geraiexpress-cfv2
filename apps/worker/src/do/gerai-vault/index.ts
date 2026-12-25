@@ -5043,7 +5043,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // No Worker call is behind this read-back, so the D1 copy is written here (finance cron, console).
         if (r.ok && r.value.state === "failed" && r.value.code !== "SELLER_NOT_FOUND") {
           await this.env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'provider_restricted', last_error_code = ?, updated_at = ? WHERE tenant_id = ? AND onboarding_state = 'connected'").bind(r.value.code, now, tenantId).run().catch(() => undefined)
-          await alertRestricted(this.env, tenantId, r.value.code ?? "UNKNOWN", now)
+          // A reconnect that landed meanwhile wrote D1 first; the object holds the truth, so that older write is undone. A
+          // write that failed is made up by `healRejectedKey` with the next finance message.
+          if (this.restricted()) await alertRestricted(this.env, tenantId, r.value.code ?? "UNKNOWN", now)
+          else await this.env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', last_error_code = NULL WHERE tenant_id = ? AND onboarding_state = 'provider_restricted' AND updated_at = ?").bind(tenantId, now).run().catch(() => undefined)
         }
         if (r.ok && r.value.state === "none") {
           // Still in flight but not yet stale: check again when it would be.
