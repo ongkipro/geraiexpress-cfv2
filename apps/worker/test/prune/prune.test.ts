@@ -126,8 +126,8 @@ describe("retention of emails, invitations and known devices", () => {
       env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('rt-dev', 'rt-dev', 'Retensi', 'active', 1, 1)"),
       env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('rt-dev', ?, 'gerai_admin', 'active', 1)").bind(u.id),
     ])
-    const signIn = (at: number, deviceHash: string | null = "rt-hp") =>
-      login(env, { email: "retensi.perangkat@contoh.test", password: "pemilik-kuat-1", ctx: "app", ipHash: "rt-ip", deviceHash, userAgent: null, origin: "http://app.geraiexpress.localhost:8787", now: at })
+    const signIn = (at: number, hash = "rt-hp") =>
+      login(env, { email: "retensi.perangkat@contoh.test", password: "pemilik-kuat-1", ctx: "app", ipHash: "rt-ip", device: { hash, legacyHash: null, userAgent: null }, origin: "http://app.geraiexpress.localhost:8787", now: at })
     const alerts = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
     const device = (h = "rt-hp") => env.DB.prepare("SELECT first_seen_at, last_seen_at FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(u.id, h).first()
     const start = now - 800 * DAY
@@ -145,8 +145,9 @@ describe("retention of emails, invitations and known devices", () => {
     expect(s.newDevice).toBe(false)
     expect(await alerts()).toBe(before + 1)
 
-    // An open session counts as use as well, for a browser without a User-Agent too.
-    const quiet = await signIn(start, null)
+    // An open session counts as use as well, also one opened without a User-Agent before the device cookie existed.
+    const quiet = await signIn(start, "unknown")
+    await env.DB.prepare("UPDATE sessions SET device_hash = NULL WHERE user_id = ? AND device_hash = 'unknown'").bind(u.id).run()
     const later = start + APP_IDLE_MS - 1
     for (const [token, h, at] of [[quiet.sessionToken, "unknown", later], [s.sessionToken, "rt-hp", third + APP_IDLE_MS - 1]] as const) {
       expect(await readSession(env, new Request("http://app.geraiexpress.localhost:8787/", { headers: { cookie: `dev_ge_app=${token}` } }), "app", at)).not.toBeNull()
@@ -160,7 +161,7 @@ describe("retention of emails, invitations and known devices", () => {
     expect(await device("unknown")).toBeNull()
     expect(await device()).not.toBeNull()
     const sent = await alerts()
-    expect((await signIn(later + YEAR_MS + 2, null)).newDevice).toBe(true)
+    expect((await signIn(later + YEAR_MS + 2, "unknown")).newDevice).toBe(true)
     expect(await alerts()).toBe(sent + 1)
   })
 

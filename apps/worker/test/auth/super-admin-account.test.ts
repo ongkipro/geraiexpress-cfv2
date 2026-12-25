@@ -2,6 +2,7 @@
 // factor, and gap-free authenticator rotation. Spec 05 §2, TASKS `DEC-246`.
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
+import { login as flowLogin } from "../../src/auth/flows"
 import { hashPassword } from "../../src/auth/password"
 import { hotp, stepAt } from "../../src/auth/totp"
 import { decryptString } from "../../src/crypto/aead"
@@ -330,6 +331,79 @@ describe("Profil & Keamanan Akun (DEC-246 §2.3)", () => {
     expect(rows.map((r) => JSON.parse(r.metadata_json!))).toEqual([{ scope: "one", revoked: 1 }, { scope: "all_others", revoked: 1 }])
     expect(rows.map((r) => r.metadata_json).join()).not.toContain(target.id)
     for (const c of [s2, s3]) expect((await post("/auth/totp/verify", { code: "123456" }, c)).status).toBe(401)
+  })
+
+  it("IAM-03: on app. a Super Admin changes neither password nor email; the owner console still does, a gerai owner still can", async () => {
+    const APP = "http://app.geraiexpress.localhost:8787"
+    const app = (path: string, body: unknown, cookie?: string) => exports.default.fetch(`${APP}/api/app${path}`, { method: "POST", headers: { ...H(cookie), origin: APP }, body: JSON.stringify(body) })
+    const codes = async () => (await env.DB.prepare("SELECT (SELECT COUNT(*) FROM email_outbox WHERE template_id = 'email_change_otp') + (SELECT COUNT(*) FROM email_otps WHERE purpose = 'email_change') AS n").first<{ n: number }>())!.n
+    const signIn = async (email: string) => {
+      const res = await app("/auth/login", { email, password: PASSWORD, turnstileToken: "ok" })
+      expect(res.status).toBe(200)
+      return cookieOf(res)
+    }
+    const a = await enrolled("akun7@contoh.test")
+    const cookie = await signIn("akun7@contoh.test")
+    const before = await codes()
+    for (const [path, body] of [
+      ["/account/password", { current: PASSWORD, next: "sandi-pencuri-789" }],
+      ["/account/email/request", { email: "pencuri@contoh.test", password: PASSWORD }],
+      ["/account/email/confirm", { otpId: crypto.randomUUID(), code: "123456" }],
+    ] as const) {
+      const res = await app(path, body, cookie)
+      expect(res.status, path).toBe(403)
+      expect(((await res.json()) as { error: unknown }).error).toMatchObject({ code: "SUPER_ADMIN_ACCOUNT", message: "Akun Super Admin hanya bisa diubah dari konsol Super Admin, menu Profil Saya." })
+    }
+    expect(await codes()).toBe(before)
+    // The same change in the console works and is audited.
+    expect((await post("/account/password", { current: PASSWORD, next: "sandi-baru-kuat-456" }, a.cookie)).status).toBe(200)
+    expect((await audits(a.userId, "super_admin.password_changed")).length).toBe(1)
+    // A disabled admin and any other account keep the app route.
+    const former = await makeAdmin("akun8@contoh.test")
+    await env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(former).run()
+    expect((await app("/account/password", { current: PASSWORD, next: "sandi-baru-kuat-456" }, await signIn("akun8@contoh.test"))).status).toBe(200)
+  })
+
+  it("IAM-03: the new-device alert of a Super Admin opens /akun on the owner host, from either host; a gerai owner's stays on app.", async () => {
+    const lastAlert = async () => {
+      const row = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'security_alert' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ payload_encrypted: string }>()
+      return (JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { link: string }).link
+    }
+    const from = (ctx: "app" | "owner", email: string, origin: string) =>
+      flowLogin(env, { email, password: PASSWORD, ctx, ipHash: "iam3", device: { hash: crypto.randomUUID(), legacyHash: null, userAgent: null }, origin, now: Date.now(), isSuperAdmin: async () => true })
+    await makeAdmin("akun9@contoh.test")
+    await from("owner", "akun9@contoh.test", "https://owner.geraiexpress.com")
+    expect(await lastAlert()).toBe("https://owner.geraiexpress.com/akun")
+    await from("app", "akun9@contoh.test", "https://app.geraiexpress.com")
+    expect(await lastAlert()).toBe("https://owner.geraiexpress.com/akun")
+    await from("app", "akun9@contoh.test", "https://app-staging.geraiexpress.com")
+    expect(await lastAlert()).toBe("https://owner-staging.geraiexpress.com/akun")
+    const owner = await makeAdmin("akun10@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM super_admins WHERE user_id = ?").bind(owner),
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t-iam3', 't-iam3', 'Uji', 'active', 1, 1)"),
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('t-iam3', ?, 'gerai_admin', 'active', 1)").bind(owner),
+    ])
+    await from("app", "akun10@contoh.test", "https://app.geraiexpress.com")
+    expect(await lastAlert()).toBe("https://app.geraiexpress.com/akun")
+  })
+
+  it("IAM-07: the console keeps its own device cookie; without it the same browser version alerts", async () => {
+    await makeAdmin("akun11@contoh.test")
+    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
+    const signIn = async (cookie?: string) => {
+      const res = await post("/auth/login", { email: "akun11@contoh.test", password: PASSWORD, turnstileToken: "ok" }, cookie)
+      expect(res.status).toBe(200)
+      return res.headers.getSetCookie()[1]!
+    }
+    const c0 = await count()
+    const set = await signIn()
+    expect(set).toMatch(/^dev_ge_owner_device=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
+    expect(await count()).toBe(c0 + 1)
+    await signIn(set.split(";")[0])
+    expect(await count()).toBe(c0 + 1)
+    await signIn()
+    expect(await count()).toBe(c0 + 2)
   })
 
   it("every new route passes the route-table scan with the declared auth levels", () => {

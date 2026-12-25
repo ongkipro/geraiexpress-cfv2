@@ -10,7 +10,7 @@ import { revokeOtherSessions } from "../session"
 import type { HostContextName } from "../cookies"
 import * as throttle from "../throttle"
 import { newOtp, tokenHash } from "../tokens"
-import { describeDevice, OTP_LOCK_MS, OTP_MAX_WRONG, OTP_PER_EMAIL, OTP_TTL_MS, validEmail, type AuthEnv } from "../flows"
+import { describeDevice, OTP_LOCK_MS, OTP_MAX_WRONG, OTP_PER_EMAIL, OTP_TTL_MS, refuseSuppressed, validEmail, type AuthEnv } from "../flows"
 
 const tooMany = (ms: number) => new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil(ms / 1000)) })
 
@@ -69,6 +69,7 @@ export async function requestEmailChange(env: AuthEnv, userId: string, b: { emai
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
   const perUser = await throttle.hit(env.DB, `email-change-send:${userId}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, now)
   if (!perUser.allowed) throw tooMany(perUser.retryAfterMs)
+  await refuseSuppressed(env, eh)
   const otpId = crypto.randomUUID()
   const expiresAt = now + OTP_TTL_MS
   const taken = await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()
@@ -117,6 +118,8 @@ export async function confirmEmailChange(env: AuthEnv, userId: string, keepHash:
     const res = await env.DB.batch([
       env.DB.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL").bind(now, otpId),
       env.DB.prepare("UPDATE users SET email = ?1, email_verified_at = ?2, updated_at = ?2 WHERE id = ?3 AND changes() = 1").bind(email, now, userId),
+      // A reset link already sent went to the old mailbox: it dies with the change (IAM-04).
+      env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND changes() = 1").bind(now, userId),
       revokeOtherSessions(env.DB, userId, keepHash, now),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw invalid()

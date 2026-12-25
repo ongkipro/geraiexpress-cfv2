@@ -8,7 +8,7 @@ import { enqueueEmailStatement, emailHash, normalizeEmail } from "../email/outbo
 import { AppError } from "../http/envelope"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "./password"
 import { DEMO_READ_ONLY_MESSAGE, isDemoEmail } from "../demo/constants"
-import { createSession, deviceSeen, revokeOtherSessions, UNKNOWN_DEVICE } from "./session"
+import { createSession, deviceKnown, deviceSeen, revokeOtherSessions, type DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash, TOKEN_RE } from "./tokens"
 import type { HostContextName } from "./cookies"
@@ -54,6 +54,14 @@ function validName(raw: unknown): string {
 const tooMany = (retryAfterMs: number) =>
   new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
 
+/**
+ * An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3). Call it before any account
+ * lookup: a known and an unknown address then get the same answer.
+ */
+export async function refuseSuppressed(env: Pick<Env, "DB">, eh: string): Promise<void> {
+  if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(eh).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
+}
+
 // -------------------------------------------------------------------------------------------------------------
 // Sign-up: request OTP → verify OTP (ticket) → complete account
 
@@ -68,6 +76,7 @@ export async function requestSignupOtp(env: AuthEnv, input: { email: unknown; ip
   if (locked) throw tooMany(locked - input.now)
   const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
   if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
+  await refuseSuppressed(env, eh)
   const otpId = crypto.randomUUID()
   const expiresAt = input.now + OTP_TTL_MS
   const existing = await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()
@@ -132,7 +141,7 @@ export async function verifySignupOtp(env: AuthEnv, input: { otpId: unknown; cod
 /** Creates the account from a verified ticket (single use) and signs the user in on the app host. */
 export async function completeSignup(
   env: AuthEnv,
-  input: { ticket: unknown; name: unknown; password: unknown; deviceHash: string | null; userAgent: string | null; now: number },
+  input: { ticket: unknown; name: unknown; password: unknown; device: DeviceInput; now: number },
 ): Promise<{ userId: string; sessionToken: string; maxAgeSeconds: number }> {
   const ticket = typeof input.ticket === "string" ? input.ticket : ""
   const expired = () => new AppError(400, "SIGNUP_TICKET_INVALID", "Sesi pendaftaran sudah berakhir. Silakan mulai lagi dari verifikasi email.")
@@ -146,7 +155,7 @@ export async function completeSignup(
   const name = validName(input.name)
   const password = validPassword(input.password, email)
   const userId = crypto.randomUUID()
-  const session = await createSession(env, { userId, ctx: "app", activeTenantId: null, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
+  const session = await createSession(env, { userId, ctx: "app", activeTenantId: null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
   const stmts = [
     // Burn the ticket first: a replay (or a double submit) matches zero rows and the batch fails on the INSERT below.
     env.DB.prepare("UPDATE email_otps SET ticket_hash = NULL, ticket_expires_at = NULL WHERE id = ? AND ticket_hash = ?").bind(otp.id, th),
@@ -165,7 +174,7 @@ export async function completeSignup(
   if ((results[1]?.meta.changes ?? 0) !== 1) throw expired()
   await env.DB.batch([
     session.statement,
-    deviceSeen(env.DB, userId, input.deviceHash, input.now),
+    deviceSeen(env.DB, userId, input.device.hash, input.now),
   ])
   return { userId, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
 }
@@ -183,7 +192,7 @@ export interface LoginResult {
 /** Password login for a host context. Super Admin TOTP (aal2) is enforced by TASK-106 on the owner host. */
 export async function login(
   env: AuthEnv,
-  input: { email: unknown; password: unknown; ctx: HostContextName; ipHash: string; deviceHash: string | null; userAgent: string | null; origin: string; now: number; isSuperAdmin?: (userId: string) => Promise<boolean> },
+  input: { email: unknown; password: unknown; ctx: HostContextName; ipHash: string; device: DeviceInput; origin: string; now: number; isSuperAdmin?: (userId: string) => Promise<boolean> },
 ): Promise<LoginResult> {
   const email = validEmail(input.email)
   const demo = isDemoEmail(email)
@@ -210,31 +219,45 @@ export async function login(
   const membership = input.ctx === "app"
     ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(user.id).first<{ tenant_id: string }>()
     : null
-  const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
-  const known = await env.DB.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(user.id, input.deviceHash ?? UNKNOWN_DEVICE).first()
+  const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  const device = await signInDevice(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now })
   const stmts = [
     session.statement,
     env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, user.id),
     throttle.clear(env.DB, `login-fail:${eh}`),
-    deviceSeen(env.DB, user.id, input.deviceHash, input.now),
+    ...device.statements,
   ]
-  const newDevice = !known && !demo
-  // security_alert on a new device for gerai owners (app) and Super Admins (owner) — spec 12 §1 (suppressed for demo).
-  const isOwnerRole = !demo && (input.ctx === "owner" || (await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(user.id).first()))
-  if (newDevice && isOwnerRole) {
-    const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(input.now) + " WIB"
-    const mail = await enqueueEmailStatement(env, {
-      templateId: "security_alert",
-      toEmail: email,
-      // `Akun Saya` (password, sessions) lives on app. for every account, Super Admins included.
-      vars: { when, device: describeDevice(input.userAgent), link: `${input.origin.replace("://owner-staging.", "://app-staging.").replace("://owner.", "://app.")}/akun` },
-      expiresAt: input.now + 24 * 3600_000,
-      now: input.now,
-    })
-    stmts.push(mail.statement)
-  }
   await env.DB.batch(stmts)
-  return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: user.id, newDevice }
+  return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: user.id, newDevice: device.isNew }
+}
+
+/** Stores the device of a sign-in to an existing account, with the alert when it is new. The demo account never alerts. */
+async function signInDevice(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number }): Promise<{ isNew: boolean; statements: D1PreparedStatement[] }> {
+  const isNew = !(await deviceKnown(env.DB, input.userId, input.device)) && !isDemoEmail(input.email)
+  const seen = deviceSeen(env.DB, input.userId, input.device.hash, input.now)
+  return { isNew, statements: isNew ? [seen, ...(await newDeviceAlert(env, { ...input, userAgent: input.device.userAgent }))] : [seen] }
+}
+
+/** `security_alert` for a sign-in from a new device of a gerai owner or a Super Admin (spec 12 §1); nobody else. */
+async function newDeviceAlert(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; userAgent: string | null; origin: string; now: number }): Promise<D1PreparedStatement[]> {
+  const admin = input.ctx === "owner" || (await isSuperAdmin(env, input.userId))
+  if (!admin && !(await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(input.userId).first())) return []
+  const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(input.now) + " WIB"
+  // A Super Admin changes password and email only in the console (`/akun` on owner.); everyone else on app.
+  const origin = admin ? input.origin.replace("://app-staging.", "://owner-staging.").replace("://app.", "://owner.") : input.origin
+  const mail = await enqueueEmailStatement(env, {
+    templateId: "security_alert",
+    toEmail: input.email,
+    vars: { when, device: describeDevice(input.userAgent), link: `${origin}/akun` },
+    expiresAt: input.now + 24 * 3600_000,
+    now: input.now,
+  })
+  return [mail.statement]
+}
+
+/** An account with active console access. */
+export async function isSuperAdmin(env: Pick<Env, "DB">, userId: string): Promise<boolean> {
+  return (await env.DB.prepare("SELECT 1 FROM super_admins WHERE user_id = ? AND status = 'active'").bind(userId).first()) !== null
 }
 
 export function describeDevice(ua: string | null): string {
@@ -257,6 +280,7 @@ export async function requestPasswordReset(env: AuthEnv, input: { email: unknown
   if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
   const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
   if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
+  await refuseSuppressed(env, eh)
   const user = await env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'").bind(email).first<{ id: string }>()
   if (!user) return
   const token = newToken()
@@ -302,9 +326,8 @@ export async function createInvitation(
   const email = validEmail(input.email)
   const member = await env.DB.prepare("SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND u.email = ? AND m.status = 'active'").bind(input.tenantId, email).first()
   if (member) throw new AppError(409, "ALREADY_MEMBER", "Email ini sudah menjadi anggota gerai.")
-  // An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3).
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(eh).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
+  await refuseSuppressed(env, eh)
   const limited = (retryAfterMs: number, message: string) => new AppError(429, "TOO_MANY_ATTEMPTS", message, {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
   const tenantFull = (ms: number) => limited(ms, "Terlalu banyak undangan dikirim dari gerai ini. Coba lagi dalam 1 jam.")
   // A request one limit refuses sends nothing, so it never counts against the other: the gerai's limit is read before
@@ -371,16 +394,22 @@ export async function viewInvitation(env: AuthEnv, token: unknown, now: number):
   return { outletName: row.outlet_name, inviterName: row.inviter_name, email: row.email, role: row.role, accountExists: !!exists }
 }
 
+/** Another gerai the account still belongs to; the arguments are SQL placeholders. A suspended gerai does not count. */
+const otherGerai = (user: string, inviting: string) =>
+  `SELECT 1 FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ${user} AND m.status = 'active' AND m.tenant_id != ${inviting} AND t.status != 'suspended'`
+
 /** Accepts once: creates the account (new email) or verifies the password (existing account), then adds the membership. */
 export async function acceptInvitation(
   env: AuthEnv,
-  input: { token: unknown; name: unknown; password: unknown; deviceHash: string | null; userAgent: string | null; now: number; ipHash: string },
-): Promise<{ userId: string; tenantId: string; sessionToken: string; maxAgeSeconds: number }> {
+  input: { token: unknown; name: unknown; password: unknown; device: DeviceInput; now: number; ipHash: string; origin: string },
+): Promise<{ userId: string; tenantId: string; sessionToken: string; maxAgeSeconds: number; newDevice: boolean }> {
   const row = await openInvitation(env, typeof input.token === "string" ? input.token : "", input.now)
   const existing = await env.DB.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(row.email).first<{ id: string; password_hash: string; status: string }>()
   let userId: string
   const stmts: D1PreparedStatement[] = [
-    env.DB.prepare("UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL"),
+    // One active gerai per account (spec 05 §2): login opens a single gerai and no switcher exists. Decided in this
+    // statement, so of two invitations accepted at once one is refused and stays usable.
+    env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND NOT EXISTS (${otherGerai("?2", "?4")})`),
   ]
   if (existing) {
     // Same brute-force guards as `/auth/login`: email lock, per-IP limit, failure counter → lock.
@@ -408,7 +437,7 @@ export async function acceptInvitation(
       ).bind(userId, row.email, name, await hashPassword(password, env.AUTH_SESSION_PEPPER), input.now),
     )
   }
-  stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash)
+  stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash, row.tenant_id)
   // The membership is written only if THIS request consumed the invitation (race-safe single use).
   stmts.push(
     env.DB.prepare(
@@ -424,8 +453,17 @@ export async function acceptInvitation(
     if (String(err).includes("UNIQUE")) throw new AppError(409, "EMAIL_TAKEN", "Email ini sudah terdaftar. Masuk dengan kata sandi akun tersebut.")
     throw err
   }
-  if ((results[0]?.meta.changes ?? 0) !== 1) throw new AppError(400, "INVITE_INVALID", "Undangan sudah dipakai.")
-  const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
-  await session.statement.run()
-  return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
+  if ((results[0]?.meta.changes ?? 0) !== 1) {
+    // Reached only with the right password, so a link holder without it learns nothing about other gerai.
+    const other = await env.DB.prepare(otherGerai("?1", "?2")).bind(userId, row.tenant_id).first()
+    if (other) throw new AppError(409, "OTHER_GERAI", "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain.")
+    throw new AppError(400, "INVITE_INVALID", "Undangan sudah dipakai.")
+  }
+  const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  // An existing account signs in here too: the same new-device check as login. A new account's first device is known.
+  const device = existing
+    ? await signInDevice(env, { userId, email: row.email, ctx: "app", device: input.device, origin: input.origin, now: input.now })
+    : { isNew: false, statements: [deviceSeen(env.DB, userId, input.device.hash, input.now)] }
+  await env.DB.batch([session.statement, ...device.statements])
+  return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, newDevice: device.isNew }
 }

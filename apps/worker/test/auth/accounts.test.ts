@@ -1,6 +1,10 @@
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { decryptString } from "../../src/crypto/aead"
+import { emailHash } from "../../src/email/outbox"
+import { hashPassword } from "../../src/auth/password"
+import { sha256Hex } from "../../src/crypto"
+import { DEMO_EMAIL } from "../../src/demo/constants"
 
 const APP = "http://app.geraiexpress.localhost:8787"
 const OWNER = "http://owner.geraiexpress.localhost:8787"
@@ -40,7 +44,8 @@ beforeEach(async () => {
 describe("sign-up by email OTP (PR-01, spec 05 §2)", () => {
   it("creates the account and a host-only app session; OTP and ticket are single use", async () => {
     const s = await signup("pemilik1@contoh.test")
-    expect(s.setCookie).toMatch(/^dev_ge_app=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800$/)
+    // The session, then this browser's device id (IAM-07).
+    expect(s.setCookie).toMatch(/^dev_ge_app=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800, dev_ge_app_device=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
     expect(s.setCookie).not.toMatch(/Domain=/i)
     const me = await get("/auth/me", s.cookie)
     expect(me.status).toBe(200)
@@ -204,6 +209,39 @@ describe("password reset", () => {
   })
 })
 
+describe("email change and open reset links (IAM-04)", () => {
+  it("a reset link sent to the old address dies with the change; a refused change leaves it usable", async () => {
+    const pw = "sandi-pemilik-1"
+    const s = await signup("lama-iam4@contoh.test", pw)
+    const uid = (await env.DB.prepare("SELECT id FROM users WHERE email = 'lama-iam4@contoh.test'").first<{ id: string }>())!.id
+    const askReset = async (email: string) => {
+      expect((await post("/auth/password/forgot", { email, turnstileToken: "ok" })).status).toBe(200)
+      return (await lastMailVars("password_reset")).link.split("/atur-sandi/")[1]!
+    }
+    const change = async (email: string) => {
+      const r = await post("/account/email/request", { email, password: pw }, { cookie: s.cookie })
+      expect(r.status).toBe(200)
+      return { otpId: ((await r.json()) as { data: { otpId: string } }).data.otpId, code: (await lastMailVars("email_change_otp")).code }
+    }
+    const open = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND consumed_at IS NULL").bind(uid).first<{ n: number }>())!.n
+    const old = await askReset("lama-iam4@contoh.test")
+    // Someone registers the new address after the code went out: nothing changes, so the link stays.
+    const taken = await change("rebut-iam4@contoh.test")
+    await signup("rebut-iam4@contoh.test")
+    expect((await post("/account/email/confirm", taken, { cookie: s.cookie })).status).toBe(409)
+    expect(await open()).toBe(1)
+
+    expect((await post("/account/email/confirm", await change("baru-iam4@contoh.test"), { cookie: s.cookie })).status).toBe(200)
+    expect(await open()).toBe(0)
+    const res = await post("/auth/password/reset", { token: old, password: "sandi-pencuri-9" })
+    expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([400, "RESET_INVALID"])
+    expect((await get("/auth/me", s.cookie)).status).toBe(200)
+    expect((await post("/auth/login", { email: "baru-iam4@contoh.test", password: pw, turnstileToken: "ok" })).status).toBe(200)
+    // A link asked for at the new address works.
+    expect((await post("/auth/password/reset", { token: await askReset("baru-iam4@contoh.test"), password: "sandi-baru-kuat-2" })).status).toBe(200)
+  })
+})
+
 describe("Kasir invitations (single use, 7 days)", () => {
   async function ownerWithTenant(email: string, tenantId: string) {
     const s = await signup(email)
@@ -314,6 +352,58 @@ describe("Kasir invitations (single use, 7 days)", () => {
     expect((await cancel(kasir, "kasir-batal@contoh.test")).status).toBe(403)
   })
 
+  it("IAM-02: one active gerai per account; the refused invitation stays usable and works once the other gerai lets go", async () => {
+    const pw = "kasir-kuat-123"
+    const a = await ownerWithTenant("iam2-a@contoh.test", "tenant-iam2-a")
+    const b = await ownerWithTenant("iam2-b@contoh.test", "tenant-iam2-b")
+    const invited = async (owner: string, email: string) => {
+      expect((await post("/members/invitations", { email }, { cookie: owner })).status).toBe(201)
+      return (await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!
+    }
+    const accept = async (token: string, password = pw) => {
+      const r = await post(`/auth/invitations/${token}/accept`, { name: "Budi", password })
+      return { status: r.status, cookie: cookieOf(r), error: r.status === 201 ? null : ((await r.json()) as { error: { code: string; message: string } }).error }
+    }
+    const first = await accept(await invited(a, "iam2-kasir@contoh.test"))
+    expect(first.status).toBe(201)
+    const token = await invited(b, "iam2-kasir@contoh.test")
+    // Without the password the link says nothing about the other gerai.
+    expect((await accept(token, "salah-sandi-1")).error).toMatchObject({ code: "LOGIN_FAILED" })
+    const refused = await accept(token)
+    expect(refused.status).toBe(409)
+    expect(refused.error).toMatchObject({ code: "OTHER_GERAI", message: "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain." })
+    expect((await get(`/auth/invitations/${token}`)).status).toBe(200)
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_members WHERE tenant_id = 'tenant-iam2-b'").first()).toEqual({ n: 1 })
+    // An owner of another gerai is refused as well; one whose gerai is suspended is not.
+    const ownerToken = await invited(b, "iam2-a@contoh.test")
+    expect((await accept(ownerToken, "rahasia-gerai-2026")).error).toMatchObject({ code: "OTHER_GERAI" })
+    // Gerai A revokes: the same link works, and the next login opens gerai B.
+    const kasirId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'iam2-kasir@contoh.test'").first<{ id: string }>())!.id
+    expect((await post(`/members/${kasirId}/revoke`, {}, { cookie: a })).status).toBe(200)
+    expect((await accept(token)).status).toBe(201)
+    const login = await post("/auth/login", { email: "iam2-kasir@contoh.test", password: pw, turnstileToken: "ok" })
+    expect(await (await get("/auth/me", cookieOf(login))).json()).toMatchObject({ data: { membership: { tenantId: "tenant-iam2-b" } } })
+    // A former member of B comes back to B.
+    expect((await post(`/members/${kasirId}/revoke`, {}, { cookie: b })).status).toBe(200)
+    expect((await accept(await invited(b, "iam2-kasir@contoh.test"))).status).toBe(201)
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = 'tenant-iam2-a'").run()
+    expect((await accept(ownerToken, "rahasia-gerai-2026")).status).toBe(201)
+  })
+
+  it("IAM-02: of two invitations accepted at once only one gerai gets the account", async () => {
+    const a = await ownerWithTenant("iam2-c@contoh.test", "tenant-iam2-c")
+    const b = await ownerWithTenant("iam2-d@contoh.test", "tenant-iam2-d")
+    await signup("iam2-ganda@contoh.test", "kasir-kuat-123")
+    const tokens: string[] = []
+    for (const owner of [a, b]) {
+      expect((await post("/members/invitations", { email: "iam2-ganda@contoh.test" }, { cookie: owner })).status).toBe(201)
+      tokens.push((await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!)
+    }
+    const res = await Promise.all(tokens.map((t) => post(`/auth/invitations/${t}/accept`, { password: "kasir-kuat-123" })))
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409])
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'iam2-ganda@contoh.test' AND m.status = 'active'").first()).toEqual({ n: 1 })
+  })
+
   it("accepting with an existing account is throttled like login (wrong passwords lock the email)", async () => {
     const owner = await ownerWithTenant("owner-inv2@contoh.test", "tenant-inv2")
     await signup("ada-akun@contoh.test", "akun-lama-kuat-1")
@@ -328,21 +418,159 @@ describe("Kasir invitations (single use, 7 days)", () => {
   })
 })
 
-describe("security alert on a new device for owners", () => {
-  it("queues security_alert for a gerai_admin logging in from a new device only", async () => {
-    await signup("pemilikalarm@contoh.test", "kuat-sekali-77")
-    const user = await env.DB.prepare("SELECT id FROM users WHERE email = 'pemilikalarm@contoh.test'").first<{ id: string }>()
+describe("an address that bounced before (IAM-09, spec 12 §3)", () => {
+  it("sign-up, reset and email change answer 422 before any account lookup, the same for a known and an unknown address, and write nothing", async () => {
+    const message = "Email tidak dapat menerima pesan. Periksa alamat email."
+    const block = async (email: string) => env.DB.prepare("INSERT INTO email_suppressions (to_email_hash, reason, created_at) VALUES (?, 'bounce', 1)").bind(await emailHash(env.AUTH_SESSION_PEPPER, email)).run()
+    const known = "blokir-kenal@contoh.test"
+    const unknown = "blokir-asing@contoh.test"
+    const s = await signup(known)
+    const other = await signup("pindah-iam9@contoh.test")
+    await block(known)
+    await block(unknown)
+    const written = async () => (await env.DB.prepare("SELECT (SELECT COUNT(*) FROM email_outbox) + (SELECT COUNT(*) FROM email_otps) + (SELECT COUNT(*) FROM password_resets) AS n").first<{ n: number }>())!.n
+    const before = await written()
+    const ip = { "cf-connecting-ip": "203.0.113.95" }
+    for (const path of ["/auth/signup/request", "/auth/password/forgot"]) {
+      const bodies = []
+      for (const email of [known, unknown]) {
+        const r = await post(path, { email, turnstileToken: "ok" }, ip)
+        expect(r.status, `${path} ${email}`).toBe(422)
+        bodies.push(await r.json())
+      }
+      expect(bodies[0]).toEqual({ ok: false, error: { code: "EMAIL_SUPPRESSED", message, field_errors: { email: message } } })
+      expect(bodies[1]).toEqual(bodies[0])
+    }
+    for (const email of [known, unknown]) {
+      expect((await post("/account/email/request", { email, password: "salah-sandi-1" }, { cookie: other.cookie })).status).toBe(400)
+      const r = await post("/account/email/request", { email, password: "rahasia-gerai-2026" }, { cookie: other.cookie })
+      expect([r.status, ((await r.json()) as { error: { code: string } }).error.code]).toEqual([422, "EMAIL_SUPPRESSED"])
+    }
+    expect(await written()).toBe(before)
+    // The limits come first: a blocked address cannot be probed without end.
+    for (let i = 0; i < 2; i++) expect((await post("/auth/password/forgot", { email: unknown, turnstileToken: "ok" }, ip)).status).toBe(422)
+    expect((await post("/auth/password/forgot", { email: unknown, turnstileToken: "ok" }, ip)).status).toBe(429)
+    expect((await get("/auth/me", s.cookie)).status).toBe(200)
+  })
+})
+
+describe("security alert on a new device for owners (IAM-07)", () => {
+  const PW = "kuat-sekali-77"
+  const CHROME = "Mozilla/5.0 (Windows NT 10.0) Chrome/150"
+  const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
+  const deviceOf = (res: Response) => res.headers.getSetCookie().find((c) => c.includes("_device="))!.split(";")[0]!
+  const login = async (email: string, extra: Record<string, string> = {}) => {
+    const r = await post("/auth/login", { email, password: PW, turnstileToken: "ok" }, extra)
+    expect(r.status).toBe(200)
+    return r
+  }
+  /** Makes the account an owner; `device` is the cookie the sign-up browser got. */
+  async function owner(email: string, tenantId: string) {
+    const s = await signup(email, PW)
+    const id = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!.id
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t-alarm', 't-alarm', 'Alarm', 'active', 1, 1)"),
-      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('t-alarm', ?, 'gerai_admin', 'active', 1)").bind(user!.id),
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?1, ?1, 'Alarm', 'active', 1, 1)").bind(tenantId),
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'gerai_admin', 'active', 1)").bind(tenantId, id),
     ])
-    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
+    return { id, device: /dev_ge_app_device=[A-Za-z0-9_-]{43}/.exec(s.setCookie)![0] }
+  }
+  const devices = async (id: string) => (await env.DB.prepare("SELECT device_hash FROM known_devices WHERE user_id = ? ORDER BY 1").bind(id).all<{ device_hash: string }>()).results.map((r) => r.device_hash)
+
+  it("the device is the cookie, not the User-Agent: the same browser version without it alerts, an updated browser with it does not", async () => {
+    const o = await owner("pemilikalarm@contoh.test", "t-alarm")
     const c0 = await count()
-    await post("/auth/login", { email: "pemilikalarm@contoh.test", password: "kuat-sekali-77", turnstileToken: "ok" })
-    expect(await count()).toBe(c0) // same device as sign-up
-    await post("/auth/login", { email: "pemilikalarm@contoh.test", password: "kuat-sekali-77", turnstileToken: "ok" }, { "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/150" })
+    await login("pemilikalarm@contoh.test", { cookie: o.device })
+    await login("pemilikalarm@contoh.test", { cookie: o.device, "user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/151" })
+    expect(await count()).toBe(c0)
+    // A stranger with the very same Chrome.
+    const stranger = await login("pemilikalarm@contoh.test")
     expect(await count()).toBe(c0 + 1)
-    expect((await lastMailVars("security_alert")).device).toBe("Chrome di Android")
+    expect((await lastMailVars("security_alert")).device).toBe("Chrome di Windows")
+    expect(deviceOf(stranger)).not.toBe(o.device)
+    // Logout keeps the cookie; a value this Worker never issued is a new device with a fresh id.
+    const cookie = cookieOf(await login("pemilikalarm@contoh.test", { cookie: o.device }))
+    expect((await post("/auth/logout", {}, { cookie: `${cookie}; ${o.device}` })).headers.get("set-cookie")).not.toContain("_device")
+    expect(await count()).toBe(c0 + 1)
+    const bad = await login("pemilikalarm@contoh.test", { cookie: "dev_ge_app_device=x" })
+    expect(deviceOf(bad)).toMatch(/=[A-Za-z0-9_-]{43}$/)
+    expect(await count()).toBe(c0 + 2)
+    // The id itself is never stored.
+    expect((await devices(o.id)).join()).not.toContain(o.device.split("=")[1])
+  })
+
+  it("change-over: a row keyed by the User-Agent is accepted once and replaced; the second browser with it alerts", async () => {
+    const o = await owner("pemilikpindah@contoh.test", "t-pindah")
+    const legacy = await sha256Hex(`${env.AUTH_SESSION_PEPPER}:device:${CHROME}`)
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM known_devices WHERE user_id = ?").bind(o.id),
+      env.DB.prepare("INSERT INTO known_devices (user_id, device_hash, first_seen_at, last_seen_at) VALUES (?, ?, 5, 5)").bind(o.id, legacy),
+    ])
+    const c0 = await count()
+    const device = deviceOf(await login("pemilikpindah@contoh.test"))
+    expect(await count()).toBe(c0)
+    const after = await devices(o.id)
+    expect(after).toHaveLength(1)
+    expect(after).not.toContain(legacy)
+    await login("pemilikpindah@contoh.test", { cookie: device })
+    expect(await count()).toBe(c0)
+    await login("pemilikpindah@contoh.test")
+    expect(await count()).toBe(c0 + 1)
+  })
+
+  it("the hourly renewal of an open session still renews its device", async () => {
+    const o = await owner("pemilikjam@contoh.test", "t-jam")
+    const cookie = cookieOf(await login("pemilikjam@contoh.test", { cookie: o.device }))
+    await env.DB.batch([
+      env.DB.prepare("UPDATE known_devices SET last_seen_at = 1 WHERE user_id = ?").bind(o.id),
+      env.DB.prepare("UPDATE sessions SET last_seen_at = last_seen_at - 7200000 WHERE user_id = ?").bind(o.id),
+    ])
+    expect((await get("/auth/me", cookie)).status).toBe(200)
+    expect((await env.DB.prepare("SELECT last_seen_at FROM known_devices WHERE user_id = ?").bind(o.id).first<{ last_seen_at: number }>())!.last_seen_at).toBeGreaterThan(1)
+  })
+
+  it("accepting an invitation with an existing account runs the same check and stores the device", async () => {
+    const o = await owner("pemilikundang@contoh.test", "t-undang-lama")
+    await owner("pengundang@contoh.test", "t-undang")
+    const inviter = await login("pengundang@contoh.test")
+    const accept = async (headers: Record<string, string>) => {
+      expect((await post("/members/invitations", { email: "pemilikundang@contoh.test" }, { cookie: cookieOf(inviter) })).status).toBe(201)
+      const token = (await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!
+      const r = await post(`/auth/invitations/${token}/accept`, { password: PW }, headers)
+      expect(r.status).toBe(201)
+      return r
+    }
+    // Their own gerai is suspended, so the invitation is allowed; the account is still an owner's.
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = 't-undang-lama'").run()
+    const c0 = await count()
+    await accept({ cookie: o.device })
+    expect(await count()).toBe(c0)
+    await env.DB.prepare("UPDATE tenant_members SET status = 'revoked' WHERE tenant_id = 't-undang' AND user_id = ?").bind(o.id).run()
+    const device = deviceOf(await accept({}))
+    expect(await count()).toBe(c0 + 1)
+    await login("pemilikundang@contoh.test", { cookie: device })
+    expect(await count()).toBe(c0 + 1)
+  })
+
+  it("over HTTPS the device cookie is __Host- and Secure, one per host; a demo sign-in never alerts", async () => {
+    const { requestDevice } = await import("../../src/auth/session")
+    const live = { AUTH_SESSION_PEPPER: "p", GX_ENV: "production" } as unknown as Env
+    const id = "A".repeat(43)
+    const req = (host: string, cookie = "") => new Request(`https://${host}/`, { headers: { cookie } })
+    const app = await requestDevice(live, req("app.geraiexpress.com", `__Host-ge_app_device=${id}`), "app")
+    expect(app.cookie).toBe(`__Host-ge_app_device=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000; Secure`)
+    // The app cookie means nothing to the console.
+    const console_ = await requestDevice(live, req("owner.geraiexpress.com", `__Host-ge_app_device=${id}`), "owner")
+    expect(console_.cookie).toMatch(/^__Host-ge_owner_device=[A-Za-z0-9_-]{43}; /)
+    expect(console_.hash).not.toBe(app.hash)
+
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES ('u-demo-iam7', ?, 'Demo', ?, 'active', 1, 1, 1, 1)").bind(DEMO_EMAIL, await hashPassword(PW, env.AUTH_SESSION_PEPPER)),
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t-demo-iam7', 't-demo-iam7', 'Demo', 'active', 1, 1)"),
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('t-demo-iam7', 'u-demo-iam7', 'gerai_admin', 'active', 1)"),
+    ])
+    const c0 = await count()
+    await login(DEMO_EMAIL)
+    expect(await count()).toBe(c0)
   })
 })
 

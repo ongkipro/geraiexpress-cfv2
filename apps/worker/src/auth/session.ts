@@ -1,6 +1,7 @@
 // Server-side sessions (spec 05 §2.2). app.: 7-day rolling, 30-day absolute; owner.: 12 h absolute, no rolling.
+import { sha256Hex } from "../crypto"
 import { tokenHash, newToken, TOKEN_RE } from "./tokens"
-import { cookieName, isSecureRequest, readCookie, setSessionCookie, type HostContextName } from "./cookies"
+import { cookieName, deviceCookieName, isSecureRequest, readCookie, setDeviceCookie, setSessionCookie, type HostContextName } from "./cookies"
 
 export const APP_IDLE_MS = 7 * 24 * 3600_000
 export const APP_ABSOLUTE_MS = 30 * 24 * 3600_000
@@ -48,14 +49,44 @@ export async function createSession(
   return { token, statement, maxAgeSeconds: Math.floor((expires - input.now) / 1000) }
 }
 
-/** `known_devices` key of a sign-in without a User-Agent. */
-export const UNKNOWN_DEVICE = "unknown"
+/** `known_devices` key of a session opened without a User-Agent before devices had their own cookie. */
+const UNKNOWN_DEVICE = "unknown"
+
+export interface DeviceInput {
+  /** Hash of the random device id in this host's device cookie; a browser without the cookie gets a new id. */
+  hash: string
+  /** Hash of the User-Agent, the key of rows written before the cookie existed (`deviceKnown`). */
+  legacyHash: string | null
+  /** Readable name in the alert and the session list only; never the identity. */
+  userAgent: string | null
+}
+
+/** The device of a sign-in request (spec 05 §2), with the cookie to send once the sign-in succeeds. */
+export async function requestDevice(env: Pick<Env, "AUTH_SESSION_PEPPER" | "GX_ENV">, request: Request, ctx: HostContextName): Promise<DeviceInput & { cookie: string }> {
+  const secure = isSecureRequest(request, env.GX_ENV)
+  const sent = readCookie(request, deviceCookieName(ctx, secure))
+  const id = sent && TOKEN_RE.test(sent) ? sent : newToken()
+  const userAgent = request.headers.get("user-agent") || null
+  return {
+    hash: await tokenHash(env.AUTH_SESSION_PEPPER, "device-id", id),
+    legacyHash: userAgent ? await sha256Hex(`${env.AUTH_SESSION_PEPPER}:device:${userAgent}`) : null,
+    userAgent,
+    cookie: setDeviceCookie(ctx, secure, id),
+  }
+}
+
+/** Is this device known? A row keyed by the User-Agent is taken over once, atomically: a second device needs its own. */
+export async function deviceKnown(db: D1Database, userId: string, device: DeviceInput): Promise<boolean> {
+  if (await db.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(userId, device.hash).first()) return true
+  if (!device.legacyHash) return false
+  return (await db.prepare("UPDATE OR IGNORE known_devices SET device_hash = ?1 WHERE user_id = ?2 AND device_hash = ?3 RETURNING 1").bind(device.hash, userId, device.legacyHash).first()) !== null
+}
 
 /** Sign-in: stores the device, or renews the last use of a known one (deleted 12 months after it, spec 05 §2). */
-export function deviceSeen(db: D1Database, userId: string, deviceHash: string | null, now: number): D1PreparedStatement {
+export function deviceSeen(db: D1Database, userId: string, deviceHash: string, now: number): D1PreparedStatement {
   return db
     .prepare("INSERT INTO known_devices (user_id, device_hash, first_seen_at, last_seen_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(user_id, device_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at")
-    .bind(userId, deviceHash ?? UNKNOWN_DEVICE, now)
+    .bind(userId, deviceHash, now)
 }
 
 /** Reads and validates the session for this host context; rolls the app session (returns a refreshed cookie). */

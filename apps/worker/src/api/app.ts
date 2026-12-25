@@ -1,10 +1,10 @@
 // `/api/app/*` on app.geraiexpress.com (Hono). Every route is registered through `register()` with an auth level and
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 import { Hono, type Context, type MiddlewareHandler } from "hono"
-import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
+import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
-import { readSession, revokeSession, type Session } from "../auth/session"
+import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { sha256Hex } from "../crypto"
 import { AppError, fail, fromError, ok } from "../http/envelope"
@@ -31,7 +31,7 @@ import { LOGO_MAX_BYTES, MEDIA_MAX_BYTES, MEDIA_PURPOSES, MEDIA_TYPES, mediaKeyF
 import { listCouriers, updateCourier } from "../couriers/catalog"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
 import { hashApiToken, newApiToken, parseScopes, SCOPES } from "../api-v1/keys"
-import { CNAME_TARGET, domainRows, primaryHost, purgeHost, refreshHost, remedyOf, requestDomain } from "../hostnames/service"
+import { CNAME_TARGET, domainRows, primaryHost, purgeHost, refreshHost, releaseAt, remedyOf, requestDomain } from "../hostnames/service"
 import { CfError } from "../hostnames/cloudflare"
 import { hit } from "../auth/throttle"
 import { newToken } from "../auth/tokens"
@@ -75,9 +75,11 @@ async function demoSearchLimit(c: AppCtx, q: string): Promise<void> {
   throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian di akun demo. Tunggu sebentar lalu coba lagi.")
 }
 
-async function deviceHash(c: AppCtx): Promise<string | null> {
-  const ua = c.req.header("user-agent")
-  return ua ? sha256Hex(`${c.env.AUTH_SESSION_PEPPER}:device:${ua}`) : null
+/** The answer to a successful sign-in: the session cookie, then this browser's device cookie. */
+function signedIn(c: AppCtx, data: unknown, status: number, s: { sessionToken: string; maxAgeSeconds: number }, deviceCookie: string): Response {
+  const res = ok(data, status, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), s.sessionToken, s.maxAgeSeconds) })
+  res.headers.append("set-cookie", deviceCookie)
+  return res
 }
 
 async function loadMembership(env: Env, session: Session): Promise<Membership | null> {
@@ -182,26 +184,27 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("POST", "/auth/signup/complete", "public", "self", async (c) => {
     const b = await body(c)
-    const res = await completeSignup(c.env, { ticket: b.ticket, name: b.name, password: b.password, deviceHash: await deviceHash(c), userAgent: c.req.header("user-agent") ?? null, now: now() })
-    return ok({ userId: res.userId }, 201, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds) })
+    const device = await requestDevice(c.env, c.req.raw, "app")
+    const res = await completeSignup(c.env, { ticket: b.ticket, name: b.name, password: b.password, device, now: now() })
+    return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
   })
 
   // Login / logout / me.
   r("POST", "/auth/login", "public", "self", async (c) => {
     const b = await body(c)
     if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
+    const device = await requestDevice(c.env, c.req.raw, "app")
     const res = await login(c.env, {
       email: b.email,
       password: b.password,
       ctx: "app",
       ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw),
-      deviceHash: await deviceHash(c),
-      userAgent: c.req.header("user-agent") ?? null,
+      device,
       origin: hostOrigin(c.req.raw),
       now: now(),
     })
     if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok({ userId: res.userId }, 200, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds) })
+    return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
   })
   r("POST", "/auth/logout", "app_session", "none", async (c) => {
     await revokeSession(c.env.DB, c.get("session").row.token_hash, now()).run()
@@ -246,8 +249,10 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("GET", "/auth/invitations/:token", "public", "none", async (c) => ok(await viewInvitation(c.env, c.req.param("token"), now())))
   r("POST", "/auth/invitations/:token/accept", "public", "self", async (c) => {
     const b = await body(c)
-    const res = await acceptInvitation(c.env, { token: c.req.param("token"), name: b.name, password: b.password, deviceHash: await deviceHash(c), ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), userAgent: c.req.header("user-agent") ?? null, now: now() })
-    return ok({ userId: res.userId }, 201, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds) })
+    const device = await requestDevice(c.env, c.req.raw, "app")
+    const res = await acceptInvitation(c.env, { token: c.req.param("token"), name: b.name, password: b.password, device, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
+    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
   })
 
   // Outlet application (PR-01): pickup area search, geocode helper (KV-cached Nominatim ID proxy), submit, status.
@@ -1027,6 +1032,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
         sslStatus: r.cf_ssl_status,
         records: r.dns_records_json ? (JSON.parse(r.dns_records_json) as unknown) : null,
         remedy: remedyOf(r),
+        releaseAt: releaseAt(r),
         createdAt: r.created_at,
         lastCheckedAt: r.last_checked_at,
         activatedAt: r.activated_at,
@@ -1111,7 +1117,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok({ whatsapp: wa, email: p?.support_email || REPLY_TO })
   })
 
-  // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only.
+  // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only. This session needs no TOTP and writes no
+  // audit row, so a Super Admin's password and email change only in the console (DEC-246, `/akun` on owner.).
+  const refuseSuperAdmin = async (c: AppCtx) => {
+    if (await isSuperAdmin(c.env, c.get("session").user.id)) throw new AppError(403, "SUPER_ADMIN_ACCOUNT", "Akun Super Admin hanya bisa diubah dari konsol Super Admin, menu Profil Saya.")
+  }
   r("GET", "/account", "app_session", "self", async (c) => {
     const s = c.get("session")
     const u = await c.env.DB.prepare("SELECT name, email, phone FROM users WHERE id = ?").bind(s.user.id).first<{ name: string; email: string; phone: string | null }>()
@@ -1119,16 +1129,19 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("POST", "/account/profile", "app_session", "self", async (c) => ok(await updateProfile(c.env, c.get("session").user.id, await body(c), now())))
   r("POST", "/account/password", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
     const s = c.get("session")
     await changePassword(c.env, s.user.id, s.row.token_hash, await body(c), now())
     return ok({ changed: true })
   })
   r("POST", "/account/email/request", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
     const r = await requestEmailChange(c.env, c.get("session").user.id, await body(c), await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now())
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok(r)
   })
   r("POST", "/account/email/confirm", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
     const s = c.get("session")
     return ok(await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), now()))
   })

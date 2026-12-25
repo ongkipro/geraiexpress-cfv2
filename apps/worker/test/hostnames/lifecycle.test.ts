@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { probeSignature } from "../../src/host/classify"
 import { CfError, mockCf, type SaasClient } from "../../src/hostnames/cloudflare"
-import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, reapHosts, REAP_AFTER_MS, refreshHost, remedyOf, type DomainRow } from "../../src/hostnames/service"
+import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, type DomainRow } from "../../src/hostnames/service"
 import { appGet, appPost, seedConnected } from "../webhooks/helpers"
 import { checkoutGerai } from "../dispatch/helpers"
 
@@ -275,6 +275,166 @@ describe("custom domain lifecycle", () => {
     await env.DB.prepare("UPDATE tenant_hostnames SET state_changed_at = ? WHERE hostname = 'tokosetengah.id'").bind(Date.now() - REAP_AFTER_MS - 1).run()
     await reapHosts(env, Date.now())
     expect((await row("www.tokosetengah.id"))!.state).toBe("purged")
+  })
+
+  describe("a working domain is never released without a word (SITE-02, SITE-11, SITE-05)", () => {
+    const DAY = 86_400_000
+    const alerts = async (key: string) => (await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = ?").bind(key).first<{ count: number }>())?.count ?? 0
+    const notes = async (t: { cookie: string }) =>
+      ((await (await appGet("/notifications", t.cookie)).json()) as { data: { items: Array<{ kind: string; title: string; body: string | null; link: string | null }> } }).data.items.filter((n) => n.link === "/pengaturan/mini-site").map((n) => [n.title, n.body])
+    /** Registers `domain` and activates the given hosts at `at`. */
+    async function domain(t: { cookie: string }, name: string, active: string[], at: number) {
+      expect((await appPost("/custom-domain", t.cookie, { hostname: name })).status).toBe(201)
+      const hosts = (await env.DB.prepare("SELECT hostname FROM tenant_hostnames WHERE hostname IN (?1, 'www.' || ?1)").bind(name).all<{ hostname: string }>()).results.map((r) => r.hostname)
+      await env.DB.prepare("UPDATE tenant_hostnames SET created_at = ?1, state_changed_at = ?1 WHERE hostname IN (?2, 'www.' || ?2)").bind(at, name).run()
+      for (const h of hosts) await createAtCloudflare(env, h, at)
+      for (const h of active) {
+        mockCf.advance(h, "active", "active")
+        await refreshHost(env, h, at, { probeFetch: probeVia(new Set([h])) })
+        expect((await row(h))!.state).toBe("active")
+      }
+    }
+    const poll = (h: string, at: number) => refreshHost(env, h, at, { probeFetch: probeVia(new Set([h])) })
+    const gone = async (h: string) => mockCf.hosts.delete((await row(h))!.cf_custom_hostname_id!)
+    // 2027-01-01 10.00 WIB: seven days later the first reaper run (02.00 WIB) is on 9 January.
+    const T0 = Date.UTC(2027, 0, 1, 3)
+    const run = (day: number) => Date.UTC(2027, 0, day - 1, 19, 0, 5)
+
+    it("root active, www never pointed: only www goes after 7 days, the root keeps working, the owner can still remove it", async () => {
+      const t = await pro("cdwww")
+      await domain(t, "tokowww.id", ["tokowww.id"], T0)
+      const v = (await (await appGet("/custom-domain", t.cookie)).json()) as { data: { domains: Array<{ hostname: string; releaseAt: number | null }> } }
+      expect(v.data.domains.map((d) => [d.hostname, d.releaseAt])).toEqual([["tokowww.id", null], ["www.tokowww.id", expect.any(Number)]])
+      expect(await reapHosts(env, run(8))).not.toContain("www.tokowww.id")
+      expect(await reapHosts(env, run(9))).toContain("www.tokowww.id")
+      expect(await row("www.tokowww.id")).toMatchObject({ state: "purged" })
+      expect(await row("tokowww.id")).toMatchObject({ state: "active" })
+      expect(await primaryHost(env, t.tenantId, "cdwww")).toBe("tokowww.id")
+      hostCache.clear()
+      expect((await site("tokowww.id", "/")).status).toBe(200)
+      expect(await notes(t)).toEqual([["Alamat www.tokowww.id dilepas karena belum mengarah ke GeraiExpress", "Domain utama tetap aktif."]])
+      expect(await alerts("hostname_purged.www.tokowww.id")).toBe(0)
+      await reapHosts(env, run(10))
+      expect(await notes(t)).toHaveLength(1)
+      // Owner removal: the widget alert, no notification.
+      expect((await appPost("/custom-domain/remove", t.cookie, { confirm: "tokowww.id" })).status).toBe(200)
+      expect(await notes(t)).toHaveLength(1)
+      expect(await alerts("hostname_purged.tokowww.id")).toBe(1)
+    })
+
+    it("a stale www never takes a root that is moved but still has time", async () => {
+      const t = await pro("cdwwwpindah")
+      await domain(t, "tokowwwpindah.id", ["tokowwwpindah.id"], T0)
+      mockCf.advance("tokowwwpindah.id", "moved", "active")
+      await poll("tokowwwpindah.id", T0 + 6 * DAY)
+      await reapHosts(env, run(9))
+      expect(await row("www.tokowwwpindah.id")).toMatchObject({ state: "purged" })
+      expect(await row("tokowwwpindah.id")).toMatchObject({ state: "moved" })
+      expect((await notes(t)).find((n) => n[0]!.startsWith("Alamat www."))![1]).toBeNull()
+    })
+
+    it("moved: one notification with the last day, kept 7 days, then released with one more; the slug host serves again", async () => {
+      const t = await pro("cdpindah")
+      const h = "kirim.tokopindah.id"
+      await domain(t, h, [h], T0)
+      mockCf.advance(h, "moved", "active")
+      for (const at of [T0, T0 + POLL_EVERY_MS, T0 + DAY]) await poll(h, at)
+      const moved = [`Domain ${h} tidak lagi mengarah ke GeraiExpress`, "Pasang kembali record DNS sebelum 9 Januari 2027, atau domain dilepas otomatis."]
+      expect(await notes(t)).toEqual([moved])
+      expect(await alerts(`hostname_moved.${h}`)).toBe(1)
+      const r = (await row(h))!
+      expect(r.state_changed_at).toBe(T0)
+      expect(releaseAt(r, T0 + DAY)).toBe(Date.UTC(2027, 0, 8, 19))
+      expect(remedyOf(r, T0 + DAY)!.text).toContain("sebelum 9 Januari 2027")
+      expect(await reapHosts(env, run(8))).not.toContain(h)
+      expect((await row(h))!.state).toBe("moved")
+      expect(await reapHosts(env, run(9))).toContain(h)
+      expect((await row(h))!.state).toBe("purged")
+      const released = [`Domain ${h} dilepas karena DNS tidak mengarah ke GeraiExpress selama 7 hari`, "Mini-site kembali memakai cdpindah.geraimitra.localhost. Daftarkan lagi bila masih dipakai."]
+      expect((await notes(t)).sort()).toEqual([moved, released].sort())
+      expect(await primaryHost(env, t.tenantId, "cdpindah")).toBe("cdpindah.geraimitra.localhost")
+    })
+
+    it("a DNS record restored inside the week makes the domain active again; a later move is a new event", async () => {
+      const t = await pro("cdbalik")
+      const h = "kirim.tokobalik.id"
+      await domain(t, h, [h], T0)
+      expect(await alerts(`hostname_active.${h}`)).toBe(1)
+      mockCf.advance(h, "moved", "active")
+      await poll(h, T0 + DAY)
+      mockCf.advance(h, "active", "active")
+      await poll(h, T0 + 6 * DAY)
+      expect((await row(h))!.state).toBe("active")
+      expect(await reapHosts(env, run(9))).not.toContain(h)
+      mockCf.advance(h, "moved", "active")
+      await poll(h, T0 + 20 * DAY)
+      expect(await notes(t)).toHaveLength(2)
+      // The widget still has the host: neither the recovery nor a later poll asks for it again.
+      expect(await alerts(`hostname_active.${h}`)).toBe(1)
+    })
+
+    it("gone at Cloudflare: no clock reset or routing bump on later polls, Periksa Lagi still answers, purged on the next run", async () => {
+      const t = await pro("cdlenyap")
+      const h = "kirim.tokolenyap.id"
+      await domain(t, h, [h], T0)
+      await gone(h)
+      await poll(h, T0 + DAY)
+      const version = await rv(t.tenantId)
+      await poll(h, T0 + DAY + POLL_EVERY_MS)
+      expect(await row(h)).toMatchObject({ state: "moved", cf_status: "deleted", state_changed_at: T0 + DAY, last_checked_at: T0 + DAY + POLL_EVERY_MS })
+      expect(await rv(t.tenantId)).toBe(version)
+      expect((await appPost("/custom-domain/check", t.cookie, {})).status).toBe(200)
+      expect(await reapHosts(env, run(3))).toContain(h)
+      expect((await notes(t)).sort()).toEqual([
+        [`Domain ${h} dilepas karena DNS tidak mengarah ke GeraiExpress`, "Mini-site kembali memakai cdlenyap.geraimitra.localhost. Daftarkan lagi bila masih dipakai."],
+        [`Domain ${h} tidak lagi mengarah ke GeraiExpress`, "Domain dilepas otomatis pada 3 Januari 2027. Daftarkan lagi bila masih dipakai."],
+      ])
+    })
+
+    it("moved, then gone at Cloudflare: the first clock stays and the next run purges it", async () => {
+      const t = await pro("cdduakali")
+      const h = "kirim.tokoduakali.id"
+      await domain(t, h, [h], T0)
+      mockCf.advance(h, "moved", "active")
+      await poll(h, T0)
+      await gone(h)
+      await poll(h, T0 + 2 * DAY)
+      expect(await row(h)).toMatchObject({ state: "moved", cf_status: "deleted", state_changed_at: T0 })
+      expect(await notes(t)).toHaveLength(1)
+      expect(await reapHosts(env, run(4))).toContain(h)
+    })
+
+    it("a gerai suspended for 30 days loses the whole domain, with its own reason", async () => {
+      const t = await pro("cdbeku")
+      await domain(t, "tokobeku.id", ["tokobeku.id", "www.tokobeku.id"], T0)
+      await env.DB.prepare("UPDATE tenants SET status = 'suspended', updated_at = ? WHERE id = ?").bind(T0, t.tenantId).run()
+      expect(await reapHosts(env, T0 + 29 * DAY)).not.toContain("tokobeku.id")
+      expect(await reapHosts(env, T0 + 30 * DAY)).toEqual(expect.arrayContaining(["tokobeku.id", "www.tokobeku.id"]))
+      await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(t.tenantId).run()
+      expect(await notes(t)).toEqual([["Domain tokobeku.id dilepas karena gerai dibekukan lebih dari 30 hari", expect.stringContaining("cdbeku.geraimitra.localhost")]])
+    })
+
+    it("Turnstile alert: once on the first activation of the primary; none for www or on later polls", async () => {
+      const t = await pro("cdwidget")
+      await domain(t, "tokowidget.id", ["tokowidget.id", "www.tokowidget.id"], T0)
+      for (const h of ["tokowidget.id", "www.tokowidget.id"]) await poll(h, T0 + 6 * POLL_EVERY_MS)
+      expect(await alerts("hostname_active.tokowidget.id")).toBe(1)
+      expect(await alerts("hostname_active.www.tokowidget.id")).toBe(0)
+      expect(await notes(t)).toEqual([])
+    })
+
+    it("a release whose notification fails keeps the row, and the next run tells the owner once", async () => {
+      const t = await pro("cdulang")
+      const h = "kirim.tokoulang.id"
+      await domain(t, h, [], T0)
+      const broken = { ...env, GERAI_VAULT: { getByName: () => ({ addNotification: async () => Promise.reject(new Error("vault down")) }) } } as unknown as Env
+      expect(await reapHosts(broken, run(9))).not.toContain(h)
+      expect((await row(h))!.state).toBe("pending")
+      expect(await reapHosts(env, run(10))).toContain(h)
+      expect(await notes(t)).toHaveLength(1)
+      // Never active, so never added to the widget.
+      expect(await alerts(`hostname_purged.${h}`)).toBe(0)
+    })
   })
 
   it("a lost race undoes only this request's rows, never a concurrent winner's (same tenant, same ms) (Sol delta C-8)", async () => {

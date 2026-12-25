@@ -243,10 +243,10 @@ export function DaftarPage() {
     e.preventDefault()
     const fe: Record<string, string> = {}
     if (businessName.trim().length < 2) fe.businessName = "Nama gerai wajib diisi."
-    if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(slug.trim())) fe.slug = "Alamat gerai 3–30 karakter (huruf kecil, angka, tanda hubung)."
+    if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(slug.trim())) fe.slug = "Alamat situs gerai 3–30 karakter (huruf kecil, angka, tanda hubung)."
     if (!/^(?:\+?62|0)8\d{8,12}$/.test(whatsapp.replace(/[\s\-().]/g, ""))) fe.contactWhatsapp = "Masukkan nomor WhatsApp Indonesia (contoh: 0812xxxxxxxx)."
     if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(sellerEmail.trim())) fe.sellerEmail = "Masukkan alamat email yang valid."
-    if (!fe.slug && slugTaken) fe.slug = slugCheck?.message ?? "Alamat gerai sudah dipakai. Pilih nama lain."
+    if (!fe.slug && slugTaken) fe.slug = slugCheck?.message ?? "Alamat situs gerai sudah dipakai. Pilih nama lain."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
       focusInvalid()
@@ -325,7 +325,7 @@ export function DaftarPage() {
             </div>
             {slugOpen || fieldErrors.slug ? (
               <div id="slug-editor">
-                <TextField label="Alamat gerai" name="slug" placeholder="gerai-berkah-jaya" value={slug} onChange={(v) => { setSlug(v.toLowerCase()); setSlugEdited(true); setSlugOpen(true); clearErr("slug") }} error={fieldErrors.slug} suffix=".geraimitra.com" required maxLength={30} />
+                <TextField label="Alamat situs gerai" name="slug" placeholder="gerai-berkah-jaya" value={slug} onChange={(v) => { setSlug(v.toLowerCase()); setSlugEdited(true); setSlugOpen(true); clearErr("slug") }} error={fieldErrors.slug} suffix=".geraimitra.com" required maxLength={30} />
               </div>
             ) : null}
           </div>

@@ -78,10 +78,16 @@ tenant; `tenants.routing_version` increments on any change.
 | 4 | Worker (Cron every 10 min + `Periksa Lagi` button) | `GET` status; the button sends `PATCH` with the same `ssl` method to restart validation. |
 | 5 | Worker | When `status = active` **and** `ssl.status = active`, the Worker requests `https://<host>/.well-known/geraiexpress-probe/<random nonce>` and compares the response with its own `HMAC(probe_secret, host ":" nonce)`; only a match proves the host reaches this deployment, then it sets `state = active` and bumps `routing_version`. Every other path on a pending host stays a neutral 404 (lifecycle test). |
 | 6 | Worker | Canonical URLs, QR posters and receipts switch to the custom host only after step 5. A failed probe keeps `<slug>.geraimitra.com` primary. |
-| 7 | Worker (daily reaper) | Delete hostnames `pending`/`failed` for 7 days (by `state_changed_at`), `moved`, or of a gerai suspended for at least 30 days; root and `www` are purged together: `DELETE` the custom hostname (stops billing), set `purged`. Never rely on Cloudflare's own deletion. |
+| 7 | Worker (daily reaper) | Delete hostnames `pending`/`failed`/`moved` for 7 days (by `state_changed_at`), `moved` and already gone at Cloudflare (`cf_status = 'deleted'`, set without restarting the 7 days), or of a gerai suspended for at least 30 days: `DELETE` the custom hostname (stops billing), set `purged`. A stale primary or a suspended gerai takes root and `www` together; a stale `www` redirect goes alone and the root stays. Never rely on Cloudflare's own deletion. |
 
-Turnstile: the mini-site widget does not learn custom hostnames by itself. An operator adds each one after step 5 and
-removes it after step 7 (runbook `production-zones.md` §2.1); until then the public forms on that host stay closed and
+The owner is told in the app (vault notification with a fixed id per event, link `/pengaturan/mini-site`): when an
+active host becomes `moved`, with the last day to restore the DNS (`releaseAt`, the reaper run that would release it),
+and when the reaper releases a domain or a `www` address. A removal by the owner or a Super Admin sends none. Pengaturan
+shows the same date.
+
+Turnstile: the mini-site widget does not learn custom hostnames by itself. Alerts tell the
+operator when to add one (first activation of a primary, `hostname_active.<host>`) and when to remove it
+(`hostname_purged.<host>`) (runbook `production-zones.md` §2.1); until then the public forms on that host stay closed and
 link to the same page on `<slug>.geraimitra.com` (visual 03).
 
 Remedies shown to the owner (Indonesian copy in the page): CNAME not pointed yet → show the exact record; HTTP DCV

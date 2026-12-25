@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link } from "@tanstack/react-router"
-import { AuthCard, FormAlert } from "../../components/auth/auth-card"
+import { AuthCard, brandHome, FormAlert } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -15,6 +15,9 @@ export function LupaSandiPage() {
   const [emailError, setEmailError] = useState("")
   const [formRef, focusInvalid] = useFocusInvalid()
   const [locked, setLocked] = useState(false)
+  // The owner cannot change a blocked email without signing in: only the support contact can help (IAM-09).
+  const [blocked, setBlocked] = useState(false)
+  const home = brandHome()
 
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
 
@@ -30,6 +33,7 @@ export function LupaSandiPage() {
     setPending(true)
     setError(null)
     setLocked(false)
+    setBlocked(false)
     try {
       await api("/auth/password/forgot", { body: { email: email.trim(), turnstileToken: ts.token } })
       setSent(true)
@@ -37,6 +41,7 @@ export function LupaSandiPage() {
       ts.reset()
       const ae = err instanceof ApiError ? err : null
       setLocked(ae?.status === 429)
+      setBlocked(ae?.body.code === "EMAIL_SUPPRESSED")
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
     } finally {
       setPending(false)
@@ -53,6 +58,7 @@ export function LupaSandiPage() {
       ) : (
         <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
           {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
+          {blocked && home ? <p className="text-base md:text-sm">Butuh bantuan? <a href={`${home}/hubungi-kami`} className="inline-flex min-h-11 items-center font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9">Hubungi kami</a></p> : null}
           <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setEmailError("") }} error={emailError} required />
           {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
           <TurnstileAction slot={turnstileBox} visible={ts.visible}>
