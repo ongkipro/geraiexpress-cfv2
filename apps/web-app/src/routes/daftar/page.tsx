@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
-import { AuthCard, FormAlert, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
+import { AuthCard, FormAlert, looksLikeEmail, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../components/ui/field"
@@ -14,6 +14,8 @@ import { CheckboxField } from "../../components/admin/page"
 import { AccountStep } from "./akun"
 
 type Step = 1 | 2 | 3
+
+const isPhone = (v: string) => /^(?:\+?62|0)8\d{8,12}$/.test(v.replace(/[\s\-().]/g, ""))
 
 /**
  * Browser draft of the gerai and pickup steps (TASK-739): on a phone the owner leaves for the mail app to read the
@@ -187,7 +189,7 @@ export function DaftarPage() {
     if (postalCode && !/^\d{5}$/.test(postalCode)) fe.postalCode = "Kode pos harus 5 angka."
     if (!street.trim()) fe.streetAddress = "Alamat lengkap wajib diisi."
     if (!picName.trim()) fe.picName = "Nama kontak wajib diisi."
-    if (!/^(?:\+?62|0)8\d{8,12}$/.test(picPhone.replace(/[\s\-().]/g, ""))) fe.picPhone = "Masukkan nomor HP Indonesia."
+    if (!isPhone(picPhone)) fe.picPhone = "Masukkan nomor HP Indonesia."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
       focusInvalid()
@@ -246,7 +248,7 @@ export function DaftarPage() {
     const fe: Record<string, string> = {}
     if (businessName.trim().length < 2) fe.businessName = "Nama gerai wajib diisi."
     if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(slug.trim())) fe.slug = "Alamat situs gerai 3–30 karakter (huruf kecil, angka, tanda hubung)."
-    if (!/^(?:\+?62|0)8\d{8,12}$/.test(whatsapp.replace(/[\s\-().]/g, ""))) fe.contactWhatsapp = "Masukkan nomor WhatsApp Indonesia (contoh: 0812xxxxxxxx)."
+    if (!isPhone(whatsapp)) fe.contactWhatsapp = "Masukkan nomor WhatsApp Indonesia (contoh: 0812xxxxxxxx)."
     if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(sellerEmail.trim())) fe.sellerEmail = "Masukkan alamat email yang valid."
     if (!fe.slug && slugTaken) fe.slug = slugCheck?.message ?? "Alamat situs gerai sudah dipakai. Pilih nama lain."
     if (Object.keys(fe).length) {
@@ -265,11 +267,22 @@ export function DaftarPage() {
     setStep(2)
   }
 
+  // The picture beside the form: each answer adds its part of the gerai (DEC-327).
+  const build = {
+    step,
+    name: businessName,
+    slug,
+    contact: isPhone(whatsapp),
+    email: looksLikeEmail(sellerEmail),
+    place: area?.label.split(",")[0] ?? "",
+    pickup: Boolean(area && street.trim() && picName.trim()) && isPhone(picPhone),
+    account: pending,
+  }
+
   if (step === 3 && !signedIn) {
     return (
       <AccountStep
-        slug={slug}
-        gerai={businessName}
+        build={build}
         defaultEmail={sellerEmail}
         defaultName={picName}
         onBack={() => setStep(2)}
@@ -288,8 +301,7 @@ export function DaftarPage() {
     return (
       <AuthCard
         flow="daftar"
-        slug={slug}
-        gerai={businessName}
+        build={build}
         title="Email akun Mengantar"
         description="Email masuk Anda berbeda dari email untuk akun Mengantar. Pilih email yang benar-benar Anda buka: hanya lewat email itu saldo dan uang COD bisa diakses."
       >
@@ -304,8 +316,7 @@ export function DaftarPage() {
   return (
     <AuthCard
       flow="daftar"
-      slug={slug}
-      gerai={businessName}
+      build={build}
       // Step 1 (the start) and the account step carry `Sudah punya akun? Masuk`; step 2 keeps one phone screen.
       corner={signedIn || step !== 1 ? undefined : <SignInLink />}
       title={step === 1 ? "Identitas gerai" : "Titik jemput kurir"}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { AuthCard, brandHome, FormAlert } from "../../components/auth/auth-card"
+import { AuthCard, brandHome, FormAlert, looksLikeEmail } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button, buttonVariants } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -53,6 +53,8 @@ export function MasukPage() {
   return (
     <AuthCard
       flow="masuk"
+      open={pending ? 3 : !looksLikeEmail(email) ? 0 : password ? 2 : 1}
+      refused={Boolean(error)}
       title="Masuk ke Beranda Gerai"
       corner={
         // Benchmark (Mengantar, KiriminAja, Olsera, Shopee): the way to sign up and a way to get help sit under the form.

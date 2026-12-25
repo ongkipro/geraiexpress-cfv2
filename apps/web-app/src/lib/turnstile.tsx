@@ -123,12 +123,12 @@ export function TurnstileAction({ slot, visible, children }: { slot: (el: HTMLDi
  * The one-line security status under a submit button (DEC-250): pending while the invisible check runs, verified once
  * the token is in; a fixed 16px line so the glyph swap never resizes (and re-centres) the card. Nothing locally (no widget) and nothing when the script failed (the form shows its own alert).
  */
-export function SecurityStatus({ ts }: { ts: { hasWidget: boolean; ready: boolean; failed: boolean } }) {
+export function SecurityStatus({ ts }: { ts: { hasWidget: boolean; ready: boolean; failed: boolean; visible: boolean } }) {
   if (!ts.hasWidget || ts.failed) return null
   return (
     <p data-security-status data-state={ts.ready ? "ok" : "pending"} aria-live="polite" className="-mt-1 flex h-4 items-center justify-center gap-1.5 text-xs leading-4 font-medium text-slate-500">
       <span aria-hidden className={ts.ready ? "text-safe" : undefined}>{ts.ready ? "●" : "○"}</span>
-      {ts.ready ? "Koneksi aman terverifikasi" : "Memverifikasi koneksi aman…"}
+      {ts.ready ? "Koneksi aman terverifikasi" : ts.visible ? "Centang kotak di atas untuk melanjutkan." : "Memverifikasi koneksi aman…"}
     </p>
   )
 }

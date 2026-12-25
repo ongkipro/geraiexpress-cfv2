@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { AuthCard, FormAlert, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
+import type { DaftarScene } from "../../components/auth/auth-art"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -14,7 +15,7 @@ type Sub = "akun" | "otp"
  * 6-digit code, and `Verifikasi & Daftarkan` verifies it, creates the account and hands over to the application. The
  * Mengantar seller account is only created by that application, so nothing exists before the email is proven.
  */
-export function AccountStep({ slug, gerai, defaultEmail, defaultName, onBack, onCreated }: { slug: string; gerai: string; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: (loginEmail: string) => Promise<void> }) {
+export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreated }: { build: DaftarScene; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: (loginEmail: string) => Promise<void> }) {
   const [sub, setSub] = useState<Sub>("akun")
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
   const [email, setEmail] = useState(defaultEmail)
@@ -118,8 +119,7 @@ export function AccountStep({ slug, gerai, defaultEmail, defaultName, onBack, on
     <AuthCard
       flow="daftar"
       corner={<SignInLink />}
-      slug={slug}
-      gerai={gerai}
+      build={{ ...build, step: 3, account: code.length === 6 || pending }}
       title="Akun pemilik"
       progress={<WizardBar current={3} />}
       description={sub === "akun" ? "Untuk masuk ke aplikasi gerai. Kami kirim kode 6 digit ke email ini." : `Kode dikirim ke ${email}. Berlaku 10 menit.`}

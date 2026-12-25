@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link } from "@tanstack/react-router"
-import { AuthCard, brandHome, FormAlert } from "../../components/auth/auth-card"
+import { AuthCard, brandHome, FormAlert, looksLikeEmail } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -51,7 +51,7 @@ export function LupaSandiPage() {
   }
 
   return (
-    <AuthCard title="Atur Ulang Kata Sandi" description="Kami kirim tautan untuk membuat kata sandi baru." corner={
+    <AuthCard open={looksLikeEmail(email) ? 1 : 0} title="Atur Ulang Kata Sandi" description="Kami kirim tautan untuk membuat kata sandi baru." corner={
         <div className="flex flex-col">
           <span>
             Tidak perlu ganti kata sandi? <Link to="/masuk/kode" state={{ loginEmail: email.trim() }}>Masuk dengan Kode Email</Link>

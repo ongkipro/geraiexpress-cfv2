@@ -116,24 +116,29 @@ Legend — **Role:** O = Gerai Admin (owner), K = Kasir, S = Super Admin, P = pu
 
 ### 3.1 Auth & onboarding (`app.`)
 
-DEC-326 (layout; keeps the frame of DEC-250, the two linked pages of DEC-282 and the split of DEC-304). One `h-dvh`
+DEC-326 and DEC-327 (layout; keep the frame of DEC-250, the two linked pages of DEC-282 and the split of DEC-304). One `h-dvh`
 viewport, no `<footer>`, no page scroll; only the form column scrolls, and only when the viewport is too short. The column
 hangs from a fixed top offset and is never centred: mark and title keep their place between pages, steps and errors.
 
-- **Masuk** (`/masuk`, `/masuk/kode`, `/lupa-sandi`, `/atur-sandi`, `/undangan`, `/daftar/status`): an open form on white,
-  mark left and `← Beranda` right above it, legal line at the foot. From 960px a `brand-deep` panel beside it holds one
-  factual line and the large `/loket-mitra-3d.webp`. `Lupa kata sandi?` sits on the label row of the password and comes
-  after the input in Tab order; `atau` separates the email-code button. The first field takes the focus only with a mouse
-  or trackpad, so a phone keyboard never opens by itself.
-- **Daftar** (`/daftar`): from 960px a light rail with a live preview of the gerai's own site (address, name, `Cek Ongkir`),
-  what to prepare and what the gerai gets; below it a tinted bar. The stepper names the three steps. `Kembali` stands
-  beside the action. The action of `Titik Jemput` stays pressable and names a missing kelurahan or consent; nothing
-  moves on without both.
+- **The picture is the gerai, and the form drives it (DEC-327, `auth-art.tsx`).** It moves only in answer to the person at
+  the form, once per change, never in a loop and not at all under reduced motion; it is decoration for assistive
+  technology and never the only place a fact is shown.
+- **Masuk** (`/masuk`, `/masuk/kode`, `/lupa-sandi`, `/atur-sandi`, `/undangan`, `/daftar/status`): from 960px the form is on
+  the **right**. On the left the counter: its shutter rises with the email and the password until the owner is in view,
+  the plate turns to `BUKA` while signing in, and a refused try lets it down again. Sky and greeting follow the clock of
+  the device. Phones at least 730px high get the same counter as a strip. `Lupa kata sandi?` sits on the label row of the
+  password and comes after the input in Tab order. The first field takes the focus only with a mouse or trackpad.
+- **Daftar** (`/daftar`): from 960px the form is on the **left**. On the right a sketch of the gerai is built by the
+  answers: name and address paint the sign, WhatsApp the awning and front, the kelurahan hangs the pickup plate, a complete
+  pickup point brings the courier van. On phones the awning is painted a third per step. The stepper names the steps,
+  `Kembali` stands beside the action, and the action of `Titik Jemput` names a missing kelurahan or consent.
+- The brand mark is the link to the brand site; there is no separate `Beranda` link.
 - **Super Admin** (`owner.`): one quiet card on `gx-tile`, static mark, no panel.
 
 Turnstile renders with `appearance: "interaction-only"`, `size: "flexible"`, `theme: "light"`; there is no reserved box. A
 passing visitor sees a one-line status under the submit (`○ Memverifikasi koneksi aman…` → `● Koneksi aman
-terverifikasi`), a challenged visitor gets the widget at full width, 16px above the action. DOM order equals screen order.
+terverifikasi`), a challenged visitor gets the widget at full
+width, 16px above the action, and the line asks to tick it. DOM order equals screen order.
 Not allowed: an arrow on the brand mark, a tab switcher, provider names, testimonials, counters, card-in-card, and coloured
 alert boxes for routine notices.
 

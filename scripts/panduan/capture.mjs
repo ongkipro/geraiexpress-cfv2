@@ -960,7 +960,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
 // --- D. Registration (new visitor) -----------------------------------------------------------------------------
 await section("daftar", async () => {
   const { ctx, page } = await open({ width: W, height: PHONE ? 1500 : H }, "198.51.100.91")
-  const form = PHONE ? page.locator("[data-auth-col]") : page.locator("[data-auth-main]")
+  const form = page.locator("[data-auth-col]")
   const email = "rina.toko@contoh.test".replace("rina", `rina${Date.now().toString(36).slice(-4)}`)
   // TASK-739: gerai → titik jemput → akun + kode verifikasi.
   await page.goto(`${APP}/daftar`)
@@ -968,7 +968,7 @@ await section("daftar", async () => {
   await page.getByLabel("WhatsApp gerai").fill("081234560000")
   await page.getByLabel("Email untuk akun Mengantar").fill(email)
   await settle(page)
-  await shot(page, "daftar-4-gerai", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 1, loc: page.getByLabel("Nama gerai") }, { n: 2, loc: page.getByLabel("Email untuk akun Mengantar") }, { n: 3, loc: page.getByRole("button", { name: "Lanjut" }) }] })
+  await shot(page, "daftar-4-gerai", { clip: form, margin: 12, marks: [{ n: 1, loc: page.getByLabel("Nama gerai") }, { n: 2, loc: page.getByLabel("Email untuk akun Mengantar") }, { n: 3, loc: page.getByRole("button", { name: "Lanjut" }) }] })
   await page.getByRole("button", { name: "Lanjut" }).click()
   // TASK-741: Kecamatan, then the kelurahan of it (the kelurahan list opens by itself).
   const wilayah = page.getByRole("combobox", { name: "Kecamatan" })
@@ -982,7 +982,7 @@ await section("daftar", async () => {
   await settle(page)
   await shot(page, "daftar-5-titik-jemput", {
     clip: form,
-    margin: PHONE ? 12 : 0,
+    margin: 12,
     marks: [
       { n: 4, loc: [wilayah, kelurahan].map((l) => l.locator("xpath=ancestor::*[@data-slot='field'][1]")), pad: 5, side: "tr" },
       { n: 5, loc: page.getByLabel("Alamat lengkap titik jemput") },
@@ -994,7 +994,7 @@ await section("daftar", async () => {
   await page.getByLabel("Nama lengkap").fill("Bu Rina Marlina")
   await page.getByLabel("Kata sandi").fill("contoh-kuat-123")
   await settle(page)
-  await shot(page, "daftar-3-akun", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 8, loc: page.locator("[data-email-row]") }, { n: 9, loc: page.getByLabel("Kata sandi") }, { n: 10, loc: page.getByRole("button", { name: "Kirim Kode" }) }] })
+  await shot(page, "daftar-3-akun", { clip: form, margin: 12, marks: [{ n: 8, loc: page.locator("[data-email-row]") }, { n: 9, loc: page.getByLabel("Kata sandi") }, { n: 10, loc: page.getByRole("button", { name: "Kirim Kode" }) }] })
   await page.getByRole("button", { name: "Kirim Kode" }).click()
   await page.getByLabel("Kode verifikasi").waitFor()
   let code = ""
@@ -1004,7 +1004,7 @@ await section("daftar", async () => {
     else await new Promise((res) => setTimeout(res, 300))
   }
   await page.getByLabel("Kode verifikasi").fill(code)
-  await shot(page, "daftar-2-kode", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 11, loc: page.getByLabel("Kode verifikasi") }, { n: 12, loc: page.getByRole("button", { name: "Verifikasi & Daftarkan" }) }] })
+  await shot(page, "daftar-2-kode", { clip: form, margin: 12, marks: [{ n: 11, loc: page.getByLabel("Kode verifikasi") }, { n: 12, loc: page.getByRole("button", { name: "Verifikasi & Daftarkan" }) }] })
   await page.getByRole("button", { name: "Verifikasi & Daftarkan" }).click()
   await page.getByRole("heading", { name: "Status Pendaftaran" }).waitFor()
   if (PHONE) await page.setViewportSize({ width: W, height: H })

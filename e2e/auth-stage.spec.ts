@@ -5,7 +5,7 @@ import { APP, lastMail, opsToken, OWNER, uniqueEmail } from "./helpers"
 
 // DEC-250, layout per DEC-326: every auth route fills 100dvh — no <footer>, no page scroll, the
 // form column fits without scrolling inside itself — at 1440×900, 1366×768 and 390×844. The brand mark never carries
-// an arrow (`← Beranda` is a separate link); the side panel shows from 960px and folds away below it; the
+// an arrow (it is itself the link to the brand site); the side panel shows from 960px and folds away below it; the
 // register flow has a stepper `Langkah n / 3`; a `Lihat` / `Sembunyikan` password pill.
 const SIZES = [
   { width: 1440, height: 900 },
@@ -49,8 +49,8 @@ async function fits(page: Page, what: string) {
   await expect(page.locator("main[data-auth-main]"), what).toHaveCount(1)
 }
 
-// DEC-326: what each kind of page shows. `masuk` = open form plus the blue brand panel from 960px; `daftar` = the light
-// rail with the live site preview from 960px; `owner` = a quiet card alone. The mark never carries an arrow.
+// DEC-327: what each kind of page shows. From 960px `masuk` has its form on the right and the counter with the shutter on
+// the left, `daftar` its form on the left and the gerai being built on the right; `owner` is a quiet card alone.
 async function stage(page: Page, what: string, kind: "masuk" | "daftar" | "owner") {
   const wide = page.viewportSize()!.width >= 960
   const panel = page.locator("[data-auth-panel]")
@@ -58,20 +58,17 @@ async function stage(page: Page, what: string, kind: "masuk" | "daftar" | "owner
   else await expect(panel, what)[wide ? "toBeVisible" : "toBeHidden"]()
   await expect(page.locator("[data-auth-visual]"), what).toHaveCount(kind === "masuk" ? 1 : 0)
   await expect(page.locator("[data-auth-preview]"), what).toHaveCount(kind === "daftar" ? 1 : 0)
-  const where = kind === "daftar" && wide ? "[data-auth-panel]" : "[data-auth-bar]"
-  const mark = page.locator(`${where} [data-auth-mark]`)
+  if (kind !== "owner" && wide) {
+    const [art, form] = await Promise.all([panel.boundingBox(), page.locator("[data-auth-card]").boundingBox()])
+    expect(art!.x < form!.x, `${what}: picture left of the form`).toBe(kind === "masuk")
+  }
+  const mark = page.locator("[data-auth-bar] [data-auth-mark]")
   await expect(mark, what).toBeVisible()
   await expect(mark, what).toContainText("GeraiExpress")
-  expect(await mark.innerText(), what).not.toContain("←")
-  const home = page.locator(`${where} [data-auth-home]`)
-  if (kind === "owner") {
-    await expect(home, what).toHaveCount(0)
-    expect(await mark.evaluate((el) => el.tagName), what).toBe("DIV")
-  } else {
-    await expect(home, what).toHaveText("Beranda")
-    await expect(home, what).toHaveAttribute("href", APP.replace("app.", ""))
-    await expect(mark, what).toHaveAttribute("href", APP.replace("app.", ""))
-  }
+  // The mark is the only way back to the brand site; there is no `Beranda` text link.
+  await expect(page.locator("[data-auth-stage]").getByRole("link", { name: "Beranda" }), what).toHaveCount(0)
+  if (kind === "owner") expect(await mark.evaluate((el) => el.tagName), what).toBe("DIV")
+  else await expect(mark, what).toHaveAttribute("href", APP.replace("app.", ""))
 }
 
 /** DEC-326: the title keeps its place between pages, steps and error states. */
@@ -554,6 +551,7 @@ test("DEC-250: Turnstile interaction-only tanpa kotak kosong, status keamanan, t
   const masukBtn = (await page.getByRole("button", { name: "Masuk", exact: true }).boundingBox())!
   expect(Math.round(masukBtn.y - (s.y + s.height))).toBe(16)
   await expect(page.locator("[data-security-status]")).toHaveAttribute("data-state", "pending")
+  await expect(page.locator("[data-security-status]")).toContainText("Centang kotak di atas untuk melanjutkan.")
   await fits(page, "/masuk challenged 390x844")
   // Langkah 3 challenged: the full-width check sits 16px above `Kirim Kode`, the status below it, and Tab reaches the
   // challenge right after the last field (DOM order = screen order, Sol R1).
@@ -623,6 +621,41 @@ function totpCode(secretB32: string, at = Date.now()): string {
   const off = mac[mac.length - 1]! & 0xf
   return String((mac.readUInt32BE(off) & 0x7fffffff) % 1_000_000).padStart(6, "0")
 }
+
+test("DEC-327: pintu loket naik mengikuti isian dan turun saat ditolak; gerai Daftar terbangun per jawaban", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "the picture beside the form shows from 960px")
+  const door = async () => Number(await page.locator("[data-auth-visual] [data-shutter]").getAttribute("data-shutter"))
+  await page.goto(`${APP}/masuk`)
+  await expect(page.getByLabel("Email")).toBeVisible()
+  const seen = [await door()]
+  await page.getByLabel("Email").fill(uniqueEmail("e2e-327"))
+  seen.push(await door())
+  await page.getByLabel("Kata sandi").fill("salah-sekali-9")
+  seen.push(await door())
+  expect(seen[0]! < seen[1]! && seen[1]! < seen[2]!, seen.join(" ")).toBe(true)
+  await expect(page.locator("[data-plate]:visible")).toHaveText("TUTUP")
+  await page.getByRole("button", { name: "Masuk", exact: true }).click()
+  await expect(page.getByRole("alert")).toBeVisible()
+  expect(await door()).toBeLessThan(seen[1]!)
+  // Reduced motion: the picture changes, nothing travels.
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  expect(await page.locator("[data-auth-visual] [data-shutter]").evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none")
+
+  await page.goto(`${APP}/daftar`)
+  const part = (name: string) => page.locator(`[data-auth-preview] [data-part="${name}"]`)
+  for (const name of ["papan", "atap", "gerai", "titik-jemput", "kurir"]) await expect(part(name), name).toHaveAttribute("data-on", "false")
+  await page.getByLabel("Nama gerai").fill("Gerai Berkah Jaya")
+  await expect(part("papan")).toHaveAttribute("data-on", "true")
+  await expect(part("atap")).toHaveAttribute("data-on", "false")
+  await page.getByLabel("WhatsApp gerai").fill("081234560000")
+  await expect(part("atap")).toHaveAttribute("data-on", "true")
+  await expect(part("kurir")).toHaveAttribute("data-on", "false")
+  await page.evaluate((d) => sessionStorage.setItem("gx-daftar-draft", d), DRAFT)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
+  await expect(part("titik-jemput")).toContainText("Dago")
+  await expect(part("kurir")).toHaveAttribute("data-on", "true")
+})
 
 test("DEC-250: owner /totp split-studio tanpa scroll di 1440, 1366 dan 390", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop-1280", "the three viewports are set inside this test")

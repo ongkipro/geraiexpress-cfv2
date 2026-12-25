@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
-import { AuthCard, FormAlert } from "../../../components/auth/auth-card"
+import { AuthCard, FormAlert, looksLikeEmail } from "../../../components/auth/auth-card"
 import { TextField } from "../../../components/auth/text-field"
 import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
@@ -137,6 +137,8 @@ export function MasukKodePage() {
   return (
     <AuthCard
       flow="masuk"
+      open={codeId === null ? (looksLikeEmail(email) ? 1 : 0) : code.length !== DIGITS ? 1 : pending ? 3 : 2}
+      refused={Boolean(error)}
       title="Masuk dengan Kode Email"
       description={codeId === null ? "Tanpa kata sandi: kami kirim kode 8 angka ke email Anda." : <span className="[overflow-wrap:anywhere]">Masukkan kode untuk {email.trim()}. Berlaku 10 menit.</span>}
       corner={<Link to="/masuk">Masuk dengan kata sandi</Link>}
