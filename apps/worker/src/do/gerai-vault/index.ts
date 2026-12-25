@@ -2180,7 +2180,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return r.count <= perMinute
   }
 
-  /** Pickup address registered at Mengantar for the default outlet (created once), and the courier's pickup mode. */
+  /** Mengantar calls of `pickupFor` that run now, by what they create. */
+  private pickupCalls = new Map<string, Promise<string>>()
+  /** The answer of the same call when one already runs; its failure is shared too. */
+  private shared(key: string, run: () => Promise<string>): Promise<string> {
+    const running = this.pickupCalls.get(key)
+    if (running) return running
+    const call = run().finally(() => this.pickupCalls.delete(key))
+    this.pickupCalls.set(key, call)
+    return call
+  }
+
   /**
    * Pickup reference for one create-order (Mengantar v2.0.0, DEC-238): registers the outlet address once (with
    * `PICKUP_PIC`/`PICKUP_PIC_PHONE`, and `pinpointData` when the outlet has coordinates); a `scheduledPickup` reuses or
@@ -2216,10 +2226,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       windows = est?.spx?.pickupSchedule ?? null
     }
-    let addressId = o.mengantar_address_id
+    // Read again: another parcel may have registered it while the coverage was read.
+    let addressId = o.mengantar_address_id ?? sql.exec<{ id: string | null }>("SELECT mengantar_address_id AS id FROM tenant_outlets WHERE id = ?", o.id).toArray()[0]?.id ?? null
+    // Two parcels issued at the same moment share one registration and one slot: Mengantar makes a new one per call.
+    const contact = { areaId: o.mengantar_area_id, name: o.name, pic: o.pic_name ?? o.name, phone: o.whatsapp ?? o.pic_phone ?? "", address: o.street_address ?? o.name, pinpoint }
+    const register = () => this.shared(JSON.stringify(contact), () => client.saveAddress(contact))
     if (!addressId) {
       try {
-        addressId = await client.saveAddress({ areaId: o.mengantar_area_id, name: o.name, pic: o.pic_name ?? o.name, phone: o.whatsapp ?? o.pic_phone ?? "", address: o.street_address ?? o.name, pinpoint })
+        addressId = await register()
       } catch (err) {
         const access = accessRefusal(err)
         if (access) return { ok: false, error: { status: 409, ...access } }
@@ -2230,19 +2244,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
     const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
     if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
+    const reserve = (id: string) => this.shared(`${id} ${slot.date} ${slot.time}`, () => client.reserveTime(id, slot.date, slot.time))
     let timeId = slot.timeId
     if (!timeId) {
       try {
-        timeId = await client.reserveTime(addressId, slot.date, slot.time)
+        timeId = await reserve(addressId)
       } catch (err) {
         const refusedAccess = accessRefusal(err)
         if (refusedAccess) return { ok: false, error: { status: 409, ...refusedAccess } }
         // `404 address not found`: the saved pickup address was deleted at Mengantar. Register it again once.
         if ((err as { status?: number | null }).status !== 404) return { ok: false, error: { status: 502, code: "PICKUP_TIME_FAILED", message: "Jadwal jemput belum bisa dipesan ke Mengantar. Coba lagi." } }
         try {
-          addressId = await client.saveAddress({ areaId: o.mengantar_area_id, name: o.name, pic: o.pic_name ?? o.name, phone: o.whatsapp ?? o.pic_phone ?? "", address: o.street_address ?? o.name, pinpoint })
+          addressId = await register()
           sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
-          timeId = await client.reserveTime(addressId, slot.date, slot.time)
+          timeId = await reserve(addressId)
         } catch (again) {
           const access = accessRefusal(again)
           if (access) return { ok: false, error: { status: 409, ...access } }

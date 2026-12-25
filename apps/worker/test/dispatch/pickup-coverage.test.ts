@@ -196,6 +196,47 @@ describe("next pickup on the courier card", () => {
     expect(mockLog.filter((l) => l.path === "/time")).toHaveLength(3)
   })
 
+  it("parcels issued at the same moment share one address and one slot", async () => {
+    const t = await checkoutGerai("jemputbareng")
+    const invs = await Promise.all(["JNE", "lion", "Sap"].map((serviceCode) => readyInv(t, { serviceCode, declaredValueIdr: 100_000 })))
+    // The first registration is held until every issue waits for one.
+    let open!: () => void
+    mockFaults.addressGate = new Promise<void>((done) => (open = done))
+    const running = invs.map((slug) => t.vault.dispatchShipment(t.tenantId, slug, "u"))
+    await new Promise((r) => setTimeout(r, 50))
+    open()
+    const rs = await Promise.all(running)
+    expect(rs.map((r) => r.ok)).toEqual([true, true, true])
+    const sent = (path: string) => mockLog.filter((l) => l.path === path && l.method === "POST")
+    expect([sent("/address").length, sent("/time").length]).toEqual([1, 1])
+    expect(new Set(sent("/order").map((l) => (l.body as { pickup: { time_id: string } }).pickup.time_id)).size).toBe(1)
+  })
+
+  it("quote and issue agree at the exact limits: 120 and 95 minutes, WIB midnight, Saturday to Sunday", async () => {
+    const t = await checkoutGerai("jemputbatas")
+    const at: Array<[string, number, number]> = [
+      ["JT", wib(5, 16), wib(5, 18)], // exactly 120 minutes: today's last hour
+      ["JT", wib(5, 16, 25), wib(5, 18)], // that slot is reserved and exactly 95 minutes ahead
+      ["JT", wib(5, 16, 26), wib(6, 10)], // one minute later it is Sunday's
+      ["JNE", wib(5, 23, 59), wib(7, 10)], // JNE skips Sunday, on both sides of midnight
+      ["JNE", wib(6, 0), wib(7, 10)],
+      ["JT", wib(6, 0), wib(6, 10)], // the reserved slot of this new day
+    ]
+    const invs: string[] = []
+    for (const [code] of at) invs.push(await readyInv(t, { serviceCode: code, declaredValueIdr: 100_000 }))
+    for (const [i, [code, now, want]] of at.entries()) {
+      expect((await quotedAt(t, code, now)).nextPickupAt, `quote ${i}`).toBe(want)
+      expect(await bookedAt(t, invs[i]!, now), `issue ${i}`).toBe(want)
+    }
+    // A slot reserved for the earliest hour gives way to an hour chosen later, for both, exactly 120 minutes ahead.
+    const [a, b] = [await readyInv(t, { serviceCode: "JT", declaredValueIdr: 100_000 }), await readyInv(t, { serviceCode: "JT", declaredValueIdr: 100_000 })]
+    await t.vault.setPickupHour(t.tenantId, "u", 15)
+    for (const [slug, now, want] of [[a, wib(7, 13), wib(7, 15)], [b, wib(7, 20), wib(8, 15)]] as const) {
+      expect((await quotedAt(t, "JT", now)).nextPickupAt).toBe(want)
+      expect(await bookedAt(t, slug, now)).toBe(want)
+    }
+  })
+
   it("Jam jemput utama: the preferred hour while it is ahead, never a later day for it, one slot for the day (TARIF-06)", async () => {
     const t = await checkoutGerai("jamutama")
     const kasir = await appUser("kasir.jamutama@contoh.test")
