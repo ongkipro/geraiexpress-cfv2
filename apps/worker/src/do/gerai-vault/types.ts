@@ -217,6 +217,14 @@ export type ExceptionsOp =
   | { op: "close"; slug: string; kind: unknown }
   | { op: "conflict"; slug: string; note: unknown; resolve: boolean }
 
+export type ReturnsOp =
+  | { op: "desk"; page?: number; pageSize?: number }
+  | { op: "intake"; code: string; condition: unknown; photoId: string | null; note: unknown }
+  | { op: "condition"; slug: string; condition: unknown; photoId: string | null; note: unknown }
+  | { op: "code"; slug: string }
+  | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } }
+  | { op: "elsewhere"; slug: string; reason: unknown }
+
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
 /** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */

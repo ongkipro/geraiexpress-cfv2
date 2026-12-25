@@ -42,8 +42,8 @@ import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type ReturnError } from "./returns"
-import { claimUnfiled, courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
+import { returnRecord, type ReturnError } from "./returns"
+import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -86,13 +86,14 @@ import {
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
-import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
 import { settingsView, settingsWrite } from "./settings"
 import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contacts/actions"
 import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/actions"
+import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPhotoKey } from "./returns/actions"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -199,6 +200,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
     phoneKey: (...a) => vault.phoneKey(...a),
     armOutbox: () => vault.armOutbox(),
     armAlarm: () => vault.armAlarm(),
+    restricted: () => vault.restricted(),
+    sellerKey: (...a) => vault.sellerKey(...a),
+    returnsElsewhere: (...a) => vault.returnsElsewhere(...a),
+    get returnsRead() {
+      return vault.returnsRead
+    },
+    set returnsRead(read) {
+      vault.returnsRead = read
+    },
+    recordRecipientCodOutcome: (...a) => vault.recordRecipientCodOutcome(...a),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -1930,60 +1941,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  /** Whether Mengantar returns this gerai's parcels to another address (read live); null = unknown. */
   async returnsElsewhere(tenantId: string): Promise<VaultResult<boolean | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const id = this.registeredContact()?.address_id
-    const key = id ? await this.sellerKey(tenantId) : null
-    if (!id || !key) return { ok: true, value: null }
-    return { ok: true, value: await publicClient(this.env, key.key, tenantId).returnsElsewhere(id).catch(() => null) }
+    return returnsElsewhere(this.host, tenantId)
   }
 
   /** The live return setting as the desk last read it: one Mengantar call per 10 minutes, a failed one included. */
   private returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null = null
 
-  /** Meja Retur banner: may a return of JNE, SiCepat, SAP or SPX arrive somewhere else? An unknown answer is `false`. */
   async returnsNotice(tenantId: string, now: number = Date.now()): Promise<VaultResult<boolean>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const hint = returnsElsewhereHint(this.ctx.storage.sql, now)
-    const id = this.registeredContact()?.address_id
-    if (hint !== "ask" || !id) return { ok: true, value: hint === "yes" }
-    if (!this.returnsRead || this.returnsRead.id !== id || now - this.returnsRead.at > 10 * 60_000) {
-      this.returnsRead = { at: now, id, value: this.returnsElsewhere(tenantId).then((r) => (r.ok ? r.value : null)) }
-    }
-    return { ok: true, value: (await this.returnsRead.value) === true }
+    return returnsNotice(this.host, tenantId, now)
   }
 
-  /**
-   * `Kembalikan Retur ke Gerai` (owner): the default outlet's pickup address takes returns again (ADR-0005). The app
-   * never sets another return address. An unknown outcome is read back; when that fails too, the audit row is still
-   * written, so the desk keeps warning about parcels that may carry the old address.
-   */
   async returnAddressOff(tenantId: string, actorId: string): Promise<{ ok: true; value: true } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
-    // It only counts for orders created afterwards, which a restricted seller has none of.
-    if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
-    const id = this.registeredContact()?.address_id
-    const key = id ? await this.sellerKey(tenantId) : null
-    if (!id || !key) return { ok: false, error: { status: 409, code: "NO_PICKUP_ADDRESS", message: "Alamat jemput gerai belum terdaftar di Mengantar." } }
-    const client = publicClient(this.env, key.key, tenantId)
-    const log = (outcome: "off" | "unknown") => this.audit(tenantId, Date.now(), "user", actorId, RETURN_OFF_ACTION, { outcome })
-    const failed = { ok: false as const, error: { status: 502, code: "RETURN_ADDRESS_FAILED", message: "Belum bisa diubah. Coba lagi." } }
-    try {
-      await client.disableReturnAddress(id)
-    } catch (err) {
-      const access = accessRefusal(err)
-      if (access) return { ok: false, error: { status: 409, ...access } }
-      if (!(err instanceof MengantarError) || !err.ambiguous) return failed
-      const elsewhere = await client.returnsElsewhere(id).catch(() => null)
-      if (elsewhere === null) log("unknown")
-      if (elsewhere !== false) return failed
-    }
-    log("off")
-    return { ok: true, value: true }
+    return returnAddressOff(this.host, tenantId, actorId)
   }
 
   /**
@@ -3013,84 +2989,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async returnsOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op:
-      | { op: "desk"; page?: number; pageSize?: number }
-      | { op: "intake"; code: string; condition: unknown; photoId: string | null; note: unknown }
-      | { op: "condition"; slug: string; condition: unknown; photoId: string | null; note: unknown }
-      | { op: "code"; slug: string }
-      | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } }
-      | { op: "elsewhere"; slug: string; reason: unknown },
+    op: ReturnsOp,
   ): Promise<{ ok: true; value: ReturnsValue } | { ok: false; refused?: VaultRefusal; error?: ReturnError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    if (op.op === "desk") return { ok: true, value: { kind: "desk", ...returnDesk(sql, now, op.page, op.pageSize) } }
-    const photoOf = (id: string | null) => (id && /^[0-9a-f-]{36}$/.test(id) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('return_photo','evidence')", id).toArray()[0]?.r2_key ?? null) : null)
-    if (op.op === "condition") {
-      return this.ctx.storage.transactionSync((): { ok: true; value: ReturnsValue } | { ok: false; error: ReturnError } => {
-        const r = changeReturnCondition(sql, { slug: op.slug, condition: op.condition, photoKey: photoOf(op.photoId), note: op.note })
-        if (!r.ok) return r
-        this.audit(tenantId, now, "user", actor.userId, "return.condition_changed", r.value)
-        // Newly damaged asks for a claim, as at intake; back to Baik may leave nothing to claim.
-        if (r.value.from === "baik" && r.value.to !== "baik" && claimUnfiled(sql, op.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
-        else settleWaiting(sql, "claim_waiting")
-        return { ok: true, value: { kind: "condition", slug: op.slug, condition: r.value.to } }
-      })
-    }
-    if (op.op === "elsewhere") {
-      if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik gerai yang bisa menutup retur ini." } }
-      return this.ctx.storage.transactionSync((): { ok: true; value: ReturnsValue } | { ok: false; error: ReturnError } => {
-        const r = closeElsewhere(sql, op.slug, op.reason, now)
-        if (!r.ok) return r
-        this.audit(tenantId, now, "user", actor.userId, "return.closed_elsewhere", { slug: op.slug, reason: r.value.reason })
-        return { ok: true, value: { kind: "closed_elsewhere", slug: op.slug } }
-      })
-    }
-    if (op.op === "intake") {
-      const photo = photoOf(op.photoId)
-      const { r, refusedCodBy } = this.ctx.storage.transactionSync(() => {
-        const before = findForIntake(sql, op.code)
-        const r = returnIntake(sql, tenantId, { code: op.code, condition: op.condition, photoKey: photo, note: op.note, actorId: actor.userId }, now)
-        // The parcel came back before Mengantar reported it: this scan is the terminal COD outcome, and the later
-        // provider return finds a terminal status and does not count again (spec 01 §2.6).
-        const cod = r.ok && before && codOutcomeOf(before.status) === null ? sql.exec<{ id: string | null; mode: string | null }>("SELECT recipient_contact_id AS id, cod_fee_mode AS mode FROM shipments WHERE slug = ?", before.slug).one() : null
-        return { r, refusedCodBy: cod?.mode && cod.mode !== "none" ? cod.id : null }
-      })
-      if (!r.ok) return r
-      if (refusedCodBy) await this.recordRecipientCodOutcome(tenantId, refusedCodBy, "rts", now)
-      // The true sender is revealed for the WhatsApp notice: always audited (ADR-0005).
-      const s = sql.exec<{ true_sender_json: string | null; mask_preset: string | null; awb_number: string | null }>("SELECT true_sender_json, mask_preset, awb_number FROM shipments WHERE slug = ?", r.value.slug).one()
-      this.ctx.storage.transactionSync(() => {
-        this.audit(tenantId, now, "user", actor.userId, "return.intake", { slug: r.value.slug })
-        raiseWaiting(sql, tenantId, "return_waiting", now)
-        if (op.condition !== "baik" && claimUnfiled(sql, r.value.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
-        else settleWaiting(sql, "claim_waiting") // a parcel reported lost is here after all
-        this.audit(tenantId, now, "user", actor.userId, "true_sender_reveal", { slug: r.value.slug, reason: "Meja Retur", preset: s.mask_preset })
-      })
-      await this.armOutbox()
-      const sender = s.true_sender_json ? (JSON.parse(s.true_sender_json) as { name: string; phone: string; brand?: string | null }) : null
-      return { ok: true, value: { kind: "intake", slug: r.value.slug, conflict: r.value.conflict, sender: sender ? { name: sender.name, phone: sender.phone, brand: sender.brand ?? null } : null, awb: s.awb_number } }
-    }
-    if (op.op === "code") {
-      const r = await issueReturnCode(sql, op.slug, now)
-      if (!r.ok) return r
-      this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", actor.userId, "return.code_issued", { slug: op.slug }))
-      return { ok: true, value: { kind: "code", code: r.value.code } }
-    }
-    const r = await returnHandback(sql, { slug: op.slug, code: op.code, override: op.override, role: actor.role, actorId: actor.userId, storage: this.ctx.storage }, now)
-    if (!r.ok) return r
-    this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", actor.userId, "return.handback", { slug: op.slug, method: r.value.method }))
-    settleWaiting(sql, "return_waiting")
-    await this.armOutbox()
-    return { ok: true, value: { kind: "handback", method: r.value.method } }
+    return returnsOp(this.host, tenantId, actor, op)
   }
 
-  /** Storage key of the photo taken at Meja Retur, for the Worker to stream; it never leaves the Worker. */
   async returnPhotoKey(tenantId: string, slug: string): Promise<VaultResult<string | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: this.ctx.storage.sql.exec<{ k: string | null }>("SELECT photo_r2_key AS k FROM return_intakes WHERE slug = ?", slug).toArray()[0]?.k ?? null }
+    return returnPhotoKey(this.host, slug)
   }
 
   // ---- Pickup manifests / Surat Jalan (TASK-403) ------------------------------------------------------------------

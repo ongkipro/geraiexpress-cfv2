@@ -24,4 +24,12 @@ export interface VaultHost {
   armOutbox(): Promise<void>
   /** Arms the alarm at the earliest named timer or outbox row; call it after a write that set a timer. */
   armAlarm(): Promise<void>
+  /** Mengantar restricted the seller: its key starts nothing new until the reconnect. */
+  restricted(): boolean
+  /** The decrypted seller key, or null (none saved, or a rotation runs). Never log, return or store it. */
+  sellerKey(tenantId: string): Promise<{ key: string; version: number } | null>
+  returnsElsewhere(tenantId: string): Promise<VaultResult<boolean | null>>
+  /** The live return setting as the desk last read it; the field lives on the class. */
+  returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null
+  recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>>
 }
