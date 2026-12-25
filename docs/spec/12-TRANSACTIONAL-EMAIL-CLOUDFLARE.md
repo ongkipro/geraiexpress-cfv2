@@ -14,10 +14,11 @@ Transactional only (Cloudflare permits no marketing or bulk mail on this service
 |---|---|---|
 | `signup_otp` | `/daftar` step 1 | applicant email |
 | `password_reset` | `/lupa-sandi` | account email |
+| `login_code` | `/masuk/kode`: sign-in by email code (control `0031`); only for an address that may sign in this way (spec 05 §2). Names the time (WIB) and the device of the request and says the code is never to be given to anyone; the code is not in the subject or the preview text | account email |
 | `kasir_invite` | owner invites a Kasir | invitee email |
 | `email_change_otp` | `Akun Saya › Ganti Email` | new email |
 | `application_status` | a gerai is activated (by the system at registration, DEC-264, or by a Super Admin) or an application is rejected | owner email |
-| `security_alert` | sign-in of an owner or Super Admin from a browser without a known device cookie (spec 05 §2); links to `/akun`, on `owner.` for a Super Admin (either host) and on `app.` for a gerai owner | account email |
+| `security_alert` | sign-in of an owner or Super Admin from a browser without a known device cookie, and any such sign-in with an email code, also of a Kasir (spec 05 §2); links to `/akun`, on `owner.` for a Super Admin (either host) and on `app.` for everyone else | account email |
 | `application_submitted` | an outlet application enters the review queue (re-submission after a rejection, or a failed activation; control `0020`) | applicant email |
 | `mengantar_key_otp` | the owner replaces a working Mengantar API key | account email |
 | `admin_new_application` | every registration: `Gerai baru aktif` with a link to Detail Gerai, or `Pengajuan gerai baru` when it waits for review | each active Super Admin (at most 10) |
@@ -55,7 +56,8 @@ No receipts, shipment updates or promotions by email (receipts go to WhatsApp li
    OTP is not sent; the user requests a new one). `E_RECIPIENT_SUPPRESSED` and hard bounces are terminal and shown as
    `Email tidak dapat menerima pesan. Periksa alamat email.` A suppressed address is refused with that text when a
    code, reset link or invitation is asked for (`422 EMAIL_SUPPRESSED`), so nothing claims an email was sent.
-4. OTP rate limits (spec 05 §2) apply before the outbox: max 3 OTP emails per address per 15 min and 10 per IP per hour.
+4. OTP rate limits (spec 05 §2) apply before the outbox: max 3 OTP emails per address per 15 min and 10 per IP per hour;
+   sign-in codes and reset links also at most 10 per address per 24 h each.
 5. The OTP is verified against its hash + pepper; its plain value exists only inside `payload_encrypted` until sent or
    expired and is never written to production logs (logs carry `to_email_hash`). Locally, `wrangler dev` writes the
    simulated message to local files — acceptable for development only (§5).
