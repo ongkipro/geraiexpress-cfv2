@@ -12,7 +12,7 @@ import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 
 const detail = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { shipment: Record<string, unknown> } }).data
-import { APP, appGet } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD, appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -27,7 +27,7 @@ const spent = (vault: DurableObjectStub<GeraiVaultDO>, keyId: string): Promise<{
   })
 
 async function key(cookie: string, scopes: string[], extra: Record<string, unknown> = {}) {
-  const r = await post("/api-keys", cookie, { name: "Toko Online", scopes, ...extra })
+  const r = await post("/api-keys", cookie, { password: OWNER_PASSWORD, name: "Toko Online", scopes, ...extra })
   expect(r.status).toBe(201)
   return ((await r.json()) as { data: { id: string; token: string } }).data
 }
@@ -53,6 +53,24 @@ describe("/api/v1", () => {
     expect((await post(`/api-keys/${k.id}/revoke`, t.cookie, {})).status).toBe(200)
     expect((await v1("/areas?q=tebet", k.token)).status).toBe(401)
     expect((await post("/api-keys", t.cookie, { name: "x", scopes: ["admin"] })).status).toBe(422)
+  })
+
+  it("a new key needs the owner's current password: an open screen alone makes none, and guesses run out", async () => {
+    const t = await checkoutGerai("apisandi")
+    const make = async (password?: string) => {
+      const r = await post("/api-keys", t.cookie, { name: "Toko Online", scopes: ["rates:read"], ...(password === undefined ? {} : { password }) })
+      return [r.status, r.ok ? null : ((await r.json()) as { error: { field_errors: Record<string, string> } }).error.field_errors]
+    }
+    const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_api_keys WHERE tenant_id = ?").bind(t.tenantId).first<{ n: number }>()
+    const wrong = [400, { password: "Kata sandi saat ini salah." }]
+    expect([await make(), await make("salah-sekali-1")]).toEqual([wrong, wrong])
+    expect(await count()).toEqual({ n: 0 })
+    expect(await make(OWNER_PASSWORD)).toEqual([201, null])
+    // The budget is spent before the comparison, so the right password after five tries waits too.
+    await make("salah-sekali-2")
+    await make("salah-sekali-3")
+    expect((await make(OWNER_PASSWORD))[0]).toBe(429)
+    expect(await count()).toEqual({ n: 1 })
   })
 
   it("the rate limit counts an IPv6 caller by its /64, so a new address in the same network is not a new budget", async () => {

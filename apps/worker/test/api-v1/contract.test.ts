@@ -10,7 +10,7 @@ import { checkBatch } from "../../src/bulk/service"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
-import { APP, appGet } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD, appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -20,7 +20,7 @@ beforeEach(() => {
 type Gerai = Awaited<ReturnType<typeof checkoutGerai>>
 const ALL = ["rates:read", "finance:read", "finance:sync", "contacts:read", "contacts:write", "shipments:draft", "shipments:issue", "tracking:read"]
 async function key(t: Gerai, scopes: string[] = ALL, dailyIssueCapIdr = 1_000_000) {
-  const r = await post("/api-keys", t.cookie, { name: "Toko Online", scopes, dailyIssueCapIdr })
+  const r = await post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko Online", scopes, dailyIssueCapIdr })
   expect(r.status).toBe(201)
   return ((await r.json()) as { data: { token: string } }).data.token
 }

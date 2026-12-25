@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../../compon
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
 import { rp } from "../../kasir/quote-panel"
+import { TextField } from "../../../components/auth/text-field"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
@@ -175,6 +176,7 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
   const [name, setName] = useState("")
   const [picked, setPicked] = useState<Set<string>>(new Set(["rates:read", "shipments:draft", "tracking:read"]))
   const [cap, setCap] = useState("")
+  const [password, setPassword] = useState("")
   const [fields, setFields] = useState<Record<string, string>>({})
   const [pending, setPending] = useState(false)
   const issue = picked.has("shipments:issue")
@@ -184,9 +186,10 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
     setPending(true)
     setFields({})
     try {
-      const r = await api<{ token: string }>("/api-keys", { body: { name, scopes: [...picked], dailyIssueCapIdr: issue ? Number(cap.replace(/\D/g, "")) : null } })
+      const r = await api<{ token: string }>("/api-keys", { body: { name, scopes: [...picked], dailyIssueCapIdr: issue ? Number(cap.replace(/\D/g, "")) : null, password } })
       onCreated({ name, token: r.token })
       setName("")
+      setPassword("")
     } catch (err) {
       setFields(err instanceof ApiError ? { ...(err.body.field_errors ?? {}), form: err.body.message } : { form: "Gagal membuat kunci." })
     } finally {
@@ -211,8 +214,9 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
           {issue ? (
             <Field data-invalid={fields.dailyIssueCapIdr ? true : undefined}><FieldLabel htmlFor="key-cap">Batas nilai kiriman per hari (Rp)</FieldLabel><Input id="key-cap" inputMode="numeric" className="w-48 tabular-nums" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />{fields.dailyIssueCapIdr ? <FieldError>{fields.dailyIssueCapIdr}</FieldError> : <FieldDescription>Wajib untuk izin terbitkan resi.</FieldDescription>}</Field>
           ) : null}
+          <div className="sm:max-w-md"><TextField label="Kata sandi GeraiExpress Anda" name="password" type="password" autoComplete="current-password" maxLength={128} value={password} onChange={setPassword} error={fields.password} hint="Untuk memastikan kunci ini dari Anda." required /></div>
           {fields.form && !Object.keys(fields).some((k) => k !== "form") ? <p role="alert" className="text-base md:text-sm text-danger">{fields.form}</p> : null}
-          <div><Button type="submit" disabled={pending || !name.trim()}>{pending ? "Membuat…" : "Buat Kunci"}</Button></div>
+          <div><Button type="submit" disabled={pending || !name.trim() || !password}>{pending ? "Membuat…" : "Buat Kunci"}</Button></div>
         </form>
     </SectionCard>
   )

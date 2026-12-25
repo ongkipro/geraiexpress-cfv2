@@ -11,7 +11,7 @@ import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockLog, mockSeller, mockSpxSchedule, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { parseQuoteInput, runQuote } from "../../src/pricing/quote/service"
 import { appUser } from "../onboarding/helpers"
-import { APP, appGet } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD, appGet } from "../webhooks/helpers"
 import { checkoutGerai, DEST, ORIGIN, post, readyInv } from "./helpers"
 
 beforeEach(() => {
@@ -143,7 +143,7 @@ describe("no pickup at the gerai's area", () => {
     const t = await checkoutGerai("liputanapi")
     await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES ('liputanapi.geraimitra.localhost', ?, 'platform_subdomain', 'active', 1, 1)").bind(t.tenantId).run()
     const slug = await readyInv(t, SPX)
-    const { token } = await data<{ token: string }>(post("/api-keys", t.cookie, { name: "Toko Online", scopes: ["rates:read", "shipments:draft", "shipments:issue"], dailyIssueCapIdr: 500_000 }))
+    const { token } = await data<{ token: string }>(post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko Online", scopes: ["rates:read", "shipments:draft", "shipments:issue"], dailyIssueCapIdr: 500_000 }))
     const send = (url: string, body: unknown, extra: Record<string, string> = {}) => exports.default.fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.91", ...extra }, body: JSON.stringify(body) })
     const tool = async (url: string, name: string, args: Record<string, unknown>) => ((await (await send(url, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })).json()) as { result: { structuredContent: { cards?: Card[]; rates?: Array<{ service_code: string }> } } }).result.structuredContent
     const site = "http://liputanapi.geraimitra.localhost:8787/mcp"

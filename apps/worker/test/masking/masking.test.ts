@@ -7,7 +7,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { createSession } from "../../src/auth/session"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
-import { APP, appGet, appPost } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD, appGet, appPost } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -107,7 +107,7 @@ describe("issue with a masked preset", () => {
     await appPost(`/shipments/${plain}/parties`, t.cookie, { maskPreset: "standar_gerai" })
     for (const s of [masked, plain]) expect((await post(`/shipments/${s}/dispatch`, t.cookie, {})).status).toBe(200)
     const kasir = await cashierOf(t.tenantId)
-    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["tracking:read", "contacts:read"] })).json()) as { data: { token: string } }).data.token
+    const k = ((await (await post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko", scopes: ["tracking:read", "contacts:read"] })).json()) as { data: { token: string } }).data.token
     const reads: Array<[string, (slug: string) => Promise<Response>]> = [
       ["owner", (s) => appGet(`/shipments/${s}`, t.cookie)],
       ["kasir", (s) => appGet(`/shipments/${s}`, kasir)],
@@ -124,7 +124,7 @@ describe("issue with a masked preset", () => {
     const t = await resellerGerai("maskidmassal")
     await platform(t.tenantId, 1, 5)
     await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" })
-    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
+    const k = ((await (await post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
     for (const [maskPreset, sender] of [["dropship_toko", null], ["standar_gerai", t.sender]] as const) {
       const made = (await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "manual", fileName: null, maskPreset, codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, [])) as { ok: true; value: { id: string } }
       const r = await exports.default.fetch(`${APP}/api/v1/bulk-imports/${made.value.id}`, { headers: { authorization: `Bearer ${k}`, "cf-connecting-ip": "192.0.2.79" } })
@@ -165,7 +165,7 @@ describe("issue with a masked preset", () => {
     const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("MASKING_NOT_OFFERED")
     // The API answers with its own field names, never the outlet app's (API-04).
-    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
+    const k = ((await (await post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
     const v1 = await exports.default.fetch(`${APP}/api/v1/shipments/${slug}/issue`, { method: "POST", headers: { authorization: `Bearer ${k}`, "idempotency-key": "masktolak-0001", "cf-connecting-ip": "192.0.2.79" } })
     expect(((await v1.json()) as { error: object }).error).toMatchObject({ code: "MASKING_NOT_OFFERED", field_errors: { mask_preset: expect.any(String) } })
     await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko", "full_nama_gerai"], defaultPreset: "standar_gerai" })

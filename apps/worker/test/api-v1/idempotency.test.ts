@@ -9,7 +9,7 @@ import { checkBatch } from "../../src/bulk/service"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
-import { APP } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -21,7 +21,7 @@ type Answer = { status: number; data?: Record<string, unknown>; code?: string }
 const KEY = "retry-key-0001"
 
 async function apiKey(t: Gerai, dailyIssueCapIdr = 1_000_000) {
-  const r = await post("/api-keys", t.cookie, { name: "Toko Online", scopes: ["rates:read", "shipments:draft", "shipments:issue", "tracking:read"], dailyIssueCapIdr })
+  const r = await post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko Online", scopes: ["rates:read", "shipments:draft", "shipments:issue", "tracking:read"], dailyIssueCapIdr })
   expect(r.status).toBe(201)
   return ((await r.json()) as { data: { id: string; token: string } }).data
 }

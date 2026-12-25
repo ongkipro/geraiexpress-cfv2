@@ -9,7 +9,7 @@ import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { checkoutGerai, post, DEST } from "../dispatch/helpers"
-import { APP } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -28,7 +28,7 @@ const j = async (r: Response) => (await r.json()) as Res
 const call = async (url: string, token: string | null, name: string, args: Record<string, unknown>, ip?: string) => (await j(await rpc(url, token, "tools/call", { name, arguments: args }, ip ? { ip } : {}))).result!
 
 async function key(cookie: string, scopes: string[], cap?: number) {
-  const r = await post("/api-keys", cookie, { name: "Asisten AI", scopes, dailyIssueCapIdr: cap })
+  const r = await post("/api-keys", cookie, { password: OWNER_PASSWORD, name: "Asisten AI", scopes, dailyIssueCapIdr: cap })
   return ((await r.json()) as { data: { token: string } }).data.token
 }
 const MCP = `${APP}/mcp`

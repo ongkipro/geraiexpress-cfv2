@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
-import { APP } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -22,7 +22,7 @@ describe("MCP isolation", () => {
   it("A's key: B's INV/AWB not found, B's contacts and risk invisible; other hosts 404", async () => {
     const a = await checkoutGerai("mcpisoa")
     const b = await checkoutGerai("mcpisob")
-    const ka = ((await (await post("/api-keys", a.cookie, { name: "Kunci A", scopes: ["tracking:read", "contacts:read", "contacts:write"] })).json()) as { data: { token: string } }).data.token
+    const ka = ((await (await post("/api-keys", a.cookie, { password: OWNER_PASSWORD, name: "Kunci A", scopes: ["tracking:read", "contacts:read", "contacts:write"] })).json()) as { data: { token: string } }).data.token
     const sb = await readyInv(b)
     await post(`/shipments/${sb}/payment`, b.cookie, { method: "qris" }, `mcpiso-${sb}`)
     const awb = ((await (await post(`/shipments/${sb}/dispatch`, b.cookie, {})).json()) as { data: { awb: string } }).data.awb
@@ -51,7 +51,7 @@ describe("MCP isolation", () => {
     const sa = await readyInv(a)
     const pub = "http://mcppisb.geraimitra.localhost:8787/mcp"
     expect((await call(pub, null, "track_public_shipment_privacy_safe", { code: sa.toUpperCase() })).body!.isError).toBe(true)
-    const ka = ((await (await post("/api-keys", a.cookie, { name: "Kunci A", scopes: ["tracking:read"] })).json()) as { data: { token: string } }).data.token
+    const ka = ((await (await post("/api-keys", a.cookie, { password: OWNER_PASSWORD, name: "Kunci A", scopes: ["tracking:read"] })).json()) as { data: { token: string } }).data.token
     // The outlet tool does not exist on the public server: JSON-RPC error, no result.
     const raw = await exports.default.fetch(pub, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.92", authorization: `Bearer ${ka}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_shipment_by_inv_or_awb", arguments: { inv: sa } } }) })
     const j = (await raw.json()) as { result?: unknown; error?: { code: number; message: string } }

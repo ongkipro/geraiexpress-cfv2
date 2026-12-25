@@ -190,7 +190,7 @@ test("Pengaturan: error cabut kunci tampil di dialog; /pengaturan ikut lebar lay
   await seeded(page, "e2e-rapi-d")
   const api = page.context().request
   const h = { origin: APP, "content-type": "application/json" }
-  expect((await api.post(`${APP}/api/app/api-keys`, { headers: h, data: { name: "Kunci Uji", scopes: ["rates:read"], dailyIssueCapIdr: null } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/api-keys`, { headers: h, data: { password: "rapi-e2e-kuat-1", name: "Kunci Uji", scopes: ["rates:read"], dailyIssueCapIdr: null } })).status()).toBe(201)
   await page.goto(`${APP}/pengaturan/api-mcp`)
   await page.route("**/api/app/api-keys/*/revoke", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui. Coba lagi sebentar lagi.", field_errors: {} } }) }))
   await page.getByRole("button", { name: "Cabut", exact: true }).click()

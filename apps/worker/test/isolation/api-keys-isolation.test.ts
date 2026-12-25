@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
-import { APP } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -20,7 +20,7 @@ describe("API key isolation", () => {
   it("A's key never reaches B's data; suspended gerai and other hosts refuse it", async () => {
     const a = await checkoutGerai("apiisoa")
     const b = await checkoutGerai("apiisob")
-    const ka = ((await (await post("/api-keys", a.cookie, { name: "Kunci A", scopes: ALL, dailyIssueCapIdr: 1_000_000 })).json()) as { data: { token: string } }).data.token
+    const ka = ((await (await post("/api-keys", a.cookie, { password: OWNER_PASSWORD, name: "Kunci A", scopes: ALL, dailyIssueCapIdr: 1_000_000 })).json()) as { data: { token: string } }).data.token
     const sb = await readyInv(b)
     await post(`/shipments/${sb}/payment`, b.cookie, { method: "qris" }, `iso-${sb}`)
     const awbB = ((await (await post(`/shipments/${sb}/dispatch`, b.cookie, {})).json()) as { data: { awb: string } }).data.awb

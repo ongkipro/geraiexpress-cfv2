@@ -9,7 +9,7 @@ import { mockCf } from "../../src/hostnames/cloudflare"
 import { createAtCloudflare, refreshHost } from "../../src/hostnames/service"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
-import { appPost } from "../webhooks/helpers"
+import { OWNER_PASSWORD, appPost } from "../webhooks/helpers"
 
 beforeEach(() => {
   mockCf.reset()
@@ -50,7 +50,7 @@ describe("custom domain isolation", () => {
     expect((await get("kirim.isoa.id", `/lacak?q=${sa.toUpperCase()}`)).status).toBe(200)
 
     // Cookies and keys mean nothing here; API families are foreign on a custom host too.
-    const ka = ((await (await appPost("/api-keys", a.cookie, { name: "Kunci A", scopes: ["tracking:read"] })).json()) as { data: { token: string } }).data.token
+    const ka = ((await (await appPost("/api-keys", a.cookie, { password: OWNER_PASSWORD, name: "Kunci A", scopes: ["tracking:read"] })).json()) as { data: { token: string } }).data.token
     for (const path of ["/api/app/workspace", "/api/owner/overview", "/api/v1/shipments", "/webhooks/mengantar/x", "/internal/ops/do-migrate"]) {
       for (const headers of [{ cookie: b.cookie }, { cookie: a.cookie }, { authorization: `Bearer ${ka}` }] as Array<Record<string, string>>) expect((await get("kirim.isoa.id", path, headers)).status, path).toBe(404)
     }

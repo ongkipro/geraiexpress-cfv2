@@ -1163,6 +1163,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (Object.keys(fields).length) throw new AppError(422, "INVALID_API_KEY", Object.values(fields)[0]!, fields)
     const live = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_api_keys WHERE tenant_id = ? AND revoked_at IS NULL").bind(m.tenantId).first<{ n: number }>()
     if ((live?.n ?? 0) >= 10) throw new AppError(409, "TOO_MANY_KEYS", "Maksimal 10 kunci aktif. Cabut kunci yang tidak dipakai.")
+    // A key outlives the session and may spend the balance: an open screen is not enough (spec 05 §1).
+    await confirmPassword(c.env, c.get("session").user.id, b.password, now())
     const token = newApiToken()
     const id = crypto.randomUUID()
     await c.env.DB.prepare("INSERT INTO tenant_api_keys (id, tenant_id, name, token_hash, token_prefix, scopes_json, daily_issue_cap_idr, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")

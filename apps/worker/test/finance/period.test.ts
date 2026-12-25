@@ -7,7 +7,7 @@ import { resolvePreset, wibDay } from "@gx/domain/period"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { appUser } from "../onboarding/helpers"
-import { APP, appGet, appPost, seedConnected } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD, appGet, appPost, seedConnected } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv, settleCod } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -216,7 +216,7 @@ describe("Keuangan period, pages and CSV", () => {
     const dash = await data<{ data: { kpi: Record<string, unknown> } }>(await appGet("/dashboard?periode=30d", t.cookie))
     // Waiting: the Non-COD return and the delivered COD without a credit. The unpaid INV is in `Belum dibayar`, not here.
     expect(dash.data.kpi).toMatchObject({ ...month, cashProfitPending: 2, cashProfitReturned: 1, unpaidCount: 1, balance: { synced_balance_idr: 200_000, reserve_idr: 35_500, safe_balance_idr: 164_500 } })
-    const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { name: "Laporan", scopes: ["finance:read"] }))
+    const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Laporan", scopes: ["finance:read"] }))
     const v1 = await data<{ summary: unknown }>(await exports.default.fetch(`${APP}/api/v1/finance/summary`, { headers: { authorization: `Bearer ${k.token}` } }))
     expect(v1.summary).toMatchObject({ ...month, ...now })
   })
@@ -243,7 +243,7 @@ describe("Keuangan period, pages and CSV", () => {
     expect((await rows(t, "mutasi", "")).total).toBe(1)
     const own = await data<{ summary: Record<string, unknown> }>(await appGet("/finance", t.cookie))
     expect(own.summary.cash_profit_idr).toBe(5000)
-    const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { name: "Laporan", scopes: ["finance:read"] }))
+    const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Laporan", scopes: ["finance:read"] }))
     const v1 = async (q = "") => data<unknown>(await exports.default.fetch(`${APP}/api/v1/finance/summary${q}`, { headers: { authorization: `Bearer ${k.token}` } }))
     const expected = {
       summary: { balance: null, safeBalance: null, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 0, cash_profit_idr: 5000, profit_period: { from: month.from, to: month.to, days: 30 }, lastSync: { at: null, status: null, error: null } },

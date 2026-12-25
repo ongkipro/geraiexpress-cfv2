@@ -11,12 +11,15 @@ export const WEBHOOK_TEST_VALUE = "contoh-webhook-uji"
 export const appGet = (path: string, cookie: string) => exports.default.fetch(`${APP}/api/app${path}`, { headers: { cookie } })
 export const appPost = (path: string, cookie: string, b: unknown) => exports.default.fetch(`${APP}/api/app${path}`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie }, body: JSON.stringify(b) })
 
+/** Password of every owner that `seedConnected` creates. */
+export const OWNER_PASSWORD = "wh-pass-12345"
+
 export async function seedConnected(slug: string, opts: { role?: "gerai_admin" | "cashier"; environment?: "sandbox" | "production" } = {}) {
   const tenantId = `wh-${slug}`
   const userId = crypto.randomUUID()
   const t = Date.now()
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES (?1, ?2, 'Pemilik', ?3, 'active', ?4, ?4, ?4, ?4)").bind(userId, `${slug}@wh.test`, await hashPassword("wh-pass-12345", env.AUTH_SESSION_PEPPER), t),
+    env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES (?1, ?2, 'Pemilik', ?3, 'active', ?4, ?4, ?4, ?4)").bind(userId, `${slug}@wh.test`, await hashPassword(OWNER_PASSWORD, env.AUTH_SESSION_PEPPER), t),
     env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)").bind(tenantId, slug, slug, t, t),
     env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, ?, 'active', ?)").bind(tenantId, userId, opts.role ?? "gerai_admin", t),
   ])

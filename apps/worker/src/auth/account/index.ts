@@ -46,7 +46,7 @@ export async function changePassword(env: AuthEnv, userId: string, keepHash: str
 export const EMAIL_CHANGE_PW_LIMIT = 5
 
 /**
- * The signed-in user proves it is them before a sensitive change (email change, seller data correction). One budget for
+ * The signed-in user proves it is them before a sensitive change (email change, seller data correction, new API key). One budget for
  * all of them, spent BEFORE verifying: 5 attempts per 15 minutes, right or wrong (DEC-246 Sol R1 #2).
  */
 export async function confirmPassword(env: AuthEnv, userId: string, password: unknown, now: number): Promise<void> {
