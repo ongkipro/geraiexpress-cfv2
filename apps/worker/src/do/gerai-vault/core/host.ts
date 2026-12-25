@@ -16,4 +16,10 @@ export interface VaultHost {
   /** Sends a changed name or phone of the pickup contact to Mengantar; `before` = `registeredContact()` before the change. */
   syncPickupContact(tenantId: string, before: RegisteredContact | null): Promise<void>
   upsertDefaultOutlet(tenantId: string, o: { name: string; areaId: string; areaLabel?: string | null; street?: string | null; postalCode?: string | null; latitude?: number | null; longitude?: number | null }, now: number): Promise<VaultResult<string>>
+  /** INVs being issued, paid or cancelled right now (the fence of the class; read only here). */
+  readonly dispatching: ReadonlySet<string>
+  /** The D1 `recipient_risk_index` key of a stored `08…` phone. */
+  phoneKey(phone: string): Promise<string>
+  /** Await it after a commit that wrote to the outbox: the alarm exists before the answer leaves. */
+  armOutbox(): Promise<void>
 }

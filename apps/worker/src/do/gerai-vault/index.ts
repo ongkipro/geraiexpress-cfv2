@@ -18,10 +18,10 @@ import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpe
 import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, unarchiveContact, updateRecipient, updateSender, usableSender } from "./contacts"
-import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
+import { createRecipient, readSender, recipientOfShipment, recordCodOutcome, senderOfShipment, usableSender } from "./contacts"
+import { type ContactKind } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
@@ -91,6 +91,7 @@ import { addNotification, listNotifications, markNotificationsRead } from "./not
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
 import { settingsView, settingsWrite } from "./settings"
+import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contacts/actions"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -191,6 +192,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     registeredContact: () => vault.registeredContact(),
     syncPickupContact: (...a) => vault.syncPickupContact(...a),
     upsertDefaultOutlet: (...a) => vault.upsertDefaultOutlet(...a),
+    get dispatching() {
+      return vault.dispatching
+    },
+    phoneKey: (...a) => vault.phoneKey(...a),
+    armOutbox: () => vault.armOutbox(),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -558,103 +564,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async contacts(tenantId: string, op: ContactOp, actorId: string, now: number = Date.now()): Promise<VaultResult<ContactOpResult>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    let out: ContactOpResult = { kind: "none" }
-    // An edited recipient phone moves its COD counts in D1 (spec 01 §2.6); the HMACs are async, so they come first.
-    let phones: { from: PhoneKey; to: PhoneKey } | null = null
-    if (op.op === "update_recipient") {
-      const from = contactPhone(sql, "recipient", op.id)
-      const to = normalizePhone08(op.input.phone)
-      if (from && to && from !== to) phones = { from: { phone: from, hmac: await this.phoneKey(from) }, to: { phone: to, hmac: await this.phoneKey(to) } }
-    }
-    this.ctx.storage.transactionSync(() => {
-      switch (op.op) {
-        case "list_senders": {
-          const res = searchSenders(sql, op.q ?? "", op.filter ?? "all", op.limit ?? 50, op.page ?? 1, op.archived)
-          out = { kind: "senders", ...res, counts: senderCounts(sql) }
-          return
-        }
-        case "list_recipients": {
-          const res = searchRecipients(sql, op.q ?? "", op.limit ?? 50, op.page ?? 1, op.archived)
-          out = { kind: "recipients", ...res, items: res.items.map((r) => ({ ...r, risk: badgeOf(r) })) }
-          return
-        }
-        case "get_sender": {
-          const item = readSender(sql, op.id)
-          if (item) {
-            item.shipments_count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE sender_contact_id = ? AND dispatch_state != 'draft'", item.id).one().n
-          }
-          out = { kind: "sender", item }
-          return
-        }
-        case "get_recipient": {
-          const r = readRecipient(sql, op.id)
-          if (r) {
-            r.shipments_count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE recipient_contact_id = ? AND dispatch_state != 'draft'", r.id).one().n
-          }
-          out = { kind: "recipient", item: r ? { ...r, risk: badgeOf(r) } : null }
-          return
-        }
-        case "sender_history": {
-          const exists = !!readSender(sql, op.id)
-          if (!exists) {
-            out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
-            return
-          }
-          out = { kind: "contact_history", found: true, ...contactShipmentHistory(sql, "sender", op.id, op.page ?? 1, op.limit ?? 20) }
-          return
-        }
-        case "recipient_history": {
-          const exists = !!readRecipient(sql, op.id)
-          if (!exists) {
-            out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
-            return
-          }
-          out = { kind: "contact_history", found: true, ...contactShipmentHistory(sql, "recipient", op.id, op.page ?? 1, op.limit ?? 20) }
-          return
-        }
-        case "create_sender":
-        case "update_sender": {
-          const r = op.op === "create_sender" ? createSender(sql, tenantId, op.input, now) : updateSender(sql, op.id, op.input, now)
-          if (r.ok) this.audit(tenantId, now, "user", actorId, op.op === "create_sender" ? "contact.sender_create" : "contact.sender_update", { id: r.value.id })
-          out = r.ok ? { kind: "sender", item: r.value } : { kind: "errors", errors: r.errors }
-          return
-        }
-        case "create_recipient":
-        case "update_recipient": {
-          // Another edit changed the phone while the HMACs were made: nothing is guessed.
-          if (op.op === "update_recipient" && phones && contactPhone(sql, "recipient", op.id) !== phones.from.phone) {
-            out = { kind: "errors", errors: [{ field: "id", message: "Data kontak ini baru saja berubah. Muat ulang halaman, lalu coba lagi." }] }
-            return
-          }
-          const r = op.op === "create_recipient" ? createRecipient(sql, tenantId, op.input, now) : updateRecipient(sql, op.id, op.input, now)
-          if (r.ok) this.audit(tenantId, now, "user", actorId, op.op === "create_recipient" ? "contact.recipient_create" : "contact.recipient_update", { id: r.value.id })
-          if (r.ok && phones) moveRisk(sql, r.value.id, phones.from, phones.to, now)
-          out = r.ok ? { kind: "recipient", item: { ...r.value, risk: badgeOf(r.value) } } : { kind: "errors", errors: r.errors }
-          return
-        }
-        case "verify_wa": {
-          const r = markWaVerified(sql, op.id, actorId, now)
-          if (r) this.audit(tenantId, now, "user", actorId, "contact.wa_verified", { id: op.id, method: "operator_confirmed" })
-          out = { kind: "sender", item: r }
-          return
-        }
-        case "archive": {
-          const done = archiveContact(sql, op.contact, op.id, now)
-          if (done) this.audit(tenantId, now, "user", actorId, "contact.archive", { id: op.id, contact: op.contact })
-          out = { kind: "archived", done }
-          return
-        }
-        case "badge":
-          out = { kind: "badge", badge: badgeForPhone(sql, op.phone) }
-          return
-        case "recent_inv":
-          out = { kind: "recent_inv", slugs: recentInvs(sql, op.senderId, op.recipientId, now) }
-          return
-      }
-    })
-    if (phones) await this.armOutbox()
-    return { ok: true, value: out }
+    return contactOp(this.host, tenantId, op, actorId, now)
   }
 
   /** The D1 `recipient_risk_index` key of a stored `08…` phone. */
@@ -662,58 +572,22 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
   }
 
-  /** `Pulihkan` (spec 05 §5.1): owner only; brings an archived contact back; a repeat answers `already`. */
   async unarchiveContact(tenantId: string, kind: ContactKind, id: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { already: boolean } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const r = this.ctx.storage.transactionSync(() => {
-      const out = unarchiveContact(this.ctx.storage.sql, kind, id, now)
-      if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.unarchive", { id, contact: kind })
-      return out
-    })
-    return r.ok ? { ok: true, value: { already: r.already } } : r
+    return unarchive(this.host, tenantId, kind, id, actorId, now)
   }
 
-  /** `Hapus Data Pribadi` (IAM-11, spec 05 §5): owner only, irreversible; a repeat answers `already`. */
   async eraseContact(tenantId: string, kind: ContactKind, id: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { already: boolean } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const phone = contactPhone(sql, kind, id) ?? ""
-    const phoneKey = await this.phoneKey(phone)
-    const r = this.ctx.storage.transactionSync(() => {
-      const out = eraseContact(sql, { kind, id, phone, phoneHmac: phoneKey, dispatching: this.dispatching }, now)
-      if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.erase", { id, contact: kind })
-      return out
-    })
-    if (!r.ok) return r
-    if (!r.already) await this.armOutbox()
-    return { ok: true, value: { already: r.already } }
+    return erase(this.host, tenantId, kind, id, actorId, now)
   }
 
-  /**
-   * A terminal COD outcome for a recipient: bumps local counters and publishes the absolute, versioned counts to D1
-   * `recipient_risk_index` (phone HMAC only) in the same transaction (spec 01 §2.6).
-   */
   async recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number = Date.now()): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    let phone: string | null
-    let key: string
-    // The phone may be edited while its HMAC is made: the counts go under the number the contact has now.
-    do {
-      phone = contactPhone(sql, "recipient", recipientId)
-      if (phone === null) return { ok: true, value: null }
-      key = await this.phoneKey(phone)
-    } while (contactPhone(sql, "recipient", recipientId) !== phone)
-    let res: { delivered: number; rts: number; version: number } | null = null
-    this.ctx.storage.transactionSync(() => {
-      const r = recordCodOutcome(sql, recipientId, outcome, now)
-      if (r) res = { delivered: r.delivered, rts: r.rts, version: publishRisk(sql, r.phone, key, 0, now)! }
-    })
-    await this.armOutbox()
-    return { ok: true, value: res }
+    return recordRecipientCodOutcome(this.host, recipientId, outcome, now)
   }
 
   // ---- Media (TASK-302): the object owns the index of this gerai's R2 keys ----------------------------------------
