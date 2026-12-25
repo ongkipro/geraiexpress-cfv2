@@ -78,6 +78,32 @@ export function kgToGram(kg: number): number {
   return g
 }
 
+/**
+ * A typed weight as integer grams, 0 when it is not a weight. In gram mode an Indonesian thousands dot is grouping
+ * (`1.500` → 1500 g); in kg mode the dot is a decimal point like the comma (`1.500` → 1500 g).
+ */
+export function parseWeight(raw: string, u: "gram" | "kg"): number {
+  const s = raw.trim()
+  if (!s) return 0
+  if (u === "gram") {
+    // Strip dot thousand grouping (`1.500`, `10.000`) while still tolerating a decimal comma (`1000,5`).
+    const normalized = /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s.replace(",", ".")
+    const n = Number(normalized)
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0
+  }
+  const n = Number(s.replace(",", "."))
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : 0
+}
+
+/**
+ * The weight Mengantar bills for an INV, in grams: the kilograms its price and order were made with, after the
+ * courier's own rounding. A quote without a readable one falls back to the stored weight.
+ */
+export function billedGram(q: { provider_weight_kg_text?: unknown; billable_weight_gram: number }): number {
+  const gram = Math.round(Number(q.provider_weight_kg_text) * 1000)
+  return gram > 0 ? gram : q.billable_weight_gram
+}
+
 /** Indonesian display `1,25 kg` (comma decimal, no trailing zeros). */
 export function formatKg(gram: number): string {
   assertInt("gram", gram)
