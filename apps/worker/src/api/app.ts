@@ -22,7 +22,7 @@ import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { ContactOp, GeraiVaultDO, TicketDetailValue, TicketsOp, TicketsValue } from "../do/gerai-vault"
 import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TICKET_KINDS, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketKindFilter, type TicketTab } from "../do/gerai-vault/tickets"
-import { FINANCE_KINDS, type FinanceKind } from "../do/gerai-vault/finance/lists"
+import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../do/gerai-vault/finance/lists"
 import { namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
 import { STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
@@ -769,10 +769,15 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object. The period
   // (TASK-1225, default 30 days, WIB) moves the profit summary, the two lists, the CSV and `Aktivitas Anggota`.
   const financePeriod = (c: AppCtx, t: number) => askedPeriod(c, t) ?? resolvePreset("30d", t)
-  const financeKind = (c: AppCtx): FinanceKind => {
-    const kind = FINANCE_KINDS.find((k) => k === c.req.query("kind"))
+  const financeKind = <K extends string>(c: AppCtx, kinds: readonly K[]): K => {
+    const kind = kinds.find((k) => k === c.req.query("kind"))
     if (!kind) throw new AppError(422, "INVALID_KIND", "Pilih Mutasi Mengantar atau Laba per Kiriman.")
     return kind
+  }
+  const financeJenis = (c: AppCtx): Jenis => {
+    const jenis = c.req.query("jenis") || "semua"
+    if (!isJenis(jenis)) throw new AppError(422, "INVALID_JENIS", "Jenis mutasi tidak dikenal. Pilih jenis dari daftar.")
+    return jenis
   }
   r("GET", "/finance", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
@@ -783,17 +788,25 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("GET", "/finance/rows", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).financeRows(m.tenantId, financeKind(c), financePeriod(c, now()), Number(c.req.query("page")))
+    const r = await vaultFor(c.env, m.tenantId).financeRows(m.tenantId, financeKind(c, FINANCE_KINDS), financePeriod(c, now()), Number(c.req.query("page")), financeJenis(c))
     if (!r.ok) return vaultErr(r)
+    return ok(r.value)
+  })
+  r("GET", "/finance/mutasi/:invoiceId", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).financeMutation(m.tenantId, c.req.param("invoiceId") ?? "", Number(c.req.query("page")))
+    if (!r.ok) return vaultErr(r)
+    if (!r.value) throw new AppError(404, "MUTATION_NOT_FOUND", "Mutasi tidak ditemukan.")
     return ok(r.value)
   })
   r("GET", "/finance-export.csv", "app_owner", "none", async (c) => {
     const m = c.get("membership")!
-    const kind = financeKind(c)
+    const kind = financeKind(c, CSV_KINDS)
+    const jenis = kind === "laba" ? "semua" : financeJenis(c)
     const p = financePeriod(c, now())
-    const r = await vaultFor(c.env, m.tenantId).financeCsv(m.tenantId, kind, p)
+    const r = await vaultFor(c.env, m.tenantId).financeCsv(m.tenantId, kind, p, jenis)
     if (!r.ok) return vaultErr(r)
-    const name = `${kind}-${m.tenantSlug}-${p.from}-${p.to}${r.value.truncated ? "-terpotong" : ""}.csv`
+    const name = `${kind}-${jenis === "semua" ? "" : `${jenis}-`}${m.tenantSlug}-${p.from}-${p.to}${r.value.truncated ? "-terpotong" : ""}.csv`
     return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
   })
   r("GET", "/finance/activity", "app_owner", "role", async (c) => {

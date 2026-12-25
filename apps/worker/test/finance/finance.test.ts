@@ -324,7 +324,7 @@ describe("finance sync", () => {
   it("live Mengantar prod shapes: float balanceAmount, positive debits, negative claim refunds, typeAddBalance.total, ±Rp1 residue, and DELETE /order typeRefund (TASK-604)", async () => {
     const t = await checkoutGerai("financelive")
     const { non, cod } = await issuedPair(t)
-    // Open approved claims on `non` and `cod`: claim refund marks `cod` paid, while `DELETE /order` refund leaves `non` approved.
+    // Open approved claims on `non` and `cod`: neither a returned-order claim nor a `DELETE /order` refund pays them.
     await runInDurableObject(t.vault, (_i, st) => {
       st.storage.sql.exec(
         "INSERT INTO shipment_claims (id, tenant_id, shipment_slug, kind, status, created_by, created_at, updated_at) VALUES ('clm-live-non', ?, ?, 'rusak', 'approved', 'u1', 1, 1), ('clm-live-cod', ?, ?, 'hilang', 'approved', 'u1', 1, 1)",
@@ -337,7 +337,7 @@ describe("finance sync", () => {
     // Mirrors exact live production `/invoices` payloads captured 2026-11-26:
     // - typeAddBalance: `total` (96610) is credited (not `amount` 95787), balance carries `.6478313487` float residue.
     // - typePayment: positive `amount` (51800) debits balance; subItems[].amount is negative on Non-COD batch.
-    // - typeRefund (claim): negative `amount` (-36999) credits balance; matches `cod` and marks claims paid if present.
+    // - typeRefund (claim): negative `amount` (-36999) credits balance; for a returned order: links to `cod`, does NOT mark its claim paid (TARIF-10).
     // - typeRefund (DELETE /order): positive `amount` (+10500), `"Return for deleted Non-COD order <ORDER_ID> from batch <BATCH>"` -> links to `non`, does NOT mark claim paid.
     // - typeWithdraw: positive `amount` (20000) debits balance.
     mockInvoices.push(
@@ -358,9 +358,9 @@ describe("finance sync", () => {
     }))
     expect(state.bal).toBe(61810)
     expect(state.unmatched).toBe(0)
-    // Claim refund marked `cod` claim paid; DELETE /order refund linked to `non` without marking its open claim paid.
+    // Both refunds linked to their INV; no open claim was marked paid.
     expect(state.claims).toEqual([
-      { id: "clm-live-cod", status: "paid", paid_invoice_id: "lv4" },
+      { id: "clm-live-cod", status: "approved", paid_invoice_id: null },
       { id: "clm-live-non", status: "approved", paid_invoice_id: null },
     ])
     const byId = Object.fromEntries(state.mirror.map((m) => [m.invoice_id, m]))

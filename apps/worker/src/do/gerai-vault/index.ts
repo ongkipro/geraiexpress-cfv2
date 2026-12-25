@@ -35,7 +35,7 @@ import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, p
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
-import { financeCsv, financeRows, type FinanceKind, type FinanceRow, type Paged, type Range } from "./finance/lists"
+import { financeCsv, financeRows, mutationDetail, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type Range } from "./finance/lists"
 import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
@@ -2638,16 +2638,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: financeView(this.ctx.storage.sql, now, period) }
   }
 
-  async financeRows(tenantId: string, kind: FinanceKind, period: Range, page: number): Promise<VaultResult<Paged<FinanceRow>>> {
+  async financeRows(tenantId: string, kind: FinanceKind, period: Range, page: number, jenis: Jenis = "semua"): Promise<VaultResult<Paged<FinanceRow> & { orderLines?: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: financeRows(this.ctx.storage.sql, kind, period, page) }
+    return { ok: true, value: financeRows(this.ctx.storage.sql, kind, period, page, jenis) }
   }
 
-  async financeCsv(tenantId: string, kind: FinanceKind, period: Range): Promise<VaultResult<{ csv: string; rows: number; truncated: boolean }>> {
+  /** `Rincian` of one mutation; null when this gerai has no such mutation. */
+  async financeMutation(tenantId: string, invoiceId: string, page: number): Promise<VaultResult<Paged<MutationDetail> | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: financeCsv(this.ctx.storage.sql, kind, period) }
+    return { ok: true, value: mutationDetail(this.ctx.storage.sql, invoiceId, page) }
+  }
+
+  async financeCsv(tenantId: string, kind: CsvKind, period: Range, jenis: Jenis = "semua"): Promise<VaultResult<{ csv: string; rows: number; truncated: boolean }>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: financeCsv(this.ctx.storage.sql, kind, period, jenis) }
   }
 
   /** Raw actor ids; the API names them from this gerai's members in D1. */
