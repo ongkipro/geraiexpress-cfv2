@@ -166,7 +166,7 @@ From three audits of the day (features, worker structure, supporting systems).
   R3).** Independent review 2026-12-26: CHANGES_REQUIRED, two P2 and three P3, answered
   (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §15): the audit row and the answer of a rule save come from the stored
   rows inside the batch; the retired cashback column is in no answer. Open, both small: a marker column so that a
-  `Batas Khusus` with only a lower minimum never moves with the platform minimum; the ceiling check of `updateRule`
+  `Batas Khusus` that changes only the minimum never moves with the platform minimum; the ceiling check of `updateRule`
   inside its `UPDATE`.
 - **TASK-829 (Masuk and Daftar after a benchmark of nine live sign-in and sign-up pages: brand panel, live site preview, fixed title
   position, `Kembali` beside the action, missing answers named; `/panduan` pictures of Daftar retaken; DEC-326).**

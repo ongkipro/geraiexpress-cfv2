@@ -515,7 +515,7 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
   it("a save that lands between the read and the write of another: the stored band, the audit row and the answer agree", async () => {
     const g = await approved("aturanselip")
     const band = () => env.DB.prepare("SELECT default_discount_bps AS defaultBps, min_discount_bps AS minBps, max_discount_bps AS maxBps FROM courier_discount_policy WHERE courier_code = 'JNE'").first()
-    const audit = async (action: string) => JSON.parse((await env.DB.prepare("SELECT metadata_json FROM audit_logs WHERE action = ? ORDER BY at DESC, rowid DESC LIMIT 1").bind(action).first<{ metadata_json: string }>())!.metadata_json) as { from: Record<string, unknown>; to: Record<string, unknown>; bands: Record<string, unknown> }
+    const audit = async (action: string) => JSON.parse((await env.DB.prepare("SELECT metadata_json FROM audit_logs WHERE action = ? ORDER BY rowid DESC LIMIT 1").bind(action).first<{ metadata_json: string }>())!.metadata_json) as { from: Record<string, unknown>; to: Record<string, unknown>; bands: Record<string, unknown> }
     // The other save commits right before this one's batch, after every read this one made.
     const withBefore = (other: () => Promise<unknown>) =>
       new Proxy(env.DB, {
@@ -563,7 +563,9 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
     const row = JSON.parse((await env.DB.prepare("SELECT metadata_json FROM audit_logs WHERE action = 'pricing.partner_schedule_update' AND target_id = 'JT' ORDER BY at DESC, rowid DESC LIMIT 1").first<{ metadata_json: string }>())!.metadata_json) as { from: unknown; to: unknown }
     expect(row).toMatchObject({ from: { defaultBps: 2400, minBps: 2000, maxBps: 2700 }, to: { defaultBps: 2500, minBps: 2000, maxBps: 2500, extraPromoNote: "catatan" } })
     expect((await ownerPost("/tarif/kebijakan/master/JT", g.admin, { masterDiscountBps: jt.master_discount_bps, extraPromoBps: jt.extra_promo_bps, extraPromoNote: jt.extra_promo_note, platformMarginBps: jt.platform_margin_bps, reason: "kembali seperti semula" })).status).toBe(200)
-    expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps: 1900, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum baru" })).status).toBe(200)
+    // A ceiling below and a minimum above running rules: they stay as they are, nothing is clamped.
+    expect((await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: { defaultBps: 2200, minBps: 2000, maxBps: 2300 }, reason: "batas khusus sempit" })).status).toBe(200)
+    expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps: 2200, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum baru" })).status).toBe(200)
     expect((await ownerPost("/tarif/kebijakan/terapkan-standar", g.admin, { reason: "terapkan standar" })).status).toBe(200)
     expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps: 2000, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum lama" })).status).toBe(200)
     expect(await assigned()).toEqual(before)

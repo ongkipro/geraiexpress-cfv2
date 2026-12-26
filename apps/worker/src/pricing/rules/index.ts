@@ -272,7 +272,7 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
   await env.DB.batch([
     // First, while the old minimum is still stored: every band that follows its rule takes the new minimum, and a
     // courier with a rule but no band gets one, so the platform ceiling never applies to it. A hand-made band stays.
-    // lazy: "follows its rule" is read from the values. A `Batas Khusus` that only lowers the minimum and equals the
+    // lazy: "follows its rule" is read from the values. A `Batas Khusus` that changes only the minimum (lower, higher or pinned at the rule) and equals the
     // band of the rule under some platform minimum moves with it (floor only, the ceiling is the rule's either way).
     // Upgrade: a `follows_rule` column on `courier_discount_policy`.
     env.DB.prepare(
