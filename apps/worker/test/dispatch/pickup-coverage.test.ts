@@ -205,7 +205,9 @@ describe("next pickup on the courier card", () => {
     // The first registration is held until every issue waits for one.
     let open!: () => void
     mockFaults.addressGate = new Promise<void>((done) => (open = done))
-    const running = invs.map((slug) => t.vault.dispatchShipment(t.tenantId, slug, "u"))
+    // A Wednesday morning, not the clock of the run: from Saturday 16:00 to Sunday 16:00 WIB JNE's next slot is
+    // Monday while the others still have Sunday, and two slots are then right.
+    const running = invs.map((slug) => t.vault.dispatchShipment(t.tenantId, slug, "u", wib(2, 9)))
     await new Promise((r) => setTimeout(r, 50))
     open()
     const rs = await Promise.all(running)

@@ -14,7 +14,7 @@ import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
 import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { DISPATCH_LABEL } from "./batch-actions"
-import type { BulkRow, BulkView } from "./shared"
+import { matchPostalCode, type BulkRow, type BulkView } from "./shared"
 
 export const isMarked = (r: BulkRow) => r.recent_slug != null || r.same_as_row != null
 export const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row != null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
@@ -113,9 +113,8 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
                 const c = r.candidates.find((x) => x.id === id)
                 if (c) {
                   // A match brings its own postal code, as a searched district does: neither the code of a district
-                  // searched before it nor a code of the file that fits no match stays behind. A match stored without
-                  // one keeps what the row said.
-                  const postalCode = c.postalCode ?? r.raw.postalCode ?? ""
+                  // searched before it nor a code of the file that fits no match stays behind.
+                  const postalCode = matchPostalCode(c, r.raw.postalCode)
                   setArea({ id: c.id, label: c.label, postalCode: postalCode || null })
                   setCells((cur) => ({ ...cur, areaText: c.label.slice(0, 120), postalCode }))
                 }

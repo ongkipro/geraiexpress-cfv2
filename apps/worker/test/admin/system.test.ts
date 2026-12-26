@@ -167,6 +167,19 @@ describe("Kesehatan: cadangan harian dan kanal peringatan", () => {
     expect(await (await withEnv("/sistem/mengantar", admin, { MENGANTAR_PARTNER_WEBHOOK_SECRET: " " })).text()).toContain('"partnerWebhook":false')
   })
 
+  it("Integrasi names an environment without a known name production, never local (DEC-331)", async () => {
+    const admin = await adminSession()
+    // Anything but `local` reads the session from the `__Host-` cookie, so the same session is sent under that name.
+    const named = async (GX_ENV: string) => {
+      const r = await withEnv("/sistem/mengantar", GX_ENV === "local" ? admin : admin.replace("dev_ge_owner=", "__Host-ge_owner="), { GX_ENV, PARTNER_TRANSPORT: "relay" } as unknown as Partial<Env>)
+      expect(r.status, GX_ENV).toBe(200)
+      return ((await r.json()) as { data: { environment: string } }).data.environment
+    }
+    // `staging` answers on its own host names; `envName` itself is checked for all three in `test/lib/sandbox.test.ts`.
+    expect(await named("local")).toBe("local")
+    expect(await named("preview")).toBe("production")
+  })
+
   it("no alert webhook is work, not a fault", async () => {
     const h = await data<{ signals: Array<{ id: string; state: string; detail: string }> }>(await ownerGet("/sistem/kesehatan", await adminSession()))
     expect(h.signals.find((s) => s.id === "peringatan")).toMatchObject({ state: "attention", detail: expect.stringContaining("belum dipasang") as string })

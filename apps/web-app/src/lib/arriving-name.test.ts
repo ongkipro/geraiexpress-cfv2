@@ -27,6 +27,9 @@ describe("the gerai name that arrives from the sign (DEC-329)", () => {
     // An unseen character between the letter and its accent does not keep the two apart.
     expect(cleanName("Cafe\u200b\u0301 Kita")).toBe("Caf\u00e9 Kita")
     expect(rule.test(cleanName("Cafe\u034f\u0301 Kita"))).toBe(true)
+    // A byte-order mark counts as whitespace in JavaScript, but it shows nothing: it is no word break.
+    expect(cleanName("Cafe\ufeff\u0301 Kita")).toBe("Caf\u00e9 Kita")
+    expect(cleanName("Toko\ufeffBerkah")).toBe("TokoBerkah")
     // A line break is still the break between two words, and half a character leaves no second space behind.
     expect(cleanName("Toko\nBerkah\u0000Jaya")).toBe("Toko BerkahJaya")
     expect(cleanName("Toko \ud800 Jaya")).toBe("Toko Jaya")

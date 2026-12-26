@@ -95,16 +95,26 @@ test("Mode Demo: Daftar Gerai Gratis dan nama dari papan membuka pendaftaran, se
   await signedOut()
   // A link to Daftar that is only pointed at or focused is not followed: the router reads the page ahead of the
   // visit (preload on intent), and reading ahead ends no session. Following the link does.
+  const scripts = () => page.evaluate(() => performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/assets/") && p.endsWith(".js")))
+  const ofDaftar = await scripts()
   await signIn()
   await page.goto(`${APP}/masuk`)
+  const daftar = page.getByRole("link", { name: "Daftar Sekarang" })
+  await expect(daftar).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  // The scripts of the registration page that the sign-in page has not fetched. The router fetches them only after
+  // the guard of the route has answered, so one of them arriving means the read-ahead is past the guard: the wait
+  // below ends on that, not on a quiet network, which can be quiet before the read-ahead has started.
+  const loaded = await scripts()
+  const ahead = ofDaftar.filter((p) => !loaded.includes(p))
+  expect(ahead.length).toBeGreaterThan(0)
   const logouts: string[] = []
   page.on("request", (r) => {
     if (new URL(r.url()).pathname === "/api/app/auth/logout") logouts.push(r.method())
   })
-  const daftar = page.getByRole("link", { name: "Daftar Sekarang" })
   await daftar.focus()
   await daftar.hover()
-  await page.waitForLoadState("networkidle")
+  await expect.poll(async () => (await scripts()).some((p) => ahead.includes(p))).toBe(true)
   expect(logouts).toEqual([])
   expect((await context.request.get(`${APP}/api/app/auth/me`)).status()).toBe(200)
   await daftar.click()
