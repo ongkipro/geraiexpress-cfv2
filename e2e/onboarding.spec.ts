@@ -46,6 +46,55 @@ test("DEC-329 nama dari papan: keluar dari alamat, tanpa karakter tak terlihat, 
   await expect(name).toHaveValue(`Toko Sari ${tag}`)
 })
 
+// DEC-329: a member of an active gerai is sent to the workspace before the registration page exists, so the name of
+// that link is dropped there. It must not wait in memory for a registration opened later without a page load.
+test("DEC-329 nama dari papan tidak tertinggal setelah anggota gerai aktif diarahkan ke ruang kerja", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-papan")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Papan", password: "papan-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `p${Date.now().toString(36)}`, name: "Gerai Papan", connect: true } })).status()).toBe(201)
+  await page.goto(`${APP}/daftar?nama=Toko+Papan`)
+  await expect(page).toHaveURL(`${APP}/`)
+  // The session ends elsewhere; Daftar is then opened inside the same page load.
+  await context.clearCookies()
+  await page.evaluate(() => {
+    window.history.pushState(null, "", "/daftar")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+  })
+  await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("1 · Gerai")
+  await expect(page.getByLabel("Nama gerai")).toHaveValue("")
+})
+
+// TASK-833: the public demo is nobody's gerai. Its `Daftar Gerai Gratis`, and the sign of geraiexpress.com opened
+// while the demo session is still there, lead to the registration, signed out of the demo.
+test("Mode Demo: Daftar Gerai Gratis dan nama dari papan membuka pendaftaran, sesi demo berakhir", async ({ page, context, request }) => {
+  const password = "demo-e2e-kuat-1"
+  const signIn = async () =>
+    expect((await context.request.post(`${APP}/api/app/auth/login`, { headers: { origin: APP, "content-type": "application/json" }, data: { email: "demo@geraiexpress.com", password, turnstileToken: "ok" } })).status()).toBe(200)
+  const signedOut = async () => expect((await context.request.get(`${APP}/api/app/auth/me`)).status()).toBe(401)
+  const step = page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: { password } })).status()).toBe(201)
+  await signIn()
+  await page.goto(`${APP}/`)
+  await expect(page.getByText("Mode Demo (Hanya Baca)")).toBeVisible()
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/demo-banner-${page.viewportSize()!.width}.png` })
+  await page.getByRole("link", { name: "Daftar Gerai Gratis" }).click()
+  await expect(page).toHaveURL(`${APP}/daftar`)
+  await expect(step).toHaveText("1 · Gerai")
+  await expect(page.getByLabel("Nama gerai")).toHaveValue("")
+  await signedOut()
+  // The same from the sign: the name arrives and the demo workspace does not come back.
+  await signIn()
+  await page.goto(`${APP}/daftar?nama=Toko+Papan`)
+  await expect(page).toHaveURL(`${APP}/daftar`)
+  await expect(step).toHaveText("1 · Gerai")
+  await expect(page.getByLabel("Nama gerai")).toHaveValue("Toko Papan")
+  await signedOut()
+})
+
 // Approvals need ≥ 768 px (visual 07 §2); the applicant side runs at every width.
 test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK-739) → gerai active at once (DEC-264) → seller connected", async ({ page, browser, request, viewport }) => {
   test.skip((viewport?.width ?? 0) < 1280, "approval flow: desktop project (single bootstrap per environment)")

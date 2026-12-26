@@ -10,6 +10,7 @@ import { vaultFor } from "../do/gerai-vault/stub"
 import { emailHash } from "../email/outbox"
 import { platformHostOf } from "../host/lookup"
 import { fail, ok } from "../http/envelope"
+import { providerEnv } from "../lib/sandbox"
 
 export async function handleSeedDemo(request: Request, env: Env): Promise<Response> {
   const auth = request.headers.get("authorization") ?? ""
@@ -33,7 +34,7 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
   const tenantId = DEMO_TENANT_ID
   const demoEh = await emailHash(env.AUTH_SESSION_PEPPER, DEMO_EMAIL)
   const hostname = platformHostOf(env, DEMO_TENANT_SLUG)
-  const environment = env.GX_ENV === "production" ? "production" : "sandbox"
+  const environment = providerEnv(env)
 
   await env.DB.batch([
     env.DB.prepare(

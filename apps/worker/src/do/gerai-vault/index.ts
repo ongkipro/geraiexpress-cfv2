@@ -2523,14 +2523,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * Sender-masked parcels of batches already being issued that hold no quota slot yet (a slot is taken at issue and
    * given back on a rejection): they are ahead in the queue, so the next batch is measured against what they leave.
+   * A parcel whose price ran out is not issued as it stands (`QUOTE_EXPIRED`), so it holds no place; priced again while
+   * still unattempted, it is counted again. `latestQuote` is the one reading of "ran out" (a moved pickup point too).
    */
-  private maskedQueued(): number {
-    return this.ctx.storage.sql
-      .exec<{ preset: string; kind: string | null; n: number }>(
-        "SELECT b.mask_preset AS preset, c.sender_kind AS kind, COUNT(*) AS n FROM bulk_import_batches b JOIN bulk_import_rows r ON r.batch_id = b.id JOIN shipments s ON s.slug = r.shipment_slug LEFT JOIN sender_contacts c ON c.id = b.sender_contact_id WHERE b.state = 'dispatching' AND r.state = 'created' AND r.dispatch_attempted_at IS NULL AND s.dispatch_state IN ('draft', 'failed') GROUP BY b.id",
+  private maskedQueued(now: number): number {
+    const sql = this.ctx.storage.sql
+    return sql
+      .exec<{ preset: string; kind: string | null; slug: string }>(
+        "SELECT b.mask_preset AS preset, c.sender_kind AS kind, r.shipment_slug AS slug FROM bulk_import_batches b JOIN bulk_import_rows r ON r.batch_id = b.id JOIN shipments s ON s.slug = r.shipment_slug LEFT JOIN sender_contacts c ON c.id = b.sender_contact_id WHERE b.state = 'dispatching' AND r.state = 'created' AND r.dispatch_attempted_at IS NULL AND s.dispatch_state IN ('draft', 'failed')",
       )
       .toArray()
-      .reduce((n, x) => n + (isSenderMasked(x.preset as MaskPreset, x.kind === "reseller_dropship") ? Number(x.n) : 0), 0)
+      .filter((x) => isSenderMasked(x.preset as MaskPreset, x.kind === "reseller_dropship") && (latestQuote(sql, x.slug)?.expires_at ?? 0) >= now).length
   }
 
   /**
@@ -2539,7 +2542,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * without a verified sender WhatsApp. Asked up front and again before any INV exists, instead of failing every row at dispatch.
    */
   private bulkSendError(platform: Platform, sender: NonNullable<ReturnType<typeof usableSender>>, maskPreset: string, cod: boolean, parcels: number, now: number): BulkError | null {
-    const preset = checkPreset(this.ctx.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now, this.maskedQueued())
+    const preset = checkPreset(this.ctx.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now, this.maskedQueued(now))
     if (!preset.ok) return { status: preset.status, code: preset.code, message: preset.message, fields: { maskPreset: preset.message } }
     if (maskPreset === "dropship_toko" && !sender.display_brand_name) return { status: 422, code: "BRAND_REQUIRED", message: NO_BRAND, fields: { maskPreset: NO_BRAND } }
     if ((cod || maskPreset !== "standar_gerai") && !sender.wa_verified_at) return { status: 422, code: "SENDER_NOT_VERIFIED", message: cod ? "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." : "Label masking butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } }

@@ -65,8 +65,11 @@ describe("partner webhook", () => {
     // A production Worker never accepts a sandbox delivery.
     const raw = JSON.stringify(body)
     const ts = String(Date.now())
-    const req = new Request(URL_, { method: "POST", headers: { "x-timestamp": ts, "x-signature": await hmacSha256Hex(SECRET, `${ts}.${raw}`), "x-environment": "sandbox" }, body: raw })
-    expect((await handlePartnerWebhook(req, { ...env, GX_ENV: "production" } as typeof env)).status).toBe(401)
+    const signature = await hmacSha256Hex(SECRET, `${ts}.${raw}`)
+    const req = () => new Request(URL_, { method: "POST", headers: { "x-timestamp": ts, "x-signature": signature, "x-environment": "sandbox" }, body: raw })
+    expect((await handlePartnerWebhook(req(), { ...env, GX_ENV: "production" } as typeof env)).status).toBe(401)
+    // Nor does a Worker whose environment has no known name: only `local` and `staging` are sandbox (TASK-834).
+    expect((await handlePartnerWebhook(req(), { ...env, GX_ENV: "preview" } as unknown as typeof env)).status).toBe(401)
     expect(await inbox(t.vault)).toHaveLength(0)
   })
 

@@ -6,17 +6,23 @@ let arriving = ""
 
 /**
  * A name as it may be shown in the form: characters nobody can see or delete in an input (control, zero-width and
- * bidi marks) are dropped, whitespace becomes single spaces, at most 80 characters. Visible characters the server
- * refuses stay, so the form can say which ones are allowed instead of changing what the visitor typed.
+ * bidi marks, variation selectors, fillers) are dropped, a letter and its separate accent become the one letter the
+ * rule knows, whitespace becomes single spaces, at most 80 characters. Visible characters the server refuses stay, so
+ * the form can say which ones are allowed instead of changing what the visitor typed.
  */
 export function cleanName(raw: string): string {
-  return raw
-    .replace(/\s+/g, " ")
-    .replace(/[\p{Cc}\p{Cf}]/gu, "")
-    .replace(/ {2,}/g, " ")
-    .trim()
-    .slice(0, 80)
-    .trim()
+  return (
+    raw
+      .normalize("NFC")
+      .replace(/\s+/g, " ")
+      .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+      .replace(/ {2,}/g, " ")
+      .trim()
+      .slice(0, 80)
+      // The limit counts UTF-16 units as the server does, so the cut can leave half of a character: that half goes too.
+      .replace(/\p{Cs}/gu, "")
+      .trim()
+  )
 }
 
 /** The address without `nama`, and the name it carried; null for every address but `/daftar?nama=…`. */

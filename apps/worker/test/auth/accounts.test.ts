@@ -50,7 +50,7 @@ describe("sign-up by email OTP (PR-01, spec 05 §2)", () => {
     expect(s.setCookie).not.toMatch(/Domain=/i)
     const me = await get("/auth/me", s.cookie)
     expect(me.status).toBe(200)
-    expect(await me.json()).toMatchObject({ ok: true, data: { user: { email: "pemilik1@contoh.test", name: "Ani Lestari" }, membership: null } })
+    expect(await me.json()).toMatchObject({ ok: true, data: { user: { email: "pemilik1@contoh.test", name: "Ani Lestari" }, membership: null, demo: false } })
     // Replays.
     expect((await post("/auth/signup/verify", { otpId: s.otpId, code: s.code })).status).toBe(400)
     expect((await post("/auth/signup/complete", { ticket: s.ticket, name: "X", password: "rahasia-gerai-2026" })).status).toBe(400)

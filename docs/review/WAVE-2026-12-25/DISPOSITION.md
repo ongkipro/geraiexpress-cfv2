@@ -133,3 +133,26 @@ Four read-only lanes on 2026-12-26, each with its diff, by another model family 
 Each code fix has a test that fails on the code before it, except B1 (a change of default with no reachable case today;
 the rule has its own unit test). D4 is the restored check itself.
 
+### 12.1 Verification of the answers (`0b45de94..e9c57250`): APPROVE
+
+One read-only round on 2026-12-26 by the same second family, on the diff of the answers. No P1 or P2: D1, D2, D3, C1, C2,
+C3, D4 and B1 are closed, no assertion was weakened, and the reason for not taking B2 holds in the code. Five P3 in the
+delta and one group older than it:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| V1 | P3 | A 404 of the brand host carries no `X-Robots-Tag` outside production | Not taken: a 404 is never indexed and its page says `noindex` in every environment, so the header would state a third time what two things already settle. Visual 09 §3.2 now says so |
+| V2 | P3 | Variation selectors, a combining grapheme joiner, unassigned tag characters and fillers survived the clean-up of the name unseen, and the cut at 80 could leave half of a character; both made step 1 refuse a name with nothing to delete | Fixed: everything Unicode calls ignorable by default is dropped, a letter with a separate accent becomes the one letter the rule knows, and half a character left by the cut goes too |
+| V3 | P3 | A member of an active gerai who opened `/daftar?nama=` was sent to the workspace with the name still in memory; a registration opened later in the same page load took it | Fixed: the redirect drops the name |
+| V4 | P3 | In a Paket Massal row, searching a district and then choosing a listed match kept the searched district's postal code, which was saved on the recipient | Fixed: a listed match puts the row's own postal code back |
+| V5 | P3 | A batch stopped before Mengantar (refused key, suspended gerai) kept its place in the masking quota after its prices ran out, until the next run drained it | Fixed: a queued parcel whose price ran out holds no place; priced again while unattempted it is counted again. One reading of "ran out" (`latestQuote`) |
+| V6 | P3 | Older than the delta: other places read `GX_ENV === "production"` and fall to sandbox behaviour on an unknown value (relay requirement, the environment a partner webhook expects, the environment stamped on a connection) | Fixed as its own task (TASK-834, DEC-331): one reading, `providerEnv`, sandbox for `local` and `staging` by name. No deployed Worker had an unknown value: both name theirs and the type is generated from that configuration |
+
+V2 to V6 each have a test that fails on the code before the fix. Found while reproducing V3, not a review finding: the
+demo banner's `Daftar Gerai Gratis` never reached Daftar (TASK-833, DEC-330).
+
+### 12.2 The changes after the verification (`e9c57250..`): review pending
+
+The answers to V2 to V5, TASK-833 (a sign-in flow) and TASK-834 (webhook environment, relay rule, connection stamps) are
+new code on R3 paths, so they get their own round by the second family. Its verdict is recorded here.
+

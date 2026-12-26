@@ -167,7 +167,17 @@ From three audits of the day (features, worker structure, supporting systems).
   the name from the sign leaves the address and never resets a registration; invisible characters dropped and the name rule asked
   at step 1; `noindex` in page and header outside production; the `/simulasi-kasir` zero-API check is back; a counter batch with a
   masked preset commits through `/api/v1`; a batch is measured against masked parcels still waiting to be issued; another district
-  can be searched in a row that lists matches; sandbox tools open by a list of environments.
+  can be searched in a row that lists matches; sandbox tools open by a list of environments. **Verification of the answers:
+  APPROVE**, no P1 or P2 (§12.1). Of its five P3 four are fixed: unseen characters and the cut of the name, the name dropped when
+  an active member is redirected, the postal code of a searched district no longer kept by a listed match, and a queued parcel
+  with an expired price out of the masking count. One is not taken (a robots header on a 404); the older group is TASK-834.
+- **TASK-833 (Mode Demo leads to Daftar, R2; DEC-330):** the banner's `Daftar Gerai Gratis` was sent back to the demo workspace,
+  because the demo is a member of an active gerai. Daftar opened with the demo session now ends it and starts the wizard signed
+  out, with the name from the sign when there is one; `GET /auth/me` says `demo`; the banner link loads the page.
+- **TASK-834 (an environment without a known name is never sandbox, R3; DEC-331; finding V6 of §12.1):** the relay rule, the
+  environment a partner webhook must name and the environment stamped on a connection (approval, registration, BYOK,
+  restriction, demo seed) read `GX_ENV === "production"` and treated every other value as sandbox. One reading now,
+  `providerEnv` (`lib/sandbox.ts`): sandbox for `local` and `staging` by name. Same behaviour for the three known values.
 
 ## Agent-ready
 

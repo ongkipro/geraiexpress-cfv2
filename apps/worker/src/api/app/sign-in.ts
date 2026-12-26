@@ -4,6 +4,7 @@ import { requestLoginCode, verifyLoginCode } from "../../auth/login-code"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../../auth/cookies"
 import { requestDevice, revokeSession } from "../../auth/session"
 import { checkTurnstile } from "../../auth/turnstile"
+import { isDemoEmail, isDemoTenantSlug } from "../../demo/constants"
 import { AppError, ok } from "../../http/envelope"
 import { hostOrigin, ipHash } from "../../http/request"
 import { dispatchDue } from "../../email/mailer"
@@ -80,6 +81,8 @@ export function mountSignIn(r: Route): void {
     return ok({
       user: { id: s.user.id, name: s.user.name, email: s.user.email },
       membership: m ? { tenantId: m.tenantId, tenantName: m.tenantName, tenantSlug: m.tenantSlug, role: m.role, active: m.active } : null,
+      // The public read-only demo (as the workspace reads it): the registration page ends its session (TASK-833).
+      demo: isDemoTenantSlug(m?.tenantSlug) || isDemoEmail(s.user.email),
     })
   })
 

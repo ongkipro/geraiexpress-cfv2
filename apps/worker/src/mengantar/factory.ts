@@ -5,6 +5,7 @@ import { MengantarPublicClient, PartnerClient } from "@gx/mengantar-sdk"
 import { emit, ipNotAllowedAlert, publicApiOutcome } from "@gx/telemetry"
 import { decryptString } from "../crypto/aead"
 import { DEMO_SELLER_API_KEY } from "../demo/constants"
+import { sandboxEnv } from "../lib/sandbox"
 import { sendAlert } from "../telemetry/alerts"
 import { mockFetch } from "./mock"
 
@@ -73,7 +74,8 @@ export async function loadMengantarConfig(env: Env, opts: { bypassCache?: boolea
   if (opts.bypassCache) clearMengantarConfigCache()
   const row = await readConfigRow(env)
   const mock = env.MENGANTAR_PARTNER_ORIGIN === "mock"
-  if (env.GX_ENV === "production" && env.PARTNER_TRANSPORT !== "relay") throw new Error("production requires PARTNER_TRANSPORT=relay (spec 10 §4.3)")
+  // Only the named sandbox environments may call the Partner API directly; any other value is held to the production rule.
+  if (!sandboxEnv(env) && env.PARTNER_TRANSPORT !== "relay") throw new Error("production requires PARTNER_TRANSPORT=relay (spec 10 §4.3)")
   const dbPartnerSecret = row?.partner_secret_encrypted ? await decryptString(env.KEK_SECRET, row.partner_secret_encrypted, PARTNER_SECRET_AAD).catch(() => null) : null
   const dbRelaySecret = row?.relay_secret_encrypted ? await decryptString(env.KEK_SECRET, row.relay_secret_encrypted, PARTNER_SECRET_AAD).catch(() => null) : null
   // Trimmed like the values saved in the console: a stray line break would go into every signature.

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { api, ApiError } from "./lib/api"
 import { isChunkLoadError, recoverFromChunkError } from "./lib/chunk-recovery"
-import { takeArrivingName } from "./lib/arriving-name"
+import { forgetArrivingName, takeArrivingName } from "./lib/arriving-name"
 import { takeLinkToken } from "./lib/link-token"
 import { AppShell } from "./shell/app-shell"
 import { ErrorState, Forbidden } from "./shell/states"
@@ -116,6 +116,8 @@ export interface Me {
   user: { id: string; name: string; email: string }
   /** `active: false`: the gerai waits for review, or was rejected and is being corrected (no workspace yet). */
   membership: { tenantId: string; tenantName: string; tenantSlug: string; role: "gerai_admin" | "cashier"; active: boolean } | null
+  /** The public read-only demo account. */
+  demo?: boolean
 }
 
 const rootRoute = createRootRoute({ component: Outlet, notFoundComponent: NotFound })
@@ -309,8 +311,16 @@ const daftarRoute = createRoute({
   // gerai is under review or suspended has nothing to fill in: the page sends them to `/daftar/status` once it has read
   // the application (the same read that prefills a rejected one).
   beforeLoad: async () => {
-    const me = await api<Me>("/auth/me").catch(() => null)
-    if (me?.membership?.active) throw redirect({ to: "/" })
+    let me = await api<Me>("/auth/me").catch(() => null)
+    // The public demo is nobody's gerai: whoever opens Daftar from it wants a gerai of their own, so the demo session
+    // ends here and the wizard starts signed out (TASK-833). If ending it fails, the demo workspace stays, as for any member.
+    if (me?.demo && (await api("/auth/logout", { body: {} }).then(() => true, () => false))) me = null
+    if (me?.membership?.active) {
+      // The registration page never opens, so it cannot drop the name from the sign: it would wait in memory for a
+      // registration started later in this page load (DEC-329).
+      forgetArrivingName()
+      throw redirect({ to: "/" })
+    }
     return { signedIn: Boolean(me) }
   },
   component: DaftarPage,

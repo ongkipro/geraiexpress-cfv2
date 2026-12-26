@@ -150,7 +150,8 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
 ### 4.3 Worker behaviour
 
 - `PARTNER_TRANSPORT=relay` is required in production; there is **no direct-fetch fallback** (it would fail with
-  `IP_NOT_ALLOWED` and adds a second code path).
+  `IP_NOT_ALLOWED` and adds a second code path). "Production" here is every `GX_ENV` but `local` and `staging`, so a
+  deployment whose environment has no known name is refused without the relay too (DEC-331).
 - A timeout after the request may have reached Mengantar is `maybe_sent`. Recovery is per route:
   - An unexpected `409 relay_duplicate` means an earlier copy already entered the relay: treat it as `maybe_sent`.
   - `POST /sellers`: reconcile with `POST /sellers/list { externalUserId }` before any retry.

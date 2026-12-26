@@ -319,6 +319,24 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
     await page.waitForTimeout(400) // the card's colour transition
     await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-kecamatan-lain-${page.viewportSize()!.width}.png`, fullPage: true })
   }
+  // Back to a match of the list: the searched district leaves the row whole, its postal code included (the file had
+  // none). The save is cut off here, so the same row can still be saved with the searched district below.
+  await first.click()
+  await expect(first).toBeChecked()
+  await expect(other).toHaveValue("")
+  let listed: { cells: Record<string, string>; areaLabel: string } | undefined
+  await page.route("**/api/app/bulk/*/rows/*", async (route) => {
+    listed = route.request().postDataJSON() as typeof listed
+    await route.abort()
+  }, { times: 1 })
+  await page.getByRole("button", { name: "Simpan & Periksa" }).click()
+  await expect(page.getByText("Koneksi terputus. Periksa internet lalu coba lagi.")).toBeVisible()
+  expect(listed?.areaLabel).not.toMatch(/Tebet/)
+  expect(listed?.cells.areaText).toBe(listed?.areaLabel)
+  expect(listed?.cells.postalCode ?? "").toBe("")
+  await other.fill("Tebet")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
   await page.getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText(/Tebet Barat/).first()).toBeVisible()

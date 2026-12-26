@@ -72,6 +72,8 @@ describe("Demo Account", () => {
     const ws = ((await (await get("/workspace")).json()) as { data: { demo: boolean; tenant: { slug: string } } }).data
     expect(ws.demo).toBe(true)
     expect(ws.tenant.slug).toBe("demo")
+    // The session read says so too: the registration page ends this session instead of opening the demo workspace.
+    expect(((await (await get("/auth/me")).json()) as { data: { demo: boolean; membership: { active: boolean } } }).data).toMatchObject({ demo: true, membership: { active: true } })
 
     const dash = ((await (await get("/dashboard?periode=30d")).json()) as { data: { kind: string; data: { kpi: { shipments: number; paidIdr: number; estimated_margin_idr: number; cash_profit_idr: number }; couriers: unknown[]; topSenders: unknown[] } } }).data
     expect(dash.kind).toBe("owner")
@@ -290,6 +292,14 @@ describe("Demo Account", () => {
     )
     expect(prodRes.status).toBe(201)
     expect(await env.DB.prepare("SELECT environment FROM tenant_onboarding WHERE tenant_id = 'demo-tenant-001'").first()).toEqual({ environment: "production" })
+    // An environment without a known name is never stamped sandbox (TASK-834); `staging` is.
+    const seedAs = async (GX_ENV: string) => {
+      const res = await handleSeedDemo(new Request(`${OWNER}/internal/ops/seed-demo`, { method: "POST", headers: { authorization: `Bearer ${env.OPS_TOKEN}`, "content-type": "application/json" }, body: "{}" }), { ...env, GX_ENV } as unknown as typeof env)
+      expect(res.status).toBe(201)
+      return (await env.DB.prepare("SELECT environment FROM tenant_onboarding WHERE tenant_id = 'demo-tenant-001'").first<{ environment: string }>())?.environment
+    }
+    expect(await seedAs("staging")).toBe("sandbox")
+    expect(await seedAs("preview")).toBe("production")
 
     // 3. Seeder refuses 409 DEMO_SLUG_CONFLICT if slug 'demo' belongs to another tenant.
     await env.DB.prepare("UPDATE tenants SET slug = 'demo-prev' WHERE id = 'demo-tenant-001'").run()
