@@ -8,6 +8,7 @@ import { emit } from "@gx/telemetry"
 import { listedSeller } from "../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { OnboardingState } from "../do/gerai-vault/connection"
+import { geraiName } from "@gx/domain/contacts"
 import { validatePinpoint } from "@gx/domain/geo"
 import { searchAreas } from "../couriers/areas"
 import { enqueueEmailStatement } from "../email/outbox"
@@ -78,6 +79,13 @@ function str(v: unknown, field: string, max: number, label: string): string {
   return s
 }
 
+/** A gerai name under the one rule of `@gx/domain/contacts`, stored the way the rule reads it. */
+function nameOf(v: unknown, field: "businessName" | "outletName"): string {
+  const r = geraiName(v)
+  if (!r.ok) throw new AppError(422, "INVALID_FIELD", r.message, { [field]: r.message })
+  return r.name
+}
+
 /** Partner `register` refuses an email over 254 characters (Partner docs v2.0.0): reject it here, not after approval. */
 function sellerEmailOf(raw: unknown): string {
   const email = typeof raw === "string" ? raw.trim().toLowerCase() : ""
@@ -99,8 +107,7 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
   const slug = typeof input.slug === "string" ? input.slug.trim().toLowerCase() : ""
   const sp = slugProblem(slug)
   if (sp) throw new AppError(422, "INVALID_SLUG", sp, { slug: sp })
-  const businessName = str(input.businessName, "businessName", 80, "Nama gerai")
-  if (!/^[\p{L}\p{N} '\-_.@&]+$/u.test(businessName)) throw new AppError(422, "INVALID_FIELD", "Nama gerai memuat karakter yang tidak diizinkan.", { businessName: "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &." })
+  const businessName = nameOf(input.businessName, "businessName")
   const wa = normalizePhone(typeof input.contactWhatsapp === "string" ? input.contactWhatsapp : "")
   if (!PHONE_RE.test(wa)) throw new AppError(422, "INVALID_PHONE", "Nomor WhatsApp harus nomor HP Indonesia (08…).", { contactWhatsapp: "Contoh: 0812xxxxxxxx" })
   const email = sellerEmailOf(input.sellerEmail)
@@ -118,7 +125,8 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
     contactWhatsapp: wa,
     sellerEmail: email,
     outlet: {
-      name: str(o.name ?? businessName, "outletName", 80, "Nama outlet"),
+      // Pengaturan › Profil shows and edits this one as `Nama gerai`: the same rule as the name above.
+      name: o.name == null ? businessName : nameOf(o.name, "outletName"),
       picName: str(o.picName, "picName", 80, "Nama penanggung jawab"),
       picPhone,
       areaId,

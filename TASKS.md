@@ -197,6 +197,13 @@ From three audits of the day (features, worker structure, supporting systems).
   `GX_ENV`. The pickup test that read the clock of the run (red from Saturday 16:00 to Sunday 16:00 WIB) has a fixed one.
   The Paket Massal step test that could straddle a minute of the issue limit (red once on hosted CI, 35 parcels instead
   of 20) starts its step with room left in the minute.
+- **TASK-835 (one rule for the gerai name, R3; DEC-332):** registration held the gerai name to letters, digits, space
+  and `' - _ . @ &`, its outlet name to no list, and Pengaturan › Profil took any text of 3 to 80 characters without
+  markup or a link, so Profil saved names registration refuses. One function now reads all three (`geraiName`,
+  `@gx/domain/contacts`): 2 to 80 characters of that list with at least one letter or digit; the four Hangul fillers,
+  which Unicode files under letters and which show nothing, are no letters; a gap of any kind is one space, a curly
+  apostrophe the straight one, a letter and its separate accent the one letter. A name stored before the rule is kept
+  while Profil sends it back unchanged and meets the rule once it is changed.
 
 ## Agent-ready
 
@@ -209,13 +216,10 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
   export of 2026-12-26.
-- **TASK-835 (one rule for the gerai name, R3) — OPEN:** registration accepts letters, digits, space and `' - _ . @ &`
-  up to 80 (`onboarding/service.ts`, `routes/daftar/page.tsx`), while Pengaturan › Profil takes any text of 3 to 80
-  characters without markup or a link (`settings/index.ts` `parseProfile`), so a name can be saved there that
-  registration refuses. The letter class also admits the four Hangul fillers, which show nothing (U+115F, U+1160,
-  U+3164, U+FFA0). Done when: one shared rule is used by both, a name made only of letters that show nothing is
-  refused, and a name already stored that the rule refuses still loads and can be corrected (count such names first,
-  read only).
+- **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
+  names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
+  outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
+  their next change of the name. Staging: 0 of 2 gerai (2026-12-26).
 - **Structure backlog, no user effect:** tenant-side retention.
 
 ### Owner decisions (do not build before an answer)

@@ -32,6 +32,28 @@ export function cleanText(raw: unknown, max: number): string | null {
   return s
 }
 
+/** What both forms say when a gerai name holds a character outside the rule. */
+export const GERAI_NAME_CHARS = "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &."
+
+/**
+ * The one rule for a gerai's name, at registration and in Pengaturan › Profil (TASK-835): 2 to 80 characters of
+ * letters, digits, spaces and `' - _ . @ &`, with at least one letter or digit. A letter that shows nothing (the Hangul
+ * fillers, which Unicode files under letters) is no letter here. The name is read after a gap of any kind became one
+ * space, a curly apostrophe (what a phone keyboard types for `'`) became the straight one and a letter and its separate
+ * accent became the one letter, so one name typed on two keyboards stays one name. A character that shows nothing and
+ * is no gap (zero-width, byte-order mark, bidi mark) is refused wherever it stands, never dropped: `trim()` would take
+ * a byte-order mark off the ends, so only the spaces are taken off.
+ */
+export function geraiName(raw: unknown): { ok: true; name: string } | { ok: false; message: string } {
+  const s = typeof raw === "string" ? raw.replace(/[\p{Zs}\t\n\v\f\r\u2028\u2029]+/gu, " ").replace(/^ | $/g, "").replace(/[\u2018\u2019\u02bc]/g, "'").normalize("NFC") : ""
+  if (!s) return { ok: false, message: "Nama gerai wajib diisi." }
+  if (s.length < 2) return { ok: false, message: "Nama gerai minimal 2 karakter." }
+  if (s.length > 80) return { ok: false, message: "Nama gerai maksimal 80 karakter." }
+  if (!/^(?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N} '\-_.@&])+$/u.test(s)) return { ok: false, message: GERAI_NAME_CHARS }
+  if (!/[\p{L}\p{N}]/u.test(s)) return { ok: false, message: "Nama gerai harus memuat huruf atau angka." }
+  return { ok: true, name: s }
+}
+
 export type RiskBadge = "baru" | "hijau" | "kuning" | "merah"
 
 /** Thresholds (spec 03 §1 item 3): no history → `baru`; RTS ≤ 20 % hijau, ≤ 40 % kuning, above → merah. */

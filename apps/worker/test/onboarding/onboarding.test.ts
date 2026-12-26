@@ -29,6 +29,40 @@ describe("outlet application (PR-01)", () => {
     expect((await bad({ consentMengantar: false })).error.code).toBe("CONSENT_REQUIRED")
   })
 
+  it("the gerai name is held to the one rule, the outlet name too: nothing unseen, something to read, stored as one name (TASK-835)", async () => {
+    const u = await appUser("namaaturan@contoh.test")
+    const base = application("namaaturan", "namaaturan.m@contoh.test")
+    const send = async (patch: Record<string, unknown>) => {
+      const r = await appPost("/onboarding/application", u.cookie, { ...base, ...patch })
+      return { status: r.status, body: (await r.json()) as { error?: { code: string; message: string; field_errors?: Record<string, string> } } }
+    }
+    const chars = "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &."
+    for (const [businessName, message] of [
+      ["\u3164\u3164\u3164", chars],
+      ["Toko\u3164Berkah", chars],
+      ["Toko\u200bBerkah", chars],
+      ["Toko (Pusat)", chars],
+      ["...", "Nama gerai harus memuat huruf atau angka."],
+      ["A", "Nama gerai minimal 2 karakter."],
+      ["", "Nama gerai wajib diisi."],
+      ["x".repeat(81), "Nama gerai maksimal 80 karakter."],
+    ] as const) {
+      const r = await send({ businessName })
+      expect([r.status, r.body.error?.code, r.body.error?.message, r.body.error?.field_errors], JSON.stringify(businessName)).toEqual([422, "INVALID_FIELD", message, { businessName: message }])
+    }
+    // The outlet is what Profil shows as `Nama gerai`: the same rule, whoever sends it apart from the gerai name.
+    for (const name of ["<b>Cabang</b>", "\u3164\u3164", "Cabang, Dago"]) {
+      const r = await send({ outlet: { ...base.outlet, name } })
+      expect([r.status, r.body.error?.field_errors], JSON.stringify(name)).toEqual([422, { outletName: chars }])
+    }
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE slug = 'namaaturan'").first()).toEqual({ n: 0 })
+    // A gap of any kind is one space and a letter with a separate accent is the one letter, in both names.
+    const ok = await send({ businessName: " Cafe\u0301\u00a0 Kirim ", outlet: { ...base.outlet, name: "Cafe\u0301  Dago" } })
+    expect(ok.status).toBe(201)
+    const row = await env.DB.prepare("SELECT t.id, t.name, a.business_name, a.outlet_json FROM tenants t JOIN tenant_applications a ON a.tenant_id = t.id WHERE t.slug = 'namaaturan'").first<{ id: string; name: string; business_name: string; outlet_json: string }>()
+    expect([row!.name, row!.business_name, (JSON.parse(row!.outlet_json) as { name: string }).name]).toEqual(["Caf\u00e9 Kirim", "Caf\u00e9 Kirim", "Caf\u00e9 Dago"])
+  })
+
   it("area search returns Mengantar areas (mock offline)", async () => {
     const u = await appUser("area@contoh.test")
     const r = await exports.default.fetch(`${APP}/api/app/onboarding/areas?q=coblong`, { headers: { cookie: u.cookie } })

@@ -360,7 +360,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/status](packages/domain/src/status): status = two order-independent projections + one pure combine; maps Mengantar categories.
 - [packages/domain/src/claims](packages/domain/src/claims): claim deadline per courier (batas waktu klaim); a courier without a published window gets no countdown.
 - [packages/domain/src/masking](packages/domain/src/masking): three-way identity masking presets (ADR-0005).
-- [packages/domain/src/contacts](packages/domain/src/contacts): phone normalisation to `08…`, address sanity, text cleaning, recipient COD risk badge.
+- [packages/domain/src/contacts](packages/domain/src/contacts): phone normalisation to `08…`, address sanity, text cleaning, the one rule for a gerai's name (registration and Profil), recipient COD risk badge.
 - [packages/domain/src/bulk](packages/domain/src/bulk): RFC 4180 CSV parsing and row validation for `Paket Massal` (BOM, `;` from Excel ID locale).
 - [packages/domain/src/period](packages/domain/src/period): Asia/Jakarta calendar-day ranges.
 - [packages/domain/src/pickup](packages/domain/src/pickup): same-day pickup cut-off per courier (WIB hour).
