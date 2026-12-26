@@ -161,6 +161,13 @@ From three audits of the day (features, worker structure, supporting systems).
   text link removed; DEC-327).**
 - **TASK-831 (`geraiexpress.com`: the visitor names the gerai on the first screen, four parts of the day, drawn wordmark, menus, footer with the
   legal line, `/jenis-usaha`, `/tentang-kami`, complaints, structured data; three.js removed; DEC-328).**
+- **TASK-832 (answers to the independent review of `main` after the second wave, R3; DEC-329):** four read-only lanes over
+  `68d5f538..12d3db77` (vault steps, route split, visual round 7 with its fixes, Masuk and Daftar, the landing): three APPROVE,
+  one CHANGES_REQUIRED. Eight findings fixed, one not taken with its reason (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §12):
+  the name from the sign leaves the address and never resets a registration; invisible characters dropped and the name rule asked
+  at step 1; `noindex` in page and header outside production; the `/simulasi-kasir` zero-API check is back; a counter batch with a
+  masked preset commits through `/api/v1`; a batch is measured against masked parcels still waiting to be issued; another district
+  can be searched in a row that lists matches; sandbox tools open by a list of environments.
 
 ## Agent-ready
 

@@ -4,6 +4,7 @@ import { redactString } from "@gx/telemetry"
 import { readConnection } from "../connection"
 import { publicClient } from "../../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../../mengantar/mock"
+import { sandboxEnv } from "../../../lib/sandbox"
 import { isReportedLost } from "../exceptions"
 import type { TicketListValue, TicketsOp, TicketsValue, VaultResult } from "../types"
 import { followClaimTickets } from "../exceptions/actions"
@@ -67,7 +68,7 @@ export async function ticketSync(host: VaultHost, tenantId: string, now: number)
  * walk runs at once, so the mirror (and the badge) show `Replied` immediately. Never with a live or sandbox origin.
  */
 export async function devTicketAnswer(host: VaultHost, tenantId: string, ticketId: string, from: "MENGANTAR" | "EXPEDITION", message: string): Promise<{ ok: true; value: TicketRow | null } | { ok: false; error: TicketsError }> {
-  if (host.env.GX_ENV === "production" || host.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return { ok: true, value: null }
+  if (!sandboxEnv(host.env) || host.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return { ok: true, value: null }
   const key = await host.sellerKey(tenantId)
   const t = mockTickets.get(ticketId)
   if (!key || !t || t.owner !== key.key) return { ok: false, error: { status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." } }

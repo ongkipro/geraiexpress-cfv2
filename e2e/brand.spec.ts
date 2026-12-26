@@ -21,6 +21,8 @@ test("Brand site: simulasi kasir tanpa login, Daftar Gerai ke app", async ({ pag
 
 // SITE-08: one COD amount on receipt and label; cargo from 5 kg Non-COD only, at the four couriers that have it.
 test("Brand simulasi: tagihan COD sama di struk dan label, kargo hanya Non-COD", async ({ page }) => {
+  const requests: string[] = []
+  page.on("request", (r) => requests.push(new URL(r.url()).pathname))
   await page.goto(`${APP.replace("app.", "")}/simulasi-kasir`)
   const pickCod = async (name: RegExp) => {
     await page.locator("#cod-btn").click()
@@ -39,6 +41,10 @@ test("Brand simulasi: tagihan COD sama di struk dan label, kargo hanya Non-COD",
   await expect(rates).not.toContainText(/J&T|Lion/)
   for (const name of ["JNE Cargo", "SiCepat Cargo", "SAP Cargo", "iDexpress Cargo"]) await expect(rates).toContainText(name)
   await expect(page.locator("#struk")).toHaveText("Pilih ekspedisi untuk melihat struk.")
+  await page.getByRole("button", { name: /^Pilih SiCepat/ }).first().click()
+  await expect(page.locator("#struk")).toContainText("SiCepat")
+  // The simulation is arithmetic in the page: choosing, weighing and picking a courier calls no API and no MCP.
+  expect(requests.filter((p) => p.startsWith("/api/") || p.startsWith("/mcp"))).toEqual([])
 })
 
 // DEC-328: the name typed on the first screen paints the sign and reaches the registration form of the app; the four
@@ -73,9 +79,15 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
   await expect(page.locator("#h-city-val")).toContainText("Tebet")
   expect(requests.filter((p) => p.startsWith("/api/") || p.startsWith("/mcp"))).toEqual([])
   await page.getByRole("button", { name: "Daftarkan gerai ini" }).click()
-  await expect(page).toHaveURL(new RegExp(`^${APP}/daftar`))
+  // DEC-329: the name leaves the address before the form opens, so it is in no history entry.
+  await expect(page).toHaveURL(`${APP}/daftar`)
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Berkah & Jaya Cell")
   await expect(page.getByText("berkahjayacell").first()).toBeAttached()
+  // A reload (a phone back from the mail app) keeps the edited name.
+  await page.getByLabel("Nama gerai").fill("Berkah Jaya Dua")
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("gx-daftar-draft") ?? "")).toContain("Berkah Jaya Dua")
+  await page.reload()
+  await expect(page.getByLabel("Nama gerai")).toHaveValue("Berkah Jaya Dua")
 })
 
 test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi menampilkan gerai yang sudah buka", async ({ browser }) => {

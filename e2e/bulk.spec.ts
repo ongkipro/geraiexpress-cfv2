@@ -303,6 +303,25 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   await page.getByRole("tab", { name: "Perlu Diperbaiki (1)" }).click()
   await expect(page.getByText("Kecamatan lebih dari satu, pilih yang benar")).toBeVisible({ timeout: 20_000 })
   await expect(page.getByLabel("No HP")).toHaveValue("085712348821")
+  // The list holds the matches of the typed name only: a district outside it can be searched in the same row.
+  const first = page.getByRole("radio").first()
+  await first.click()
+  await expect(first).toBeChecked()
+  const other = page.getByLabel("Atau cari kecamatan lain")
+  await expect(other).toHaveValue("")
+  await other.fill("Tebet")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await expect(other).toHaveValue(/Tebet Barat/)
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
+  // The card of the match that was chosen first no longer looks chosen.
+  await expect(page.getByRole("radiogroup", { name: /^Kecamatan baris/ }).locator("[data-checked]")).toHaveCount(0)
+  if (process.env.GX_SHOTS) {
+    await page.waitForTimeout(400) // the card's colour transition
+    await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-kecamatan-lain-${page.viewportSize()!.width}.png`, fullPage: true })
+  }
+  await page.getByRole("button", { name: "Simpan & Periksa" }).click()
+  await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/Tebet Barat/).first()).toBeVisible()
 })
 
 // Sol R1-4 / R1-7: a replacement upload wins over a slower earlier one, a rejected replacement drops the old file,

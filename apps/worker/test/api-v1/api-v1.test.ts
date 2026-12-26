@@ -279,6 +279,26 @@ describe("/api/v1", () => {
     expect(await spent(t.vault, short.k.id)).toEqual({ n: 0, c: 0 })
   })
 
+  it("a counter Paket Massal with a masked label preset commits through a key under the gerai's own masking settings", async () => {
+    const { checkBatch } = await import("../../src/bulk/service")
+    const t = await checkoutGerai("apimassalpreset")
+    await env.DB.prepare("UPDATE tenants SET masking_enabled = 1, masking_daily_quota = 5 WHERE id = ?").bind(t.tenantId).run()
+    expect((await post("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" })).status).toBe(200)
+    expect((await post(`/contacts/senders/${t.sender}`, t.cookie, { senderKind: "reseller_dropship", brandName: "TOKO HIJAB NISA", brandPhone: "081299990000" })).status).toBe(200)
+    const csv = ["Nama Penerima,No HP,Alamat,Kecamatan/Kota,Kode Pos,Isi Paket,Berat (gram)", "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000"].join("\r\n")
+    const made = await post("/bulk", t.cookie, { senderId: t.sender, csv, serviceCode: "JT", codFeeMode: "none", maskPreset: "dropship_toko" })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const id = ((await made.json()) as { data: { id: string } }).data.id
+    for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+    const k = await key(t.cookie, ["shipments:issue"], { dailyIssueCapIdr: 1_000_000 })
+    // Zero balance: the dispatch queued by the commit holds the row instead of racing the assertions.
+    mockSeller.balanceIdr = 0
+    const r = await v1(`/bulk-imports/${id}/commit`, k.token, { method: "POST", body: { prohibited_ack: true }, headers: { "idempotency-key": `c-${id}` } })
+    // Without the gerai's platform settings the object falls back to "masking off" and refuses the preset the counter chose.
+    expect(r.status, await r.clone().text()).toBe(200)
+    expect(((await r.json()) as { data: { created: number } }).data).toEqual({ created: 1 })
+  })
+
   it("cap ledger round 2: a concurrent /issue never releases the active one's reservation; not-found read-back releases so a re-quote is charged anew; a held bulk row pays without a second count (Sol R2 #2/#5/#7)", async () => {
     const { mockFaults } = await import("../../src/mengantar/mock")
     const t = await checkoutGerai("apicapr2")

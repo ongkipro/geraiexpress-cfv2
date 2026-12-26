@@ -105,3 +105,31 @@ No P1 or P2. Reviewer: another model family than the implementer.
 
 Not reviewed by the second family: these three fixes, the later vault steps and the route split of TASK-820 and TASK-821
 (moves, checked by the whole test suite), and TASK-823 (written by the reviewer's family, compared line by line by the implementer).
+
+## 12. `main` after the second wave (`68d5f538`..`12d3db77`): three APPROVE, one CHANGES_REQUIRED
+
+Four read-only lanes on 2026-12-26, each with its diff, by another model family than the implementer. This closes the
+"not reviewed" list of section 11 except TASK-823, which the reviewer's own family wrote.
+
+| Lane | Range | What | Verdict |
+|---|---|---|---|
+| A | `68d5f538..3831acaf` | Vault index split, steps 2 to 5 (moves) | APPROVE, no finding |
+| B | `3831acaf..c209d163` | `app.ts` split into one file per route group, sign-in bundle | APPROVE, two P3 |
+| C | `c209d163..9aa9bc14` | The three fixes of section 11, visual round 7, `Pulihkan` | APPROVE, three P3 |
+| D | `9aa9bc14..12d3db77` | Masuk and Daftar (DEC-326, DEC-327), `geraiexpress.com` (DEC-328) | CHANGES_REQUIRED, three P2, one P3 |
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| D1 | P2 | `?nama=` stayed in the address: a reload put the first name back over an edit and sent step 2 back to step 1; a link could rename a half-filled registration or a rejected application | Fixed (DEC-329): the name leaves the address before the router starts and is read once; a draft on step 2, a hand-typed address and a signed-in applicant keep everything |
+| D2 | P2 | A name with zero-width, control or bidi characters passed step 1 and failed only after the account existed | Fixed: those characters are dropped on arrival; step 1 asks the server's rule for `Nama gerai` and names the allowed characters |
+| D3 | P2 | Brand pages sent no `X-Robots-Tag` outside production and said `noindex` on staging only | Fixed: every environment but production says `noindex` in the page and in the header, on the sitemap too. Older than the reviewed range |
+| D4 | P3 | The browser check that `/simulasi-kasir` calls no API and no MCP was lost with the old hero test | Fixed: asserted again in the simulation test, after a courier is chosen |
+| C1 | P3 | `POST /api/v1/bulk-imports/{id}/commit` checked a counter batch as if masking were off, so a `dropship_toko` batch was refused (from `b5aa4ad7`) | Fixed: the commit passes the gerai's own masking settings, as `/issue` does |
+| C2 | P3 | A second masked batch created INVs although the first one's unissued rows would use the quota, and its rows failed at dispatch | Fixed: the check subtracts the masked parcels of batches still being issued that hold no slot yet; the slot is still taken once per parcel at issue |
+| C3 | P3 | A row that listed district matches offered no search, so a district outside the list needed two edits | Fixed: `Atau cari kecamatan lain` below the list |
+| B1 | P3 | The sandbox routes and the `sandboxTools` hint closed only for `GX_ENV = production`, so an unknown value would open them | Fixed: they open for `local` and `staging` by name. Older than the reviewed range |
+| B2 | P3 | `React.lazy` keeps a failed import, so `Coba lagi` could not load a page again after a network error | Not taken: a missing chunk answers 404 (never the page shell), and every failed chunk load in Chrome, Firefox and Safari gives a message that `CHUNK_ERR_RE` matches, so `Coba lagi` reloads the page. An import error that does not match comes from the module itself, which a second try cannot repair |
+
+Each code fix has a test that fails on the code before it, except B1 (a change of default with no reachable case today;
+the rule has its own unit test). D4 is the restored check itself.
+

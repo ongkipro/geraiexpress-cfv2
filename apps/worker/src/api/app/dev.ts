@@ -3,6 +3,7 @@ import { AppError, fail, ok } from "../../http/envelope"
 import { projectFor } from "../../dto/projection"
 import { resolvePartnerClient } from "../../mengantar/factory"
 import { vaultFor } from "../../do/gerai-vault/stub"
+import { sandboxEnv } from "../../lib/sandbox"
 import { type Route, now, body, vaultErr } from "./context"
 
 export function mountDev(r: Route): void {
@@ -98,7 +99,7 @@ export function mountDev(r: Route): void {
   // Sandbox/local only (DEC-238): Mengantar `POST /order/simulation` moves one of this gerai's issued orders to
   // ON DELIVERY / DELIVERED / RTS (production answers 404, so the route is closed there). Owner only.
   r("POST", "/dev/simulate-status", "app_owner", "role", async (c) => {
-    if (c.env.GX_ENV === "production") return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
+    if (!sandboxEnv(c.env)) return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
     const m = c.get("membership")!
     const b = await body(c)
     const status = String(b.status ?? "")
@@ -111,7 +112,7 @@ export function mountDev(r: Route): void {
   // Non-production with the mock Mengantar only (e2e, TASK-745): Mengantar answers a mock ticket of this gerai; the
   // object resets its 5-minute ticket gate and walks once, so the mirror and `badges.tiket` show `Replied` at once.
   r("POST", "/dev/ticket-reply", "app_member", "role", async (c) => {
-    if (c.env.GX_ENV === "production" || c.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
+    if (!sandboxEnv(c.env) || c.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
     const m = c.get("membership")!
     const b = await body(c)
     const msg = typeof b.message === "string" && b.message.trim() ? b.message.trim().slice(0, 2000) : "Sudah kami teruskan ke kurir, mohon ditunggu."

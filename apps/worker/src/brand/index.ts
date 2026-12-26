@@ -89,6 +89,11 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       ? `${url.protocol}//app.${apex}${url.port ? `:${url.port}` : ""}`
       : `https://app${env.GX_ENV === "staging" ? "-staging" : ""}.${apex}`
 
+  // Only production may be indexed (as the mini-site does): a staging or local copy says so in the page and in a
+  // header, which also covers the sitemap. Production sends no robots header, so header and page cannot disagree.
+  const noindex = env.GX_ENV !== "production"
+  const robots: Record<string, string> = noindex ? { "x-robots-tag": "noindex" } : {}
+
   if (path === "/robots.txt") {
     return new Response(`User-agent: *\nAllow: /\nSitemap: https://${host}/sitemap.xml\n`, {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" },
@@ -101,7 +106,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
       .join("")
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`, {
-      headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
+      headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", ...robots },
     })
   }
 
@@ -121,7 +126,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
     legal,
     body,
     script,
-    noindex: env.GX_ENV === "staging",
+    noindex,
   })
 
   return new Response(html, {
@@ -132,6 +137,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
       "content-security-policy": await brandCsp(html, appOrigin),
+      ...robots,
     },
   })
 }

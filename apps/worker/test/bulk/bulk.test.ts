@@ -357,6 +357,36 @@ describe("Paket Massal", () => {
       expect(printed.map((x) => x.sender)).toEqual(Array(2).fill({ name: "TOKO HIJAB NISA", phone: "081299990000" }))
     })
 
+    it("parcels of a Paket Massal still being issued count against the quota of the next one, once", async () => {
+      const t = await maskingGerai("massalpresetantre", 5)
+      await brand(t)
+      const platform = { maskingEnabled: true, dailyQuota: 5 }
+      const made = async (n: number) => {
+        const res = await create(t, { csv: csvOf(n), maskPreset: "dropship_toko" })
+        expect(res.status, await res.clone().text()).toBe(201)
+        const id = ((await res.json()) as { data: { id: string } }).data.id
+        for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+        return id
+      }
+      const make = (id: string) => t.vault.bulkMaterialize(t.tenantId, id, t.userId, true, null, platform)
+      const invs = (id: string) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT 1 FROM shipments WHERE bulk_batch_id = ?", id).toArray().length)
+      const first = await made(4)
+      const second = await made(4)
+      expect(await make(first)).toMatchObject({ ok: true, value: { created: 4 } })
+      // The first four take their slot only when issued: without them in the count, three of these would fail at dispatch.
+      expect(await make(second)).toMatchObject({ ok: false, error: { status: 422, code: "MASKING_QUOTA_EXCEEDED", message: expect.stringContaining("tersisa 1 setelah dikurangi Paket Massal yang sedang diterbitkan, sedangkan Paket Massal ini berisi 4 baris") } })
+      expect(await invs(second)).toBe(0)
+      expect(await t.vault.bulkDispatch(t.tenantId, first, platform)).toMatchObject({ ok: true, value: { issued: 4 } })
+      // Issued parcels are in today's usage and no longer in the queue.
+      expect(await make(second)).toMatchObject({ ok: false, error: { code: "MASKING_QUOTA_EXCEEDED", message: expect.stringContaining("tersisa 1, sedangkan Paket Massal ini berisi 4 baris") } })
+      const last = await made(1)
+      expect(await make(last)).toMatchObject({ ok: true, value: { created: 1 } })
+      expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Sisa kuota masking hari ini sudah dipakai Paket Massal yang sedang diterbitkan. Ganti ke Standar Gerai untuk melanjutkan." })
+      // The queue never stops its own batch: a slot is claimed per parcel at issue.
+      expect(await t.vault.bulkDispatch(t.tenantId, last, platform)).toMatchObject({ ok: true, value: { issued: 1 } })
+      expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ code: "MASKING_QUOTA_EXCEEDED", message: "Kuota masking hari ini habis. Ganti ke Standar Gerai untuk melanjutkan." })
+    })
+
     it("a preset the batch cannot use is refused before any row exists, with its own reason", async () => {
       const t = await maskingGerai("massalpresettolak", 2)
       expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ status: 422, field_errors: { maskPreset: "Dropship Toko butuh nama toko di data pengirim." } })

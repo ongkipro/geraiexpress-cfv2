@@ -8,6 +8,7 @@ import { Button } from "../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../components/ui/field"
 import { Textarea } from "../../components/ui/textarea"
 import { api, ApiError } from "../../lib/api"
+import { arrivingName, forgetArrivingName, takesArrivingName } from "../../lib/arriving-name"
 import { useFocusInvalid } from "../../lib/focus-invalid"
 import { sanitizePhone } from "../../lib/input"
 import { CheckboxField } from "../../components/admin/page"
@@ -16,6 +17,8 @@ import { AccountStep } from "./akun"
 type Step = 1 | 2 | 3
 
 const isPhone = (v: string) => /^(?:\+?62|0)8\d{8,12}$/.test(v.replace(/[\s\-().]/g, ""))
+/** The server's rule for `Nama gerai` (`validateApplication`), asked at step 1 instead of after the account exists. */
+const NAME_RE = /^[\p{L}\p{N} '\-_.@&]+$/u
 
 /**
  * Browser draft of the gerai and pickup steps (TASK-739): on a phone the owner leaves for the mail app to read the
@@ -39,17 +42,16 @@ interface Draft {
   /** The verified login email, kept only while it differs from the Mengantar email and the applicant has not chosen. */
   loginEmail: string
 }
-function readDraft(): Partial<Draft> {
+function readDraft(signedIn: boolean): Partial<Draft> {
   let draft: Partial<Draft> = {}
   try {
     draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<Draft>
   } catch {
     // No draft (or storage blocked): start empty.
   }
-  // The name painted on the sign at geraiexpress.com arrives as `?nama=` (DEC-328). It was typed last, so it wins over
-  // an older draft, and step 1 opens to show it.
-  const name = new URLSearchParams(window.location.search).get("nama")?.replace(/\s+/g, " ").trim().slice(0, 80)
-  return name && name !== draft.businessName ? { ...draft, step: 1, businessName: name, slug: slugify(name), slugEdited: false } : draft
+  // The name painted on the sign at geraiexpress.com (DEC-328), under the rule of `takesArrivingName` (DEC-329).
+  const name = arrivingName()
+  return name && takesArrivingName(draft, signedIn) ? { ...draft, step: 1, businessName: name, slug: slugify(name), slugEdited: false } : draft
 }
 
 /**
@@ -67,7 +69,9 @@ export function DaftarPage() {
   const navigate = useNavigate()
   const ctx = useRouteContext({ from: "/daftar" })
   const [signedIn, setSignedIn] = useState(ctx.signedIn)
-  const [draft] = useState(readDraft)
+  const [draft] = useState(() => readDraft(ctx.signedIn))
+  // Read once: coming back to this page later in the same tab starts from the draft alone.
+  useEffect(forgetArrivingName, [])
   const [step, setStep] = useState<Step>(draft.step ?? 1)
   const [businessName, setBusinessName] = useState(draft.businessName ?? "")
   const [slug, setSlug] = useState(draft.slug ?? "")
@@ -252,6 +256,7 @@ export function DaftarPage() {
     e.preventDefault()
     const fe: Record<string, string> = {}
     if (businessName.trim().length < 2) fe.businessName = "Nama gerai wajib diisi."
+    else if (!NAME_RE.test(businessName.trim())) fe.businessName = "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &."
     if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(slug.trim())) fe.slug = "Alamat situs gerai 3–30 karakter (huruf kecil, angka, tanda hubung)."
     if (!isPhone(whatsapp)) fe.contactWhatsapp = "Masukkan nomor WhatsApp Indonesia (contoh: 0812xxxxxxxx)."
     if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(sellerEmail.trim())) fe.sellerEmail = "Masukkan alamat email yang valid."
