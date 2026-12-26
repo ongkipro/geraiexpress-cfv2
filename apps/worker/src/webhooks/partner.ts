@@ -4,6 +4,7 @@
 // (BYOK) never arrive here; they keep the per-gerai URL in `ingest.ts`.
 import { emit } from "@gx/telemetry"
 import { vaultFor } from "../do/gerai-vault/stub"
+import { providerEnv } from "../lib/sandbox"
 import { sendAlert } from "../telemetry/alerts"
 import type { WebhookMessage } from "./ingest"
 import { readCappedText, verifySignature } from "./verify"
@@ -21,7 +22,7 @@ export async function handlePartnerWebhook(request: Request, env: Env, now: numb
   if (rawBody === null) return empty(413)
   const timestamp = request.headers.get("x-timestamp")
   const signature = request.headers.get("x-signature")
-  const input = { timestamp, signature, rawBody, environmentHeader: request.headers.get("x-environment"), expect: env.GX_ENV === "production" ? ("production" as const) : ("sandbox" as const) }
+  const input = { timestamp, signature, rawBody, environmentHeader: request.headers.get("x-environment"), expect: providerEnv(env) }
   let v = await verifySignature(secret, input, now)
   // While the secret is being replaced both values are accepted, so no update is lost in between.
   const previous = (env.MENGANTAR_PARTNER_WEBHOOK_SECRET_PREVIOUS ?? "").trim()

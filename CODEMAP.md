@@ -165,7 +165,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/media](apps/worker/src/media): R2 keys `t/<tenant_id>/<purpose>/<uuid>`; reads through short-lived HMAC URLs bound to tenant, key and expiry.
 - [apps/worker/src/email](apps/worker/src/email): transactional email: outbox with leased claims, `mailer.ts` as the only caller of `env.EMAIL.send`; logs only `to_email_hash`.
 - [apps/worker/src/email/templates.ts](apps/worker/src/email/templates.ts): Indonesian subject and text of every email (OTP, password reset, Kasir invitation, application status, security alert).
-- [apps/worker/src/lib](apps/worker/src/lib): geocoding proxy that strips phones, RT/RW and house numbers before forwarding or caching; `sandbox.ts` names the environments that may run the sandbox tools.
+- [apps/worker/src/lib](apps/worker/src/lib): geocoding proxy that strips phones, RT/RW and house numbers before forwarding or caching; `sandbox.ts` names the environments that are sandbox (`sandboxEnv` for the sandbox tools, `providerEnv` for the Mengantar environment; any other value is production).
 
 ### Public sites
 

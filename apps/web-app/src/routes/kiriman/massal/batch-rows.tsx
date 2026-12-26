@@ -113,7 +113,9 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
                 const c = r.candidates.find((x) => x.id === id)
                 if (c) {
                   setArea({ id: c.id, label: c.label, postalCode: null })
-                  set("areaText", c.label.slice(0, 120))
+                  // A match of the list belongs to what the row said: the postal code of a district searched before
+                  // it does not stay behind.
+                  setCells((cur) => ({ ...cur, areaText: c.label.slice(0, 120), postalCode: r.raw.postalCode ?? "" }))
                 }
               }}
               choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}

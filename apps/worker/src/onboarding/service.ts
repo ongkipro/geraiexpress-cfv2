@@ -14,6 +14,7 @@ import { enqueueEmailStatement } from "../email/outbox"
 import { hit } from "../auth/throttle"
 import { hostCache, platformHostOf } from "../host/lookup"
 import { AppError } from "../http/envelope"
+import { providerEnv } from "../lib/sandbox"
 import { isPlatformRefusal, PLATFORM_CODES, resolvePartnerClient } from "../mengantar/factory"
 import { quotaFor } from "../do/partner-quota"
 import { platformPolicy, seedRulesOnApproval, syncDiscountsFromMengantar, verifyTenantDiscountsNow } from "../pricing/rules"
@@ -220,7 +221,7 @@ async function reviewMails(env: Env, a: { applicationId: string; version: number
   const { applicationId, userId, now, origin } = a
   const v = { businessName: a.businessName, slug: a.slug, outlet: { areaLabel: a.areaLabel } }
   const stmts: D1PreparedStatement[] = []
-  const baseAppOrigin = origin ?? (env.GX_ENV === "staging" ? `https://app-staging.${env.PLATFORM_APEX}` : env.GX_ENV === "production" ? `https://app.${env.PLATFORM_APEX}` : `http://app.${env.PLATFORM_APEX}:8787`)
+  const baseAppOrigin = origin ?? (env.GX_ENV === "staging" ? `https://app-staging.${env.PLATFORM_APEX}` : env.GX_ENV === "local" ? `http://app.${env.PLATFORM_APEX}:8787` : `https://app.${env.PLATFORM_APEX}`)
   const baseOwnerOrigin = baseAppOrigin.replace("://app-staging.", "://owner-staging.").replace("://app.", "://owner.")
   const applicant = await env.DB.prepare("SELECT email FROM users WHERE id = ? AND status = 'active'").bind(userId).first<{ email: string }>()
   // An active gerai gets the approval email from `approveApplication` instead of a receipt.
@@ -400,7 +401,7 @@ export async function approveApplication(env: Env, input: { applicationId: strin
       `INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, last_error_code, updated_at)
        SELECT ?1, ?2, 'registration_pending', NULL, ?1, NULL, ?3 WHERE (SELECT decision_nonce FROM tenant_applications WHERE id = ?4) = ?5
        ON CONFLICT(tenant_id) DO NOTHING`,
-    ).bind(a.tenant_id, env.GX_ENV === "production" ? "production" : "sandbox", input.now, a.id, nonce),
+    ).bind(a.tenant_id, providerEnv(env), input.now, a.id, nonce),
     // TASK-207 / DEC-258: every active service starts at the courier target default (25% regulars, 10% pos), `Belum diterapkan`.
     seedRulesOnApproval(env, { tenantId: a.tenant_id, applicationId: a.id, nonce, now: input.now, defaultBps: policy.defaultBps }),
   ])
@@ -453,7 +454,7 @@ async function mirror(env: Env, tenantId: string, state: OnboardingState, seller
     `INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, last_error_code, updated_at) VALUES (?1, ?2, ?3, ?4, ?1, ?5, ?6)
      ON CONFLICT(tenant_id) DO UPDATE SET onboarding_state = excluded.onboarding_state, seller_id = COALESCE(excluded.seller_id, tenant_onboarding.seller_id), last_error_code = excluded.last_error_code, updated_at = excluded.updated_at`,
   )
-    .bind(tenantId, env.GX_ENV === "production" ? "production" : "sandbox", state, sellerId, code, now)
+    .bind(tenantId, providerEnv(env), state, sellerId, code, now)
     .run()
 }
 
@@ -547,7 +548,7 @@ async function doProvision(env: Env, input: SellerInput): Promise<{ state: Onboa
     .run()
   const hasOutlet = await vault.defaultOutlet(input.tenantId)
   if (hasOutlet.ok && !hasOutlet.value) await vault.upsertDefaultOutlet(input.tenantId, { name: input.outlet.name, whatsapp: input.contactWhatsapp ?? null, picName: input.outlet.picName, picPhone: input.outlet.picPhone, areaId: input.outlet.areaId, areaLabel: input.outlet.areaLabel, street: input.outlet.streetAddress, postalCode: input.outlet.postalCode ?? null, latitude: input.outlet.latitude ?? null, longitude: input.outlet.longitude ?? null }, input.now)
-  const environment = env.GX_ENV === "production" ? "production" : "sandbox"
+  const environment = providerEnv(env)
   const record = async (state: OnboardingState, extra: { sellerId?: string | null; apiKey?: string | null } = {}, code: string | null = null) => {
     const r = await vault.recordOnboarding(input.tenantId, { environment, state, externalUserId: input.tenantId, ...extra })
     if (!r.ok) throw new AppError(500, "TENANT_NOT_READY", "Penyimpanan gerai belum siap.")
@@ -616,7 +617,7 @@ async function doProvision(env: Env, input: SellerInput): Promise<{ state: Onboa
 async function doReconcile(env: Env, tenantId: string, now: number): Promise<{ state: OnboardingState; code?: string }> {
   const client = await resolvePartnerClient(env)
   const vault = vaultFor(env, tenantId)
-  const environment = env.GX_ENV === "production" ? "production" : "sandbox"
+  const environment = providerEnv(env)
   const record = async (state: OnboardingState, extra: { sellerId?: string | null; apiKey?: string | null }, code: string | null) => {
     const r = await vault.recordOnboarding(tenantId, { environment, state, externalUserId: tenantId, ...extra })
     if (!r.ok) throw new AppError(500, "TENANT_NOT_READY", "Penyimpanan gerai belum siap.")
@@ -680,7 +681,7 @@ async function doConnectByok(env: Env, tenantId: string, apiKey: string, now: nu
   const key = apiKey.trim()
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new AppError(422, "INVALID_KEY", "Format API key Mengantar tidak valid.", { apiKey: "Salin dari Mengantar › Pengaturan › Integrasi, tab API Key." })
   const vault = vaultFor(env, tenantId)
-  const environment = env.GX_ENV === "production" ? "production" : "sandbox"
+  const environment = providerEnv(env)
   // ADR-0003: a BYOK account is not a Partner seller of ours — no sellerId, no externalUserId (never reconciled
   // through `sellers/list`). A Partner-connected gerai keeps its Partner key (no overwrite).
   const cur = await vault.connectionView(tenantId)

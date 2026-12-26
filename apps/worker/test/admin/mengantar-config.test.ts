@@ -100,6 +100,13 @@ describe("Super Admin Mengantar Partner API config & registration notifications"
     expect(((await throttled.json()) as { error: { code: string } }).error.code).toBe("RATE_LIMITED")
   }, 30_000)
 
+  it("asks for the relay everywhere but local and staging, an environment without a known name included (TASK-834)", async () => {
+    const as = (GX_ENV: string, PARTNER_TRANSPORT: string) => loadMengantarConfig({ ...env, GX_ENV, PARTNER_TRANSPORT } as unknown as typeof env, { bypassCache: true })
+    for (const name of ["production", "preview", ""]) await expect(as(name, "direct"), name).rejects.toThrow("PARTNER_TRANSPORT=relay")
+    for (const name of ["local", "staging"]) expect((await as(name, "direct")).transport, name).toBe("direct")
+    await expect(as("preview", "relay")).resolves.toBeTruthy()
+  })
+
   it("enqueues both applicant confirmation and Super Admin notification emails on new outlet registration", async () => {
     await adminSession()
     const beforeSub = (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'application_submitted'").first<{ n: number }>())!.n

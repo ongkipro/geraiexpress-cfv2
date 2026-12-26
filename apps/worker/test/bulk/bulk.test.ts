@@ -387,6 +387,35 @@ describe("Paket Massal", () => {
       expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ code: "MASKING_QUOTA_EXCEEDED", message: "Kuota masking hari ini habis. Ganti ke Standar Gerai untuk melanjutkan." })
     })
 
+    it("a parcel whose price ran out while its batch waited holds no place in the quota until it is priced again", async () => {
+      const t = await maskingGerai("massalpresetbasiantre", 5)
+      await brand(t)
+      const platform = { maskingEnabled: true, dailyQuota: 5 }
+      const made = async (n: number) => {
+        const res = await create(t, { csv: csvOf(n), maskPreset: "dropship_toko" })
+        expect(res.status, await res.clone().text()).toBe(201)
+        const id = ((await res.json()) as { data: { id: string } }).data.id
+        for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+        return id
+      }
+      const make = (id: string) => t.vault.bulkMaterialize(t.tenantId, id, t.userId, true, null, platform)
+      const first = await made(4)
+      const second = await made(4)
+      expect(await make(first)).toMatchObject({ ok: true, value: { created: 4 } })
+      expect(await make(second)).toMatchObject({ ok: false, error: { code: "MASKING_QUOTA_EXCEEDED" } })
+      // The first batch never reached Mengantar (a refused key, a suspended gerai) and its prices ran out: as they stand
+      // its parcels end in `QUOTE_EXPIRED`, never in a slot.
+      const pricesEnd = (at: number, parcels = -1) =>
+        runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = ? WHERE shipment_slug IN (SELECT slug FROM shipments WHERE bulk_batch_id = ? ORDER BY slug LIMIT ?)", at, first, parcels))
+      await pricesEnd(Date.now() - 1)
+      expect(await make(second)).toMatchObject({ ok: true, value: { created: 4 } })
+      // One of them is priced again while still unattempted: it is back in the queue, ahead of the next batch.
+      await pricesEnd(Date.now() + 30 * 60_000, 1)
+      expect(await refusal(await create(t, { csv: csvOf(1), maskPreset: "dropship_toko" }))).toMatchObject({ status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Sisa kuota masking hari ini sudah dipakai Paket Massal yang sedang diterbitkan. Ganti ke Standar Gerai untuk melanjutkan." })
+      await pricesEnd(Date.now() - 1)
+      expect((await create(t, { csv: csvOf(1), maskPreset: "dropship_toko" })).status).toBe(201)
+    })
+
     it("a preset the batch cannot use is refused before any row exists, with its own reason", async () => {
       const t = await maskingGerai("massalpresettolak", 2)
       expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ status: 422, field_errors: { maskPreset: "Dropship Toko butuh nama toko di data pengirim." } })

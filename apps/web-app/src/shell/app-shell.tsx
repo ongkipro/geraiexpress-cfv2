@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useSidebar } from "../components/ui/sidebar"
 import { api } from "../lib/api"
 import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspace"
-import { LinkButton } from "../components/admin/link-button"
+import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
@@ -415,9 +415,10 @@ export function AppShell() {
             <span className="mx-1.5 text-slate-400">·</span>
             <span className="text-xs text-slate-700 sm:text-sm">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
           </div>
-          <LinkButton variant="outline" size="sm" to="/daftar" className="shrink-0 bg-white">
+          {/* A page load, not a route change: Daftar ends the demo session, and nothing read as the demo stays in memory. */}
+          <AnchorButton variant="outline" size="sm" href="/daftar" className="shrink-0 bg-white">
             Daftar Gerai Gratis
-          </LinkButton>
+          </AnchorButton>
         </div>
       ) : null}
       {w.hints.mengantarSetup === "byok" && path === "/" ? (

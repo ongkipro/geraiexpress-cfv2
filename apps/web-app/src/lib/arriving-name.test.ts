@@ -13,6 +13,24 @@ describe("the gerai name that arrives from the sign (DEC-329)", () => {
     expect(cleanName("Warung Bu Sri & Anak")).toBe("Warung Bu Sri & Anak")
     expect(cleanName(`${"a".repeat(79)} b`)).toBe("a".repeat(79))
   })
+  it("leaves nothing unseen that the name rule would refuse", () => {
+    // The rule of step 1 and of the server: letters, digits, space and ' - _ . @ &.
+    const rule = /^[\p{L}\p{N} '\-_.@&]+$/u
+    // A variation selector, a combining grapheme joiner, an unassigned tag character and a Hangul filler.
+    for (const unseen of ["\ufe0f", "\u034f", "\u{e0000}", "\u3164"]) {
+      expect(cleanName(`Toko${unseen} Berkah`)).toBe("Toko Berkah")
+      expect(cleanName(`${unseen}Toko`)).toBe("Toko")
+    }
+    // A letter typed as `e` plus a separate accent is the letter `é` the rule accepts.
+    expect(cleanName("Cafe\u0301 Kita")).toBe("Caf\u00e9 Kita")
+    expect(rule.test(cleanName("Cafe\u0301 Kita"))).toBe(true)
+    // The limit of 80 falls inside a character of two units: no half of it stays.
+    const cut = cleanName(`${"a".repeat(79)}\u{10400}`)
+    expect(cut).toBe("a".repeat(79))
+    expect(rule.test(cut)).toBe(true)
+    expect(cleanName(`${"a".repeat(78)}\u{10400}b`)).toBe(`${"a".repeat(78)}\u{10400}`)
+    expect(cleanName("Toko\ud800Jaya")).toBe("TokoJaya")
+  })
   it("takes `nama` out of the registration address and leaves the rest of it", () => {
     expect(parseArrivingName("/daftar", "?nama=Berkah+Jaya", "")).toEqual({ name: "Berkah Jaya", url: "/daftar" })
     expect(parseArrivingName("/daftar/", "?utm_source=wa&nama=Berkah%20Jaya%E2%80%8B&x=1", "#a")).toEqual({ name: "Berkah Jaya", url: "/daftar/?utm_source=wa&x=1#a" })

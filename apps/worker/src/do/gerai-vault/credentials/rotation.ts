@@ -13,6 +13,7 @@ import { sha256Hex } from "../../../crypto"
 import { sendAlert } from "../../../telemetry/alerts"
 import { AppError } from "../../../http/envelope"
 import { alertRestricted, resolvePartnerClient } from "../../../mengantar/factory"
+import { providerEnv } from "../../../lib/sandbox"
 import type { PartnerClient } from "@gx/mengantar-sdk"
 import { quotaFor } from "../../partner-quota"
 import { vaultFor } from "../stub"
@@ -46,7 +47,7 @@ async function markRestricted(
   now: number,
   expect: { sellerId: string | null; keyVersion: number },
 ): Promise<"written" | "stale"> {
-  const environment = env.GX_ENV === "production" ? "production" : "sandbox"
+  const environment = providerEnv(env)
   // Authoritative tenant DO must persist the restriction before we report `restricted` (TASK-707 Sol P2).
   const vault = vaultFor(env, tenantId)
   const doRes = await vault.recordOnboarding(tenantId, { environment, state: "provider_restricted", sellerId, expect })
