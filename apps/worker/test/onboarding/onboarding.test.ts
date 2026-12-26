@@ -51,9 +51,17 @@ describe("outlet application (PR-01)", () => {
       expect([r.status, r.body.error?.code, r.body.error?.message, r.body.error?.field_errors], JSON.stringify(businessName)).toEqual([422, "INVALID_FIELD", message, { businessName: message }])
     }
     // The outlet is what Profil shows as `Nama gerai`: the same rule, whoever sends it apart from the gerai name.
-    for (const name of ["<b>Cabang</b>", "\u3164\u3164", "Cabang, Dago"]) {
+    for (const [name, message] of [
+      ["<b>Cabang</b>", chars],
+      ["\u3164\u3164", chars],
+      ["Cabang, Dago", chars],
+      // Sent empty it is not the gerai name instead, and it needs what the gerai name needs.
+      ["", "Nama gerai wajib diisi."],
+      ["A", "Nama gerai minimal 2 karakter."],
+      ["...", "Nama gerai harus memuat huruf atau angka."],
+    ] as const) {
       const r = await send({ outlet: { ...base.outlet, name } })
-      expect([r.status, r.body.error?.field_errors], JSON.stringify(name)).toEqual([422, { outletName: chars }])
+      expect([r.status, r.body.error?.field_errors], JSON.stringify(name)).toEqual([422, { outletName: message }])
     }
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE slug = 'namaaturan'").first()).toEqual({ n: 0 })
     // A gap of any kind is one space and a letter with a separate accent is the one letter, in both names.

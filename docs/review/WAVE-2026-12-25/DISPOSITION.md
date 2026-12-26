@@ -204,3 +204,20 @@ CHANGES_REQUIRED for the test tools:
 | 3 | P3 | One flush in the contacts test could join a running one and miss a newer row | Fixed: it asks until no due row waits |
 
 The three fixes were not reviewed again.
+
+## 14. One rule for the gerai name (`01c42341..20e82148`, TASK-835, DEC-332): APPROVE
+
+Reviewer: another model family than the implementer (Gemini 4 Neon XHigh), read only, 2026-12-26. No P1 or P2. Five P3:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| Y1 | P3 | Older than the diff: Pengaturan › Profil writes the gerai name to D1 after the gerai's storage, in no fixed order, so of two saves at once the older name could stay in D1 (workspace header, console, emails, the name a registration retry sends) while the storage held the newer one | Fixed: the save reads the storage back after its write to D1 and writes again until both hold one name (five turns at most); its answer carries the name that is stored. A test holds one save at its D1 write while a second one runs to its end |
+| Y2 | P3 | The test of a refused save compared the names only, not the status or the other fields of the form | Fixed: 422 is asserted and the outlet row (name, hours, street, postal code) is compared before and after |
+| Y3 | P3 | The test over every code point skipped lone surrogates and would have passed a rule that dropped an unseen character without a word | Fixed: surrogates are read, and an unseen character must be refused unless it is a gap (inside a name) or what `trim()` takes (at an end) |
+| Y4 | P3 | The outlet name was tested for characters only | Fixed: empty, one character, and no letter or digit are asserted for it too |
+| Y5 | P3 | Documents said a name stored before the rule is not rewritten; one the rule accepts is stored the way the rule reads it at the next save | Fixed in DEC-332, `TASKS.md` and spec 01: only a stored name the rule refuses is kept as it is |
+
+The reviewer also named the names registration took before and refuses now. Kept on purpose and listed in DEC-332: a
+Hangul filler, a single character, no letter or digit, a letter that Unicode keeps as a letter and a mark once composed,
+and compatibility ideographs that pass 80 units once composed. One class is taken back: a byte-order mark at either end
+was refused by the first version of the rule; `trim()` takes it off again, as registration always did.

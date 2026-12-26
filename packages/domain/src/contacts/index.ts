@@ -41,11 +41,11 @@ export const GERAI_NAME_CHARS = "Gunakan huruf, angka, spasi, dan tanda ' - _ . 
  * fillers, which Unicode files under letters) is no letter here. The name is read after a gap of any kind became one
  * space, a curly apostrophe (what a phone keyboard types for `'`) became the straight one and a letter and its separate
  * accent became the one letter, so one name typed on two keyboards stays one name. A character that shows nothing and
- * is no gap (zero-width, byte-order mark, bidi mark) is refused wherever it stands, never dropped: `trim()` would take
- * a byte-order mark off the ends, so only the spaces are taken off.
+ * is no gap (zero-width, bidi mark, a byte-order mark inside the name) is refused, never dropped. The one exception is
+ * as old as the registration form: `trim()` counts a byte-order mark as whitespace and takes it off the ends.
  */
 export function geraiName(raw: unknown): { ok: true; name: string } | { ok: false; message: string } {
-  const s = typeof raw === "string" ? raw.replace(/[\p{Zs}\t\n\v\f\r\u2028\u2029]+/gu, " ").replace(/^ | $/g, "").replace(/[\u2018\u2019\u02bc]/g, "'").normalize("NFC") : ""
+  const s = typeof raw === "string" ? raw.replace(/[\p{Zs}\t\n\v\f\r\u2028\u2029]+/gu, " ").trim().replace(/[\u2018\u2019\u02bc]/g, "'").normalize("NFC") : ""
   if (!s) return { ok: false, message: "Nama gerai wajib diisi." }
   if (s.length < 2) return { ok: false, message: "Nama gerai minimal 2 karakter." }
   if (s.length > 80) return { ok: false, message: "Nama gerai maksimal 80 karakter." }

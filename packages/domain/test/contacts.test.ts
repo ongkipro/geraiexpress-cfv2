@@ -30,6 +30,8 @@ describe("contacts", () => {
     // A phone keyboard types a curly apostrophe for the straight one the rule names.
     for (const typed of ["D\u2019Jaya", "D\u2018Jaya", "D\u02bcJaya"]) expect(geraiName(typed)).toEqual({ ok: true, name: "D'Jaya" })
     expect(geraiName("x".repeat(80))).toMatchObject({ ok: true })
+    // What `trim()` always took off the ends still goes: a byte-order mark there is whitespace to JavaScript.
+    for (const typed of ["\ufeffToko Berkah", "Toko Berkah\ufeff", " \ufeff Toko Berkah \ufeff "]) expect(geraiName(typed)).toEqual({ ok: true, name: "Toko Berkah" })
     for (const [bad, message] of [
       ["", "Nama gerai wajib diisi."],
       ["   ", "Nama gerai wajib diisi."],
@@ -49,26 +51,30 @@ describe("contacts", () => {
       // Nothing to see and no gap either: refused, never turned into a space and never dropped without a word.
       ["Toko\u200bBerkah", GERAI_NAME_CHARS],
       ["Toko\ufeffBerkah", GERAI_NAME_CHARS],
-      ["\ufeffToko Berkah", GERAI_NAME_CHARS],
-      ["Toko Berkah\ufeff", GERAI_NAME_CHARS],
+      ["Toko \ufeff Berkah", GERAI_NAME_CHARS],
       ["Toko\u202eBerkah", GERAI_NAME_CHARS],
+      ["\u200bToko Berkah", GERAI_NAME_CHARS],
+      ["Toko Berkah\u200b", GERAI_NAME_CHARS],
       ["...", "Nama gerai harus memuat huruf atau angka."],
       ["@ & -", "Nama gerai harus memuat huruf atau angka."],
     ] as const) expect(geraiName(bad), JSON.stringify(bad)).toEqual({ ok: false, message })
   })
   it("no character that shows nothing is kept in a gerai name, whatever Unicode files it under", () => {
     const unseen = /[\p{Default_Ignorable_Code_Point}\p{C}\p{Zl}\p{Zp}]/u
-    const kept: string[] = []
+    // A gap becomes a space inside a name and goes at its ends; there `trim()` takes a byte-order mark too.
+    const gap = /[\t\n\v\f\r\u2028\u2029]/
+    const wrong: string[] = []
     let read = 0
     for (let cp = 0; cp <= 0x10ffff; cp++) {
-      if (cp >= 0xd800 && cp <= 0xdfff) continue
       const ch = String.fromCodePoint(cp)
       if (!unseen.test(ch)) continue
       read++
-      // Inside a name and at either end: what is a gap (tab, line break) may end as a space or go, nothing else stays.
-      for (const r of [geraiName(`Ab${ch}cd`), geraiName(`${ch}Abcd`), geraiName(`Abcd${ch}`)]) if (r.ok && unseen.test(r.name)) kept.push(cp.toString(16))
+      const [inside, first, last] = [geraiName(`Ab${ch}cd`), geraiName(`${ch}Abcd`), geraiName(`Abcd${ch}`)]
+      // Never kept, and never dropped or turned into a space without being a gap: every other one is refused.
+      if (inside.ok && !(gap.test(ch) && inside.name === "Ab cd")) wrong.push(`${cp.toString(16)} inside`)
+      for (const end of [first, last]) if (end.ok && !((gap.test(ch) || cp === 0xfeff) && end.name === "Abcd")) wrong.push(`${cp.toString(16)} at an end`)
     }
     expect(read).toBeGreaterThan(100_000)
-    expect(kept).toEqual([])
+    expect(wrong).toEqual([])
   })
 })

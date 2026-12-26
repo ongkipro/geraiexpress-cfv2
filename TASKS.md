@@ -202,8 +202,12 @@ From three audits of the day (features, worker structure, supporting systems).
   markup or a link, so Profil saved names registration refuses. One function now reads all three (`geraiName`,
   `@gx/domain/contacts`): 2 to 80 characters of that list with at least one letter or digit; the four Hangul fillers,
   which Unicode files under letters and which show nothing, are no letters; a gap of any kind is one space, a curly
-  apostrophe the straight one, a letter and its separate accent the one letter. A name stored before the rule is kept
-  while Profil sends it back unchanged and meets the rule once it is changed.
+  apostrophe the straight one, a letter and its separate accent the one letter. A stored name that the rule refuses is
+  kept while Profil sends it back exactly as stored and meets the rule once it is changed. **Independent review:
+  APPROVE**, no P1 or P2, five P3, all fixed (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §14): the copy of the name
+  in D1 is read back against the gerai's storage, so two saves at once cannot leave the older name there; three tests
+  assert more (the status and the other fields of a refused save, lone surrogates and a silent drop, the outlet
+  name without a letter); the documents say which stored names are kept as they are.
 
 ## Agent-ready
 
