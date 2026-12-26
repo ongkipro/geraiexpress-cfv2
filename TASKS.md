@@ -184,9 +184,14 @@ From three audits of the day (features, worker structure, supporting systems).
   because the demo is a member of an active gerai. Daftar opened with the demo session now ends it and starts the wizard signed
   out, with the name from the sign when there is one; `GET /auth/me` says `demo`; the banner link loads the page.
 - **TASK-834 (an environment without a known name is never sandbox, R3; DEC-331; finding V6 of §12.1):** the relay rule, the
-  environment a partner webhook must name and the environment stamped on a connection (approval, registration, BYOK,
+  environment a partner webhook is held to and the environment stamped on a connection (approval, registration, BYOK,
   restriction, demo seed) read `GX_ENV === "production"` and treated every other value as sandbox. One reading now,
   `providerEnv` (`lib/sandbox.ts`): sandbox for `local` and `staging` by name. Same behaviour for the three known values.
+- **Answers to the review of TASK-832 to TASK-834 (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §12.2, W1 to W7):** the
+  router's read-ahead of Daftar ends no demo session; the masking queue is counted only when a quota has room left; a
+  listed district match brings its own postal code; the name clean-up composes a letter and its accent after it drops
+  what nobody sees; the console shows an unknown `GX_ENV` as production (`envName`); the relay test reads the transport;
+  the demo seed stamps the same environment in the gerai's storage as in the control plane.
 
 ## Agent-ready
 
@@ -199,6 +204,12 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
   export of 2026-12-26.
+- **TASK-835 (one rule for the gerai name, R3) — OPEN:** registration accepts letters, digits, space and `' - _ . @ &`
+  up to 80 (`onboarding/service.ts`, `routes/daftar/page.tsx`), while Pengaturan › Profil takes any text of 3 to 80
+  characters (`settings/index.ts` `parseProfile`), so a name can be saved there that registration refuses. The letter
+  class also admits the four Hangul fillers, which show nothing (U+115F, U+1160, U+3164, U+FFA0). Done when: one shared
+  rule is used by both, a name made only of letters that show nothing is refused, and a name already stored that the
+  rule refuses still loads and can be corrected (count such names first, read only).
 - **Structure backlog, no user effect:** tenant-side retention.
 
 ### Owner decisions (do not build before an answer)

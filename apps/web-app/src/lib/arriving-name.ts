@@ -13,9 +13,11 @@ let arriving = ""
 export function cleanName(raw: string): string {
   return (
     raw
-      .normalize("NFC")
+      // Whitespace first, so a line break stays a word break; then what nobody can see; only then are a letter and
+      // its accent put together, or an unseen character between the two would keep them apart.
       .replace(/\s+/g, " ")
-      .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+      .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cs}]/gu, "")
+      .normalize("NFC")
       .replace(/ {2,}/g, " ")
       .trim()
       .slice(0, 80)

@@ -93,6 +93,25 @@ test("Mode Demo: Daftar Gerai Gratis dan nama dari papan membuka pendaftaran, se
   await expect(step).toHaveText("1 · Gerai")
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Toko Papan")
   await signedOut()
+  // A link to Daftar that is only pointed at or focused is not followed: the router reads the page ahead of the
+  // visit (preload on intent), and reading ahead ends no session. Following the link does.
+  await signIn()
+  await page.goto(`${APP}/masuk`)
+  const logouts: string[] = []
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/app/auth/logout") logouts.push(r.method())
+  })
+  const daftar = page.getByRole("link", { name: "Daftar Sekarang" })
+  await daftar.focus()
+  await daftar.hover()
+  await page.waitForLoadState("networkidle")
+  expect(logouts).toEqual([])
+  expect((await context.request.get(`${APP}/api/app/auth/me`)).status()).toBe(200)
+  await daftar.click()
+  await expect(page).toHaveURL(`${APP}/daftar`)
+  await expect(step).toHaveText("1 · Gerai")
+  await signedOut()
+  expect(logouts).toEqual(["POST"])
 })
 
 // Approvals need ≥ 768 px (visual 07 §2); the applicant side runs at every width.

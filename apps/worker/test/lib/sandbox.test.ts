@@ -2,13 +2,21 @@
 // environments: a new, misspelled or missing `GX_ENV` closes them. The Mengantar environment of a deployment follows
 // the same list, so that value is held to the production rules (TASK-834).
 import { describe, expect, it } from "vitest"
-import { providerEnv, sandboxEnv } from "../../src/lib/sandbox"
+import { envName, providerEnv, sandboxEnv } from "../../src/lib/sandbox"
 
 describe("sandboxEnv", () => {
   it("is true for local and staging only", () => {
     expect(["local", "staging"].map((GX_ENV) => sandboxEnv({ GX_ENV }))).toEqual([true, true])
     expect(["production", "Production", "preview", "prod", ""].map((GX_ENV) => sandboxEnv({ GX_ENV }))).toEqual([false, false, false, false, false])
     expect(sandboxEnv({})).toBe(false)
+  })
+})
+
+describe("envName", () => {
+  it("shows an environment without a known name as what it is held to, never as local", () => {
+    expect(["local", "staging", "production"].map((GX_ENV) => envName({ GX_ENV }))).toEqual(["local", "staging", "production"])
+    expect(["Production", "preview", "prod", "Local", ""].map((GX_ENV) => envName({ GX_ENV }))).toEqual(Array(5).fill("production"))
+    expect(envName({})).toBe("production")
   })
 })
 

@@ -2260,10 +2260,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** Idempotently populates the isolated demo tenant with synthetic 45-day operational data. */
-  async seedDemo(tenantId: string, actorId: string, now: number): Promise<VaultResult<{ shipments: SeededShipmentIndexRow[]; senders: number; recipients: number }>> {
+  async seedDemo(tenantId: string, actorId: string, now: number, environment: "sandbox" | "production"): Promise<VaultResult<{ shipments: SeededShipmentIndexRow[]; senders: number; recipients: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const result = await seedDemoVault(this.ctx.storage.sql, this.env, tenantId, actorId, now)
+    const result = await seedDemoVault(this.ctx.storage.sql, this.env, tenantId, actorId, now, environment)
     return { ok: true, value: result }
   }
 }

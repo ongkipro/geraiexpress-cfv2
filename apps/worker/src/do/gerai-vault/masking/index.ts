@@ -73,16 +73,18 @@ export type PresetCheck = { ok: true } | { ok: false; status: number; code: stri
 
 /**
  * Whether `parcels` more sends may use the preset now: offered by the gerai and, when sender-masked, within today's
- * quota. `queued` are parcels that will take a slot before these (a Paket Massal already being issued). Counts nothing.
+ * quota. `ahead` counts the parcels that will take a slot before these (a Paket Massal already being issued); it reads
+ * every waiting row, so it is asked only when a quota has room left to measure them against. Counts nothing.
  */
-export function checkPreset(sql: SqlStorage, platform: Platform, preset: MaskPreset, senderIsReseller: boolean, parcels: number, now: number, queued = 0): PresetCheck {
+export function checkPreset(sql: SqlStorage, platform: Platform, preset: MaskPreset, senderIsReseller: boolean, parcels: number, now: number, ahead: () => number = () => 0): PresetCheck {
   const s = readSettings(sql, platform)
   if (!offeredPresets(s).includes(preset)) return { ok: false, status: 422, code: "MASKING_NOT_OFFERED", message: "Preset label ini tidak aktif di gerai. Pilih Standar Gerai." }
   if (!isSenderMasked(preset, senderIsReseller)) return { ok: true }
   if (platform.dailyQuota !== null) {
     const unused = platform.dailyQuota - usedToday(sql, now)
-    const left = unused - queued
     if (unused <= 0) return { ok: false, status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Kuota masking hari ini habis. Ganti ke Standar Gerai untuk melanjutkan." }
+    const queued = ahead()
+    const left = unused - queued
     if (left <= 0) return { ok: false, status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Sisa kuota masking hari ini sudah dipakai Paket Massal yang sedang diterbitkan. Ganti ke Standar Gerai untuk melanjutkan." }
     if (parcels > left) return { ok: false, status: 422, code: "MASKING_QUOTA_EXCEEDED", message: `Kuota masking hari ini tersisa ${left}${queued > 0 ? " setelah dikurangi Paket Massal yang sedang diterbitkan" : ""}, sedangkan Paket Massal ini berisi ${parcels} baris. Kurangi barisnya atau pilih Standar Gerai.` }
   }

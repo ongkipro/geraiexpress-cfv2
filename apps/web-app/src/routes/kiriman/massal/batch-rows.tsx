@@ -112,10 +112,12 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
               onValueChange={(id) => {
                 const c = r.candidates.find((x) => x.id === id)
                 if (c) {
-                  setArea({ id: c.id, label: c.label, postalCode: null })
-                  // A match of the list belongs to what the row said: the postal code of a district searched before
-                  // it does not stay behind.
-                  setCells((cur) => ({ ...cur, areaText: c.label.slice(0, 120), postalCode: r.raw.postalCode ?? "" }))
+                  // A match brings its own postal code, as a searched district does: neither the code of a district
+                  // searched before it nor a code of the file that fits no match stays behind. A match stored without
+                  // one keeps what the row said.
+                  const postalCode = c.postalCode ?? r.raw.postalCode ?? ""
+                  setArea({ id: c.id, label: c.label, postalCode: postalCode || null })
+                  setCells((cur) => ({ ...cur, areaText: c.label.slice(0, 120), postalCode }))
                 }
               }}
               choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}

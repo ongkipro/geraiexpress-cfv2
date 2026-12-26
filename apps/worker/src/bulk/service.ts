@@ -96,7 +96,7 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
     if (!area) {
       const m = await matchArea(env, r.area_text ?? "", r.postal_code)
       if (!m.ok) {
-        if (!(await apply(r, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label })) }))) return stopped()
+        if (!(await apply(r, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label, postalCode: c.postalCode })) }))) return stopped()
         continue
       }
       area = m.area

@@ -5,6 +5,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { createSession } from "../../src/auth/session"
+import { checkPreset } from "../../src/do/gerai-vault/masking"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
 import { APP, OWNER_PASSWORD, appGet, appPost } from "../webhooks/helpers"
@@ -155,6 +156,27 @@ describe("issue with a masked preset", () => {
     // Recipient privacy on a WALK-IN sender is never capped… but this sender is a reseller → still capped.
     await appPost(`/shipments/${b}/parties`, t.cookie, { maskPreset: "standar_gerai" })
     expect((await post(`/shipments/${b}/dispatch`, t.cookie, {})).status).toBe(200)
+  })
+
+  it("the parcels ahead in the queue are counted only when a quota has room left to measure them against", async () => {
+    const t = await checkoutGerai("maskantre")
+    await platform(t.tenantId, 1, 5)
+    await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => {
+      const sql = s.storage.sql
+      const now = Date.now()
+      let asked = 0
+      const ahead = () => (asked++, 3)
+      // Not sender-masked, no quota, a quota already used up: nothing to measure, so the queue is not read.
+      expect(checkPreset(sql, { maskingEnabled: true, dailyQuota: 5 }, "standar_gerai", false, 1, now, ahead)).toEqual({ ok: true })
+      expect(checkPreset(sql, { maskingEnabled: true, dailyQuota: null }, "dropship_toko", false, 9, now, ahead)).toEqual({ ok: true })
+      expect(checkPreset(sql, { maskingEnabled: true, dailyQuota: 0 }, "dropship_toko", false, 1, now, ahead)).toMatchObject({ ok: false, code: "MASKING_QUOTA_EXCEEDED" })
+      expect(asked).toBe(0)
+      // A quota of 5 with 3 ahead leaves 2.
+      expect(checkPreset(sql, { maskingEnabled: true, dailyQuota: 5 }, "dropship_toko", false, 2, now, ahead)).toEqual({ ok: true })
+      expect(checkPreset(sql, { maskingEnabled: true, dailyQuota: 5 }, "dropship_toko", false, 3, now, ahead)).toMatchObject({ ok: false, code: "MASKING_QUOTA_EXCEEDED", message: expect.stringContaining("tersisa 2 setelah dikurangi Paket Massal yang sedang diterbitkan") })
+      expect(asked).toBe(2)
+    })
   })
 
   it("preset not offered → 422; masked send needs a verified WhatsApp; Dropship needs a brand", async () => {

@@ -310,7 +310,11 @@ const daftarRoute = createRoute({
   // ends with the (corrected) application. A member of an active gerai (owner or Kasir) goes to the workspace; one whose
   // gerai is under review or suspended has nothing to fill in: the page sends them to `/daftar/status` once it has read
   // the application (the same read that prefills a rejected one).
-  beforeLoad: async () => {
+  beforeLoad: async ({ preload }) => {
+    // The router also runs this ahead of a visit, when a pointer, a finger or the keyboard rests on a link to this
+    // page (`defaultPreload: "intent"`). Reading ahead ends no session and drops no name: it only fetches the page,
+    // and what it returns is thrown away, because the visit itself asks again.
+    if (preload) return { signedIn: false }
     let me = await api<Me>("/auth/me").catch(() => null)
     // The public demo is nobody's gerai: whoever opens Daftar from it wants a gerai of their own, so the demo session
     // ends here and the wizard starts signed out (TASK-833). If ending it fails, the demo workspace stays, as for any member.

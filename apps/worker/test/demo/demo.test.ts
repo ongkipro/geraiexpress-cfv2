@@ -298,8 +298,12 @@ describe("Demo Account", () => {
       expect(res.status).toBe(201)
       return (await env.DB.prepare("SELECT environment FROM tenant_onboarding WHERE tenant_id = 'demo-tenant-001'").first<{ environment: string }>())?.environment
     }
+    // The gerai's own storage says the same as the control plane, as for every other gerai.
+    const inVault = () => runInDurableObject(vaultFor(env, "demo-tenant-001"), (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ environment: string }>("SELECT environment FROM mengantar_connections").one().environment)
     expect(await seedAs("staging")).toBe("sandbox")
+    expect(await inVault()).toBe("sandbox")
     expect(await seedAs("preview")).toBe("production")
+    expect(await inVault()).toBe("production")
 
     // 3. Seeder refuses 409 DEMO_SLUG_CONFLICT if slug 'demo' belongs to another tenant.
     await env.DB.prepare("UPDATE tenants SET slug = 'demo-prev' WHERE id = 'demo-tenant-001'").run()
