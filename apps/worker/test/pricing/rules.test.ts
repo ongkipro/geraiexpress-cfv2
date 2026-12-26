@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { mockDiscountBps, mockDiscountExtraBps, mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
-import { announceMismatches, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier } from "../../src/pricing/rules"
+import { announceMismatches, applyScheduleBands, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier, updatePartnerSchedule } from "../../src/pricing/rules"
 import { DISCOUNT_CAUSES, REQUESTABLE_CAUSES, WORK_CAUSES } from "../../src/pricing/rules/causes"
 import * as consoleLib from "../../../web-owner/src/lib/discount"
 import { adminSession, appUser, ownerGet, ownerPost, submit } from "../onboarding/helpers"
@@ -440,12 +440,15 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
       return ((await res.json()) as { data: { band: unknown; aboveTarget: number } }).data
     }
     await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected' WHERE tenant_id = ?").bind(g.tenantId).run()
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM courier_service_catalog WHERE courier_code = 'JNE' AND is_active = 1 AND service_class = 'regular'").first()).toEqual({ n: 1 })
     const row = async () =>
       ((await (await ownerGet("/tarif/gerai", g.admin)).json()) as { data: { items: Array<{ id: string; margin_negatif: number; margin_kurang: number }> } }).data.items.find((x) => x.id === g.tenantId)!
     expect(await row()).toMatchObject({ margin_negatif: 0, margin_kurang: 0 })
     const lower = await save(2700)
     expect(lower.band).toEqual({ defaultBps: 2200, minBps: 2000, maxBps: 2200 })
-    expect(lower.aboveTarget).toBeGreaterThanOrEqual(1)
+    // The count of the save and the list name the same rows: every other gerai's share is the same before and after.
+    const others = lower.aboveTarget - 1
+    expect(others).toBeGreaterThanOrEqual(0)
     expect(await bandOf(g.admin, "JNE")).toEqual({ defaultBps: 2200, minBps: 2000, maxBps: 2200 })
     expect((await ruleOf(g.tenantId, "JNE"))!.assigned_bps).toBe(2500)
     expect(await row()).toMatchObject({ margin_negatif: 0, margin_kurang: 1 })
@@ -453,6 +456,22 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
     // A gerai on its own Mengantar account carries no partner margin.
     await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'byok_connected' WHERE tenant_id = ?").bind(g.tenantId).run()
     expect(await row()).toMatchObject({ margin_kurang: 0 })
+    expect((await save(2700)).aboveTarget).toBe(others)
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected' WHERE tenant_id = ?").bind(g.tenantId).run()
+    expect((await save(2700)).aboveTarget).toBe(others + 1)
+    // Neither counts a service that is switched off, a cargo rule, or a gerai that is not active.
+    for (const [off, on] of [
+      ["UPDATE courier_service_catalog SET is_active = 0 WHERE service_code = 'JNE'", "UPDATE courier_service_catalog SET is_active = 1 WHERE service_code = 'JNE'"],
+      [`UPDATE tenant_discount_rules SET service_class = 'cargo' WHERE service_code = 'JNE' AND tenant_id = '${g.tenantId}'`, `UPDATE tenant_discount_rules SET service_class = 'regular' WHERE service_code = 'JNE' AND tenant_id = '${g.tenantId}'`],
+      [`UPDATE tenants SET status = 'suspended' WHERE id = '${g.tenantId}'`, `UPDATE tenants SET status = 'active' WHERE id = '${g.tenantId}'`],
+    ] as const) {
+      await env.DB.prepare(off).run()
+      const [n, listed] = [(await save(2700)).aboveTarget, off.includes("tenants SET") ? 0 : (await row()).margin_kurang]
+      await env.DB.prepare(on).run()
+      // JNE is the courier's one regular service, so switched off it leaves no row of any gerai.
+      expect([n, listed], off).toEqual([off.includes("is_active") ? 0 : others, 0])
+    }
+    expect([(await save(2700)).aboveTarget, (await row()).margin_kurang]).toEqual([others + 1, 1])
     await save(3000)
   })
 
@@ -486,10 +505,88 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
     }
     await env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'JNE'").run()
     await master(3000)
+    expect(await stored()).toMatchObject({ max: 2500, min: 1900, floor: 1900, target: 2500 })
     await env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'JNE'").run()
     expect((await platform(2000, 3000)).status).toBe(200)
     expect(await stored()).toMatchObject({ max: 2500, target: 2500 })
     await platform(2000)
+  })
+
+  it("a save that lands between the read and the write of another: the stored band, the audit row and the answer agree", async () => {
+    const g = await approved("aturanselip")
+    const band = () => env.DB.prepare("SELECT default_discount_bps AS defaultBps, min_discount_bps AS minBps, max_discount_bps AS maxBps FROM courier_discount_policy WHERE courier_code = 'JNE'").first()
+    const audit = async (action: string) => JSON.parse((await env.DB.prepare("SELECT metadata_json FROM audit_logs WHERE action = ? ORDER BY at DESC, rowid DESC LIMIT 1").bind(action).first<{ metadata_json: string }>())!.metadata_json) as { from: Record<string, unknown>; to: Record<string, unknown>; bands: Record<string, unknown> }
+    // The other save commits right before this one's batch, after every read this one made.
+    const withBefore = (other: () => Promise<unknown>) =>
+      new Proxy(env.DB, {
+        get(target, prop) {
+          if (prop === "batch") return async (stmts: D1PreparedStatement[]) => (await other(), target.batch(stmts))
+          const v = Reflect.get(target, prop) as unknown
+          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v
+        },
+      })
+    const rule = (db: D1Database, master: number) => updatePartnerSchedule({ ...env, DB: db } as Env, { courierCode: "JNE", masterDiscountBps: master, extraPromoBps: 0, extraPromoNote: null, platformMarginBps: 500, actorId: "admin-uji", reason: "simpan bersamaan", now: Date.now() })
+    const platform = async (minBps: number) => expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "simpan bersamaan" })).status).toBe(200)
+    await platform(2000)
+    await rule(env.DB, 3000)
+    // A platform minimum saved in between: the band takes the minimum stored at the commit, and so do the row and the answer.
+    let r = await rule(withBefore(() => platform(1800)), 2800)
+    expect(await band()).toEqual({ defaultBps: 2300, minBps: 1800, maxBps: 2300 })
+    expect(r.band).toEqual({ defaultBps: 2300, minBps: 1800, maxBps: 2300 })
+    expect((await audit("pricing.partner_schedule_update")).to).toMatchObject({ masterDiscountBps: 2800, platformMarginBps: 500, targetGeraiBps: 2300, defaultBps: 2300, minBps: 1800, maxBps: 2300 })
+    // A `Batas Khusus` saved in between is replaced, and the row names the band that was replaced.
+    r = await rule(withBefore(() => ownerPost("/tarif/kebijakan/kurir/JNE", g.admin, { band: { defaultBps: 2300, minBps: 1800, maxBps: 2800 }, reason: "batas khusus JNE" })), 2900)
+    expect([await band(), r.band]).toEqual([{ defaultBps: 2400, minBps: 1800, maxBps: 2400 }, { defaultBps: 2400, minBps: 1800, maxBps: 2400 }])
+    expect(await audit("pricing.partner_schedule_update")).toMatchObject({ from: { masterDiscountBps: 2800, targetGeraiBps: 2300, defaultBps: 2300, minBps: 1800, maxBps: 2800 }, to: { masterDiscountBps: 2900, maxBps: 2400 } })
+    // Another rule saved in between: the later commit wins, with its own band.
+    r = await rule(withBefore(() => rule(env.DB, 2600)), 3000)
+    expect([await band(), r.band]).toEqual([{ defaultBps: 2500, minBps: 1800, maxBps: 2500 }, { defaultBps: 2500, minBps: 1800, maxBps: 2500 }])
+    expect((await audit("pricing.partner_schedule_update")).from).toMatchObject({ masterDiscountBps: 2600, maxBps: 2100 })
+    // `Terapkan standar` with a platform minimum saved in between: its row lists the bands as stored.
+    await applyScheduleBands({ ...env, DB: withBefore(() => platform(2000)) } as Env, { actorId: "admin-uji", reason: "simpan bersamaan", now: Date.now() })
+    expect(await band()).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
+    expect((await audit("pricing.courier_policy_preset_apply")).bands.JNE).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
+  })
+
+  it("`Ubah Aturan` replaces a `Batas Khusus`; no rule, band or platform save rewrites a gerai's discount; a courier without a rule resets to no band", async () => {
+    const g = await approved("aturanganti")
+    const assigned = async () => (await env.DB.prepare("SELECT service_code, assigned_bps, updated_at FROM tenant_discount_rules WHERE tenant_id = ? ORDER BY service_code").bind(g.tenantId).all()).results
+    expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps: 2000, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum awal" })).status).toBe(200)
+    const before = await assigned()
+    expect(before.length).toBeGreaterThan(10)
+    const jt = (await env.DB.prepare("SELECT master_discount_bps, extra_promo_bps, extra_promo_note, platform_margin_bps FROM partner_discount_schedule WHERE courier_code = 'JT'").first<{ master_discount_bps: number; extra_promo_bps: number; extra_promo_note: string | null; platform_margin_bps: number }>())!
+    expect((await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: { defaultBps: 2400, minBps: 2000, maxBps: 2700 }, reason: "batas khusus JT" })).status).toBe(200)
+    // Only the promo note changes: the band is still the one of the rule afterwards.
+    const res = await ownerPost("/tarif/kebijakan/master/JT", g.admin, { masterDiscountBps: 3000, extraPromoBps: 0, extraPromoNote: "catatan", platformMarginBps: 500, reason: "catatan promo" })
+    expect(((await res.json()) as { data: { band: unknown } }).data.band).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
+    expect(await bandOf(g.admin, "JT")).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
+    const row = JSON.parse((await env.DB.prepare("SELECT metadata_json FROM audit_logs WHERE action = 'pricing.partner_schedule_update' AND target_id = 'JT' ORDER BY at DESC, rowid DESC LIMIT 1").first<{ metadata_json: string }>())!.metadata_json) as { from: unknown; to: unknown }
+    expect(row).toMatchObject({ from: { defaultBps: 2400, minBps: 2000, maxBps: 2700 }, to: { defaultBps: 2500, minBps: 2000, maxBps: 2500, extraPromoNote: "catatan" } })
+    expect((await ownerPost("/tarif/kebijakan/master/JT", g.admin, { masterDiscountBps: jt.master_discount_bps, extraPromoBps: jt.extra_promo_bps, extraPromoNote: jt.extra_promo_note, platformMarginBps: jt.platform_margin_bps, reason: "kembali seperti semula" })).status).toBe(200)
+    expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps: 1900, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum baru" })).status).toBe(200)
+    expect((await ownerPost("/tarif/kebijakan/terapkan-standar", g.admin, { reason: "terapkan standar" })).status).toBe(200)
+    expect((await ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps: 2000, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum lama" })).status).toBe(200)
+    expect(await assigned()).toEqual(before)
+    // A courier without a rule: its hand-made band is deleted by the reset, and the platform band applies again.
+    const kept = await env.DB.prepare("SELECT * FROM partner_discount_schedule WHERE courier_code = 'lion'").first<Record<string, unknown>>()
+    await env.DB.batch([env.DB.prepare("DELETE FROM partner_discount_schedule WHERE courier_code = 'lion'"), env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'lion'")])
+    expect((await ownerPost("/tarif/kebijakan/kurir/lion", g.admin, { band: { defaultBps: 2200, minBps: 2000, maxBps: 2400 }, reason: "batas khusus lion" })).status).toBe(200)
+    const reset = await ownerPost("/tarif/kebijakan/kurir/lion", g.admin, { band: null, reason: "kembali ke platform" })
+    expect([reset.status, ((await reset.json()) as { data: { band: unknown } }).data.band]).toEqual([200, null])
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM courier_discount_policy WHERE courier_code = 'lion'").first()).toEqual({ n: 0 })
+    if (kept) {
+      const cols = Object.keys(kept)
+      await env.DB.prepare(`INSERT INTO partner_discount_schedule (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).bind(...cols.map((k) => kept[k])).run()
+      await ownerPost("/tarif/kebijakan/kurir/lion", g.admin, { band: null, reason: "kembali ke aturan" })
+    }
+  })
+
+  it("the retired cashback column is in no answer of the console (DEC-325)", async () => {
+    const g = await approved("aturantanpa")
+    const band = (await rules(g.admin, g.tenantId)).find((r) => r.service_code === "JNE")!.band
+    const list = await (await ownerGet(`/tarif/gerai/${g.tenantId}`, g.admin)).text()
+    const saved = await (await ownerPost(`/tarif/gerai/${g.tenantId}/JNE`, g.admin, { assignedBps: band.minBps, reason: "turun sedikit" })).text()
+    expect([list.includes("assigned_bps"), list.includes("cashback"), saved.includes("assigned_bps"), saved.includes("cashback")]).toEqual([true, false, true, false])
   })
 
   it("resetting a hand-made band returns to the courier's rule, never to a platform ceiling above what Mengantar gives", async () => {

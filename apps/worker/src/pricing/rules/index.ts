@@ -47,6 +47,10 @@ export interface RuleRow {
   updated_by: string | null
 }
 
+/** Every column the code reads; `cashback_bps` is retired (DEC-325) and stays in D1 only. */
+export const RULE_COLS = ["tenant_id", "service_code", "courier_code", "service_class", "assigned_bps", "effective_from", "apply_channel", "requested_at", "request_sent_at", "applied_at", "verified_at", "verification_state", "observed_bps", "observed_at", "next_check_at", "check_step", "alerted_at", "updated_at", "updated_by"] as const
+const ruleCols = (alias = "") => RULE_COLS.map((c) => alias + c).join(", ")
+
 export async function platformPolicy(db: D1Database): Promise<PlatformPolicy> {
   const r = await db.prepare("SELECT default_discount_bps, min_discount_bps, max_discount_bps, apply_sla_minutes FROM platform_pricing_policy WHERE id = 1").first<{ default_discount_bps: number; min_discount_bps: number; max_discount_bps: number; apply_sla_minutes: number }>()
   if (!r) throw new Error("platform_pricing_policy row missing")
@@ -101,7 +105,7 @@ export async function listRules(env: Env, tenantId: string) {
     courierBands(env.DB),
     partnerSchedules(env.DB),
     env.DB.prepare(
-      `SELECT r.*, c.display_name, c.courier_name, o.onboarding_state FROM tenant_discount_rules r
+      `SELECT ${ruleCols("r.")}, c.display_name, c.courier_name, o.onboarding_state FROM tenant_discount_rules r
        JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
        LEFT JOIN tenant_onboarding o ON o.tenant_id = r.tenant_id
        WHERE r.tenant_id = ? ORDER BY c.sort_order`,
@@ -126,7 +130,7 @@ export async function listRules(env: Env, tenantId: string) {
 /** Super Admin edit (route requires recent TOTP + reason). Resets verification to `belum_diterapkan`. */
 export async function updateRule(env: Env, input: { tenantId: string; serviceCode: string; assignedBps: unknown; actorId: string; reason: string; now: number }) {
   const [policy, bands] = await Promise.all([platformPolicy(env.DB), courierBands(env.DB)])
-  const cur = await env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?").bind(input.tenantId, input.serviceCode).first<RuleRow>()
+  const cur = await env.DB.prepare(`SELECT ${ruleCols()} FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?`).bind(input.tenantId, input.serviceCode).first<RuleRow>()
   if (!cur) throw new AppError(404, "RULE_NOT_FOUND", "Aturan tarif tidak ditemukan.")
   const band = bandForCourier(bands.get(cur.courier_code), policy)
   const assigned = input.assignedBps
@@ -159,7 +163,7 @@ export async function updateRule(env: Env, input: { tenantId: string; serviceCod
     }),
   ])
   if ((res[0]?.meta.changes ?? 0) !== 1) throw new AppError(409, "RULE_CHANGED", "Aturan baru saja diubah orang lain. Muat ulang lalu coba lagi.")
-  return env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?").bind(input.tenantId, input.serviceCode).first<RuleRow>()
+  return env.DB.prepare(`SELECT ${ruleCols()} FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?`).bind(input.tenantId, input.serviceCode).first<RuleRow>()
 }
 
 const MARK_LIMIT = 500
@@ -268,6 +272,9 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
   await env.DB.batch([
     // First, while the old minimum is still stored: every band that follows its rule takes the new minimum, and a
     // courier with a rule but no band gets one, so the platform ceiling never applies to it. A hand-made band stays.
+    // lazy: "follows its rule" is read from the values. A `Batas Khusus` that only lowers the minimum and equals the
+    // band of the rule under some platform minimum moves with it (floor only, the ceiling is the rule's either way).
+    // Upgrade: a `follows_rule` column on `courier_discount_policy`.
     env.DB.prepare(
       `INSERT INTO courier_discount_policy (courier_code, default_discount_bps, min_discount_bps, max_discount_bps, updated_at, updated_by)
        SELECT s.courier_code, ${TARGET}, MIN(?1, ${TARGET}), ${TARGET}, ?2, ?3
@@ -305,14 +312,11 @@ export async function upsertCourierPolicy(env: Env, input: { courierCode: string
   return band
 }
 
-/** The band that keeps the platform margin: a gerai starts at `master - margin` and never goes above it (DEC-258). */
-const standardBand = (targetBps: number, platform: DiscountBand): DiscountBand => ({ defaultBps: targetBps, minBps: Math.min(platform.minBps, targetBps), maxBps: targetBps })
-
 const TARGET = "MAX(0, s.master_discount_bps - s.platform_margin_bps)"
 const ON_BAND_CONFLICT = `ON CONFLICT(courier_code) DO UPDATE SET default_discount_bps = excluded.default_discount_bps,
   min_discount_bps = excluded.min_discount_bps, max_discount_bps = excluded.max_discount_bps, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
 
-/** Writes `standardBand` for these couriers from the rows stored at commit time, never from an earlier read, so two admins saving at once cannot bring an old ceiling back. */
+/** Writes the band that keeps the platform margin (`default = max = master - margin`, `min = MIN(platform min, that)`, DEC-258) for these couriers from the rows stored at commit time, never from an earlier read, so two admins saving at once cannot bring an old ceiling back. */
 function ruleBandWrite(env: Env, courierCodes: string[], input: { actorId: string; now: number }): D1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO courier_discount_policy (courier_code, default_discount_bps, min_discount_bps, max_discount_bps, updated_at, updated_by)
@@ -330,7 +334,7 @@ function bandWrite(env: Env, courierCode: string, band: DiscountBand, input: { a
   ).bind(courierCode, band.defaultBps, band.minBps, band.maxBps, input.now, input.actorId)
 }
 
-const bandFields = (b: DiscountBand | undefined) => (b ? { defaultBps: b.defaultBps, minBps: b.minBps, maxBps: b.maxBps } : {})
+const BAND_JSON = "json_object('defaultBps', default_discount_bps, 'minBps', min_discount_bps, 'maxBps', max_discount_bps)"
 
 /** `Est. Margin` is below the rule or negative. A gerai on its own Mengantar account carries no partner margin. */
 export const marginSql = (above: "p.master_discount_bps" | "p.master_discount_bps - p.platform_margin_bps") =>
@@ -360,10 +364,21 @@ export async function updatePartnerSchedule(
     throw new AppError(422, "INVALID_SCHEDULE", "Margin GeraiExpress tidak boleh melebihi Diskon Mengantar.")
   }
   const note = typeof input.extraPromoNote === "string" && input.extraPromoNote.trim() ? input.extraPromoNote.trim().slice(0, 200) : null
-  const [platform, schedules, bands] = await Promise.all([platformPolicy(env.DB), partnerSchedules(env.DB), courierBands(env.DB)])
   const next: PartnerSchedule = { masterDiscountBps: master, extraPromoBps: extra, extraPromoNote: note, platformMarginBps: margin, targetGeraiBps: master - margin }
-  const band = standardBand(next.targetGeraiBps, platform)
-  await env.DB.batch([
+  const res = await env.DB.batch([
+    // First, while the old rule and band are still stored: the audit row reads `from` and the platform minimum inside
+    // this batch, so it names what this save replaced and what it stored, whatever another admin saved a moment before.
+    env.DB.prepare(
+      `INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, reason, metadata_json)
+       SELECT ?1, ?2, 'super_admin', ?3, NULL, 'pricing.partner_schedule_update', 'partner_discount_schedule', ?4, ?5, json_object(
+         'from', json_patch(
+           COALESCE((SELECT json_object('masterDiscountBps', master_discount_bps, 'extraPromoBps', extra_promo_bps, 'extraPromoNote', extra_promo_note, 'platformMarginBps', platform_margin_bps,
+                                        'targetGeraiBps', MAX(0, master_discount_bps - platform_margin_bps)) FROM partner_discount_schedule WHERE courier_code = ?4), '{}'),
+           COALESCE((SELECT ${BAND_JSON} FROM courier_discount_policy WHERE courier_code = ?4), '{}')),
+         'to', json_object('masterDiscountBps', ?6, 'extraPromoBps', ?7, 'extraPromoNote', ?8, 'platformMarginBps', ?9, 'targetGeraiBps', ?10,
+                           'defaultBps', ?10, 'minBps', MIN(p.min_discount_bps, ?10), 'maxBps', ?10))
+       FROM platform_pricing_policy p WHERE p.id = 1`,
+    ).bind(crypto.randomUUID(), input.now, input.actorId, input.courierCode, input.reason, master, extra, note, margin, next.targetGeraiBps),
     env.DB.prepare(
       `INSERT INTO partner_discount_schedule (courier_code, master_discount_bps, extra_promo_bps, extra_promo_note, platform_margin_bps, updated_at, updated_by)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -371,16 +386,11 @@ export async function updatePartnerSchedule(
          master_discount_bps = ?2, extra_promo_bps = ?3, extra_promo_note = ?4, platform_margin_bps = ?5, updated_at = ?6, updated_by = ?7`,
     ).bind(input.courierCode, master, extra, note, margin, input.now, input.actorId),
     ruleBandWrite(env, [input.courierCode], input),
-    auditStatement(env, {
-      actorId: input.actorId,
-      action: "pricing.partner_schedule_update",
-      targetType: "partner_discount_schedule",
-      targetId: input.courierCode,
-      reason: input.reason,
-      metadata: { from: { ...schedules.get(input.courierCode), ...bandFields(bands.get(input.courierCode)) }, to: { ...next, ...bandFields(band) } },
-      now: input.now,
-    }),
+    env.DB.prepare("SELECT default_discount_bps, min_discount_bps, max_discount_bps FROM courier_discount_policy WHERE courier_code = ?").bind(input.courierCode),
   ])
+  const stored = res[3]?.results[0] as { default_discount_bps: number; min_discount_bps: number; max_discount_bps: number } | undefined
+  if (!stored) throw new Error("courier_discount_policy row missing after the rule save")
+  const band: DiscountBand = { defaultBps: stored.default_discount_bps, minBps: stored.min_discount_bps, maxBps: stored.max_discount_bps }
   const above = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM tenant_discount_rules r
      JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
@@ -403,28 +413,21 @@ export async function updatePartnerSchedule(
  * Existing tenant rules are never rewritten automatically.
  */
 export async function applyScheduleBands(env: Env, input: { actorId: string; reason: string; now: number }): Promise<{ applied: number }> {
-  const [platform, schedules, activeCouriers] = await Promise.all([
-    platformPolicy(env.DB),
+  const [schedules, activeCouriers] = await Promise.all([
     partnerSchedules(env.DB),
     env.DB.prepare("SELECT DISTINCT courier_code FROM courier_service_catalog WHERE is_active = 1").all<{ courier_code: string }>(),
   ])
-  const appliedCouriers: Record<string, DiscountBand> = {}
-  for (const { courier_code } of activeCouriers.results) {
-    const s = schedules.get(courier_code)
-    if (s) appliedCouriers[courier_code] = standardBand(s.targetGeraiBps, platform)
-  }
-  const codes = Object.keys(appliedCouriers)
+  const codes = activeCouriers.results.map((c) => c.courier_code).filter((c) => schedules.has(c))
   if (codes.length === 0) return { applied: 0 }
   await env.DB.batch([
     ruleBandWrite(env, codes, input),
-    auditStatement(env, {
-      actorId: input.actorId,
-      action: "pricing.courier_policy_preset_apply",
-      targetType: "courier_discount_policy",
-      reason: input.reason,
-      metadata: { applied: codes.length, bands: appliedCouriers },
-      now: input.now,
-    }),
+    // After the write, inside the batch: the row lists the bands as they are stored now.
+    env.DB.prepare(
+      `INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, reason, metadata_json)
+       SELECT ?1, ?2, 'super_admin', ?3, NULL, 'pricing.courier_policy_preset_apply', 'courier_discount_policy', NULL, ?4,
+              json_object('applied', COUNT(*), 'bands', json_group_object(courier_code, ${BAND_JSON}))
+       FROM courier_discount_policy WHERE courier_code IN (SELECT value FROM json_each(?5))`,
+    ).bind(crypto.randomUUID(), input.now, input.actorId, input.reason, JSON.stringify(codes)),
   ])
   return { applied: codes.length }
 }
@@ -518,7 +521,7 @@ export async function recordObservations(env: Env, batch: { tenantId: string; ob
   const states = new Map<string, VerificationState>()
   if (!batch.observed.length) return states
   const [rules, policy] = await Promise.all([
-    env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ?").bind(batch.tenantId).all<RuleRow>(),
+    env.DB.prepare(`SELECT ${ruleCols()} FROM tenant_discount_rules WHERE tenant_id = ?`).bind(batch.tenantId).all<RuleRow>(),
     platformPolicy(env.DB),
   ])
   const byService = new Map(rules.results.map((r) => [r.service_code, r]))

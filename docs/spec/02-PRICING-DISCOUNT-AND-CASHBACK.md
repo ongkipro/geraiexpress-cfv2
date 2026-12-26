@@ -54,14 +54,14 @@ it off the debit at once, so nothing is paid back later and the console never sa
   20 % min, 25 % default & ceiling, amending DEC-233's `2000 … 3000`). Per-courier bands in `courier_discount_policy`
   are seeded from `partner_discount_schedule` (`default = max = master − margin`: `2500` bps / 25 % for regular couriers,
   `1000` bps / 10 % for `pos`, `min = min(platform.minBps, target)`) so manual edits cannot accidentally erode the 5 %
-  platform spread unless Super Admin explicitly widens a courier band in `Kebijakan Diskon`. Every new gerai starts at
+  platform spread unless Super Admin explicitly widens a courier band in `Aturan Diskon` (`Batas Khusus`). Every new gerai starts at
   the courier default (`25%` regulars, `10%` Pos) on approval.
 - **One save per courier (DEC-325):** `Ubah Aturan` stores the Mengantar discount, the margin and the band that follows
   (`default = max = master − margin`, `min = min(platform.minBps, target)`) in one batch with one audit row, so a lower
   Mengantar discount can never leave the old ceiling behind. Running gerai rules are kept; the answer carries
   `aboveTarget`, the active services now above the new `Diskon Gerai`, and `Diskon per Gerai` lists them under
   `Margin kurang` (`marginSql`; regular services only, never a gerai on its own Mengantar account). A new platform
-  minimum moves every band that follows its rule. `Batas Khusus` is the deliberate exception; its reset returns to the courier's rule, and to the platform band only without a rule.
+  minimum moves every band that follows its rule. `Batas Khusus` is the deliberate exception; its reset returns to the courier's rule, and to the platform band only without a rule. Every `Ubah Aturan` of a courier replaces its `Batas Khusus` with the band of the rule, also when only the promo changes; the dialog says so. The audit row is written inside the batch from the stored rows: `from` is the rule and band this save replaced, `to` the band it stored, and the answer carries the stored band. Known limit: a `Batas Khusus` that only lowers the minimum and equals the band of the rule under some platform minimum moves with the next platform minimum (the floor only).
 - **Immediate onboarding sync & Cargo adoption (DEC-258):**
   - **Partner seller (`connected`):** right after `provisionSeller` or `reconcileRegistration` saves the seller key,
     best-effort `verifyTenantDiscountsNow` runs one `observeRates` check without advancing the `+15/+60/+120 min` retry

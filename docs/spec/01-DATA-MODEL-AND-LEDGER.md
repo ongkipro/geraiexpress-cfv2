@@ -19,7 +19,7 @@ name every table or column. Known differences between this document and the sche
 - **Book 1** is `counter_receipts` (append-only money mutations) plus `cashier_shifts` (drawer counts). No
   `counter_ledger_entries` table exists.
 - **Cashback** does not exist (DEC-325): `tenant_discount_rules.cashback_bps` is a retired column, always `0`, read and
-  written by no code; control migrations only add.
+  written by no code (rule columns are selected by name, `RULE_COLS`); control migrations only add.
 - **QR pre-bookings** live in `minisite_drafts` (`expires_at` = +48 h), not on `shipments`; expired unclaimed rows are
   deleted by the object's `status_poll` timer, not by Cron.
 - **`shipments`** has no `cod_mode`, `declared_item_value_idr`, `customer_shipping_idr`, `length_cm` / `width_cm` or

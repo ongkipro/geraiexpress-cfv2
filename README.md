@@ -45,7 +45,7 @@ Research across 11 Indonesian multi-courier platforms, 396 recent app reviews (1
 
 To keep daily operations effortless for 35–55+ shop owners and counter staff, v2 enforces compact top-level navigation:
 - **Gerai Workspace (`app.geraiexpress.com`) — seven sidebar entries over six server menu keys (DEC-241):** `Dashboard` · **`Buat Pengiriman`** · `Cek Ongkir & Resi` *(shares the `Buat Pengiriman` key)* · `Kiriman` · `Kontak` (`Data Pengirim` / `Data Penerima`) · `Keuangan` *(Owner only)* · `Pengaturan` *(Owner only, except the `Printer` page)*.
-- **Super Admin Console (`owner.geraiexpress.com`) — 5 top-level menus:** `Ringkasan` · `Gerai` · `Tarif & Kurir` · `Pengawasan` · `Sistem & Audit`.
+- **Super Admin Console (`owner.geraiexpress.com`) — 5 top-level menus:** `Ringkasan` · `Gerai` · `Diskon Ongkir` · `Pengawasan` · `Sistem & Audit`.
 
 ---
 

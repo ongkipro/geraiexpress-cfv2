@@ -36,7 +36,7 @@ export function registerPricingAdmin(app: Hono<any>): void {
                 COALESCE(SUM(${marginSql("p.master_discount_bps - p.platform_margin_bps")}), 0) AS margin_kurang,
                 COUNT(r.service_code) AS total
          FROM tenants t
-         LEFT JOIN (SELECT x.* FROM tenant_discount_rules x JOIN courier_service_catalog k ON k.service_code = x.service_code AND k.is_active = 1) r ON r.tenant_id = t.id
+         LEFT JOIN (SELECT x.tenant_id, x.service_code, x.courier_code, x.service_class, x.assigned_bps, x.verification_state FROM tenant_discount_rules x JOIN courier_service_catalog k ON k.service_code = x.service_code AND k.is_active = 1) r ON r.tenant_id = t.id
          LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
          LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
          WHERE t.status = 'active' AND t.id != ? GROUP BY t.id ORDER BY t.name LIMIT 500`,

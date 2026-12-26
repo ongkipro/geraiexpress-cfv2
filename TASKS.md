@@ -163,7 +163,11 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-827 (structure, no change of behaviour, R4):** the bodies of issue, pay, cancel, Paket Massal, finance sync, key rotation,
   backup and restore leave the vault index (4,315 to 2,268 lines); fences and other in-memory state stay in the class.
 - **TASK-828 (`Diskon Ongkir`: one rule per courier, the ceiling follows in the same save, `Margin kurang`, cashback retired; DEC-325,
-  R3).**
+  R3).** Independent review 2026-12-26: CHANGES_REQUIRED, two P2 and three P3, answered
+  (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §15): the audit row and the answer of a rule save come from the stored
+  rows inside the batch; the retired cashback column is in no answer. Open, both small: a marker column so that a
+  `Batas Khusus` with only a lower minimum never moves with the platform minimum; the ceiling check of `updateRule`
+  inside its `UPDATE`.
 - **TASK-829 (Masuk and Daftar after a benchmark of nine live sign-in and sign-up pages: brand panel, live site preview, fixed title
   position, `Kembali` beside the action, missing answers named; `/panduan` pictures of Daftar retaken; DEC-326).**
 - **TASK-830 (`Buka loket`: the shutter follows the Masuk form, the gerai is built by the Daftar form; form sides swapped; `Beranda`

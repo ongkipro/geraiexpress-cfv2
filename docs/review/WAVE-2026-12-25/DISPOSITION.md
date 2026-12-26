@@ -225,3 +225,22 @@ was refused by the first version of the rule; `trim()` takes it off again, as re
 **Verification of the answers (`20e82148..5757af6f`, same reviewer family, 2026-12-26): APPROVE.** All five closed, no
 new finding. Two notes on wording were taken: DEC-332 names all six scripts of the letters that end as a letter and a
 mark (59 letters), and names the five turns of the read-back. No further round.
+
+## 15. One discount rule per courier (`ccdd762b..3771635a`, TASK-828, DEC-325): CHANGES_REQUIRED, answered
+
+Reviewer: another model family than the implementer (Gemini 4 Neon XHigh), read only, 2026-12-26, a day after the
+build: the task had gone without its second-family round. Held: integer bands, no ceiling above the rule after any pair
+of saves, no courier with a rule and no band, no rewrite of a gerai's discount, the counts of `Margin kurang`, the
+Super Admin guard, the console against the API. Findings:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| Z1 | P2 | The audit row and the answer of `Ubah Aturan` took the band from a read before the batch; with a platform or `Batas Khusus` save in between they named another band than the one stored (`Terapkan standar` likewise) | Fixed: both audit rows are written in SQL inside the batch from the stored rows, and the answer reads the stored band in the same batch |
+| Z2 | P2 | The test of saves at once forced no order and could pass on the code before its fix; one check had no assertion; `aboveTarget` was held to `>= 1` | Fixed: a test puts the other save between the reads and the batch (platform minimum, `Batas Khusus`, another rule, `Terapkan standar`); the count is exact and falls by one for a gerai on its own account, a cargo rule and a gerai that is not active, and to none for a service switched off; new tests for the replaced `Batas Khusus` with its audit row, for a reset without a rule, and for gerai discounts left alone. Seven mutations each turned a test red |
+| Z3 | P3 | A `Batas Khusus` that only lowers the minimum can equal the band of the rule under some platform minimum, and then moves with the next platform minimum | Not taken: floor only, the ceiling is the rule's either way; a marker column needs a migration. Marked in the code, spec 02 §2.1 and `TASKS.md` |
+| Z4 | P3 | `SELECT *` still read the retired cashback column into two console answers | Fixed: rule columns are selected by name; a test reads both answers |
+| Z5 | P3 | PRD PR-11 named the 20 to 30 % band; DEC-325 and spec 02 did not say that `Ubah Aturan` replaces a `Batas Khusus` | Fixed, with the console name in README and spec 02 |
+
+Named by the reviewer and older than the range, not taken here: `updateRule` checks the ceiling against a read before
+its write, so a rule save in the same moment can let one edit through above the new ceiling (`TASKS.md`); a pull from
+Mengantar stores what Mengantar gives, also above the ceiling, on purpose (DEC-255).
