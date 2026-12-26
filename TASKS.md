@@ -186,6 +186,8 @@ From three audits of the day (features, worker structure, supporting systems).
   to X4): a byte-order mark is no word break in the name; a match of an area without a postal code saves none; the
   browser test of the read-ahead waits for the page's own script; the console answer is tested under an unknown
   `GX_ENV`. The pickup test that read the clock of the run (red from Saturday 16:00 to Sunday 16:00 WIB) has a fixed one.
+  The Paket Massal step test that could straddle a minute of the issue limit (red once on hosted CI, 35 parcels instead
+  of 20) starts its step with room left in the minute.
 
 ## Agent-ready
 

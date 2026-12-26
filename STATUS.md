@@ -2,14 +2,14 @@
 
 Updated: 2026-12-26
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar and the new `geraiexpress.com` (TASK-765 to TASK-824, TASK-829 to TASK-831): commit `12d3db77`, Worker `d7fa5aba-0c8b-4824-85ab-0fdf25e9e73d`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
+State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834): commit `fc5b774f`, Worker `8333d434-0b5a-4ea7-ac9c-1108c7a39f5c`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
-Independent-Review-Head: `610fe1b6`
+Independent-Review-Head: `7c6e52fa` (§12.3; the answers to it in `fc5b774f` are R2 at most and were not read by the second family)
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Handoff
 
-- **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-831).
+- **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
 - **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
@@ -36,8 +36,8 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
   of a contact's personal data, retention of old rows (DEC-294, DEC-295, DEC-297, DEC-308, DEC-309).
 - **Console:** alerts, Mengantar API health, email release, audit detail, discount work (DEC-312).
 
-**Checks on the final code:** typecheck, lint, 537 unit and 1,440 Workers tests, build and bundle audit passed; browser figures in
-`BUILD-LOG.md`. Details: `BUILD-LOG.md`.
+**Checks on the final code (`fc5b774f`):** typecheck, lint, 543 unit, 1,484 Workers and 468 Playwright tests, build and bundle
+audit passed. Details: `BUILD-LOG.md`.
 
 **Proven only against the mock, documents or synthetic rows, never on a real order:** cancel read-back and its refund,
 courier refusals on create, a paid `pay-unpaid`, ticket and claim round-trips, claim refunds, pending weight
@@ -54,8 +54,9 @@ of an export for a large gerai is still unmeasured.
 ## Next
 
 1. **TASK-807 part (1):** a person signs in on `app.` and `owner.` and sends one mini-site form and one custom-domain
-   form through the real Turnstile check on staging. Parts (2) to (4) are done. Then ask the owner for the production
-   release.
+   form through the real Turnstile check on staging. Parts (2) to (4) are done. The same person opens Mode Demo there
+   and presses `Daftar Gerai Gratis` (TASK-833): the demo sign-in sits behind the same check, so no agent has pressed it
+   on staging. Then ask the owner for the production release.
 2. **Before the production deploy:** create the private media backup bucket with its locks
    (`docs/runbooks/backups-and-restore.md`; owner approval), count old `deposit` receipts per gerai (read only), and
    keep `TENANT_RESTORE` at `off`. Expect one extra new-device email per person, and one round of announcements for

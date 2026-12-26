@@ -2761,3 +2761,24 @@ the rest. Each finding was checked in the code before it was changed.
   and `failed: []` with both gerai skipped, because the day's files were already there. Parts (2), (3) and (4) of TASK-807 are done;
   part (1) is open and needs a person. Not shown by this: the memory use of an export for a large gerai, and the restore of a
   real gerai (`docs/runbooks/backups-and-restore.md`, "Staging drill of a real restore").
+- Staging 2026-12-26 (TASK-832, answers to the independent review of `main`, DEC-329): commit `e9c57250`, hosted CI run 51917734019
+  green, Worker `7e181f29-3648-4e2e-901f-c2549f6a7495`, no migration (2 tenants current at 29), 5 of 5 probes passed. Local: 541 unit,
+  1,477 Workers tests, Playwright 462 passed, 0 failed. One Workers test failed first: `test/finance/mutasi.test.ts` searched the
+  answer for digits that a random resi or INV code can hold by chance; the codes are taken out before the search since this commit
+  (its group then passed 400 of 400).
+- Staging 2026-12-26 (TASK-832 to TASK-834 with the answers to their reviews, DEC-330, DEC-331): commit `fc5b774f`, hosted CI run
+  51929234786 green (four Playwright jobs on the first attempt, `check` on the second, see below), Worker
+  `8333d434-0b5a-4ea7-ac9c-1108c7a39f5c`, no migration (2 tenants current at 29), 5 of 5 probes passed. Local on that commit: 543
+  unit, 1,484 Workers tests, Playwright 468 passed, 0 failed, bundle audit and codemap passed.
+  - Second family (agy, Gemini 4 Neon XHigh): APPROVE for `0b45de94..e9c57250`, `e9c57250..d4b3bd94` and `d4b3bd94..7c6e52fa`
+    (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §12.1 to §12.3), no P1 or P2. `fc5b774f` holds the answers to the last of the
+    three and was not read by it.
+  - Two tests depended on the moment of the run, both older than these tasks. The pickup test read the clock (red from Saturday
+    16:00 to Sunday 16:00 WIB) and has a fixed one since `fc5b774f`. The Paket Massal step test failed the first hosted `check`
+    with 35 parcels issued instead of 20: its dispatch step ran from 09:38:59.7 to 09:39:00.3 UTC, so it issued 15 in one minute
+    of the issue limit and 20 in the next. The same failure was produced locally by starting the step 40 ms before a minute (30
+    instead of 20); the test now starts the step with at least 10 s left in the minute and passes from that same start.
+  - Live on staging: `/daftar?nama=` with a zero-width space and a byte-order mark inside the name ends at `/daftar` with `Toko
+    BerkahJaya` in `Nama gerai`; on `/masuk`, focus and pointer on `Daftar Sekarang` fetch the script of Daftar and send neither
+    `/auth/me` nor `/auth/logout`. Not done by an agent: Mode Demo with its `Daftar Gerai Gratis` (the demo sign-in needs a
+    person at the Turnstile check) and part (1) of TASK-807.
