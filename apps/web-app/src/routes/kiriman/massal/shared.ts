@@ -13,7 +13,8 @@ export interface BulkRow {
   weight_gram: number | null
   cod_goods_idr: number
   errors: string[]
-  candidates: Array<{ id: string; label: string }>
+  /** `postalCode` is absent on a row checked before the matches carried it. */
+  candidates: Array<{ id: string; label: string; postalCode?: string | null }>
   publish_shipping_idr: number | null
   counter_due_idr: number | null
   cod_collection_total_idr: number | null

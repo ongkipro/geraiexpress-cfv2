@@ -24,6 +24,12 @@ describe("the gerai name that arrives from the sign (DEC-329)", () => {
     // A letter typed as `e` plus a separate accent is the letter `é` the rule accepts.
     expect(cleanName("Cafe\u0301 Kita")).toBe("Caf\u00e9 Kita")
     expect(rule.test(cleanName("Cafe\u0301 Kita"))).toBe(true)
+    // An unseen character between the letter and its accent does not keep the two apart.
+    expect(cleanName("Cafe\u200b\u0301 Kita")).toBe("Caf\u00e9 Kita")
+    expect(rule.test(cleanName("Cafe\u034f\u0301 Kita"))).toBe(true)
+    // A line break is still the break between two words, and half a character leaves no second space behind.
+    expect(cleanName("Toko\nBerkah\u0000Jaya")).toBe("Toko BerkahJaya")
+    expect(cleanName("Toko \ud800 Jaya")).toBe("Toko Jaya")
     // The limit of 80 falls inside a character of two units: no half of it stays.
     const cut = cleanName(`${"a".repeat(79)}\u{10400}`)
     expect(cut).toBe("a".repeat(79))

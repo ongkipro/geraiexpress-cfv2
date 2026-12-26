@@ -319,8 +319,8 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
     await page.waitForTimeout(400) // the card's colour transition
     await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-kecamatan-lain-${page.viewportSize()!.width}.png`, fullPage: true })
   }
-  // Back to a match of the list: the searched district leaves the row whole, its postal code included (the file had
-  // none). The save is cut off here, so the same row can still be saved with the searched district below.
+  // Back to a match of the list: the searched district leaves the row whole, its postal code included, and the match
+  // brings its own. The save is cut off here, so the same row can still be saved with the searched district below.
   await first.click()
   await expect(first).toBeChecked()
   await expect(other).toHaveValue("")
@@ -333,7 +333,11 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   await expect(page.getByText("Koneksi terputus. Periksa internet lalu coba lagi.")).toBeVisible()
   expect(listed?.areaLabel).not.toMatch(/Tebet/)
   expect(listed?.cells.areaText).toBe(listed?.areaLabel)
-  expect(listed?.cells.postalCode ?? "").toBe("")
+  const batch = (await (await context.request.get(`${APP}/api/app/bulk/${page.url().split("/").pop()}`)).json()) as { data: { rows: Array<{ candidates: Array<{ label: string; postalCode: string | null }> }> } }
+  const own = batch.data.rows[0]!.candidates.find((c) => c.label === listed?.areaLabel)?.postalCode
+  expect(own).toMatch(/^\d{5}$/)
+  expect(own).not.toBe("12810")
+  expect(listed?.cells.postalCode).toBe(own)
   await other.fill("Tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)

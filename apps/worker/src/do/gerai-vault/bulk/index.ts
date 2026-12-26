@@ -205,7 +205,7 @@ export function removeRow(sql: SqlStorage, batchId: string, rowNo: number, now: 
 /** Result of server-side area match + quote for one pending row. */
 export type RowCheck =
   | { kind: "ready"; areaId: string; areaLabel: string; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
-  | { kind: "needs_fix"; errors: string[]; candidates?: Array<{ id: string; label: string }> }
+  | { kind: "needs_fix"; errors: string[]; candidates?: Array<{ id: string; label: string; postalCode: string | null }> }
 
 export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: RowCheck, seen: Pick<BulkRow, "raw_json" | "area_id">, now: number): void {
   // A second answer for the same row (a message delivered twice) settles nothing: the batch did not move. Nor does an

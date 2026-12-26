@@ -151,8 +151,28 @@ delta and one group older than it:
 V2 to V6 each have a test that fails on the code before the fix. Found while reproducing V3, not a review finding: the
 demo banner's `Daftar Gerai Gratis` never reached Daftar (TASK-833, DEC-330).
 
-### 12.2 The changes after the verification (`e9c57250..`): review pending
+### 12.2 The changes after the verification (`e9c57250..d4b3bd94`): APPROVE
 
 The answers to V2 to V5, TASK-833 (a sign-in flow) and TASK-834 (webhook environment, relay rule, connection stamps) are
-new code on R3 paths, so they get their own round by the second family. Its verdict is recorded here.
+new code on R3 paths, so they got their own read-only round by the second family on 2026-12-26. No P1 or P2; no test
+assertion was removed or loosened, and the reason for not taking V1 holds. Seven P3:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| W1 | P3 | The router reads a page ahead when a link to it is pointed at, touched or focused, so resting on a link to Daftar ended the demo session without a visit | Fixed: the read-ahead of Daftar does nothing; the visit itself asks again and ends the session |
+| W2 | P3 | The count of parcels ahead in the masking queue read every waiting row inside the transaction, also when its answer was not used (no quota, a preset that masks no sender, a quota already used up) | Fixed: the count is asked only when a quota has room left to measure against. Not taken: one SQL statement for the price check, because `latestQuote` stays the one reading of "ran out" and the read is bounded (200 rows a batch, the gerai's own storage) |
+| W3 | P3 | A listed district match kept the postal code of the file, also one that fits none of the matches | Fixed: a match brings its own postal code, as a searched district does; a match stored before this keeps what the row said |
+| W4 | P3 | The clean-up of the name composed letters before it dropped unseen characters, so one left between a letter and its accent kept the two apart, and half a character between two spaces left both spaces | Fixed: whitespace first, then the unseen characters and halves, then composition. The order proposed in the review (drop first) is not taken: it would join two words across a line break |
+| W5 | P3 | Older than the delta: the console named an unknown `GX_ENV` `local`; custom domains are refused for `staging` by name only | Console fixed: `envName` shows such a deployment as production, what it is held to. Custom domains not taken: an unknown value takes the production path, which is the rule of DEC-331, and that path fails closed without a zone id and token (the fake is `local` only) |
+| W6 | P3 | The relay test ran under the mock Partner origin, where the transport is always direct, so it proved only the refusal | Fixed: the test reads the transport with a real-looking origin (mutation: a constant `direct` fails it) |
+| W7 | P3 | The text said a partner webhook "must name" its environment, while only a delivery marked sandbox is refused; the demo seed stamped `production` in the gerai's storage whatever the control plane said | Text corrected (DEC-331, TASK-834, `sandbox.ts`). The seed passes its environment into the storage, as `recordOnboarding` does for every gerai |
+
+W1 to W5 and the seed of W7 each have a test that fails on the code before the fix. Named by the review and left as
+they are: the scan of `sandbox.test.ts` knows one spelling of the old expression (others would need a type-aware rule;
+the five places it guarded now call `providerEnv`).
+
+### 12.3 Verification of the answers to §12.2 (`d4b3bd94..`): pending
+
+One verification round by the same second family on the diff of the answers; its verdict is recorded here. No further
+round follows it (one round and one verification per change).
 

@@ -276,6 +276,7 @@ export async function seedDemoVault(
   tenantId: string,
   actorId: string,
   now: number,
+  environment: "sandbox" | "production",
 ): Promise<{ shipments: SeededShipmentIndexRow[]; senders: number; recipients: number }> {
   const encryptedDemoKey = await encryptString(env.KEK_SECRET, DEMO_SELLER_API_KEY, `seller-key:${tenantId}`)
   const outletId = "demo-outlet-default"
@@ -343,10 +344,12 @@ export async function seedDemoVault(
 
   sql.exec(
     `INSERT INTO mengantar_connections (tenant_id, environment, onboarding_state, webhook_state, seller_id, external_user_id, encrypted_api_key, key_version, webhook_path_token, encrypted_webhook_secret, synced_balance_idr, last_invoice_synced_at, last_sync_status, updated_at, webhook_last_event_at, last_polled_at, rotation_state)
-     VALUES (?1, 'production', 'connected', 'active', 'demo-seller-001', ?1, ?2, 1, 'demo-webhook-token', NULL, 4850000, ?3, 'ok', ?3, ?3, ?3, 'idle')`,
+     VALUES (?1, ?4, 'connected', 'active', 'demo-seller-001', ?1, ?2, 1, 'demo-webhook-token', NULL, 4850000, ?3, 'ok', ?3, ?3, ?3, 'idle')`,
     tenantId,
     encryptedDemoKey,
     now - 12 * 60_000,
+    // The same environment as the control-plane row of the seed, as `recordOnboarding` keeps it for every gerai.
+    environment,
   )
 
   sql.exec(

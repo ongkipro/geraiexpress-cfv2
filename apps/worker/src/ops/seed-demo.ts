@@ -86,7 +86,7 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
   )
     .bind(tenantId, TENANT_SCHEMA_VERSION, now)
     .run()
-  const seeded = await vault.seedDemo(tenantId, userId, now)
+  const seeded = await vault.seedDemo(tenantId, userId, now, environment)
   if (!seeded.ok) return fail(500, "SEED_FAILED", "Gagal mengisi data demo.")
 
   // Sync D1 `shipment_index` for public tracking & cross-tenant lookup.

@@ -7,6 +7,7 @@ import { auditStatement, ownerGuard, requireReason, type OwnerCtx } from "../../
 import { hit } from "../../auth/throttle"
 import { encryptString } from "../../crypto/aead"
 import { AppError, ok } from "../../http/envelope"
+import { envName } from "../../lib/sandbox"
 import { clearMengantarConfigCache, loadMengantarConfig, PARTNER_SECRET_AAD, resolvePartnerClient } from "../../mengantar/factory"
 import { PER_MINUTE, quotaFor, REGISTRATIONS_PER_DAY } from "../../do/partner-quota"
 import { releasePlatformRefusals } from "../../onboarding/service"
@@ -49,7 +50,7 @@ export function registerMengantarAdmin(app: Hono<any>): void {
       quotaFor(c.env).usage(Date.now()).catch(() => null),
     ])
     return ok({
-      environment: c.env.GX_ENV === "production" ? "production" : c.env.GX_ENV === "staging" ? "staging" : "local",
+      environment: envName(c.env),
       transport: cfg.transport,
       partnerId: cfg.partnerId,
       partnerOrigin: c.env.MENGANTAR_PARTNER_ORIGIN === "mock" ? "mock" : cfg.partnerOrigin,

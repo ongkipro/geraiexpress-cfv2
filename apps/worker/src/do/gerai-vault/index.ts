@@ -2542,7 +2542,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * without a verified sender WhatsApp. Asked up front and again before any INV exists, instead of failing every row at dispatch.
    */
   private bulkSendError(platform: Platform, sender: NonNullable<ReturnType<typeof usableSender>>, maskPreset: string, cod: boolean, parcels: number, now: number): BulkError | null {
-    const preset = checkPreset(this.ctx.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now, this.maskedQueued(now))
+    const preset = checkPreset(this.ctx.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now, () => this.maskedQueued(now))
     if (!preset.ok) return { status: preset.status, code: preset.code, message: preset.message, fields: { maskPreset: preset.message } }
     if (maskPreset === "dropship_toko" && !sender.display_brand_name) return { status: 422, code: "BRAND_REQUIRED", message: NO_BRAND, fields: { maskPreset: NO_BRAND } }
     if ((cod || maskPreset !== "standar_gerai") && !sender.wa_verified_at) return { status: 422, code: "SENDER_NOT_VERIFIED", message: cod ? "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." : "Label masking butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } }
@@ -4323,10 +4323,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** Idempotently populates the isolated demo tenant with synthetic 45-day operational data. */
-  async seedDemo(tenantId: string, actorId: string, now: number): Promise<VaultResult<{ shipments: SeededShipmentIndexRow[]; senders: number; recipients: number }>> {
+  async seedDemo(tenantId: string, actorId: string, now: number, environment: "sandbox" | "production"): Promise<VaultResult<{ shipments: SeededShipmentIndexRow[]; senders: number; recipients: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const result = await seedDemoVault(this.ctx.storage.sql, this.env, tenantId, actorId, now)
+    const result = await seedDemoVault(this.ctx.storage.sql, this.env, tenantId, actorId, now, environment)
     return { ok: true, value: result }
   }
 }
