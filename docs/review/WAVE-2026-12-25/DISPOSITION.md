@@ -221,3 +221,7 @@ The reviewer also named the names registration took before and refuses now. Kept
 Hangul filler, a single character, no letter or digit, a letter that Unicode keeps as a letter and a mark once composed,
 and compatibility ideographs that pass 80 units once composed. One class is taken back: a byte-order mark at either end
 was refused by the first version of the rule; `trim()` takes it off again, as registration always did.
+
+**Verification of the answers (`20e82148..5757af6f`, same reviewer family, 2026-12-26): APPROVE.** All five closed, no
+new finding. Two notes on wording were taken: DEC-332 names all six scripts of the letters that end as a letter and a
+mark (59 letters), and names the five turns of the read-back. No further round.
