@@ -122,17 +122,17 @@ C3: anonymous tracking shows initials + district/city only; the 4-digit gate is 
 
 Picked-by: owner directive 2026-11-17 (DEC-245). Full tokens, page map, SEO contract and wireframes:
 `docs/visual/09-BRAND-MARKETING-DESIGN-SYSTEM-AND-SEO.md`; extends visual 03 §2.
-Surface/job: shop owners deciding "is this worth signing up for and does it fit my counter?" — ten SSR pages, plus
+Surface/job: shop owners deciding "is this worth signing up for and does it fit my counter?" — twelve SSR pages, plus
 `/panduan` (visual 09 §7): the illustrated user guide for gerai owners and Kasir, a reading page inside the same
 tokens. Picked-by for `/panduan`: owner approval 2026-11-26 (built on owner request of 2026-11-25).
-Sections (home): frosted header (logo + `by Mengantar`) → full-bleed 3D studio hero → `#ringkasan` (h1, CTAs,
-synthetic rate preview with courier logos) → partner strip (9 Mengantar couriers) → benefits band → closing band.
-DEC-247 (2026-11-18): borderless white-gallery per visual 09 §6 — one header with the `[Masuk][menu]` mobile
-dropdown, rate-check stage, borderless courier strip, 12-col bento `01`–`06`, soft-pedestal POS screenshot, pricing
-summary, `#F4F6FA` closing callout and footer; the dark band, card borders and section eyebrow pills are retired.
+Sections (home, DEC-328, owner 2026-12-25; replaces the 3D studio hero): frosted header (drawn wordmark + `by Mengantar`)
+→ first screen (`h1`, one field for the shop name, the visitor's gerai in SVG, four parts of the day) → rate check →
+partner strip (9 couriers) → street of six shop types → bento `01`–`06` → POS screenshot → pricing summary → FAQ →
+closing callout → navy footer, copyright and legal links on its last line. Surfaces stay the borderless white-gallery
+of DEC-247 (visual 09 §6): no dark band, no card borders, no eyebrow pills; header, menus and footer follow visual 09 §8.
 ### Composition contract
-C1: SSR, no client framework, no cookies on the apex; JS only for the home preview + 3D hero and `/simulasi-kasir`;
-three.js is loaded on `/` only, deferred, paused off-screen, reduced-motion aware, with a pause control.
+C1: SSR, no client framework, no cookies on the apex, no script file: inline JS only for the first-screen scene, the home
+rate preview and `/simulasi-kasir`. The scene works without JS (a GET form) and moves only in answer to a press (DEC-328).
 C2: real courier logos only; no invented customers, metrics, testimonials or counts (nine couriers, never `10+`).
 C3: titles 55–70 with ` - GeraiExpress`, descriptions 120–155, single h1, breadcrumbs on sub-pages.
 C4 (`/panduan`): ≥ 1000 px a 232 px sticky table of contents beside one reading column; below it the contents sit

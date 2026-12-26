@@ -43,10 +43,30 @@ describe("brand site", () => {
       expect(d.length, `${p}: ${d.length}`).toBeLessThanOrEqual(155)
       expect(h).toContain(`<link rel="canonical" href="https://geraiexpress.localhost${p}">`)
       expect(h.match(/<h1[\s>]/g)?.length, p).toBe(1)
-      expect(h, p).not.toContain("noindex")
     }
     for (const p of ["/api/app/workspace", "/api/owner/overview", "/mcp", "/webhooks/mengantar/x", "/internal/ops/do-migrate"]) expect((await get(p)).status, p).toBe(404)
     expect((await get("/tidak-ada")).status).toBe(404)
+  })
+
+  it("only production may be indexed; staging and local copies say noindex in every page, in a header and on the sitemap", async () => {
+    const { handleBrand } = await import("../../src/brand")
+    const host = "geraiexpress.localhost"
+    const at = (gxEnv: string, path: string) => handleBrand(new Request(`http://${host}${path}`), { ...env, GX_ENV: gxEnv } as unknown as Env, host)
+    for (const p of PAGES) {
+      const live = await at("production", p)
+      const liveHtml = await live.text()
+      expect(live.headers.get("x-robots-tag"), p).toBeNull()
+      expect(liveHtml, p).toContain('<meta name="robots" content="max-image-preview:large">')
+      expect(liveHtml, p).not.toContain("noindex")
+      for (const gxEnv of ["staging", "local"]) {
+        const copy = await at(gxEnv, p)
+        expect(copy.headers.get("x-robots-tag"), `${gxEnv} ${p}`).toBe("noindex")
+        expect(await copy.text(), `${gxEnv} ${p}`).toContain('<meta name="robots" content="noindex">')
+      }
+    }
+    expect([(await at("production", "/sitemap.xml")).headers.get("x-robots-tag"), (await at("staging", "/sitemap.xml")).headers.get("x-robots-tag")]).toEqual([null, "noindex"])
+    // The Worker's own entry runs as `local` in this suite.
+    expect((await get("/fitur")).headers.get("x-robots-tag")).toBe("noindex")
   })
 
   it("sitemap lists all thirteen pages, with a day only where the content change was recorded; robots points to it", async () => {

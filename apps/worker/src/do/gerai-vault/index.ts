@@ -45,6 +45,7 @@ import type { MediaPurpose } from "../../media"
 import type { MergeReport } from "./restore/merge"
 import { holdToKeep } from "./restore/state"
 import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setTimer, settleMovedCancel, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { sandboxEnv } from "../../lib/sandbox"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { isKeyRejected } from "./core/refusals"
@@ -1019,7 +1020,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async simulateProviderStatus(tenantId: string, slug: string, status: "ON DELIVERY" | "DELIVERED" | "RTS", actorId: string): Promise<{ ok: true; value: { status: string | null } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    if (this.env.GX_ENV === "production") return { ok: false, error: { status: 404, code: "NOT_FOUND", message: "Alamat tidak ditemukan." } }
+    if (!sandboxEnv(this.env)) return { ok: false, error: { status: 404, code: "NOT_FOUND", message: "Alamat tidak ditemukan." } }
     const sql = this.ctx.storage.sql
     const s = sql.exec<{ courier_code: string | null; mengantar_order_code: string | null }>("SELECT courier_code, mengantar_order_code FROM shipments WHERE slug = ?", slug).toArray()[0]
     if (!s?.mengantar_order_code || !s.courier_code) return { ok: false, error: { status: 409, code: "NOT_ISSUED", message: "Kiriman belum terbit di Mengantar." } }

@@ -165,7 +165,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/media](apps/worker/src/media): R2 keys `t/<tenant_id>/<purpose>/<uuid>`; reads through short-lived HMAC URLs bound to tenant, key and expiry.
 - [apps/worker/src/email](apps/worker/src/email): transactional email: outbox with leased claims, `mailer.ts` as the only caller of `env.EMAIL.send`; logs only `to_email_hash`.
 - [apps/worker/src/email/templates.ts](apps/worker/src/email/templates.ts): Indonesian subject and text of every email (OTP, password reset, Kasir invitation, application status, security alert).
-- [apps/worker/src/lib](apps/worker/src/lib): geocoding proxy that strips phones, RT/RW and house numbers before forwarding or caching.
+- [apps/worker/src/lib](apps/worker/src/lib): geocoding proxy that strips phones, RT/RW and house numbers before forwarding or caching; `sandbox.ts` names the environments that may run the sandbox tools.
 
 ### Public sites
 
@@ -231,7 +231,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ### Helpers — `src/lib`
 
-- [apps/web-app/src/lib](apps/web-app/src/lib): same-origin `/api/app` client (`api.ts`, Indonesian server messages), input sanitisers, POS config, Turnstile, stale-chunk recovery.
+- [apps/web-app/src/lib](apps/web-app/src/lib): same-origin `/api/app` client (`api.ts`, Indonesian server messages), input sanitisers, POS config, Turnstile, stale-chunk recovery; `link-token.ts` and `arriving-name.ts` take an emailed token and the gerai name of `/daftar?nama=` out of the address before the router starts.
 - [apps/web-app/src/lib/status.ts](apps/web-app/src/lib/status.ts): one Indonesian label and colour per shipment status, dispatch state and event; never show a raw identifier.
 - [apps/web-app/src/lib/share-proof.ts](apps/web-app/src/lib/share-proof.ts): `Kirim Bukti via WA`: the WhatsApp proof message (`shareProofUrl`); a masked INV never carries the true sender's number.
 - [apps/web-app/src/lib/xlsx-reader.ts](apps/web-app/src/lib/xlsx-reader.ts): `.xlsx` upload for Paket Massal: the first Excel sheet becomes CSV in the browser, no dependency (DEC-251).

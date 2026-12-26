@@ -79,6 +79,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
     setArea(a)
     setCells((c) => ({ ...c, areaText: a?.label.slice(0, 120) ?? "", postalCode: a?.postalCode ?? "" }))
   }
+  const listed = area !== null && r.candidates.some((c) => c.id === area.id)
   async function save(remove = false) {
     if (pending) return
     setPending(true)
@@ -101,22 +102,27 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
         {r.errors.map((e) => <li key={e} className="border-l-4 border-danger pl-3 text-base md:text-sm font-medium text-danger">{e}</li>)}
       </ul>
       {r.candidates.length ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-base md:text-sm font-medium">Pilih kecamatan yang benar</legend>
-          <ChoiceGroup
-            label={`Kecamatan baris ${r.row_no}`}
-            layout="column"
-            value={area?.id ?? null}
-            onValueChange={(id) => {
-              const c = r.candidates.find((x) => x.id === id)
-              if (c) {
-                setArea({ id: c.id, label: c.label, postalCode: null })
-                set("areaText", c.label.slice(0, 120))
-              }
-            }}
-            choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}
-          />
-        </fieldset>
+        <>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-base md:text-sm font-medium">Pilih kecamatan yang benar</legend>
+            <ChoiceGroup
+              label={`Kecamatan baris ${r.row_no}`}
+              layout="column"
+              value={area?.id ?? null}
+              onValueChange={(id) => {
+                const c = r.candidates.find((x) => x.id === id)
+                if (c) {
+                  setArea({ id: c.id, label: c.label, postalCode: null })
+                  set("areaText", c.label.slice(0, 120))
+                }
+              }}
+              choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}
+            />
+          </fieldset>
+          {/* The list holds at most eight matches of the typed name: the right district may not be among them. The
+              search shows only an area from outside the list, and clearing its text leaves a chosen match alone. */}
+          <AreaPicker label="Atau cari kecamatan lain" value={listed ? null : area} onChange={(a) => (a || !listed ? pickArea(a) : undefined)} />
+        </>
       ) : (
         // Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`).
         <AreaPicker label="Cari kecamatan tujuan" value={area} onChange={pickArea} />

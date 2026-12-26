@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { api, ApiError } from "./lib/api"
 import { isChunkLoadError, recoverFromChunkError } from "./lib/chunk-recovery"
+import { takeArrivingName } from "./lib/arriving-name"
 import { takeLinkToken } from "./lib/link-token"
 import { AppShell } from "./shell/app-shell"
 import { ErrorState, Forbidden } from "./shell/states"
@@ -332,8 +333,12 @@ export const routeTree = rootRoute.addChildren([
   layarPelangganRoute,
 ])
 
-// Before the router reads the address: the token of an emailed link leaves the address bar and the history.
-if (typeof window !== "undefined") takeLinkToken()
+// Before the router reads the address: the token of an emailed link leaves the address bar and the history, and so
+// does the gerai name that arrives from the sign at geraiexpress.com.
+if (typeof window !== "undefined") {
+  takeLinkToken()
+  takeArrivingName()
+}
 
 export const router = createRouter({
   routeTree,

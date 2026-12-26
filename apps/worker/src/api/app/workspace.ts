@@ -5,6 +5,7 @@ import { projectFor } from "../../dto/projection"
 import { signMediaUrl } from "../../media"
 import { primaryHost } from "../../hostnames/service"
 import { vaultFor } from "../../do/gerai-vault/stub"
+import { sandboxEnv } from "../../lib/sandbox"
 import { isDemoEmail, isDemoTenantSlug } from "../../demo/constants"
 import { type Route, now, body } from "./context"
 
@@ -39,7 +40,7 @@ export function mountWorkspace(r: Route): void {
             webhook && webhook.ok && webhook.value && !webhook.value.partnerWebhook && (webhook.value.webhookState === "secret_mismatch" || webhook.value.webhookState === "paused")
               ? webhook.value.webhookState
               : null,
-          sandboxTools: c.env.GX_ENV !== "production" && m.role === "gerai_admin",
+          sandboxTools: sandboxEnv(c.env) && m.role === "gerai_admin",
           // The owner must act before the gerai can ship: paste their own Mengantar API key (BYOK, TASK-740), or
           // correct the phone or email Mengantar refused.
           mengantarSetup: onboarding?.onboarding_state === "existing_account_required" ? "byok" : refusedField(onboarding?.onboarding_state ?? null, onboarding?.last_error_code ?? null) ? "correct" : null,

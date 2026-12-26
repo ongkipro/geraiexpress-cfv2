@@ -91,8 +91,8 @@ A closed endpoint answers `404`. All are `POST /api/app/dev/*` unless a full pat
 |---|---|
 | `seed-tenant` | `GX_ENV = local` |
 | `mock-invoices`, `provider-status` | `GX_ENV = local` and the mock Mengantar origin |
-| `ticket-reply` | not production, and the mock Mengantar origin |
-| `simulate-status` | everywhere except production, so it is live on staging (Mengantar sandbox, gerai owner only) |
+| `ticket-reply` | `local` or `staging`, and the mock Mengantar origin |
+| `simulate-status` | `local` and `staging` by name (Mengantar sandbox, gerai owner only); any other `GX_ENV`, unset included, answers 404 (DEC-329) |
 | `GET /internal/dev/last-mail` (`owner.`), `GET /internal/dev/preview` (`owner.`, `app.`) | `GX_ENV = local` with `OPS_TOKEN` |
 
 ---

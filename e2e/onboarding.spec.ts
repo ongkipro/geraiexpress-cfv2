@@ -14,6 +14,38 @@ function totp(secretB32: string, at = Date.now()): string {
   return String((mac.readUInt32BE(off) & 0x7fffffff) % 1_000_000).padStart(6, "0")
 }
 
+// DEC-329: the name from the sign at geraiexpress.com (`/daftar?nama=…`) leaves the address at once, carries no
+// character nobody can see, and never resets a registration that already moved past step 1.
+test("DEC-329 nama dari papan: keluar dari alamat, tanpa karakter tak terlihat, tidak menimpa pendaftaran yang sudah berjalan", async ({ page }) => {
+  const step = page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')
+  const name = page.getByLabel("Nama gerai")
+  const tag = Date.now().toString(36)
+  // A zero-width space and a bidi override are dropped; the rest of the query stays.
+  await page.goto(`${APP}/daftar?utm_source=uji&nama=Toko%20Berkah%E2%80%8B%E2%80%AE`)
+  await expect(page).toHaveURL(`${APP}/daftar?utm_source=uji`)
+  await expect(name).toHaveValue("Toko Berkah")
+  // The sign was typed last: another name replaces the one of a registration still on step 1.
+  await page.goto(`${APP}/daftar?nama=Toko+%3CSari%3E+${tag}`)
+  await expect(page).toHaveURL(`${APP}/daftar`)
+  await expect(name).toHaveValue(`Toko <Sari> ${tag}`)
+  // Characters the server refuses are named at step 1, not after the account exists.
+  await page.getByLabel("WhatsApp gerai").fill("081234560000")
+  await page.getByLabel("Email untuk akun Mengantar").fill("pemilik@contoh.test")
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await expect(page.getByText("Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &.")).toBeVisible()
+  await expect(step).toHaveText("1 · Gerai")
+  await name.fill(`Toko Sari ${tag}`)
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await expect(step).toHaveText("2 · Titik Jemput")
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("gx-daftar-draft") ?? "")).toContain('"step":2')
+  // A link opened in this tab neither sends a registration on step 2 back nor renames it.
+  await page.goto(`${APP}/daftar?nama=Toko+Asing`)
+  await expect(page).toHaveURL(`${APP}/daftar`)
+  await expect(step).toHaveText("2 · Titik Jemput")
+  await page.getByRole("button", { name: "Kembali" }).click()
+  await expect(name).toHaveValue(`Toko Sari ${tag}`)
+})
+
 // Approvals need ≥ 768 px (visual 07 §2); the applicant side runs at every width.
 test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK-739) → gerai active at once (DEC-264) → seller connected", async ({ page, browser, request, viewport }) => {
   test.skip((viewport?.width ?? 0) < 1280, "approval flow: desktop project (single bootstrap per environment)")

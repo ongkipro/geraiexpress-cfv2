@@ -11,7 +11,7 @@ import { BatchPaymentAbort, claimLostSteps, createBatch, payBatch, readBatch, re
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { QUOTE_TTL_MS } from "../../../pricing/quote/engine"
 import { checkPreset, type Platform } from "../masking"
-import type { MaskPreset } from "@gx/domain/masking"
+import { isSenderMasked, type MaskPreset } from "@gx/domain/masking"
 import type { VaultHost } from "../core/host"
 import type { FrozenQuote, BulkRun, BulkSummary, BulkBalance, VaultRefusal, VaultResult, BulkView } from "../types"
 import { ISSUES_PER_MINUTE } from "../dispatch/actions"
@@ -38,12 +38,25 @@ function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: s
 }
 
 /**
+ * Sender-masked parcels of batches already being issued that hold no quota slot yet (a slot is taken at issue and
+ * given back on a rejection): they are ahead in the queue, so the next batch is measured against what they leave.
+ */
+function maskedQueued(sql: SqlStorage): number {
+  return sql
+    .exec<{ preset: string; kind: string | null; n: number }>(
+      "SELECT b.mask_preset AS preset, c.sender_kind AS kind, COUNT(*) AS n FROM bulk_import_batches b JOIN bulk_import_rows r ON r.batch_id = b.id JOIN shipments s ON s.slug = r.shipment_slug LEFT JOIN sender_contacts c ON c.id = b.sender_contact_id WHERE b.state = 'dispatching' AND r.state = 'created' AND r.dispatch_attempted_at IS NULL AND s.dispatch_state IN ('draft', 'failed') GROUP BY b.id",
+    )
+    .toArray()
+    .reduce((n, x) => n + (isSenderMasked(x.preset as MaskPreset, x.kind === "reseller_dropship") ? Number(x.n) : 0), 0)
+}
+
+/**
  * What the counter refuses for a whole batch: a preset that is off or over today's quota, a store label without a shop
  * name, and COD rows (a CSV row with a COD amount becomes COD even when the batch default is Non-COD) or masked labels
  * without a verified sender WhatsApp. Asked up front and again before any INV exists, instead of failing every row at dispatch.
  */
 function bulkSendError(host: VaultHost, platform: Platform, sender: NonNullable<ReturnType<typeof usableSender>>, maskPreset: string, cod: boolean, parcels: number, now: number): BulkError | null {
-  const preset = checkPreset(host.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now)
+  const preset = checkPreset(host.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now, maskedQueued(host.storage.sql))
   if (!preset.ok) return { status: preset.status, code: preset.code, message: preset.message, fields: { maskPreset: preset.message } }
   if (maskPreset === "dropship_toko" && !sender.display_brand_name) return { status: 422, code: "BRAND_REQUIRED", message: NO_BRAND, fields: { maskPreset: NO_BRAND } }
   if ((cod || maskPreset !== "standar_gerai") && !sender.wa_verified_at) return { status: 422, code: "SENDER_NOT_VERIFIED", message: cod ? "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." : "Label masking butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } }

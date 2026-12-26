@@ -752,7 +752,8 @@ export const ROUTES: Route[] = [
       const vault = vaultFor(c.env, c.key.tenantId)
       // Every created INV is reserved against the daily cap inside the materialization transaction: all or nothing,
       // and only the commit that moves the batch out of `ready` can reserve (no concurrent rollback of another's rows).
-      const r = await vault.bulkMaterialize(c.key.tenantId, id, c.actor, true, spendOf(c.key))
+      // The batch may be a counter one with a masked preset: it is checked under the gerai's own masking settings.
+      const r = await vault.bulkMaterialize(c.key.tenantId, id, c.actor, true, spendOf(c.key), await platformOf(c.env, c.key.tenantId))
       // Expired rows went back to `pending`: re-check them, as the counter does.
       if (!r.ok && r.error?.code === "QUOTE_EXPIRED") c.exec.waitUntil(enqueue(c.env, { kind: "check", tenant_id: c.key.tenantId, batch_id: id }))
       // A batch leaves `ready` once and for good, so its INVs are what the first commit made: a repeat answers their number.

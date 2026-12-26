@@ -121,6 +121,8 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    rows; no row chooses another courier or COD mode. The preset starts as in `Kiriman Satuan` (the gerai's default). The
    server refuses the batch when the gerai does not offer the preset, when more rows than today's masking quota would
    use it, when `Dropship Toko` has no shop name, or when the sender's WhatsApp is unverified; each refusal names its cause.
+   The quota left is what today's issued parcels and the masked parcels of batches still being issued leave (DEC-329):
+   a slot is taken per parcel at issue, so a second batch is measured against the first one's waiting rows.
 2. **Rows:** add rows manually (destination search, recipient name/phone/address, weight in gram, item, COD amount),
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,

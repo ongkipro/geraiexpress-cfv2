@@ -142,7 +142,9 @@ describe("Mutasi: jenis and rincian (TARIF-09)", () => {
       `2026-10-14 08:01,COD cair,MGT-cair,Selesai,INV ${a.slug.toUpperCase()},${a.awb},155000,10000,140000,140000`,
       "2026-10-14 08:01,COD cair,MGT-cair,Selesai,Tidak cocok dengan INV,JXBUKANKAMI,60000,,50000,50000",
     ])
-    expect(JSON.stringify(cair) + lines.join()).not.toMatch(/Penerima Contoh|0001|Barang Contoh|4995/)
+    // The resi and INV codes are random and may hold the same digits by chance: they are taken out before the search.
+    const own = [a, b, c].flatMap((x) => [x.awb, x.slug, x.slug.toUpperCase()])
+    expect(own.reduce((text, code) => text.replaceAll(code, ""), JSON.stringify(cair) + lines.join())).not.toMatch(/Penerima Contoh|0001|Barang Contoh|4995/)
   })
 
   it("a refund that names the order by its number only shows the resi of its INV, never the order number", async () => {
