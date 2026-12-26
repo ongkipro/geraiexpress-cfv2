@@ -69,6 +69,9 @@ describe("Paket Massal", () => {
     expect((await view(t.cookie, id)).batch).toMatchObject({ state: "ready", ready_count: 45 })
     // Dispatch: the 20-per-minute issue limit stops the first step, which hands over to a new message.
     expect(await t.vault.bulkMaterialize(t.tenantId, id, "u", true)).toMatchObject({ ok: true, value: { created: 45 } })
+    // The limit counts in the wall-clock minute and the step reads the clock per parcel: start with >= 10 s left, or a
+    // step that straddles the minute issues some parcels in one window and all 20 of the next (seen as 35, not 20).
+    if (Date.now() % 60_000 > 50_000) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000) + 50))
     expect(await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })).toBe(true)
     expect(sent).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
     expect(retries).toBe(0)
