@@ -200,13 +200,13 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Done 2026-12-26: (2) and (3) for format 2 (the 02:00 WIB run wrote both
   staging gerai in format 2 and both restored with equal checksums). Open: (1), needs a person.
-- **TASK-835 (one rule for the gerai name, R3) — OPEN:** registration accepts letters, digits, space and `' - _ . @ &`
-  up to 80 (`onboarding/service.ts`, `routes/daftar/page.tsx`), while Pengaturan › Profil takes any text of 3 to 80
-  characters without markup or a link (`settings/index.ts` `parseProfile`), so a name can be saved there that
-  registration refuses. The letter class also admits the four Hangul fillers, which show nothing (U+115F, U+1160,
-  U+3164, U+FFA0). Done when: one shared rule is used by both, a name made only of letters that show nothing is
-  refused, and a name already stored that the rule refuses still loads and can be corrected (count such names first,
-  read only).
+- **Next wave, built, not on `main`:** the local branch `next-1226` (not on `origin`) holds TASK-825 to TASK-828
+  (console pages, red fixtures in CI, the vault split, one discount rule per courier with cashback retired, DEC-325)
+  and **TASK-835** (one rule for the gerai name at registration and in Profil, DEC-332). Do not build these again.
+  Full gate green there on 2026-12-26; second-family review with one verification round each for TASK-828 and
+  TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
+  production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
+  (read only, owner approval).
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.
