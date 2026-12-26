@@ -55,8 +55,12 @@ function LegalLine({ home, year }: { home: string | null; year: number }) {
  *   960px the form is on the right and the gerai with its shutter on the left (`MasukArt`).
  * - **Daftar** (`flow="daftar"`): from 960px the form is on the left and the gerai being built on the right (`DaftarArt`).
  * - **Owner** (`variant="owner"`): one quiet card, no picture.
- * Below 960px the page stands under an awning. The column hangs from a fixed top offset, never centred: the mark and the
- * title keep their place between pages, steps and error states.
+ * Below 960px the page stands under an awning. The column stands in the middle of the height that is left (DEC-333): its
+ * top offset is half of the viewport height minus the fixed parts and one nominal form height, so it follows the device
+ * and never the content. The mark and the title therefore keep their place between pages, steps and error states, and a
+ * short screen falls back to the smallest offset. Daftar takes the height of its first step as nominal and never more
+ * than its tallest step (Titik jemput) leaves; Masuk never more than the form with a visible human check leaves. So
+ * nothing scrolls where it fitted before.
  */
 export function AuthCard({
   title,
@@ -145,7 +149,7 @@ export function AuthCard({
         {isRegister ? null : <DoorStrip open={open} refused={refused} />}
         <div
           data-auth-col
-          className={`mx-auto w-full shrink-0 px-4 ${isRegister ? "max-w-[468px] pt-2.5 pb-1 sm:pt-[clamp(4px,2.5dvh,40px)] [@media(max-height:820px)]:sm:pt-0 min-[960px]:px-6" : "max-w-[400px] pt-5 pb-3 sm:px-0 min-[960px]:pt-[clamp(12px,6dvh,72px)]"}`}
+          className={`mx-auto w-full shrink-0 px-4 ${isRegister ? "max-w-[468px] pb-1 min-[960px]:px-6 max-sm:pt-[max(10px,min(calc((100dvh-704px)/2),calc(100dvh-827px)))] sm:max-[959px]:pt-[max(0px,min(calc((100dvh-664px)/2),calc(100dvh-759px)))] min-[960px]:pt-[max(0px,min(calc((100dvh-700px)/2),calc(100dvh-795px)))]" : "max-w-[400px] pb-3 sm:px-0 max-[959px]:pt-[max(20px,min(calc((100dvh-730px)/2),calc(100dvh-824px)))] min-[960px]:pt-[max(12px,min(calc((100dvh-588px)/2),calc(100dvh-688px)))]"}`}
         >
           {card}
         </div>

@@ -74,6 +74,46 @@ async function stage(page: Page, what: string, kind: "masuk" | "daftar" | "owner
 /** DEC-326: the title keeps its place between pages, steps and error states. */
 const titleTop = async (page: Page) => Math.round((await page.locator("[data-auth-card] h1").boundingBox())!.y)
 
+test("DEC-333: the form stands in the middle of the height that is left, on every device height", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "the viewports are set inside this test")
+  // Space above the form and below it, between the fixed parts (mark, awning, legal line).
+  const gaps = () =>
+    page.evaluate(() => {
+      const card = document.querySelector("[data-auth-card]")!.getBoundingClientRect()
+      const col = document.querySelector("[data-auth-col]")!
+      const legal = col.nextElementSibling as HTMLElement | null
+      const floor = legal && legal.offsetHeight ? legal.getBoundingClientRect().top : innerHeight
+      const main = document.querySelector<HTMLElement>("[data-auth-main]")!
+      return { above: Math.round(card.top - col.getBoundingClientRect().top), below: Math.round(floor - card.bottom), scroll: main.scrollHeight - main.clientHeight }
+    })
+  const seen: string[] = []
+  for (const [path, title] of [["/masuk", "Masuk ke Beranda Gerai"], ["/daftar", "Identitas gerai"]] as const) {
+    for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 768, height: 1024 }, { width: 430, height: 932 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(size)
+      await page.goto(`${APP}${path}`)
+      await expect(page.getByRole("heading", { name: title })).toBeVisible()
+      const g = await gaps()
+      seen.push(`${path} ${size.width}x${size.height} ${JSON.stringify(g)}`)
+      // Never against the top while room is left below: the two gaps differ by at most an eighth of the height.
+      // Below 900px of height the room under the form is kept for the tallest step and for a visible human check.
+      if (g.below > 24 && size.height >= 900) expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
+      expect.soft(g.above, seen.at(-1)).toBeGreaterThanOrEqual(0)
+      // Where the page fitted before, it still fits.
+      if (size.height >= 720) expect.soft(g.scroll, seen.at(-1)).toBe(0)
+    }
+  }
+  // The tallest step still fits where the first one does.
+  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 840 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size)
+    await page.goto(`${APP}/masuk`)
+    await page.evaluate((d) => sessionStorage.setItem("gx-daftar-draft", d), DRAFT)
+    await page.goto(`${APP}/daftar`)
+    await expect(page.getByRole("heading", { name: "Titik jemput" })).toBeVisible()
+    await fits(page, `Titik jemput ${size.width}x${size.height}`)
+    await page.evaluate(() => sessionStorage.clear())
+  }
+})
+
 test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa panah di logo, tanpa footer, tanpa scroll di 1440, 1366 dan 390", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop-1280", "the three viewports are set inside this test")
   test.setTimeout(120_000)
