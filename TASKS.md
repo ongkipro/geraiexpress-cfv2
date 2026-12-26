@@ -182,7 +182,10 @@ From three audits of the day (features, worker structure, supporting systems).
   router's read-ahead of Daftar ends no demo session; the masking queue is counted only when a quota has room left; a
   listed district match brings its own postal code; the name clean-up composes a letter and its accent after it drops
   what nobody sees; the console shows an unknown `GX_ENV` as production (`envName`); the relay test reads the transport;
-  the demo seed stamps the same environment in the gerai's storage as in the control plane.
+  the demo seed stamps the same environment in the gerai's storage as in the control plane. Its verification (§12.3, X1
+  to X4): a byte-order mark is no word break in the name; a match of an area without a postal code saves none; the
+  browser test of the read-ahead waits for the page's own script; the console answer is tested under an unknown
+  `GX_ENV`. The pickup test that read the clock of the run (red from Saturday 16:00 to Sunday 16:00 WIB) has a fixed one.
 
 ## Agent-ready
 
@@ -197,10 +200,11 @@ From three audits of the day (features, worker structure, supporting systems).
   staging gerai in format 2 and both restored with equal checksums). Open: (1), needs a person.
 - **TASK-835 (one rule for the gerai name, R3) — OPEN:** registration accepts letters, digits, space and `' - _ . @ &`
   up to 80 (`onboarding/service.ts`, `routes/daftar/page.tsx`), while Pengaturan › Profil takes any text of 3 to 80
-  characters (`settings/index.ts` `parseProfile`), so a name can be saved there that registration refuses. The letter
-  class also admits the four Hangul fillers, which show nothing (U+115F, U+1160, U+3164, U+FFA0). Done when: one shared
-  rule is used by both, a name made only of letters that show nothing is refused, and a name already stored that the
-  rule refuses still loads and can be corrected (count such names first, read only).
+  characters without markup or a link (`settings/index.ts` `parseProfile`), so a name can be saved there that
+  registration refuses. The letter class also admits the four Hangul fillers, which show nothing (U+115F, U+1160,
+  U+3164, U+FFA0). Done when: one shared rule is used by both, a name made only of letters that show nothing is
+  refused, and a name already stored that the rule refuses still loads and can be corrected (count such names first,
+  read only).
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.

@@ -14,7 +14,9 @@ export function cleanName(raw: string): string {
   return (
     raw
       // Whitespace first, so a line break stays a word break; then what nobody can see; only then are a letter and
-      // its accent put together, or an unseen character between the two would keep them apart.
+      // its accent put together, or an unseen character between the two would keep them apart. A byte-order mark is
+      // whitespace to JavaScript and shows nothing, so it goes before the rest is read as a space.
+      .replace(/\ufeff/g, "")
       .replace(/\s+/g, " ")
       .replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cs}]/gu, "")
       .normalize("NFC")

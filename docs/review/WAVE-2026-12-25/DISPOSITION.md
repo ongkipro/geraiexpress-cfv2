@@ -160,7 +160,7 @@ assertion was removed or loosened, and the reason for not taking V1 holds. Seven
 | # | Sev | Finding | Disposition |
 |---|---|---|---|
 | W1 | P3 | The router reads a page ahead when a link to it is pointed at, touched or focused, so resting on a link to Daftar ended the demo session without a visit | Fixed: the read-ahead of Daftar does nothing; the visit itself asks again and ends the session |
-| W2 | P3 | The count of parcels ahead in the masking queue read every waiting row inside the transaction, also when its answer was not used (no quota, a preset that masks no sender, a quota already used up) | Fixed: the count is asked only when a quota has room left to measure against. Not taken: one SQL statement for the price check, because `latestQuote` stays the one reading of "ran out" and the read is bounded (200 rows a batch, the gerai's own storage) |
+| W2 | P3 | The count of parcels ahead in the masking queue read every waiting row inside the transaction, also when its answer was not used (no quota, a preset that masks no sender, a quota already used up) | Fixed: the count is asked only when a quota has room left to measure against. Not taken: one SQL statement for the price check, because `latestQuote` stays the one reading of "ran out" and the read stays in the gerai's own storage, at most 200 rows for each batch being issued (the number of such batches has no cap of its own) |
 | W3 | P3 | A listed district match kept the postal code of the file, also one that fits none of the matches | Fixed: a match brings its own postal code, as a searched district does; a match stored before this keeps what the row said |
 | W4 | P3 | The clean-up of the name composed letters before it dropped unseen characters, so one left between a letter and its accent kept the two apart, and half a character between two spaces left both spaces | Fixed: whitespace first, then the unseen characters and halves, then composition. The order proposed in the review (drop first) is not taken: it would join two words across a line break |
 | W5 | P3 | Older than the delta: the console named an unknown `GX_ENV` `local`; custom domains are refused for `staging` by name only | Console fixed: `envName` shows such a deployment as production, what it is held to. Custom domains not taken: an unknown value takes the production path, which is the rule of DEC-331, and that path fails closed without a zone id and token (the fake is `local` only) |
@@ -171,8 +171,24 @@ W1 to W5 and the seed of W7 each have a test that fails on the code before the f
 they are: the scan of `sandbox.test.ts` knows one spelling of the old expression (others would need a type-aware rule;
 the five places it guarded now call `providerEnv`).
 
-### 12.3 Verification of the answers to §12.2 (`d4b3bd94..`): pending
+### 12.3 Verification of the answers to §12.2 (`d4b3bd94..7c6e52fa`): APPROVE
 
-One verification round by the same second family on the diff of the answers; its verdict is recorded here. No further
-round follows it (one round and one verification per change).
+One read-only round on 2026-12-26 by the same second family, on the diff of the answers. No P1 or P2: W1 to W7 are
+closed, no assertion was removed or loosened, and the three refusals hold in the code (one SQL statement for the queue,
+the custom-domain guards, the order of the name clean-up). Four P3, answered without a further round (one round and one
+verification per change; the answers are a client-side clean-up, a client-side choice and two tests, R2 at most):
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| X1 | P3 | A byte-order mark is whitespace to JavaScript, so the clean-up of the name made it a space before it could be dropped: between a letter and its accent it kept the two apart, between two letters it made two words | Fixed: it is removed before whitespace is read |
+| X2 | P3 | A listed match whose area has no postal code kept a code of the file that fits no match, while the same area chosen by search saves none | Fixed: none is saved for it; only a match stored before the matches carried their code keeps what the row said (`matchPostalCode`, with a unit test) |
+| X3 | P3 | The browser test of W1 waited for a quiet network, which can be quiet before the read-ahead starts, so it could pass on code that still ends the session | Fixed: the test waits until a script of the registration page has been fetched, which the router does only after the guard of the route has answered. With the guard taken out it fails on all three screen sizes |
+| X4 | P3 | §12.2 said W5 had a test that fails on the code before the fix; that test covered the new helper, not the answer of the console | Fixed: a test reads `GET /sistem/mengantar` under an unknown `GX_ENV`; with the old expression in the route it fails |
+
+Corrected after the round: the bound stated for W2 in §12.2, and the text of TASK-835 (Profil refuses markup and links).
+
+Found by the gate, not by the review: `test/dispatch/pickup-coverage.test.ts` "parcels issued at the same moment share
+one address and one slot" read the clock of the run. From Saturday 16:00 to Sunday 16:00 WIB JNE's next slot is Monday
+while the other two couriers of the test still have Sunday, so two slots are right there and the test fails (seen on
+2026-12-26 at 16:05 WIB). Its clock is now a fixed Wednesday morning; no product code changed.
 
