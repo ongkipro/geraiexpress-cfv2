@@ -184,6 +184,7 @@ describe("counter money and an unsettled issue", () => {
     expect((await pay()).status).toBe(200)
     const other = await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, "bayar-lagi-0002")
     expect(other.status).toBe(409)
+    expect(await other.json()).toMatchObject({ error: { code: "NOT_UNPAID", message: "Kiriman ini sudah lunas." } })
     expect(await book()).toEqual(before.book)
   })
 })
