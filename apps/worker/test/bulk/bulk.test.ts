@@ -629,6 +629,21 @@ describe("Paket Massal", () => {
     expect((await told(t.cookie, id)).summary).toMatchObject({ issued: 2, waiting_balance: 0 })
   })
 
+  it("a row whose issue read back as not created is a failed row with its reason, not a held one", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massaltakjadi")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
+    // The answer is lost, the read-back lists nothing and the same request is refused: no order, the INV is a draft again.
+    mockFaults.order = "timeout_then_refused"
+    const r = await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null }))
+    expect(r).toEqual({ ok: true, value: { issued: 2, held: 0, failed: 1, more: false } })
+    const v = await told(t.cookie, id)
+    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("Resi dapat diterbitkan lagi") })
+    expect(v.summary).toMatchObject({ issued: 2, not_sent: 1, unknown: 0, waiting_balance: 0 })
+    const row = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ e: string | null }>("SELECT dispatch_error AS e FROM bulk_import_rows WHERE batch_id = ? AND row_no = 1", id).one().e)
+    expect(row).toContain("Mengantar tidak membuat kiriman ini")
+  })
+
   it("a rejected key stops the run with nothing marked; a new key continues it, without a second order", { timeout: 20_000 }, async () => {
     const t = await checkoutGerai("massalkey")
     const id = await mixedBatch(t)

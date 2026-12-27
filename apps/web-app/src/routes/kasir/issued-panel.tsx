@@ -75,6 +75,16 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
             {/* The pressed button says `& Cetak`: the print sheet is already open, with the change still in sight. */}
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} defaultOpen={prints === 0} notice={issued.cash && issued.cash.changeIdr > 0 ? `Kembalian ${rp(issued.cash.changeIdr)}` : undefined} /></div>
           </>
+        ) : issued.cause === "not_issued" ? (
+          // The read-back settled it: no order of this INV exists at the courier (deleted there, or never created).
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-warn md:text-base">Resi tidak terbit di ekspedisi</p>
+              <StatusBadge tone="warn">Belum terbit</StatusBadge>
+            </div>
+            {issued.cause_message ? <p className="text-sm">{issued.cause_message}</p> : null}
+            <p className="text-sm">Kiriman masih tersimpan. Buka INV ini untuk menerbitkan resinya lagi; jangan buat kiriman baru untuk paket yang sama.{issued.paid ? " Pembayaran sudah tercatat, jangan ditagih lagi." : ""}</p>
+          </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">

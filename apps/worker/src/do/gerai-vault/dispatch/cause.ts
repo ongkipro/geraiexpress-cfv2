@@ -174,7 +174,8 @@ export function noResi(sql: SqlStorage, slug: string, pays?: OpenPay[]): NoResi 
   }
   if (s.dispatch_state === "cancelled") return of("cancelled")
   if (s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "cancel_in_flight") return of("in_progress")
-  if (s.dispatch_state === "draft") return of("not_issued")
+  // A draft that a read-back freed says why (deleted at Mengantar, or never created there).
+  if (s.dispatch_state === "draft") return { cause: "not_issued", message: s.dispatch_error ?? COPY.not_issued }
   if (s.dispatch_state !== "failed") return of("unknown")
   const error = sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC, rowid DESC LIMIT 1", slug).toArray()[0]?.error
   const code = /^([A-Z][A-Z0-9_]+): /.exec(error ?? "")?.[1] ?? ""

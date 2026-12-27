@@ -240,7 +240,10 @@ export async function bulkDispatchRun(host: VaultHost, tenantId: string, batchId
       sql.exec("UPDATE bulk_import_rows SET dispatch_error = ? WHERE batch_id = ? AND row_no = ?", r.error.message, batchId, row.row_no)
       return { issued, held, failed, more: false, stopped: r.error.code }
     }
-    const error = r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")
+    // An answer that left the INV a draft issued nothing (its read-back found the order deleted, or never created):
+    // a failed row with that reason, never a held one.
+    const notIssued = r.ok && r.value.state === "draft"
+    const error = notIssued ? (r.value.cause_message ?? "Resi belum terbit.") : r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")
     host.storage.transactionSync(() => {
       sql.exec("UPDATE bulk_import_rows SET dispatch_attempted_at = ?, dispatch_error = ? WHERE batch_id = ? AND row_no = ?", Date.now(), error, batchId, row.row_no)
       sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", Date.now(), batchId)
@@ -250,7 +253,7 @@ export async function bulkDispatchRun(host: VaultHost, tenantId: string, batchId
       if (!r.ok && (st === "draft" || st === "failed")) releaseApiSpend(sql, row.shipment_slug)
     })
     if (r.ok && r.value.awb) issued++
-    else if (r.ok) held++
+    else if (r.ok && !notIssued) held++
     else failed++
   }
   const left = sql

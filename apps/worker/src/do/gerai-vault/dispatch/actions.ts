@@ -265,8 +265,8 @@ export async function reconcileDispatch(host: VaultHost, tenantId: string, slug:
 
 /** Why an INV is a draft again after its read-back (stored as `dispatch_error`, shown on the INV). */
 const NOT_ISSUED_COPY = {
-  deleted: "Kiriman ini sudah dihapus di Mengantar, jadi resinya tidak berlaku. Resi dapat diterbitkan lagi.",
-  refused: "Mengantar tidak membuat kiriman ini, jadi resi belum terbit. Resi dapat diterbitkan lagi.",
+  deleted: "Kiriman ini sudah dihapus di Mengantar sehingga resinya tidak berlaku. Resi dapat diterbitkan lagi.",
+  refused: "Mengantar tidak membuat kiriman ini sehingga resi belum terbit. Resi dapat diterbitkan lagi.",
   // Its order number stays on the INV, so it can only be cancelled (`REFUSED_ORDER_OPEN`), never issued again.
   deletedOnRecord: "Kiriman ini sudah dihapus di Mengantar. Batalkan INV ini, lalu buat kiriman baru.",
 }
