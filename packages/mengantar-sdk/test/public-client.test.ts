@@ -23,6 +23,30 @@ function assertNoKey(e: unknown) {
 }
 
 describe("Mengantar Public API client (TASK-201)", () => {
+  it("never follows a 3xx: one request with redirect manual, an error without the key or the Location", async () => {
+    const location = `https://elsewhere.example/api/public/${KEY}/order`
+    const moved = { status: 302, text: `<a href="${location}">moved</a>`, headers: { location } }
+    const { calls, client } = fake([moved, moved, moved])
+    // A read applied nothing: a plain refusal.
+    const e = await client.estimate({ originId: "o1", destinationId: "d1", courier: "all", weightKg: 1 }).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(MengantarError)
+    expect(e).toMatchObject({ kind: "http", status: 302, code: "REDIRECT", ambiguous: false, body: null })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.init.redirect).toBe("manual")
+    // A write may have been applied before the redirect was answered (docs silent): unknown, so callers read back.
+    const created = await client.createOrder({ courier: "JT", pickup: { type: "dropOff", address_id: "a1" }, orders: [] } as unknown as Parameters<typeof client.createOrder>[0], "INV-1").catch((x: unknown) => x)
+    const deleted = await client.deleteOrders("JT", { orderIds: ["o1"] }).catch((x: unknown) => x)
+    for (const w of [created, deleted]) {
+      expect(w).toBeInstanceOf(MengantarError)
+      expect(w).toMatchObject({ kind: "http", status: 302, code: "REDIRECT_AFTER_WRITE", ambiguous: true, body: null })
+    }
+    expect(calls).toHaveLength(3)
+    for (const x of [e, created, deleted]) {
+      expect(JSON.stringify(x) + String(x)).not.toContain("elsewhere.example")
+      assertNoKey(x)
+    }
+  })
+
   it("estimate (courier=all): keyed path, query, parsed map; unknown fields kept raw", async () => {
     const { calls, client } = fake([{ json: ESTIMATE_ALL }])
     const rates = await client.estimate({ originId: "o1", destinationId: "d1", courier: "all", weightKg: 2, codAmountIdr: 167560 })

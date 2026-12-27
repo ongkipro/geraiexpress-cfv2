@@ -4,6 +4,9 @@
 export const KEY_PLACEHOLDER = "{API_KEY}"
 export const DEFAULT_TIMEOUT_MS = 15_000
 
+/** A 3xx answered to POST/PUT/DELETE: the docs name no redirect, so whether the write was applied first is not known. */
+const REDIRECT_AFTER_WRITE = "REDIRECT_AFTER_WRITE"
+
 export type MengantarErrorKind = "http" | "timeout" | "network" | "envelope" | "parse"
 
 /** Thrown for every failure. `path` is the templated path (`/api/public/{API_KEY}/order`), never the real URL. */
@@ -26,7 +29,8 @@ export class MengantarError extends Error {
   get ambiguous(): boolean {
     // Any 5xx (JSON or an HTML gateway page) and a 2xx body we cannot read or whose shape we do not know may hide an
     // applied request: Mengantar accepted it, only our reading of the answer failed.
-    return this.kind === "timeout" || this.kind === "network" || (this.status ?? 0) >= 500 || ((this.kind === "parse" || this.kind === "envelope") && (this.status ?? 0) >= 200 && (this.status ?? 0) < 300)
+    // A redirect answered to a write is unknown too (`REDIRECT_AFTER_WRITE` below).
+    return this.kind === "timeout" || this.kind === "network" || this.code === REDIRECT_AFTER_WRITE || (this.status ?? 0) >= 500 || ((this.kind === "parse" || this.kind === "envelope") && (this.status ?? 0) >= 200 && (this.status ?? 0) < 300)
   }
 }
 
@@ -91,6 +95,8 @@ export async function request(opts: TransportOptions, spec: RequestSpec): Promis
       method: spec.method,
       headers: { accept: "application/json", ...(spec.body === undefined || spec.form ? {} : { "content-type": "application/json" }), ...spec.headers },
       body: spec.form ?? (spec.body === undefined ? undefined : JSON.stringify(spec.body)),
+      // Never followed: the key is in the path, and a redirect would carry the request (and its body) elsewhere.
+      redirect: "manual",
       signal: AbortSignal.timeout(spec.timeoutMs ?? opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
   } catch (err) {
@@ -98,6 +104,9 @@ export async function request(opts: TransportOptions, spec: RequestSpec): Promis
     const timeout = name === "TimeoutError" || name === "AbortError"
     throw new MengantarError(timeout ? "timeout" : "network", templ, null, null, timeout ? "Mengantar tidak merespons tepat waktu." : "Tidak dapat terhubung ke Mengantar.")
   }
+  // A 3xx is never followed, and its body and `Location` are never read: they may name the real URL. A read applied
+  // nothing (a refusal); a write is unknown and is read back (`ambiguous`).
+  if (res.status >= 300 && res.status < 400) throw new MengantarError("http", templ, res.status, spec.method === "GET" ? "REDIRECT" : REDIRECT_AFTER_WRITE, "Mengantar mengalihkan permintaan; permintaan tidak dilanjutkan.")
   let text: string
   try {
     text = await res.text()
