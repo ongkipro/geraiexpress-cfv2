@@ -70,7 +70,7 @@ infra/partner-relay/*
 | `packages/*` | 5 |
 | `packages/*/src/*` | 31 |
 | `packages/db/migrations/*` | 2 |
-| `scripts/*` | 8 |
+| `scripts/*` | 9 |
 | `scripts/ci/*` | 7 |
 | `scripts/deploy/*` | 2 |
 | `infra/partner-relay/*` | 6 |
@@ -426,6 +426,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/ci/red-fixtures.sh](scripts/ci/red-fixtures.sh): proves a broken test, a `.map`, a secret and an unprotected route each fail their gate.
 - [scripts/do-migrate](scripts/do-migrate): `pnpm do:migrate`: migrate every tenant object with stale-isolate retries; stops at the first failure.
 - [scripts/probes](scripts/probes): probes from OBSERVABILITY.md (`name|url|status|contains|latency`) and their owner alert.
+- [scripts/mengantar-sandbox](scripts/mengantar-sandbox): [resi-check.mjs](scripts/mengantar-sandbox/resi-check.mjs), by hand, sandbox host only: create, replay, delete and read back one order through the public client, with the read timings.
 - [scripts/email](scripts/email): read-only SPF, DKIM and DMARC deliverability gate (DoH).
 - [scripts/backup](scripts/backup): local D1 dump for the restore drill.
 - [scripts/dev](scripts/dev): `clean:e2e-state` (prunes state folders older than 2 h), preview seeding.
