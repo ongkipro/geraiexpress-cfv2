@@ -55,12 +55,11 @@ function LegalLine({ home, year }: { home: string | null; year: number }) {
  *   960px the form is on the right and the gerai with its shutter on the left (`MasukArt`).
  * - **Daftar** (`flow="daftar"`): from 960px the form is on the left and the gerai being built on the right (`DaftarArt`).
  * - **Owner** (`variant="owner"`): one quiet card, no picture.
- * Below 960px the page stands under an awning. The column stands in the middle of the height that is left (DEC-333): its
- * top offset is half of the viewport height minus the fixed parts and one nominal form height, so it follows the device
- * and never the content. The mark and the title therefore keep their place between pages, steps and error states, and a
- * short screen falls back to the smallest offset. Daftar takes the height of its first step as nominal and never more
- * than its tallest step (Titik jemput) leaves; Masuk never more than the form with a visible human check leaves. So
- * nothing scrolls where it fitted before.
+ * Below 960px the page stands under an awning. Where the form stands (DEC-333):
+ * - Daftar and the console: in the middle of the height that is left, by its own height (auto margins, so a form taller
+ *   than the screen starts at the top and scrolls). The title moves with the height of the step.
+ * - Masuk: at an offset computed from the viewport height and one nominal form height, never more than the form with a
+ *   visible human check leaves, so its title keeps its place between its pages and error states.
  */
 export function AuthCard({
   title,
@@ -118,8 +117,8 @@ export function AuthCard({
   if (isOwner) {
     return (
       <div data-auth-stage data-auth-mode="masuk" className="grid h-dvh w-full overflow-hidden bg-gx-tile text-slate-900">
-        <main data-auth-main className="flex min-h-0 flex-col overflow-y-auto px-4 pt-[clamp(12px,6dvh,72px)] pb-3 sm:px-6">
-          <div data-auth-col className="mx-auto flex w-full max-w-[432px] flex-col gap-3">
+        <main data-auth-main className="flex min-h-0 flex-col overflow-y-auto px-4 py-3 sm:px-6">
+          <div data-auth-col className="m-auto flex w-full max-w-[432px] shrink-0 flex-col gap-3">
             <div data-auth-bar className="flex shrink-0 items-center justify-between gap-4 px-1">
               <Mark home={home} />
               <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600">Super Admin</span>
@@ -149,11 +148,11 @@ export function AuthCard({
         {isRegister ? null : <DoorStrip open={open} refused={refused} />}
         <div
           data-auth-col
-          className={`mx-auto w-full shrink-0 px-4 ${isRegister ? "max-w-[468px] pb-1 min-[960px]:px-6 max-sm:pt-[max(10px,min(calc((100dvh-704px)/2),calc(100dvh-827px)))] sm:max-[959px]:pt-[max(0px,min(calc((100dvh-664px)/2),calc(100dvh-759px)))] min-[960px]:pt-[max(0px,min(calc((100dvh-700px)/2),calc(100dvh-795px)))]" : "max-w-[400px] pb-3 sm:px-0 max-[959px]:pt-[max(20px,min(calc((100dvh-730px)/2),calc(100dvh-824px)))] min-[960px]:pt-[max(12px,min(calc((100dvh-588px)/2),calc(100dvh-688px)))]"}`}
+          className={`mx-auto w-full shrink-0 px-4 ${isRegister ? "my-auto max-w-[468px] pt-2.5 pb-1 sm:pt-1 min-[960px]:px-6" : "max-w-[400px] pb-3 sm:px-0 max-[959px]:pt-[max(20px,min(calc((100dvh-730px)/2),calc(100dvh-824px)))] min-[960px]:pt-[max(12px,min(calc((100dvh-588px)/2),calc(100dvh-688px)))]"}`}
         >
           {card}
         </div>
-        <div className={`mt-auto shrink-0 px-4 pb-3 ${isRegister ? "hidden min-[960px]:[@media(min-height:840px)]:block" : ""}`}>
+        <div className={`shrink-0 px-4 pb-3 ${isRegister ? "hidden min-[960px]:[@media(min-height:840px)]:block" : "mt-auto"}`}>
           <LegalLine home={home} year={year} />
         </div>
       </main>

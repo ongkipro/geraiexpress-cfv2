@@ -84,19 +84,22 @@ test("DEC-333: the form stands in the middle of the height that is left, on ever
       const legal = col.nextElementSibling as HTMLElement | null
       const floor = legal && legal.offsetHeight ? legal.getBoundingClientRect().top : innerHeight
       const main = document.querySelector<HTMLElement>("[data-auth-main]")!
-      return { above: Math.round(card.top - col.getBoundingClientRect().top), below: Math.round(floor - card.bottom), scroll: main.scrollHeight - main.clientHeight }
+      // The fixed part above the column: the awning (or the strip of the door) on `app.`, nothing on the console.
+      const roof = col.previousElementSibling ? col.previousElementSibling.getBoundingClientRect().bottom : main.getBoundingClientRect().top
+      return { above: Math.round(card.top - roof), below: Math.round(floor - card.bottom), scroll: main.scrollHeight - main.clientHeight }
     })
   const seen: string[] = []
-  for (const [path, title] of [["/masuk", "Masuk ke Beranda Gerai"], ["/daftar", "Identitas gerai"]] as const) {
+  for (const [path, title] of [["/masuk", "Masuk ke Beranda Gerai"], ["/daftar", "Identitas gerai"], [`${OWNER}/masuk`, "Masuk Super Admin"]] as const) {
     for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 768, height: 1024 }, { width: 430, height: 932 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
       await page.setViewportSize(size)
-      await page.goto(`${APP}${path}`)
-      await expect(page.getByRole("heading", { name: title })).toBeVisible()
+      await page.goto(path.startsWith("http") ? path : `${APP}${path}`)
+      await expect(page.locator("[data-auth-card] h1")).toContainText(title)
       const g = await gaps()
       seen.push(`${path} ${size.width}x${size.height} ${JSON.stringify(g)}`)
       // Never against the top while room is left below: the two gaps differ by at most an eighth of the height.
       // Below 900px of height the room under the form is kept for the tallest step and for a visible human check.
-      if (g.below > 24 && size.height >= 900) expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
+      // Daftar and the console stand in the middle by their own height, at every size.
+      if (g.below > 24 && (size.height >= 900 || path !== "/masuk")) expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
       expect.soft(g.above, seen.at(-1)).toBeGreaterThanOrEqual(0)
       // Where the page fitted before, it still fits.
       if (size.height >= 720) expect.soft(g.scroll, seen.at(-1)).toBe(0)
