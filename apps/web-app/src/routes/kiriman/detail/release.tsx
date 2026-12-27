@@ -1,13 +1,12 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "../../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
-import { type Detail, newKey } from "./types"
+import { type Detail, newKey, opensClock } from "./types"
 
 type Action = "order_exists" | "no_order"
-const wibClock = (ms: number) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
 /**
  * The owner settles an unknown issue by what Seller Web shows (TASK-836, spec 09 §5.3). Shown only when the detail
@@ -23,7 +22,15 @@ export function ReleaseSection({ d, reload, onDone }: { d: Detail; reload: () =>
   const [pending, setPending] = useState(false)
   const [key, setKey] = useState(newKey)
   const opensAt = d.release_opens_at ?? 0
-  const waiting = opensAt > d.serverNow
+  // The hour passes while the page is open: the actions then open by themselves. The vault enforces the hour.
+  const [passed, setPassed] = useState<number | null>(null)
+  const wait = opensAt - d.serverNow
+  useEffect(() => {
+    if (wait <= 0) return
+    const id = setTimeout(() => setPassed(opensAt), wait)
+    return () => clearTimeout(id)
+  }, [opensAt, wait])
+  const waiting = wait > 0 && passed !== opensAt
   const show = (a: Action) => {
     setErr(null)
     setOrderId("")
@@ -56,7 +63,7 @@ export function ReleaseSection({ d, reload, onDone }: { d: Detail; reload: () =>
       <p className="text-base font-medium md:text-sm">Sudah memeriksa Seller Web Mengantar?</p>
       <p className="text-base text-muted-foreground md:text-sm">
         Bila status ini tetap belum pasti, pemilik gerai dapat memastikannya sendiri. Sistem tetap memeriksa ke Mengantar sebelum mengubah apa pun.
-        {waiting ? ` Bisa dipakai mulai pukul ${wibClock(opensAt)} WIB.` : ""}
+        {waiting ? ` Bisa dipakai mulai pukul ${opensClock(opensAt)} WIB.` : ""}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={waiting} onClick={() => show("order_exists")}>Order Ada di Mengantar</Button>

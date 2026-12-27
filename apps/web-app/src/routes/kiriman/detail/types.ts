@@ -58,10 +58,13 @@ export const UNSETTLED = ["reconciliation_needed", "cancel_in_flight", "cancel_u
 export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && (!!s.mengantar_order_code || s.cancel_only === true)
 export const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 export const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
-export const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
+export const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(Math.ceil(ms / 60_000) * 60_000)
 // DEC-278: one shipment colour map for every page (`lib/status.ts`).
 export const statusTone = (dispatchState: string, status: string): StatusTone => shipmentColour(dispatchState, status)
 export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
 /** Runs one action and re-reads the shipment after it, whatever the outcome: a failed action may still have moved it. */
 export type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
+
+/** The hour an action opens, as the server words it for the same instant: rounded up to the minute, never a minute early. */
+export const opensClock = (ms: number) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(Math.ceil(ms / 60_000) * 60_000)

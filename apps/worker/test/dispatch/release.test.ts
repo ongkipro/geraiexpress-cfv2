@@ -6,6 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { RELEASED_COPY } from "../../src/do/gerai-vault/dispatch"
+import { wibDay } from "@gx/domain/period"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appUser } from "../onboarding/helpers"
@@ -434,5 +435,23 @@ describe("what the audit row of a release keeps", () => {
       ["invalid", "RELEASE_ACTION_INVALID", undefined],
       ["order_exists", "ORDER_NOT_LISTED", "MGT-00000000"],
     ])
+  })
+})
+
+describe("what a released or deleted issue gives back", () => {
+  it.each(["no_order", "order_exists"] as const)("%s: the masking slot of the day of the attempt and the spend of the API key", { timeout: 30_000 }, async (action) => {
+    const t = await checkoutGerai(`lepasklaim${action.slice(0, 2)}`)
+    const slug = await stuck(t, action === "order_exists")
+    const tried = (await sql<{ t: number }>(t, "SELECT created_at AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order'", slug))[0]!.t
+    await sql(t, "UPDATE shipments SET mask_preset = 'full_nama_gerai' WHERE slug = ?", slug)
+    await sql(t, "DELETE FROM masking_usage")
+    await sql(t, "INSERT INTO masking_usage (wib_day, count) VALUES (?, 1)", wibDay(tried))
+    await sql(t, "DELETE FROM api_key_spend")
+    await sql(t, "INSERT INTO api_key_spend (slug, key_id, wib_day, amount_idr, created_at) VALUES (?, 'kunci-uji', ?, 25000, ?)", slug, wibDay(tried), tried)
+    if (action === "order_exists") orderOf(slug).isDeleted = true
+    const r = await release(t, slug, action === "no_order" ? { action, confirm: slug } : { action, orderId: orderOf(slug).ORDER_ID })
+    expect(r.data).toMatchObject({ outcome: action === "no_order" ? "released" : "order_deleted", state: "failed" })
+    expect(await sql(t, "SELECT count FROM masking_usage")).toEqual([{ count: 0 }])
+    expect(await sql(t, "SELECT slug FROM api_key_spend")).toEqual([])
   })
 })

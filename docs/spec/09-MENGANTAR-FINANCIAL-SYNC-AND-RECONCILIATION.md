@@ -258,9 +258,10 @@ production.
 - **The answer to a first create is a refusal in three cases only.** Then the INV fails and the next issue takes a
   new key (the docs say a first request rejected with a 4xx before any order is created releases the key):
   1. a 4xx in Mengantar's own envelope: the body is a plain JSON object with `success: false` (the documented 400/422
-     validation envelope, 403, 404, an uncoded 409, 429), the status is not 408 or 499, and the code is not an
-     `IDEMPOTENCY_*` one;
-  2. a 2xx with `success: false` and no order;
+     validation envelope, 403, 404, an uncoded 409, 429), the status is not 408 or 499, the code (`code`, else
+     `errorCode`) is not an `IDEMPOTENCY_*` one, and the body carries no `data` (a refusal that still lists an order
+     is not a refusal);
+  2. a 2xx with `success: false`, no order and no `IDEMPOTENCY_*` code;
   3. a 2xx that names a closed destination (`ordersClosedDestination`).
 
   Every other answer is an unknown outcome like a timeout: the INV becomes `reconciliation_needed` and is read back

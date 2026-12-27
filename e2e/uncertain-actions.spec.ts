@@ -409,6 +409,13 @@ test("Detail Kiriman: the owner confirms an unknown issue through the two dialog
   await expect(page.getByText(/Bisa dipakai mulai pukul \d\d\.\d\d WIB\./)).toBeVisible()
   await expect(exists).toBeDisabled()
   await expect(none).toBeDisabled()
+  // When the hour passes, the two actions open without a reload.
+  state.opensAt = data.serverNow + 4_000
+  await page.reload()
+  await expect(exists).toBeDisabled()
+  await expect(exists).toBeEnabled({ timeout: 10_000 })
+  await expect(none).toBeEnabled()
+  await expect(page.getByText(/Bisa dipakai mulai pukul/)).toHaveCount(0)
   // Without the field the server sends only to the owner, neither action is there.
   state.opensAt = null
   await page.reload()
