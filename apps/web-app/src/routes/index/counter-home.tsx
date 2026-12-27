@@ -87,9 +87,15 @@ export function CounterHome({ name, tenant }: { name: string; tenant: string }) 
       )}
       <WorkCard groups={counterWork(d.actions)} />
       {/* Counts only: the cashier projection carries no money (AGENTS §3.4). */}
-      <Figures label="Angka hari ini">
-        <Figure icon={PackageIcon} label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Resi yang terbit hari ini (WIB)" to={d.today.shipments ? "/kiriman?terbit=1&periode=hari-ini" : undefined} />
-        <Figure icon={ReceiptIcon} label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar&terbit=1&periode=hari-ini" : undefined} warn={d.today.unpaid > 0} />
+      <Figures
+        label="Angka hari ini"
+        primary={
+          <>
+            <Figure tier="primary" icon={PackageIcon} label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Resi yang terbit hari ini (WIB)" to={d.today.shipments ? "/kiriman?terbit=1&periode=hari-ini" : undefined} />
+            <Figure tier="primary" icon={ReceiptIcon} label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar&terbit=1&periode=hari-ini" : undefined} warn={d.today.unpaid > 0} />
+          </>
+        }
+      >
         <Figure icon={TruckIcon} label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
       </Figures>
       {draftsCard}

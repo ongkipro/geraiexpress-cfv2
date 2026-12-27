@@ -110,7 +110,20 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                 <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
                 <TabsTrigger value="riwayat">Riwayat</TabsTrigger>
               </TabsList>
-              <TabsContent value="ringkasan" className="pt-2">
+              <TabsContent value="ringkasan" className="flex flex-col gap-3 pt-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CourierLogo code={s.courier_code} name={courierLabel(s.courier_code)} decorative className="size-9 shrink-0 p-1" />
+                    <div className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-slate-900">{courierLabel(s.courier_code)}</span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <span className="block text-xs text-muted-foreground">Bayar di loket</span>
+                    <strong className="block text-base font-bold text-slate-950 tabular-nums">{rp(s.counter_due_idr)}</strong>
+                  </div>
+                </div>
                 <KeyValueList className="flex flex-col divide-y text-sm">
                   <KeyValueRow label="Penerima">
                     {ready.recipient ? (

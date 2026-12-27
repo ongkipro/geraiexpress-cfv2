@@ -87,3 +87,31 @@ Verification commands run in `admin-uiux`:
 - `e2e/admin-shell.spec.ts` (`tablet-768`): **2 passed, 13 skipped (viewport-scoped), 0 failed**.
 - Earlier pass (before removing button `scale: 0.98`): `e2e/admin-shell.spec.ts`, `dashboard.spec.ts`, `beranda.spec.ts`, `kiriman.spec.ts`, `konsol-gerai.spec.ts` (`phone-390`, `desktop-1280`) passed with **53 passed, 15 skipped, 2 failed** (both failures were the `konsol-sistem.spec.ts` phone target heights fixed and re-verified above).
 - Screenshots: `/tmp/admin-uiux-1227/before/` and `/tmp/admin-uiux-1227/after/` (with `metrics.json`).
+
+## 6. Round 2 — Bold Visual Hierarchy & Interactive Controls
+
+Rebased onto `origin/main` (`3dfd5217`) on branch `task-1227-admin-uiux`.
+
+### Visible Changes
+1. **2-Tier KPI Summary Hierarchy & `"Belum sinkron"` Fix:**
+   - `work-cards.tsx` (`Figures`, `Figure`, `FigureRail`), `owner-home.tsx`, `counter-home.tsx`: Promoted primary figures (`Kiriman`, `Tercatat dibayar` for Pemilik; `Kiriman hari ini`, `Belum dibayar hari ini` for Kasir) into a `28px` white hero row above a calm `bg-slate-50/60` secondary row; non-numeric states (`Belum sinkron`, `Menunggu`) render compactly as `• Belum sinkron` / `• Menunggu` (`text-sm text-muted-foreground`) instead of wrapping at `24px` bold. Every linked metric carries a hover-gliding right chevron (`aria-hidden`). Zero `[data-slot="card"]` nodes in `Figures` and zero money figures on Kasir.
+   - `components/admin/page.tsx` (`MetricCard`) & `web-owner/src/routes/index/page.tsx`: Super Admin `Ringkasan` splits into 2 primary (`Gerai aktif`, `Kiriman hari ini`) + 2 secondary (`Pengajuan perlu ditinjau`, `Kesehatan sinkron & relay`) cards inside one framed panel.
+2. **`Perlu dikerjakan` & `Perlu perhatian` Real Action Queues:**
+   - `work-cards.tsx` (`WorkCard`, `MobileWork`): Live priority count summary pills in the header (`N mendesak`, `N hari ini`, `N menunggu`), framed priority columns (danger tint when `Mendesak > 0`), dashed `"Tidak ada"` empty states, bordered one-tap action cards with `Buka ›` pill (`aria-hidden` to preserve exact link names), and a green all-clear banner with direct `Buat Kiriman` CTA when empty.
+   - `web-owner/src/routes/index/page.tsx`: Left severity border accent (`danger`/`warn`) and hover-highlighting action pill (`Tarif ›`, etc.) on `Perlu perhatian`.
+3. **Interactive Chart (`components/admin/bar-chart.tsx`):**
+   - Clickable series toggle pills (`Non-COD N`, `COD N`, keeps at least 1 active), real sparse-data summary strip (`Total`, `Aktif X/Y hari`, `Puncak`), subtle bar track background (`#f4f4f5`) and `[0, max(4, ceil(max*1.15))]` domain so sparse 7/14-day plots look intentional, desktop hover tooltip, and click/tap inline day readout (`[data-chart-selected]`) with close button.
+4. **Lists (`routes/kiriman/index/page.tsx`, `routes/kiriman/peek.tsx`, `web-owner/src/routes/gerai/index.tsx`):**
+   - Phone `390px`: Collapsed 4 stacked filter rows into 1 compact `Filter` button (+ active count badge) + horizontally scrollable active-filter chip strip, opening a bottom `Sheet` (`Filter kiriman`, `Reset`/`Terapkan`). First shipment card now fits cleanly in the first phone viewport.
+   - Desktop/tablet `md+`: Sticky filter toolbar beneath the `56px` topbar with `Reset filter`, active-preview row highlight (`rowClassName` on `DataTableShell`), sticky right quick actions (`Lihat` preview + `Buka halaman penuh` icon link), and a top tinted courier/due summary panel inside `KirimanPeek` (zero payment/cancel/print actions inside preview).
+   - Super Admin `Direktori Gerai`: Sticky filter bar + right-aligned `Detail →` quick-action button.
+5. **Collapsed `kasir/multi` Rules (`routes/kasir/multi/page.tsx`):**
+   - Kept the mandatory `Nilai Barang` warning (`Rp1.000–Rp10 jt` for Non-COD Anteraja/Pos/SPX) and all COD/file/row warnings visible; collapsed the 13-column template list into an interactive `<details>` disclosure with scannable column pills.
+
+### Round 2 Verification
+- **Contract scan (18 combos across `390`, `820`, `1440`):** **0 violations** (`overflowX`, `headerHeight`, `btn`, `input`, `tinyText`, `radius`, `gradient`, `svgNoAria`).
+- **Build & static gates:** `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm security:bundle-audit` (**PASS**, 314 files, 0 source maps, 0 secret literals).
+- **Playwright E2E (`heavy-run --lock geraiexpress-cfv2-env --repo-slots 1`):**
+  - First pass (`beranda`, `dashboard`, `kiriman`, `kiriman-peek`, `bulk`, `admin-shell`, `konsol-gerai`, `konsol-sistem` on `phone-390` + `desktop-1280`, plus `admin-shell` on `tablet-768`): **65 passed, 17 skipped, 4 failed** (all 4 were tiny selector/a11y regressions fixed cleanly: `aria-hidden` on `FigureRail` icon+chevron row, count badge moved sibling to `<h3>` in `WorkCard`, external link `aria-label="Buka halaman penuh"` in `kiriman/index/page.tsx`).
+  - Re-run after fixes (`beranda.spec.ts`, `kiriman-peek.spec.ts` on `phone-390` + `desktop-1280`): **11 passed, 3 skipped, 0 failed**.
+- **Screenshots:** `/tmp/admin-uiux-r2/before/` and `/tmp/admin-uiux-r2/after/` (plus 4 interactive state captures: `interactive-chart-tooltip-1440.png`, `interactive-kiriman-peek-1440.png`, `interactive-kiriman-filter-sheet-390.png`, `interactive-kasir-multi-rules-1440.png`).

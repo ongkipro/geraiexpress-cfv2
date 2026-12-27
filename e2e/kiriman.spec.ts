@@ -2,11 +2,14 @@ import { expect, test } from "./fixtures"
 import { APP, lastMail, PORT, stubWorkspace, uniqueEmail } from "./helpers"
 import type { Page } from "@playwright/test"
 
-// DEC-265 (TASK-737): the movement filter is the shadcn Select on every width.
+// DEC-265 (TASK-737): the movement filter is the shadcn Select on every width (inside the mobile Filter sheet on < 768 px).
 async function stuck3(page: Page) {
+  const mobile = (page.viewportSize()?.width ?? 1280) < 768
+  if (mobile) await page.getByRole("button", { name: /^Filter/ }).click()
   const f = page.getByRole("combobox", { name: "Pergerakan paket" })
   await f.click()
   await page.getByRole("option", { name: "Macet ≥ 3 hari" }).click()
+  if (mobile) await page.getByRole("button", { name: "Terapkan" }).click()
 }
 
 // TASK-311: Kiriman list — tabs with counts, Belum Dibayar + Tandai Lunas, search, owner CSV link.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { ArrowDownWideNarrowIcon, CircleCheckIcon, GlobeIcon, HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
+import { ArrowDownWideNarrowIcon, ArrowRightIcon, CircleCheckIcon, GlobeIcon, HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
 import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
@@ -190,7 +190,7 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
   const hasFilter = Boolean(debouncedQ || status)
   return (
     <SectionCard icon={StoreIcon} title="Semua gerai" flush>
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+      <div className="flex flex-col gap-3 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-xs md:sticky md:top-14 md:z-20 lg:flex-row lg:items-center lg:justify-between lg:px-5">
         <div className="relative w-full lg:max-w-xs">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Cari gerai" placeholder="Cari nama atau slug gerai…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -285,6 +285,21 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
                 wrap: true,
                 wide: true,
                 cell: (g) => <span className="block max-w-36 text-xs leading-snug text-slate-700 tabular-nums">{returnRateText(g.returns)}</span>,
+              },
+              {
+                key: "aksi",
+                header: <span className="sr-only">Aksi</span>,
+                align: "right",
+                cell: (g) => (
+                  <Link
+                    to="/gerai/$slug"
+                    params={{ slug: g.slug }}
+                    aria-label={`Buka detail ${g.name}`}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-primary/40 hover:bg-brand-tint/40 hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    Detail <ArrowRightIcon aria-hidden className="size-3.5" />
+                  </Link>
+                ),
               },
             ]}
             mobile={(g) => {
