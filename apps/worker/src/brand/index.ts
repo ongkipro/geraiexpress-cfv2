@@ -33,7 +33,7 @@ const BRAND_ASSETS = new Set([
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/logo-192.png",
-  // The mark alone on a transparent square, for the email header (`email/templates.ts`).
+  // The GeraiExpress wordmark on a white rounded pill, exported from `@gx/domain/brand` for `email/templates.ts`.
   "/logo-email.png",
   "/og-geraiexpress.png",
   PRODUCT_SHOT.src,

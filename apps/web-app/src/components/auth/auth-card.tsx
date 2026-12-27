@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon, ShieldCheckIcon } from "lucide-react"
 import { Button } from "../ui/button"
+import { BrandWordmark } from "../brand-wordmark"
 import { AwningEdge, DaftarArt, DaftarStrip, dayPart, DoorStrip, MasukArt, type DaftarScene, type MasukScene } from "./auth-art"
 
 /**
@@ -22,22 +23,23 @@ const LEGAL_LINK_CLS = "transition-colors hover:text-primary hover:underline act
 
 function Mark({ home, onDarkMobile = false }: { home: string | null; onDarkMobile?: boolean }) {
   const body = (
-    <>
-      <span className={onDarkMobile ? "max-sm:inline-flex max-sm:shrink-0 max-sm:items-center max-sm:justify-center max-sm:rounded-lg max-sm:bg-white max-sm:px-1.5 max-sm:py-1" : "contents"}>
-        <img src="/logo.svg" alt="" width={46} height={27} className="h-6 w-auto min-[960px]:h-7" />
+    <span className="flex flex-col items-start justify-center gap-0.5 leading-none">
+      <BrandWordmark
+        tone={onDarkMobile ? "responsive-dark-mobile" : "light"}
+        className="block h-[21px] w-auto shrink-0 min-[960px]:h-[24px]"
+      />
+      <span className="sr-only">GeraiExpress</span>
+      <span className={`pl-px text-xs font-semibold leading-none text-slate-500 ${onDarkMobile ? "max-sm:text-blue-200" : "max-sm:text-slate-600"}`}>
+        by Mengantar
       </span>
-      <span className="flex flex-col leading-none">
-        <span className={`text-[15px] font-bold tracking-[-0.01em] text-gx-navy min-[960px]:text-[17px] ${onDarkMobile ? "max-sm:text-white" : ""}`}>GeraiExpress</span>
-        <span className={`mt-0.5 text-xs font-medium text-slate-500 ${onDarkMobile ? "max-sm:text-blue-200" : "max-sm:text-slate-600"}`}>by Mengantar</span>
-      </span>
-    </>
+    </span>
   )
-  const cls = `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[960px]:min-h-9 ${onDarkMobile ? "max-sm:focus-visible:ring-white/80" : ""}`
+  const cls = `inline-flex min-h-11 shrink-0 items-center rounded-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[960px]:min-h-9 ${onDarkMobile ? "max-sm:focus-visible:ring-white/80" : ""}`
   // The mark is the way to the brand site (no separate `Beranda` link beside it).
   return home ? (
-    <a href={home} data-auth-mark className={cls} aria-label="GeraiExpress, ke halaman utama">{body}</a>
+    <a href={home} data-auth-mark className={cls} aria-label="GeraiExpress, by Mengantar, ke halaman utama">{body}</a>
   ) : (
-    <div data-auth-mark className={cls} aria-label="GeraiExpress" role="img">{body}</div>
+    <div data-auth-mark className={cls} aria-label="GeraiExpress, by Mengantar" role="img">{body}</div>
   )
 }
 

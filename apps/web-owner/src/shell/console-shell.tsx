@@ -125,7 +125,7 @@ export function ConsoleShell({ environment, userName, userEmail, pending }: { en
   const groups: ShellNavGroup[] = GROUPS.map((g) => ({ label: g.label, items: NAV.filter((n) => g.to.includes(n.to)).map(item) }))
   return (
     <AdminShell
-      brand={<ShellBrand mark="G" logoSrc="/logo.svg" title="GeraiExpress" subtitle={`Konsol Platform · ${environment}`} />}
+      brand={<ShellBrand mark="G" wordmark collapsedLogoSrc="/favicon.svg" title="GeraiExpress" subtitle={`Konsol Platform · ${environment}`} />}
       navLabel="Menu Super Admin"
       groups={groups}
       commands={COMMANDS}

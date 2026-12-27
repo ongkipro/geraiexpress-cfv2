@@ -3,6 +3,7 @@ import { Link, useLinkProps, useLocation, useNavigate } from "@tanstack/react-ro
 import { normalizeSlug } from "@gx/domain/slug"
 import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, HelpCircleIcon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon } from "lucide-react"
 import { applyShellWide, applyTextSize, SHELL_WIDE_EVENT, storedShellWide, storedTextSize, syncShellWideDom, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "../../shell/workspace"
+import { BrandWordmark } from "../brand-wordmark"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "../ui/breadcrumb"
 import { Button } from "../ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
@@ -792,12 +793,45 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
   )
 }
 
-/** Sidebar brand: rounded-xl mark + name + secondary line; only the mark on the icon rail. */
-export function ShellBrand({ title, subtitle, mark, logoSrc, squareLogo = false }: { title: string; subtitle: ReactNode; mark: string; logoSrc?: string; squareLogo?: boolean }) {
+/** Sidebar brand: wordmark + subtitle for the platform console; rounded-xl mark + name for white-label gerai workspaces. */
+export function ShellBrand({
+  title,
+  subtitle,
+  mark,
+  logoSrc,
+  squareLogo = false,
+  wordmark = false,
+  collapsedLogoSrc,
+}: {
+  title: string
+  subtitle: ReactNode
+  mark: string
+  logoSrc?: string
+  squareLogo?: boolean
+  /** Platform console: renders the canonical outlined GeraiExpress wordmark when expanded and the square lettermark on the icon rail. */
+  wordmark?: boolean
+  collapsedLogoSrc?: string
+}) {
+  if (wordmark) {
+    return (
+      <div className="flex h-12 items-center gap-2.5 px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+        <img
+          src={collapsedLogoSrc ?? "/favicon.svg"}
+          alt=""
+          aria-hidden
+          className="hidden size-8 shrink-0 rounded-lg group-data-[collapsible=icon]:block"
+        />
+        <div className="flex min-w-0 flex-col gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
+          <BrandWordmark tone="light" className="block h-[19px] w-auto self-start" />
+          <span className="sr-only">{title}</span>
+          <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="flex h-12 items-center gap-2.5 px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-      {/* Console: the GeraiExpress logo (DEC-244), frameless and sized to the two-line title stack (DEC-246). Gerai
-          workspace: the tenant's own 1:1 uploaded icon/logo or initial monogram (white-label, DEC-202). */}
+      {/* Gerai workspace: the tenant's own 1:1 uploaded icon/logo or initial monogram (white-label, DEC-202). */}
       {logoSrc ? (
         squareLogo ? (
           <img src={logoSrc} alt="" aria-hidden className="size-9 shrink-0 rounded-xl border border-slate-200/80 bg-white object-cover group-data-[collapsible=icon]:size-8" />

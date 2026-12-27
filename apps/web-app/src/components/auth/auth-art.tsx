@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react"
+import { WORDMARK_PATHS, WORDMARK_VIEWBOX } from "@gx/domain/brand"
 
 /**
  * `Buka loket` (DEC-327): the picture beside the sign-in and register forms is the gerai itself, and the form drives it.
@@ -186,7 +187,11 @@ export function MasukArt({ open, refused = false }: MasukScene) {
         <OpenPlate open={open === 3} />
         <Awning />
         <Sign>
-          <text x="320" y="82" textAnchor="middle" fill="#fff" fontSize="40" fontWeight="700" letterSpacing="-.500">GeraiExpress</text>
+          <svg x="148" y="46" width="344" height="53" viewBox={WORDMARK_VIEWBOX} aria-hidden="true">
+            <path fill="#fff" d={WORDMARK_PATHS.gerai} />
+            <path fill="#fff" d={WORDMARK_PATHS.express} />
+            <path fill="#00a6ff" d={WORDMARK_PATHS.dot} />
+          </svg>
         </Sign>
         <Plant x={-14} />
         <Plant x={610} />

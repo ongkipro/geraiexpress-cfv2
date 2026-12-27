@@ -367,6 +367,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/pickup](packages/domain/src/pickup): same-day pickup cut-off per courier (WIB hour).
 - [packages/domain/src/slug](packages/domain/src/slug): 7-char INV slug alphabet without 0/O/1/I/L/U.
 - [packages/domain/src/geo.ts](packages/domain/src/geo.ts): Indonesia coordinate parsing and map-link extraction.
+- [packages/domain/src/brand](packages/domain/src/brand): the GeraiExpress wordmark and GE lettermark as outlined paths; the one source for the landing page, the apps, the email header and the icon files (DEC-336).
 
 ## Mengantar, telemetry and print packages
 
@@ -426,6 +427,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/ci/route-scan-lib.mjs](scripts/ci/route-scan-lib.mjs), [scripts/ci/route-scan-lib.d.mts](scripts/ci/route-scan-lib.d.mts): public-route allowlist, auth-level and API-scope rules, and the vault methods Super Admin code may call (enforced by `non-impersonation.test.mjs`).
 - [scripts/ci/red-fixtures.sh](scripts/ci/red-fixtures.sh): proves a broken test, a `.map`, a secret and an unprotected route each fail their gate.
 - [scripts/do-migrate](scripts/do-migrate): `pnpm do:migrate`: migrate every tenant object with stale-isolate retries; stops at the first failure.
+- [scripts/brand](scripts/brand): `sync-logo.mjs` writes the logo SVG, PNG and ICO files of both apps from `packages/domain/src/brand` (needs Chrome and ImageMagick).
 - [scripts/probes](scripts/probes): probes from OBSERVABILITY.md (`name|url|status|contains|latency`) and their owner alert.
 - [scripts/email](scripts/email): read-only SPF, DKIM and DMARC deliverability gate (DoH).
 - [scripts/backup](scripts/backup): local D1 dump for the restore drill.
