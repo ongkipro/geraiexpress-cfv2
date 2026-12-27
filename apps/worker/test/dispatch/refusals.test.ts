@@ -267,13 +267,15 @@ describe("the account is refused, not the parcel", () => {
 })
 
 describe("an answer that is not Mengantar's (a gateway page)", () => {
-  it("does not blame Drop Off, and the reason stays unknown", async () => {
+  it("is no refusal and does not blame Drop Off: the INV is read back and sent again under its one key", async () => {
     const t = await checkoutGerai("halamanagen")
     await appPost("/settings/couriers/JNE", t.cookie, { pickupMode: "drop_off_only" })
     const slug = await readyInv(t, { serviceCode: "JNE" })
     mockFaults.orderRefusal = { status: 400, body: "<html><h1>400 Bad Request</h1></html>" }
-    expect(await dispatch(t, slug)).toMatchObject({ status: 422, error: { message: expect.stringContaining("belum dikenali") } })
-    expect((await journal(t, slug, "create_order"))[0]!.error).toMatch(/^ORDER_REJECTED: /)
+    expect(await dispatch(t, slug)).toMatchObject({ status: 200, data: { state: "issued" } })
+    const tries = await journal(t, slug, "create_order")
+    expect(tries).toHaveLength(1)
+    expect(tries[0]).toMatchObject({ state: "done" })
   })
 })
 
@@ -385,7 +387,7 @@ describe("the saved dropshipper", () => {
     expect((await dispatch(t, await inv(t))).data?.state).toBe("issued")
     const slug = await inv(t)
     mockFaults.orderRefusal = { status: 403, body: "<html>Attention Required!</html>" }
-    expect((await dispatch(t, slug)).error?.message).not.toContain("Dropshipper")
+    expect(JSON.stringify(await dispatch(t, slug))).not.toContain("Dropshipper")
     expect(await state(t)).toBe("ok")
   })
 

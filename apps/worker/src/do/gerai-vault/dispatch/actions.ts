@@ -146,6 +146,9 @@ async function dispatchOwned(
       // A replay is a copy of an earlier answer, not proof of what exists now (its order may be deleted since): read
       // back, with or without an order id, never issue from it and never retry blind.
       if (res.idempotentReplayed) outcome = { kind: "ambiguous", reason: item?.ORDER_ID ? "replayed answer" : "replayed without order" }
+      // Success without an order and without a closed destination is no refusal Mengantar documents: the list may be
+      // missing from the answer while the order exists.
+      else if (res.success && !item && !isClosedDestination(res)) outcome = { kind: "ambiguous", reason: "HTTP_200 success=true data=0" }
       else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(refusalText({ message: typeof res.message === "string" ? res.message : "", body: res }), { ...ship, closed: isClosedDestination(res) }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
       else outcome = outcomeOf(item, res.batch_id ?? null, res.batch ?? null, cod)
     } catch (err) {
@@ -154,14 +157,14 @@ async function dispatchOwned(
       // Journal-only provider diagnostics (code, status, text); the shipment and the API answer get Indonesian copy.
       const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${providerReason(err as { message?: string; body?: unknown })}`.slice(0, 280)
       // Unknown or replayed answers are read back first: a copy of an earlier answer never frees a slot or a retry.
-      // Only a 4xx answer from Mengantar is a refusal. Anything else (no status, an error of our own after the request
-      // left) may hide a created order.
+      // Only a 4xx answer of Mengantar itself (JSON) is a refusal. Anything else may hide a created order and a
+      // failed INV would get a new key: no status, an error of our own after the request left, a page of a gateway
+      // (not JSON, whatever its status), and a 408 (the request was cut, not judged).
       // `IDEMPOTENCY_REQUEST_IN_PROGRESS`: the first request under this key still runs and may create the order.
       const text = refusalText(err as { message?: string; body?: unknown })
       const access = accessRefusal(err)
-      // A gateway page is no answer of Mengantar: it says nothing about the dropshipper, the slot or Drop Off.
       const read = err instanceof MengantarError && err.kind === "http"
-      const refusedByAnswer = typeof e.status === "number" && e.status >= 400 && e.status < 500
+      const refusedByAnswer = read && typeof e.status === "number" && e.status >= 400 && e.status < 500 && e.status !== 408
       if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED" || e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS") outcome = { kind: "ambiguous", reason: detail }
       else if (pos) {
         posBlock = pos
