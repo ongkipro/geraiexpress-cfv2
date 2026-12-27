@@ -342,3 +342,76 @@ describe("an order noted without a resi is read again", () => {
     expect(due).toBeLessThanOrEqual(Date.now() + MIN)
   })
 })
+
+describe("one key settles one INV, once, for the owner only", () => {
+  const direct = (t: T, p: { slug: string; action: string; orderId?: string; confirm?: string; idempotencyKey: string; role?: string }) =>
+    runInDurableObject(t.vault, (i: GeraiVaultDO) => i.releaseUnknownIssue(t.tenantId, { actorId: "u-uji", role: "gerai_admin", ...p }))
+
+  it("a used key answers nobody but the owner, and not for another order number", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepaskuncisama")
+    const slug = await stuck(t, true)
+    const order = orderOf(slug)
+    const k = key()
+    expect((await release(t, slug, { action: "order_exists", orderId: order.ORDER_ID }, k)).data).toMatchObject({ outcome: "recorded", replayed: false })
+    expect(await direct(t, { slug, action: "order_exists", orderId: order.ORDER_ID, idempotencyKey: k, role: "cashier" })).toMatchObject({ ok: false, error: { status: 403, code: "FORBIDDEN" } })
+    expect(await release(t, slug, { action: "order_exists", orderId: "MGT-00000002" }, k)).toMatchObject({ status: 409, error: { code: "IDEMPOTENCY_KEY_REUSED" } })
+    expect((await release(t, slug, { action: "order_exists", orderId: order.ORDER_ID }, k)).data).toMatchObject({ outcome: "recorded", replayed: true })
+  })
+
+  it("the key of one INV is refused on another, one after the other and side by side", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepaskuncidua")
+    const a = await stuck(t, false)
+    const b = await stuck(t, false)
+    const c = await stuck(t, false)
+    const d = await stuck(t, false)
+    const k = key()
+    expect((await release(t, a, { action: "no_order", confirm: a }, k)).data).toMatchObject({ outcome: "released" })
+    expect(await release(t, b, { action: "no_order", confirm: b }, k)).toMatchObject({ status: 409, error: { code: "IDEMPOTENCY_KEY_REUSED" } })
+    expect((await ship(t, b)).dispatch_state).toBe("reconciliation_needed")
+    // Side by side: both pass the first look, one commits.
+    const k2 = key()
+    const both = await Promise.all([release(t, c, { action: "no_order", confirm: c }, k2), release(t, d, { action: "no_order", confirm: d }, k2)])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(both.find((r) => r.status === 409)!.error!.code).toBe("IDEMPOTENCY_KEY_REUSED")
+    expect([(await ship(t, c)).dispatch_state, (await ship(t, d)).dispatch_state].sort()).toEqual(["failed", "reconciliation_needed"])
+    expect((await audits(t)).filter((x) => x.key === k2 && x.changed === 1)).toHaveLength(1)
+  })
+
+  it("side by side under one key: the second INV is refused while the first is still being read", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepaskuncipagar")
+    const a = await stuck(t, false)
+    const b = await stuck(t, false)
+    const k = key()
+    const ask = (i: GeraiVaultDO, slug: string) => i.releaseUnknownIssue(t.tenantId, { slug, action: "no_order", confirm: slug, idempotencyKey: k, actorId: "u-uji", role: "gerai_admin" })
+    let vault: GeraiVaultDO | null = null
+    let second: Promise<unknown> | null = null
+    untap = await tapPublicApi(t.vault, async (url, _init, forward) => {
+      if (!second && url.pathname.endsWith("/order")) await (second = ask(vault!, b))
+      return forward()
+    })
+    const first = await runInDurableObject(t.vault, (i: GeraiVaultDO) => ask((vault = i), a))
+    expect(await second).toMatchObject({ ok: false, error: { status: 409, code: "IDEMPOTENCY_KEY_REUSED" } })
+    expect(first).toMatchObject({ ok: true, value: { outcome: "released" } })
+    expect([(await ship(t, a)).dispatch_state, (await ship(t, b)).dispatch_state]).toEqual(["failed", "reconciliation_needed"])
+    expect((await audits(t)).filter((x) => x.key === k).map((x) => [x.slug, x.changed])).toEqual([[b, 0], [a, 1]])
+  })
+
+  it("a key that committed elsewhere while Mengantar was read changes nothing", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepaskuncikalah")
+    const slug = await stuck(t, false)
+    const k = key()
+    let db: SqlStorage | null = null
+    untap = await tapPublicApi(t.vault, (url, init, forward) => {
+      // The fence of one vault instance is gone after a restart; the committed row of the key is what counts.
+      if (url.pathname.endsWith("/order") && init?.method !== "POST") db!.exec("INSERT INTO audit_logs (id, tenant_id, at, actor_type, actor_id, action, metadata_json) VALUES (?, ?, ?, 'user', 'u-lain', 'shipment.release', ?)", crypto.randomUUID(), t.tenantId, Date.now(), JSON.stringify({ slug: "inv-lain", action: "no_order", key: k, reads: ["search:none"], outcome: "released", changed: 1, value: { outcome: "released", state: "failed", awb: null, message: "x" } }))
+      return forward()
+    })
+    const r = await runInDurableObject(t.vault, (i: GeraiVaultDO, s) => {
+      db = s.storage.sql
+      return i.releaseUnknownIssue(t.tenantId, { slug, action: "no_order", confirm: slug, idempotencyKey: k, actorId: "u-uji", role: "gerai_admin" })
+    })
+    expect(r).toMatchObject({ ok: false, error: { status: 409, code: "IDEMPOTENCY_KEY_REUSED" } })
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "reconciliation_needed", dispatch_error: expect.not.stringContaining("Dilepas") })
+    expect(await journal(t, slug)).toEqual([{ state: "unknown", error: expect.anything() }])
+  })
+})

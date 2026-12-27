@@ -51,23 +51,28 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
   const { slug } = p
   const action = p.action === "order_exists" || p.action === "no_order" ? p.action : null
   const orderId = typeof p.orderId === "string" ? p.orderId.trim() : ""
+  const loggedId = orderId.slice(0, 64)
   const reads: string[] = []
   const log = (outcome: string, changed: boolean, value?: ReleaseValue) =>
-    host.audit(tenantId, Math.max(now, Date.now()), "user", p.actorId, RELEASE_ACTION, { slug, action: action ?? String(p.action).slice(0, 40), key: p.idempotencyKey, ...(orderId ? { orderId: orderId.slice(0, 64) } : {}), reads, outcome, changed: changed ? 1 : 0, ...(value ? { value } : {}) })
+    host.audit(tenantId, Math.max(now, Date.now()), "user", p.actorId, RELEASE_ACTION, { slug, action: action ?? String(p.action).slice(0, 40), key: p.idempotencyKey, ...(loggedId ? { orderId: loggedId } : {}), reads, outcome, changed: changed ? 1 : 0, ...(value ? { value } : {}) })
   const refuse = (status: number, code: string, message: string, fields?: Record<string, string>): ReleaseResult => {
     log(code, false)
     return { ok: false, error: { status, code, message, ...(fields ? { fields } : {}) } }
   }
 
+  // The gerai's owner only (AGENTS §3.4: never a Super Admin, who has no membership here; never the cashier), and
+  // before anything else: a used key answers nobody else either.
+  if (p.role !== "gerai_admin") return refuse(403, "FORBIDDEN", "Hanya pemilik gerai yang bisa memastikan INV ini.")
+  // One key commits once in this vault: the audit row of what it changed is its record.
+  const committed = () => sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = ? AND json_extract(metadata_json, '$.key') = ? AND json_extract(metadata_json, '$.changed') = 1 LIMIT 1", RELEASE_ACTION, p.idempotencyKey).toArray()[0]
+  const reused: ReleaseResult = { ok: false, error: { status: 409, code: "IDEMPOTENCY_KEY_REUSED", message: "Permintaan ini sudah dipakai untuk tindakan lain." } }
   // The same request sent again answers with what it changed, and reads nothing.
-  const prior = sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = ? AND json_extract(metadata_json, '$.key') = ? AND json_extract(metadata_json, '$.changed') = 1 LIMIT 1", RELEASE_ACTION, p.idempotencyKey).toArray()[0]
+  const prior = committed()
   if (prior) {
-    const m = JSON.parse(prior.m) as { slug: string; action: string; value: ReleaseValue }
-    if (m.slug !== slug || m.action !== action) return { ok: false, error: { status: 409, code: "IDEMPOTENCY_KEY_REUSED", message: "Permintaan ini sudah dipakai untuk tindakan lain." } }
+    const m = JSON.parse(prior.m) as { slug: string; action: string; orderId?: string; value: ReleaseValue }
+    if (m.slug !== slug || m.action !== action || (action === "order_exists" && (m.orderId ?? "") !== loggedId)) return reused
     return { ok: true, value: m.value, replayed: true }
   }
-  // The gerai's owner only (AGENTS §3.4: never a Super Admin, who has no membership here; never the cashier).
-  if (p.role !== "gerai_admin") return refuse(403, "FORBIDDEN", "Hanya pemilik gerai yang bisa memastikan INV ini.")
   if (!action) return refuse(422, "RELEASE_ACTION_INVALID", "Pilih salah satu: order ada di Mengantar, atau tidak ada order di Mengantar.")
   const cur = readShipment(sql, slug) as Inv | null
   if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
@@ -76,7 +81,14 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
   // An order number on record is this INV's order: a typed number never replaces it, and it is never released.
   if (cur.mengantar_order_code) return refuse(409, "RELEASE_HAS_ORDER", "INV ini sudah punya nomor order Mengantar. Tekan Periksa Status ke Mengantar; INV ini tidak bisa dilepas.")
   if (host.dispatching.has(slug)) return refuse(409, "DISPATCH_IN_PROGRESS", "INV ini sedang diperiksa ke Mengantar. Tunggu sebentar, lalu coba lagi.")
+  // Nor beside the same key on another INV: both would pass the look above before either commits.
+  const fence = `release-key:${p.idempotencyKey}`
+  if (host.dispatching.has(fence)) {
+    log("IDEMPOTENCY_KEY_REUSED", false)
+    return reused
+  }
   host.dispatching.add(slug)
+  host.dispatching.add(fence)
   try {
     const opensAt = releaseOpensAt(sql, slug) ?? 0
     if (now < opensAt) return refuse(409, "RELEASE_TOO_EARLY", `Permintaan terakhir ke Mengantar masih bisa dijawab. Coba lagi pukul ${wibClock(opensAt)} WIB.`)
@@ -143,7 +155,11 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
     const outcome = live ? outcomeOf(live, live.batch_id ?? null, live.batch ?? null, (q?.cod_fee_mode ?? "none") !== "none") : null
     const at = Math.max(now, Date.now())
     let value: ReleaseValue | null = null
+    let lost = false
     host.storage.transactionSync(() => {
+      // The key may have committed while Mengantar was read (another INV, before a restart of this object took the
+      // fence away): then nothing changes here.
+      if ((lost = committed() !== undefined)) return
       // The state may have moved while Mengantar was read.
       if (sql.exec<{ d: string }>("SELECT dispatch_state AS d FROM shipments WHERE slug = ?", slug).toArray()[0]?.d !== "reconciliation_needed") return
       const journalKey = attempt?.idempotency_key ?? ""
@@ -188,9 +204,14 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
       log(end, true, value)
     })
     await host.armOutbox()
+    if (lost) {
+      log("IDEMPOTENCY_KEY_REUSED", false)
+      return reused
+    }
     if (!value) return refuse(409, "NOT_UNKNOWN", "Status INV ini baru saja berubah. Muat ulang halaman ini.")
     return { ok: true, value, replayed: false }
   } finally {
     host.dispatching.delete(slug)
+    host.dispatching.delete(fence)
   }
 }

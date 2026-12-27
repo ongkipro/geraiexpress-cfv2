@@ -42,7 +42,7 @@ export function ReleaseSection({ d, reload, onDone }: { d: Detail; reload: () =>
       onDone(r.message)
     } catch (e) {
       // A refusal changed nothing: the next press is a new attempt. Without an answer the key is kept, so the same
-      // press sent again answers with what the first one did.
+      // press sent again answers with what the first one did; another order number is another request (new key).
       const answered = e instanceof ApiError && e.status !== 0
       if (answered) setKey(newKey())
       setErr(answered ? e.body.message : "Koneksi terputus sebelum jawabannya tiba. Tekan lagi untuk memeriksa hasilnya.")
@@ -73,7 +73,7 @@ export function ReleaseSection({ d, reload, onDone }: { d: Detail; reload: () =>
               </DialogHeader>
               <Field>
                 <FieldLabel htmlFor="release-order">Nomor order Mengantar</FieldLabel>
-                <Input id="release-order" autoComplete="off" autoCapitalize="characters" spellCheck={false} className="font-mono tabular-nums" value={orderId} onChange={(e) => setOrderId(e.target.value)} />
+                <Input id="release-order" autoComplete="off" autoCapitalize="characters" spellCheck={false} className="font-mono tabular-nums" value={orderId} onChange={(e) => (setOrderId(e.target.value), setKey(newKey()))} />
                 <FieldDescription>Order itu harus bertanda tujuan {slug}.</FieldDescription>
               </Field>
             </>

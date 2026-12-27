@@ -383,9 +383,10 @@ test("Detail Kiriman: the owner confirms an unknown issue through the two dialog
   const state: { over: Record<string, unknown>; opensAt: number | null; cause: string | null } = { over: unknown, opensAt: 0, cause: "unknown" }
   await page.route(`**/api/app/shipments/${slug}`, (route) => route.fulfill({ json: { ok: true, data: { ...data, cause: state.cause, release_opens_at: state.opensAt, shipment: { ...data.shipment, ...state.over } } } }))
   const sent: Array<{ key: string; body: Record<string, unknown> }> = []
-  let answer: "not_listed" | "recorded" | "released" = "not_listed"
+  let answer: "lost" | "not_listed" | "recorded" | "released" = "lost"
   await page.route(`**/api/app/shipments/${slug}/release`, async (route) => {
     sent.push({ key: (await route.request().headerValue("idempotency-key")) ?? "", body: route.request().postDataJSON() as Record<string, unknown> })
+    if (answer === "lost") return route.abort()
     if (answer === "not_listed") return refuse(route, 409, "ORDER_NOT_LISTED", "Nomor order itu tidak ditemukan di akun Mengantar gerai ini. Periksa lagi nomornya di Seller Web; tidak ada yang diubah.")
     if (answer === "recorded") {
       state.over = {}
@@ -424,6 +425,22 @@ test("Detail Kiriman: the owner confirms an unknown issue through the two dialog
   await expect(dialog).toContainText(`Ketik nomor order INV ${INV}`)
   const record = dialog.getByRole("button", { name: "Periksa dan Catat" })
   await expect(record).toBeDisabled()
+  // An answer lost on the way: the same press again goes out under the same key; another order number is another
+  // request and takes a new one.
+  await dialog.getByLabel("Nomor order Mengantar").fill("MGT-00000009")
+  await record.click()
+  await expect(dialog.getByRole("alert")).toContainText("Koneksi terputus")
+  await record.click()
+  await expect.poll(() => sent.length).toBe(2)
+  await expect(record).toBeEnabled()
+  await dialog.getByLabel("Nomor order Mengantar").fill("MGT-00000008")
+  await record.click()
+  await expect.poll(() => sent.length).toBe(3)
+  await expect(record).toBeEnabled()
+  expect(sent[1]!.key).toBe(sent[0]!.key)
+  expect(sent[2]!.key).not.toBe(sent[1]!.key)
+  sent.length = 0
+  answer = "not_listed"
   await dialog.getByLabel("Nomor order Mengantar").fill("MGT-00000000")
   await fits()
   await page.screenshot({ path: info.outputPath("release-order-exists.png") })
