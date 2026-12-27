@@ -421,8 +421,10 @@ describe("brand site DEC-247", () => {
     const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!
     // Addendum 2026-12-26: static balanced courier band (5+4 wrap below 1024px, 1 row of 9 at >= 1024px, uniform height).
     expect(css).toContain(".mq-list,.pgrid{list-style:none;margin:0 auto;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;--logo-h:15px;gap:14px 12px;max-width:380px}")
-    expect(css).toContain("@media(min-width:640px){.pband{padding:22px 24px;border-radius:24px}.mq-list,.pgrid{--logo-h:25px;gap:18px 26px;max-width:580px}}")
-    expect(css).toContain("@media(min-width:1024px){.pband{padding:24px 28px}.mq-list,.pgrid{--logo-h:22px;gap:16px 22px;max-width:none;flex-wrap:nowrap}}")
+    expect(css).toContain("@media(min-width:640px){.mq-list,.pgrid{--logo-h:25px;gap:18px 26px;max-width:580px}}")
+    // The logos stand on the page itself: no panel behind them.
+    expect(css).toContain(".pband{padding:6px 0}")
+    expect(css).toContain("@media(min-width:1024px){.mq-list,.pgrid{--logo-h:22px;gap:16px 22px;max-width:none;flex-wrap:nowrap}}")
     expect(css).toContain(".pbadge img{display:block;height:var(--logo-h);width:auto;max-width:100%;max-height:none}")
     expect(css).toContain("html:not(.js) .h-presets{display:none}")
     expect(css).not.toContain("@keyframes gx-mq")

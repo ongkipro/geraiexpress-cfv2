@@ -177,16 +177,16 @@ ul.rates li:last-child{border-bottom:0}
 @media(max-width:420px){ul.rates li{grid-template-columns:60px minmax(0,1fr) auto;gap:10px}.clogo{width:60px;height:34px;padding:5px}.clogo img{max-width:50px;max-height:20px}.rate-name{white-space:normal;line-height:1.3}}
 
 /* Partner couriers: unified static balanced band (2 rows 5+4 below 1024px, 1 row of 9 at >= 1024px) */
-.pband{background:var(--tile);border-radius:20px;padding:14px 12px}
+.pband{padding:6px 0}
 .pgrid-gap{margin-bottom:56px}
 .mq-list,.pgrid{list-style:none;margin:0 auto;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;--logo-h:15px;gap:14px 12px;max-width:380px}
 .pbadge{display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:0;height:auto;background:none;border:0;border-radius:0}
 .pbadge img{display:block;height:var(--logo-h);width:auto;max-width:100%;max-height:none}
-@media(min-width:360px){.pband{padding:16px 14px}.mq-list,.pgrid{--logo-h:17px;gap:16px 14px}}
-@media(min-width:390px){.pband{padding:18px 16px}.mq-list,.pgrid{--logo-h:18px;gap:16px 16px}}
-@media(min-width:640px){.pband{padding:22px 24px;border-radius:24px}.mq-list,.pgrid{--logo-h:25px;gap:18px 26px;max-width:580px}}
-@media(min-width:1024px){.pband{padding:24px 28px}.mq-list,.pgrid{--logo-h:22px;gap:16px 22px;max-width:none;flex-wrap:nowrap}}
-@media(min-width:1200px){.pband{padding:26px 32px}.mq-list,.pgrid{--logo-h:26px;gap:16px 26px}}
+@media(min-width:360px){.mq-list,.pgrid{--logo-h:17px;gap:16px 14px}}
+@media(min-width:390px){.mq-list,.pgrid{--logo-h:18px;gap:16px 16px}}
+@media(min-width:640px){.mq-list,.pgrid{--logo-h:25px;gap:18px 26px;max-width:580px}}
+@media(min-width:1024px){.mq-list,.pgrid{--logo-h:22px;gap:16px 22px;max-width:none;flex-wrap:nowrap}}
+@media(min-width:1200px){.mq-list,.pgrid{--logo-h:26px;gap:16px 26px}}
 /* DEC-249: a slimmer home (<= 6,200px at 1440): tighter rhythm, one-line section titles, compact pricing and FAQ */
 @media(min-width:900px){[data-home] main section.sec{padding-bottom:48px}[data-home] main .shead{margin-bottom:28px}[data-home] main .shead .sub{max-width:76ch}[data-home] main .shead h2{max-width:none}}
 [data-home] main .readout .incl{margin-top:14px;gap:6px;font-size:.9rem}

@@ -96,7 +96,7 @@ export const renderHero = (app: string) => `<section class="hero" data-day="pagi
 <div class="h-copy">
 <p class="h-kicker"><span class="h-kdot" aria-hidden="true"></span>Aplikasi kasir multi-ekspedisi · 9 kurir mitra</p>
 <h1 id="h-title">Buka agen kirim paket di toko Anda</h1>
-<p>GeraiExpress adalah aplikasi kasir untuk melayani sembilan ekspedisi dari satu meja. Pelanggan membayar tarif publik, toko Anda mendapat selisih diskon ongkir sampai 25%.</p>
+<p>Layani sembilan ekspedisi dari satu meja kasir. Pelanggan membayar tarif publik, toko Anda mendapat selisih diskon ongkir sampai 25%.</p>
 </div>
 <div class="h-scene">${SCENE}</div>
 <form class="h-form" action="${e(app)}/daftar" method="get">
@@ -241,7 +241,7 @@ export const STREET_CSS = `
 .h-presets{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-items:center;gap:4px 5px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,.07);font-size:.75rem;color:#475569}
 .h-presets::-webkit-scrollbar{display:none}
 .h-presets span{flex-shrink:0}
-.h-presets button{min-height:44px;padding:0 9px;border:0;border-radius:999px;background:var(--tile);color:#1e293b;font:600 .75rem/1 inherit;cursor:pointer;white-space:nowrap;transition:background-color .15s ease,color .15s ease}
+.h-presets button{min-height:44px;padding:0 9px;border:0;border-radius:999px;background:none;color:var(--action);font:600 .75rem/1 inherit;cursor:pointer;white-space:nowrap;transition:background-color .15s ease,color .15s ease}
 .h-presets button:hover{background:var(--tint);color:var(--action)}.h-presets button:active,.h-presets button[aria-pressed=true]{background:var(--tint);color:var(--action);box-shadow:inset 0 0 0 1px rgba(11,79,227,.35)}
 html:not(.js) .h-presets{display:none}
 .h-days{position:relative;z-index:1;background:var(--ground);transition:background-color .8s ease}
