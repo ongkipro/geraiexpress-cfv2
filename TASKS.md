@@ -207,7 +207,7 @@ From three audits of the day (features, worker structure, supporting systems).
   TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
   production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
   (read only, owner approval).
-- **Deploy probe warm-up (R1) — BUILT 2026-12-27, awaits the second-family read:** the probe step of
+- **Deploy probe warm-up (R1) — DONE 2026-12-27 (second-family read: APPROVE, §13.2):** the probe step of
   `scripts/deploy/deploy.mjs` runs at once after the upload, and twice on 2026-12-27 one host answered `/healthz` in
   over 1,000 ms on that first call, so the script ended red on a live release. Done when: a slow first answer is asked
   once more before it counts as a failure, and a second slow answer still fails. Built in the CLI
@@ -309,7 +309,7 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).
 - **TASK-704** Shift & Laci Kasir UI (P2, DEC-241 — API, route, drawer math and tests kept; UI hidden until owner asks).
-- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §13.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family. BUILT 2026-12-27, awaits the second-family read: the statement runs only when the audit row of its own batch exists (`apps/worker/src/api/owner.ts`; D1 only, no migration), and `test/auth/super-admin.test.ts` holds the losing batch until the re-added admin has signed in.
+- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §13.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family. DONE 2026-12-27 (second-family read: APPROVE, §13.2): the statement runs only when the audit row of its own batch exists (`apps/worker/src/api/owner.ts`; D1 only, no migration), and `test/auth/super-admin.test.ts` holds the losing batch until the re-added admin has signed in.
 - **TASK-1227-S2** Shift close and open without an `idempotency_key` (P3, R3, finding S2 of the 2026-12-27 re-check; skipped,
   needs a tenant migration). AGENTS §3.3 routes shift close through `GeraiVaultDO` with an `idempotency_key`, but
   `POST /shift/close` and `/shift/open` (`apps/worker/src/api/app/shift.ts`, `shiftOp` in

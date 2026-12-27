@@ -47,8 +47,9 @@ describe("probes (OBSERVABILITY.md)", () => {
     const serve = (...answers) => {
       const fetchImpl = async () => {
         const a = answers[fetchImpl.calls++]
-        if (a === "slow") await new Promise((r) => setTimeout(r, 600))
+        if (a === "slow" || a?.late) await new Promise((r) => setTimeout(r, 600))
         if (a instanceof Error) throw a
+        if (a?.late) return a.late
         return a === "slow" || a === "ok" ? new Response('{"ok":true}', { status: 200 }) : a
       }
       fetchImpl.calls = 0
@@ -74,7 +75,9 @@ describe("probes (OBSERVABILITY.md)", () => {
     expect(stillSlow.calls).toBe(2)
 
     // Never asked again: the answer itself is wrong, the host refuses, or it is the drill.
-    for (const first of [new Response("x", { status: 503 }), new Response("{}", { status: 200 }), new Error("ECONNREFUSED")]) {
+    // A wrong answer that is also slow is still a wrong answer.
+    const wrong = [new Response("x", { status: 503 }), new Response("{}", { status: 200 }), new Error("ECONNREFUSED"), { late: new Response("x", { status: 503 }) }, { late: new Response("{}", { status: 200 }) }]
+    for (const first of wrong) {
       const once = serve(first, "ok")
       const res = await runProbeWarm(p, { fetchImpl: once })
       expect(res.ok).toBe(false)
