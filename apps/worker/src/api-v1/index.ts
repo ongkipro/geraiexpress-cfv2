@@ -411,10 +411,10 @@ const SummaryResponse = z.looseObject({
     reserve: idr.describe("Estimated return cost and weight adjustments that Mengantar has not debited yet"),
     codWaiting: z.looseObject({ count, amount: idr }),
     counterToday: z.looseObject({ tunai: idr, qris: idr, transfer: idr }),
-    unpaidHold: z.looseObject({ count, amount: idr.nullable().describe("`null` while a held shipment has no known net cost") }),
+    unpaidHold: z.looseObject({ count, amount: idr }),
     payableToSenders: idr,
-    estimated_margin_idr: idr.nullable().describe("Within `profit_period`; `null` = no issued shipment has a known margin yet"),
-    cash_profit_idr: idr.nullable().describe(`Within \`profit_period\`; \`null\` = shipments were issued and none is settled yet. ${CASH_PROFIT}`),
+    estimated_margin_idr: idr.describe("Within `profit_period`"),
+    cash_profit_idr: idr.describe(`Within \`profit_period\`. ${CASH_PROFIT}`),
     profit_period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
     lastSync: z.looseObject({ at: ms.nullable(), status: z.string().nullable(), error: z.string().nullable() }),
   }),
@@ -916,7 +916,13 @@ export const ROUTES: Route[] = [
       const period = resolvePreset("30d", now)
       const r = await vaultFor(c.env, c.key.tenantId).financeView(c.key.tenantId, now, { fromMs: period.fromMs, toMs: period.toMs })
       if (!r.ok) return vaultErr(r)
-      return ok({ summary: { ...r.value.summary, profit_period: { from: period.from, to: period.to, days: period.days } }, discrepancies: r.value.discrepancyCount })
+      // Contract stability: API v1 (and MCP, which passes this through) has always answered these three sums as
+      // integers, so a sum the app route reports as unknown (`null`) stays 0 here. `unpaidHold.count` still says how
+      // many held shipments the amount is about; for the profits, `kpi.cashProfitPending` of `/finance/analytics`
+      // counts the paid shipments Mengantar has not settled yet.
+      const s = r.value.summary
+      const summary = { ...s, unpaidHold: { ...s.unpaidHold, amount: s.unpaidHold.amount ?? 0 }, estimated_margin_idr: s.estimated_margin_idr ?? 0, cash_profit_idr: s.cash_profit_idr ?? 0 }
+      return ok({ summary: { ...summary, profit_period: { from: period.from, to: period.to, days: period.days } }, discrepancies: r.value.discrepancyCount })
     },
   },
   {

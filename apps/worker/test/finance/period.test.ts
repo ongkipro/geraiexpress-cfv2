@@ -237,7 +237,8 @@ describe("Keuangan period, pages and CSV", () => {
     expect(await own()).toMatchObject({ estimated_margin_idr: null, cash_profit_idr: null, unpaidHold: { count: 1, amount: null } })
     const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Laporan", scopes: ["finance:read"] }))
     const v1 = await data<{ summary: S }>(await exports.default.fetch(`${APP}/api/v1/finance/summary`, { headers: { authorization: `Bearer ${k.token}` } }))
-    expect(v1.summary).toMatchObject({ estimated_margin_idr: null, cash_profit_idr: null, unpaidHold: { count: 1, amount: null } })
+    // API v1 (and MCP, which passes it through) keeps its integer contract: an unknown sum answers 0 there.
+    expect(v1.summary).toMatchObject({ estimated_margin_idr: 0, cash_profit_idr: 0, unpaidHold: { count: 1, amount: 0 } })
     // No INV issued in the period: nothing to wait for, so both are exactly 0.
     expect(await own(`?dari=${wibDay(now - 100 * DAY)}&sampai=${wibDay(now - 50 * DAY)}`)).toMatchObject({ estimated_margin_idr: 0, cash_profit_idr: 0 })
     // One held INV with a known cost does not make the total known; both known do. Insurance 500 counts once.
@@ -278,7 +279,7 @@ describe("Keuangan period, pages and CSV", () => {
     const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Laporan", scopes: ["finance:read"] }))
     const v1 = async (q = "") => data<unknown>(await exports.default.fetch(`${APP}/api/v1/finance/summary${q}`, { headers: { authorization: `Bearer ${k.token}` } }))
     const expected = {
-      summary: { balance: null, safeBalance: null, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: null, cash_profit_idr: 5000, profit_period: { from: month.from, to: month.to, days: 30 }, lastSync: { at: null, status: null, error: null } },
+      summary: { balance: null, safeBalance: null, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 0, cash_profit_idr: 5000, profit_period: { from: month.from, to: month.to, days: 30 }, lastSync: { at: null, status: null, error: null } },
       discrepancies: 0,
     }
     expect(await v1()).toEqual(expected)
