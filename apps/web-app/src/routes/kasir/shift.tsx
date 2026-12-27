@@ -42,7 +42,7 @@ export function ShiftPage() {
   return (
     <div className="pb-24 md:pb-0">
       <PageTitle title="Shift Loket" description={v.shift ? `Dibuka ${time(v.shift.opened_at)}` : "Buka shift sebelum menerima uang tunai."} />
-      {v.shift && v.totals ? <OpenShift shift={v.shift} totals={v.totals} onClosed={load} /> : <OpenForm onOpened={load} />}
+      {v.shift && v.totals ? <OpenShift key={v.shift.id} shift={v.shift} totals={v.totals} onClosed={load} /> : <OpenForm onOpened={load} />}
       <SectionCard
         id="riwayat"
         icon={HistoryIcon}

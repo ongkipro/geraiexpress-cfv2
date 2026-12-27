@@ -253,3 +253,13 @@ audit row. The two statements a losing batch still runs were read and cannot har
   runs `probes.mjs` itself, so the `RETRY` line is covered by one local run against a stub only.
 - The scheduled production round uses the same CLI and gets the same single retry; the external prober does not.
 - Not run by the reviewer: tests, typecheck, build, the probes, D1.
+
+### 13.3 Idempotent shift open and close (`c6241d6d..0fa04250`, TASK-1227-S2): APPROVE
+
+Same reviewer family, read only, 2026-12-27. No P1 or P2: a replay cannot touch a newer open shift, cannot read the
+shift of another cashier, and answers the totals of the first close; nothing deletes tenant audit rows, and backup and
+restore copy them.
+
+- **P3, taken:** the close form kept its spent key when another tab had opened the next shift before the page reloaded.
+  The form is now bound to its shift, so a new shift starts with a new key. This one line was not read again.
+- Not run by the reviewer: tests, typecheck, build, the browser.

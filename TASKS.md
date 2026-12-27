@@ -311,7 +311,7 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 - **TASK-704** Shift & Laci Kasir UI (P2, DEC-241 — API, route, drawer math and tests kept; UI hidden until owner asks).
 - **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §13.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family. DONE 2026-12-27 (second-family read: APPROVE, §13.2): the statement runs only when the audit row of its own batch exists (`apps/worker/src/api/owner.ts`; D1 only, no migration), and `test/auth/super-admin.test.ts` holds the losing batch until the re-added admin has signed in.
 - **TASK-1227-S2** Shift close and open without an `idempotency_key` (P3, R3, finding S2 of the 2026-12-27 re-check).
-  BUILT 2026-12-27, awaits the second-family read. No migration was needed: the audit row of `shift.open` and
+  DONE 2026-12-27 (second-family read: APPROVE, DISPOSITION §13.3). No migration was needed: the audit row of `shift.open` and
   `shift.close` already names the shift, so it now keeps the key too, and `priorShift`
   (`do/gerai-vault/shift/actions.ts`) answers a repeated request with that shift. The route requires the
   `Idempotency-Key` header; the shift page (hidden, DEC-241, TASK-704) sends one key per form. **Done when:** a second
