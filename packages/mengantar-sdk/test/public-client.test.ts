@@ -98,6 +98,16 @@ describe("Mengantar Public API client (TASK-201)", () => {
     expect(e.ambiguous).toBe(true)
   })
 
+  it("a non-integer COD_FEE in an order answer is read as it came, never rounded or refused (production, 2026-12-27)", async () => {
+    const order = { ORDER_ID: "MGT-0003", cnote_no: "JT0003", isPaid: true, COD_FEE: 332.99999999999994, COD_AMOUNT: 10_000 }
+    const { client } = fake([{ json: { success: true, data: [order], batch_id: "665f00000000000000000003" } }, { json: { success: true, data: [order] } }])
+    const created = await client.createOrder({ courier: "JT", orders: [] } as unknown as Parameters<typeof client.createOrder>[0], "inv-0003")
+    expect(created.data[0]!.COD_FEE).toBe(332.99999999999994)
+    // What the vault stores is this text (`provider_cod_fee_raw_text`), not a money column.
+    expect(String(created.data[0]!.COD_FEE)).toBe("332.99999999999994")
+    expect((await client.getOrder({ orderId: "MGT-0003" }))?.COD_FEE).toBe(332.99999999999994)
+  })
+
   it("a deleted order: only the literal isDeleted true counts; getOrder never returns it, readOrder does", async () => {
     const one = (isDeleted?: unknown) => ({ json: { success: true, data: [{ ORDER_ID: "MGT-0002", cnote_no: "JT0001", status: "active", ...(isDeleted === undefined ? {} : { isDeleted }) }] } })
     const { client } = fake([one(true), one(true), one("true"), one(1), one(), one(false), { json: { success: true, data: [] } }])
