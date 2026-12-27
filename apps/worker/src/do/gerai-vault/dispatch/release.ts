@@ -30,12 +30,16 @@ type Inv = ShipmentRow & { dispatch_state: string; mengantar_order_code: string 
 const sameInv = (item: OrderItem, slug: string) => (item.destinationMark ?? "").toUpperCase() === slug.toUpperCase()
 const wibClock = (at: number) => new Date(Math.ceil(at / 60_000) * 60_000 + WIB_OFFSET_MS).toISOString().slice(11, 16).replace(":", ".")
 
-/** When the owner may release this INV (`null` = it is not an unknown issue). The UI shows the hour; the vault enforces it. */
+/**
+ * When the owner may release this INV. `null` = there is nothing to settle by hand: it is not an unknown issue, or it
+ * keeps an order number, and then `Periksa Status ke Mengantar` reads that order itself. The UI shows the hour; the
+ * vault enforces it.
+ */
 export function releaseOpensAt(sql: SqlStorage, slug: string): number | null {
   const s = readShipment(sql, slug) as Inv | null
-  if (s?.dispatch_state !== "reconciliation_needed") return null
+  if (s?.dispatch_state !== "reconciliation_needed" || s.mengantar_order_code) return null
   const attempt = sql
-    .exec<{ created_at: number; updated_at: number }>("SELECT created_at, updated_at FROM dispatch_journal WHERE idempotency_key = ?", unknownCreate(sql, slug, !!s.mengantar_order_code)?.idempotency_key ?? "")
+    .exec<{ created_at: number; updated_at: number }>("SELECT created_at, updated_at FROM dispatch_journal WHERE idempotency_key = ?", unknownCreate(sql, slug, false)?.idempotency_key ?? "")
     .toArray()[0]
   // `updated_at` of an unknown attempt is when its key was last sent (`reconcileNow`): an order that resend created
   // may not be listed yet.
@@ -69,20 +73,21 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
   if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
   if (cur.dispatch_state !== "reconciliation_needed") return refuse(409, "NOT_UNKNOWN", "INV ini tidak sedang menunggu kepastian dari Mengantar. Muat ulang halaman ini.")
   // Never beside a read-back or resend of the same INV (alarm, `Periksa Status ke Mengantar`): one at a time.
+  // An order number on record is this INV's order: a typed number never replaces it, and it is never released.
+  if (cur.mengantar_order_code) return refuse(409, "RELEASE_HAS_ORDER", "INV ini sudah punya nomor order Mengantar. Tekan Periksa Status ke Mengantar; INV ini tidak bisa dilepas.")
   if (host.dispatching.has(slug)) return refuse(409, "DISPATCH_IN_PROGRESS", "INV ini sedang diperiksa ke Mengantar. Tunggu sebentar, lalu coba lagi.")
   host.dispatching.add(slug)
   try {
     const opensAt = releaseOpensAt(sql, slug) ?? 0
     if (now < opensAt) return refuse(409, "RELEASE_TOO_EARLY", `Permintaan terakhir ke Mengantar masih bisa dijawab. Coba lagi pukul ${wibClock(opensAt)} WIB.`)
     if (action === "order_exists" && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(orderId)) return refuse(422, "ORDER_ID_INVALID", "Isi nomor order Mengantar seperti yang tertulis di Seller Web.", { orderId: "Nomor order belum benar." })
-    if (action === "no_order" && cur.mengantar_order_code) return refuse(409, "RELEASE_HAS_ORDER", "INV ini sudah punya nomor order Mengantar. Tekan Periksa Status ke Mengantar; INV ini tidak bisa dilepas.")
     const key = await host.keyForDispatch(tenantId, true)
     if (!key.ok) {
       log(key.refused, false)
       return { ok: false, error: keyRefusal(key.refused) }
     }
     const client = publicClient(host.env, key.key, tenantId)
-    const attempt = unknownCreate(sql, slug, !!cur.mengantar_order_code)
+    const attempt = unknownCreate(sql, slug, false)
     const noAnswer = () => refuse(503, "RELEASE_NO_ANSWER", "Mengantar belum menjawab, jadi tidak ada yang diubah. Coba lagi sebentar lagi.")
     /** The order of this INV that the search by receiver name lists; `undefined` = the search has no answer. */
     const search = async (): Promise<OrderItem | null | undefined> => {
@@ -164,14 +169,14 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
       } else if (deleted) {
         // Way 2 of spec 09 §5.3: the order of this INV is deleted at Mengantar. The INV keeps its number: cancel only.
         setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed", dispatch_error: ORDER_DELETED_COPY, payment_sync_state: "unissued", mengantar_order_code: deleted.ORDER_ID ?? null, mengantar_order_item_id: deleted._id ?? null, mengantar_batch_object_id: deleted.batch_id ?? null, mengantar_batch_code: deleted.batch ?? null })
-        sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'ORDER_DELETED: deleted at Mengantar', updated_at = ? WHERE slug = ? AND op = 'create_order' AND state = 'unknown'", at, slug)
+        sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'ORDER_DELETED: deleted at Mengantar', updated_at = ? WHERE idempotency_key = ?", at, journalKey)
         releaseIssueClaims(host, slug, at)
         end = "order_deleted"
         message = "Order itu sudah dihapus di Mengantar. INV ini hanya bisa dibatalkan; buat kiriman baru bila paket tetap dikirim."
       } else {
         // No order found and the owner confirmed: failed for good, never draft. No parcel leaves under this INV.
         setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed", dispatch_error: RELEASED_COPY, payment_sync_state: "unissued" })
-        sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'OPERATOR_RELEASED: no order found at Mengantar', updated_at = ? WHERE slug = ? AND op = 'create_order' AND state = 'unknown'", at, slug)
+        sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'OPERATOR_RELEASED: no order found at Mengantar', updated_at = ? WHERE idempotency_key = ?", at, journalKey)
         releaseIssueClaims(host, slug, at)
         end = "released"
         message = "INV ini dilepas: tidak ada order di Mengantar. INV ini hanya bisa dibatalkan; buat kiriman baru bila paket tetap dikirim."

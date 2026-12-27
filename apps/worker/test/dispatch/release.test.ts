@@ -306,3 +306,23 @@ describe("there is no order at Mengantar: searched once more, then released for 
     expect(unpaid).toMatchObject({ unpaid: 0, failed: 1 })
   })
 })
+
+describe("an INV that already keeps an order number is not settled by hand", () => {
+  it("both answers are refused before anything is read; the number on record stays and the detail offers neither", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepaspunyaorder")
+    const slug = await stuck(t, true)
+    // An earlier order of this INV is listed as deleted, the INV keeps the number of a live one, and the search by
+    // receiver name would miss that one.
+    const gone = { ...orderOf(slug), _id: "0".repeat(24), ORDER_ID: "MGT-00008888", cnote_no: "JX0000008888", isDeleted: true }
+    mockCreated.set(gone.ORDER_ID, gone)
+    await sql(t, "UPDATE shipments SET mengantar_order_code = 'MGT-00007777' WHERE slug = ?", slug)
+    const seen = await watch(t, () => Response.json({ success: true, data: [], nextCursor: null }))
+    for (const body of [{ action: "order_exists", orderId: gone.ORDER_ID }, { action: "order_exists", orderId: "MGT-00007777" }, { action: "no_order", confirm: slug }]) {
+      expect(await release(t, slug, body)).toMatchObject({ status: 409, error: { code: "RELEASE_HAS_ORDER", message: "INV ini sudah punya nomor order Mengantar. Tekan Periksa Status ke Mengantar; INV ini tidak bisa dilepas." } })
+    }
+    expect(seen).toEqual({ posts: 0, searches: 0, reads: 0 })
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "reconciliation_needed", mengantar_order_code: "MGT-00007777" })
+    expect(await journal(t, slug)).toEqual([{ state: "unknown", error: expect.anything() }])
+    expect(((await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: { release_opens_at: number | null } }).data.release_opens_at).toBeNull()
+  })
+})
