@@ -23,7 +23,10 @@ export const RESEND_UNTIL_MS = 23 * HOUR
  */
 export const unknownIssueWait = (ageMs: number, hasOrderNumber: boolean): number | null => (ageMs < HOUR ? 60_000 : hasOrderNumber || ageMs < RESEND_UNTIL_MS ? HOUR : null)
 
-/** One unknown issue as the alarm sees it: when it is read next (`null` = by the operator only). */
+/**
+ * The unknown issues as the alarm sees them: when each is read next (`null` = by the operator only). First-hour ones
+ * come first, then by due time, so the cap of one tick never holds a fresh issue back behind older hourly ones.
+ */
 export function unknownIssues(sql: SqlStorage, now: number): Array<{ slug: string; dueAt: number | null }> {
   return sql
     .exec<{ slug: string; code: string | null; polled: number | null; tried: number | null }>(
@@ -35,8 +38,11 @@ export function unknownIssues(sql: SqlStorage, now: number): Array<{ slug: strin
     .map((r) => {
       // Without a journal row there is nothing to send again: it counts as past the resend.
       const wait = unknownIssueWait(r.tried === null ? RESEND_UNTIL_MS : now - r.tried, !!r.code)
-      return { slug: r.slug, dueAt: wait === null ? null : (r.polled ?? 0) + wait }
+      return { slug: r.slug, wait, dueAt: wait === null ? null : (r.polled ?? 0) + wait }
     })
+    // Stable: rows the alarm reads no more keep their place at the end, in the order read from the table.
+    .sort((a, b) => (a.wait ?? Number.MAX_SAFE_INTEGER) - (b.wait ?? Number.MAX_SAFE_INTEGER) || (a.dueAt ?? Number.MAX_SAFE_INTEGER) - (b.dueAt ?? Number.MAX_SAFE_INTEGER))
+    .map(({ slug, dueAt }) => ({ slug, dueAt }))
 }
 
 /** COD orders are not charged at creation, so their read-back never means "waiting for balance". */

@@ -134,4 +134,26 @@ describe("the alarm backs off an unknown issue", () => {
     await post(`/shipments/${slug}/reconcile`, t.cookie, {})
     expect(seen.ranges[1]!.endDate).toBe(wibDay(Date.now()))
   })
+
+  it("a first-hour unknown issue is read before older hourly ones when more are due than one tick reads", { timeout: 60_000 }, async () => {
+    const t = await checkoutGerai("mundururut")
+    const hourly: string[] = []
+    for (let i = 0; i < 6; i++) hourly.push(await unknown(t))
+    const young = await unknown(t)
+    await watch(t)
+    const now = Date.now()
+    for (const slug of hourly) {
+      await tried(t, slug, now - 3 * HOUR)
+      await sql(t, "UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now - 2 * HOUR, slug)
+    }
+    await sql(t, "UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now - MIN, young)
+    await t.vault.pollStatus(t.tenantId, now, true)
+    const read = (await sql<{ slug: string }>(t, "SELECT slug FROM shipments WHERE last_polled_at = ?", now)).map((r) => r.slug)
+    expect(read).toHaveLength(5)
+    expect(read).toContain(young)
+    // The hourly ones left over are due at once: the next tick is a minute away, and it reads them.
+    expect(await timer(t)).toBe(now + MIN)
+    await t.vault.pollStatus(t.tenantId, now + MIN, true)
+    expect((await sql<{ n: number }>(t, "SELECT COUNT(*) AS n FROM shipments WHERE last_polled_at < ?", now))[0]!.n).toBe(0)
+  })
 })
