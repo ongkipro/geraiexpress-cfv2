@@ -296,8 +296,9 @@ From three audits of the day (features, worker structure, supporting systems).
   Their verification ended APPROVE (§16.7).
   **Open:** (1) an order created under another receiver name, or listed later than the 15 minutes, stays unseen by the release
   (spec 09 §5.4 item 15);
-  (2) the Kasir panel for a not-issued answer has no browser proof yet; (3) the open questions of spec 09 §5.4 need
-  an answer from Mengantar, items 9 and 10 first (sandbox evidence only).
+  (2) the open questions of spec 09 §5.4 need an answer from Mengantar, items 9 and 10 first (sandbox evidence only).
+  Closed 2026-12-27: the Kasir panel for a not-issued answer has its browser proof (`e2e/uncertain-actions.spec.ts`,
+  "Kasir: an issue that was not created ...", phone-390 and desktop-1280; the dispatch answer is intercepted).
 - **TASK-837 (five P3 of the fourth verification of TASK-836, R3) — BUILT, REVIEWED (passed, §16.6):** Z1 to Z5 of DISPOSITION
   §16.4, answered in §16.5: journal row choice in `recordRefused` and `releaseIssueClaims` by insertion order;
   `NOT_UNPAID` before `DISPATCH_UNRESOLVED` for a paid INV; the Paket Massal payment note for a batch with an

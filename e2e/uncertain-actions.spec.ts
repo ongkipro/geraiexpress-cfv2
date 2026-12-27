@@ -246,6 +246,44 @@ test("Kasir: a new round after Cek Ongkir Cepat opens blank", async ({ page }) =
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveCount(0)
 })
 
+// TASK-836 (DISPOSITION §16, R3): an issue that the read-back settled as not created answers 200 without a resi and
+// with `cause: "not_issued"`. The counter must say so, with the payment it already took, and never that the outcome
+// is still being checked.
+test("Kasir: an issue that was not created says the resi was not issued, with the payment already taken", async ({ page }, info) => {
+  await seeded(page, "e2e-takterbit")
+  let asked = 0
+  await page.route("**/api/app/shipments/*/dispatch", (route) => {
+    asked++
+    return route.fulfill({ json: { ok: true, data: { state: "draft", awb: null, cause: "not_issued", cause_message: "Resi belum diterbitkan. Buka INV ini, lalu terbitkan resinya." } } })
+  })
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti/ }).click()
+  await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await page.getByLabel("Isi paket", { exact: true }).fill("Pakaian")
+  await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
+  await page.getByRole("button", { name: "Tunai" }).click()
+  await page.getByLabel("Uang diterima").fill("20000")
+  await page.getByRole("button", { name: /Tandai Lunas & Cetak/ }).click()
+
+  const main = page.getByRole("main")
+  await expect(main.getByText("Resi tidak terbit di ekspedisi")).toBeVisible()
+  await expect(main.getByText("Belum terbit", { exact: true })).toBeVisible()
+  await expect(main.getByText("Resi belum diterbitkan. Buka INV ini, lalu terbitkan resinya.")).toBeVisible()
+  await expect(main.getByText("Kiriman masih tersimpan. Buka INV ini untuk langkah berikutnya. Pembayaran sudah tercatat, jangan ditagih lagi.")).toBeVisible()
+  // The change is still handed back; nothing claims a resi, a print or a check that is still running.
+  await expect(main.getByText("Kembalian", { exact: true })).toBeVisible()
+  await expect(main.getByText("Dibayar tunai")).toBeVisible()
+  await expect(main.getByText("Status penerbitan sedang dipastikan")).toHaveCount(0)
+  await expect(main.getByText("Resi terbit")).toHaveCount(0)
+  await expect(page.getByRole("dialog", { name: /Cetak/ })).toHaveCount(0)
+  await expect(main.getByRole("link", { name: /^Buka INV [0-9A-Z]{7}$/ })).toBeVisible()
+  await expect(main.getByRole("button", { name: "Buat Kiriman" })).toBeVisible()
+  expect(asked).toBe(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("kasir-not-issued.png"), fullPage: true })
+})
+
 test("Tiket: an unsent creation message reaches the reply field that is already open", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1024, "the split pane exists from 1024 px")
   const { slug } = await seeded(page, "e2e-draftiket")
