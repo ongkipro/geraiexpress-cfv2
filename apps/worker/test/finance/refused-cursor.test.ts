@@ -47,10 +47,10 @@ const state = (t: Gerai) =>
   }))
 
 /** 120 final rows, the first sync cut after page 1: 50 rows mirrored and the place to continue saved. */
-async function interruptedHistory(slug: string) {
+async function interruptedHistory(slug: string, rows = 120) {
   const t = await checkoutGerai(slug)
   untap = await tapPublicApi(t.vault, invoicesWire)
-  for (let i = 0; i < 120; i++) mockInvoices.push({ _id: `h${String(i).padStart(3, "0")}`, type: "typeWithdraw", status: "statusCleared", amount: 0, balanceAmount: 1000, createdAt: iso(i) })
+  for (let i = 0; i < rows; i++) mockInvoices.push({ _id: `h${String(i).padStart(3, "0")}`, type: "typeWithdraw", status: "statusCleared", amount: 0, balanceAmount: 1000, createdAt: iso(i) })
   mockFaults.invoices = "error_on_cursor"
   expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 1, error: expect.any(String) } })
   expect(await state(t)).toMatchObject({ cursor: "50", rows: 50 })
@@ -83,5 +83,22 @@ describe("finance sync: a refused history cursor", () => {
     wire.refuse = null
     expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { error: null, capped: false } })
     expect(await state(t)).toEqual({ cursor: null, rows: 120, open: [] })
+  })
+
+  it("a restart that failed midway and then ends within one run leaves no stale place to continue (four pages)", async () => {
+    const t = await interruptedHistory("kursorempat", 179)
+    wire.epoch = true
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { error: expect.stringMatching(/^Invalid cursor/) } })
+    // The restart meets a new row on page 1 (the place to continue moves to page 2), then page 2 fails.
+    mockInvoices.push({ _id: "h999", type: "typeWithdraw", status: "statusCleared", amount: 0, balanceAmount: 1000, createdAt: iso(999) })
+    wire.refuse = "Error on get invoice"
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 1, error: "Error on get invoice" } })
+    expect(await state(t)).toMatchObject({ cursor: "n50", open: ["balance_gap"] })
+    // The next run reads all four pages to the end: nothing is left to continue, and the flag closes in this run.
+    wire.refuse = null
+    wire.cursorsSent = []
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { error: null, capped: false, pages: 4 } })
+    expect(wire.cursorsSent).toEqual([null, "n50", "n100", "n150"])
+    expect(await state(t)).toEqual({ cursor: null, rows: 180, open: [] })
   })
 })

@@ -113,14 +113,20 @@ export async function financeRun(host: VaultHost, tenantId: string, trigger: str
           return next
         })
         cursor = r.next
+        // Read to the last page: this run covered the whole history, so no older place to continue is left.
+        if (!cursor) backfill = null
         if (!cursor || (r.allKnownFinal && !restart)) break
         if (result.pages >= 5) {
           backfill = cursor
           break
         }
       }
-      // The walk now ends, or goes on from a cursor of this run (saved below).
-      if (restart) kv.delete("finance_restart")
+      // The walk now ends, or goes on from a cursor of this run. The flag goes together with the place to continue: a
+      // run cut right here never leaves a finished restart next to a cursor from before it.
+      host.storage.transactionSync(() => {
+        if (restart) kv.delete("finance_restart")
+        sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
+      })
       while (backfill && result.pages < 5) {
         const catchUp = kv.get("finance_catch_up") === backfill
         const r = await readPage(backfill, (next) => {
