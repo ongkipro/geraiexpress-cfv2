@@ -140,3 +140,30 @@ C5 (`/panduan`): step numbers match `#C2410C` screenshot markers; ≤ 700 px loa
 - `installIndonesianValidation` at both SPA roots: constraint messages in Indonesian via `setCustomValidity`, so no
   English browser bubble can appear; forms with their own field errors keep `noValidate`.
 
+## Direction — auth stage `app.geraiexpress.com` (`/masuk`, `/daftar`, DEC-326, DEC-327, DEC-333)
+
+Picked-by: owner standing direction 2026-12-27 (extends DEC-326, DEC-327, DEC-333) — **Grounded 3-band auth column**.
+Surface/job: shop owners and counter staff signing in or registering a gerai on `app.geraiexpress.com`; they must reach
+and submit the form in one screen with clear orientation and zero empty-hole feeling under the fields.
+Sections (column order): top brand bar (`[data-auth-bar]`, 48 px) → optional under-awning drawn scene below 960 px
+(`<DoorStrip>` on Masuk when height ≥ 730 px, `<DaftarStrip>` on Daftar when height ≥ 890 px) → centred task form
+(`[data-auth-col]` / `[data-auth-card]`) → grounded column footer band (`[data-auth-foot]`, soft `#F4F6FA` shift with
+hairline top border, never `<footer>`, carrying `corner` navigation/help links, one verified step note on Daftar, and
+`LegalLine`).
+Type / color / shape: inherits Direction A tokens (`#2E47BA` primary, `#F4F6FA` footer band, `#E4E4E7` hairline, system
+UI stack, 16 px phone inputs, ≥ 44 px phone/tablet targets, AA contrast).
+Dial: ENERGY 1 / RHYTHM 2 / MOTION 1 (existing shutter/blueprint transitions only; zero motion under reduced motion).
+### Composition contract
+C1: `variant="owner"` stays a single quiet card centred with `m-auto`; Masuk keeps form right (`MasukArt` left) and
+Daftar keeps form left (`DaftarArt` right) at ≥ 960 px.
+C2: Form holds the active task only; secondary navigation (`Daftar Sekarang`, `Hubungi kami`, `Masuk`, `Kembali ke
+Masuk`, `Keluar`), Daftar's verified one-line reassurance (`Rp 0`, instant activation, Mengantar custody), and copyright
+legal links sit anchored in `[data-auth-foot]` across all breakpoints instead of leaving a hole beneath the fields or
+vanishing below 840 px.
+C3: Vertical centring uses per-flow/per-step `rem`-based CSS `pt` formulas so every non-360 size fits with zero page or
+inner scroll (including a 65 px Turnstile challenge and one field error), Masuk keeps its `h1` fixed to the pixel across
+pages and error states, and each Daftar step keeps its `h1` steady within the step while typing or toggling `Ubah`.
+C4: `<DaftarStrip>` is an inline SVG built from `DaftarArt` shapes (no external image, no duplicate `data-auth-preview`
+or `data-auth-slug` attributes, `aria-hidden`), shown only when height ≥ 890 px below 960 px.
+
+

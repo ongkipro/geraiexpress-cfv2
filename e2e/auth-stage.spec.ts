@@ -76,43 +76,87 @@ const titleTop = async (page: Page) => Math.round((await page.locator("[data-aut
 
 test("DEC-333: the form stands in the middle of the height that is left, on every device height", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "the viewports are set inside this test")
-  // Space above the form and below it, between the fixed parts (mark, awning, legal line).
+  // Space above the form and below it, between the last visible header part (bar, awning, or strip) and the footer band.
   const gaps = () =>
     page.evaluate(() => {
       const card = document.querySelector("[data-auth-card]")!.getBoundingClientRect()
       const col = document.querySelector("[data-auth-col]")!
-      const legal = col.nextElementSibling as HTMLElement | null
-      const floor = legal && legal.offsetHeight ? legal.getBoundingClientRect().top : innerHeight
+      const foot = document.querySelector("[data-auth-foot]")
+      const floor = foot && foot.getBoundingClientRect().height > 0 ? foot.getBoundingClientRect().top : innerHeight
       const main = document.querySelector<HTMLElement>("[data-auth-main]")!
-      // The fixed part above the column: the awning (or the strip of the door) on `app.`, nothing on the console.
-      const roof = col.previousElementSibling ? col.previousElementSibling.getBoundingClientRect().bottom : main.getBoundingClientRect().top
+      let roof = main.getBoundingClientRect().top
+      let sib = col.previousElementSibling
+      while (sib) {
+        const r = sib.getBoundingClientRect()
+        if (r.height > 0) {
+          roof = r.bottom
+          break
+        }
+        sib = sib.previousElementSibling
+      }
       return { above: Math.round(card.top - roof), below: Math.round(floor - card.bottom), scroll: main.scrollHeight - main.clientHeight }
     })
   const seen: string[] = []
+  const sizes = [
+    { width: 1920, height: 1080 },
+    { width: 1440, height: 900 },
+    { width: 1366, height: 768 },
+    { width: 1280, height: 720 },
+    { width: 768, height: 1024 },
+    { width: 430, height: 932 },
+    { width: 390, height: 844 },
+    { width: 360, height: 640 },
+  ]
   for (const [path, title] of [["/masuk", "Masuk ke Beranda Gerai"], ["/daftar", "Identitas gerai"], [`${OWNER}/masuk`, "Masuk Super Admin"]] as const) {
-    for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 768, height: 1024 }, { width: 430, height: 932 }, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
+    for (const size of sizes) {
       await page.setViewportSize(size)
       await page.goto(path.startsWith("http") ? path : `${APP}${path}`)
       await expect(page.locator("[data-auth-card] h1")).toContainText(title)
       const g = await gaps()
       seen.push(`${path} ${size.width}x${size.height} ${JSON.stringify(g)}`)
-      // Never against the top while room is left below: the two gaps differ by at most an eighth of the height.
-      // Below 900px of height the room under the form is kept for the tallest step and for a visible human check.
-      // Daftar and the console stand in the middle by their own height, at every size.
-      if (g.below > 24 && (size.height >= 900 || path !== "/masuk")) expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
+      // Never against the top while room is left below: the two gaps differ by at most an eighth of the height,
+      // for Masuk, Daftar, and the console across all non-360 sizes.
+      if (g.below > 24 && size.height >= 720) expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
       expect.soft(g.above, seen.at(-1)).toBeGreaterThanOrEqual(0)
-      // Where the page fitted before, it still fits.
+      // Where the page fitted before (and now also 1280x720), it fits with zero scroll.
       if (size.height >= 720) expect.soft(g.scroll, seen.at(-1)).toBe(0)
     }
   }
-  // The tallest step still fits where the first one does.
-  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 840 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+  // Daftar step 1 title stays steady when toggling `Ubah` or triggering a field error.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${APP}/masuk`)
+  await page.evaluate(() => sessionStorage.clear())
+  await page.goto(`${APP}/daftar`)
+  await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
+  const s1Top = await titleTop(page)
+  await page.getByRole("button", { name: "Ubah" }).click()
+  await expect(page.getByLabel("Alamat situs gerai")).toBeVisible()
+  expect(await titleTop(page), "daftar step 1 h1 after opening Ubah").toBe(s1Top)
+  await page.getByRole("button", { name: "Ubah" }).click()
+  await page.getByLabel("Nama gerai").fill("Gerai Berkah")
+  await page.getByLabel("WhatsApp gerai").fill("081234560000")
+  await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
+  await expect(page.getByText("Masukkan alamat email yang valid.")).toBeVisible()
+  expect(await titleTop(page), "daftar step 1 h1 after field error").toBe(s1Top)
+  await fits(page, "Identitas gerai error 1280x720")
+
+  // All remaining Daftar steps fit across key sizes including 1280x720 (and Titik jemput with one field error).
+  for (const size of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 768, height: 1024 }, { width: 430, height: 932 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size)
     await page.goto(`${APP}/masuk`)
     await page.evaluate((d) => sessionStorage.setItem("gx-daftar-draft", d), DRAFT)
     await page.goto(`${APP}/daftar`)
     await expect(page.getByRole("heading", { name: "Titik jemput" })).toBeVisible()
     await fits(page, `Titik jemput ${size.width}x${size.height}`)
+    if (size.height === 720 || size.height === 844) {
+      await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
+      await expect(page.getByText("Centang persetujuan ini untuk melanjutkan.")).toBeVisible()
+      await fits(page, `Titik jemput with error ${size.width}x${size.height}`)
+    }
+    await page.getByRole("checkbox").check()
+    await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
+    await expect(page.getByRole("heading", { name: "Akun pemilik" })).toBeVisible()
+    await fits(page, `Akun pemilik ${size.width}x${size.height}`)
     await page.evaluate(() => sessionStorage.clear())
   }
 })

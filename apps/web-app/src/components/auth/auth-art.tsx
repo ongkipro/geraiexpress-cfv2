@@ -297,11 +297,73 @@ export function DoorStrip({ open, refused = false }: MasukScene) {
   // Cropped at the chest: the shutter starts at the lower edge of the strip.
   const lift = refused ? 0.42 : [0.4, 0.62, 0.93, 1][open]!
   return (
-    <svg data-auth-strip data-open={open} aria-hidden viewBox="-70 166 780 236" preserveAspectRatio="xMidYMid slice" className="-mt-4 hidden h-[118px] w-full sm:h-[220px] shrink-0 max-[959px]:[@media(min-height:730px)]:block" style={{ background: DAY[part].sky }}>
+    <svg data-auth-strip data-open={open} aria-hidden viewBox="-70 166 780 236" preserveAspectRatio="xMidYMid slice" className="-mt-4 hidden h-[88px] w-full shrink-0 sm:h-[180px] max-[959px]:[@media(min-height:730px)]:block" style={{ background: DAY[part].sky }}>
       <clipPath id={id}><path d="M72 136h496v410H72z" /></clipPath>
       <path d="M40 96h560v532H40z" fill="#fff" />
       <Interior />
       <Shutter open={lift} clip={id} />
+    </svg>
+  )
+}
+
+/**
+ * Cropped blueprint elevation of the gerai under the awning for Daftar below 960 px when viewport height allows
+ * (≥ 890 px). Mirrors `DaftarArt` shapes without duplicating `data-auth-preview` or `data-auth-slug`.
+ */
+export function DaftarStrip({ step, name = "", slug = "", contact = false, place = "", account = false }: DaftarScene) {
+  const label = cut(name.trim(), 28)
+  const address = `${slug || "namagerai"}.geraimitra.com`
+  const line = { fill: "none", stroke: BLUE, strokeOpacity: 0.45, strokeWidth: 2.5, strokeDasharray: "9 8" } as const
+  const hasLabel = Boolean(label)
+  const hasPlace = contact && Boolean(place)
+  return (
+    <svg
+      data-daftar-strip
+      aria-hidden
+      viewBox="-140 16 920 148"
+      preserveAspectRatio="xMidYMid slice"
+      className="-mt-4 hidden h-[92px] w-full shrink-0 bg-brand-tint sm:h-[144px] max-[959px]:[@media(min-height:890px)]:block"
+      style={{
+        backgroundImage: "linear-gradient(rgb(46 71 186/.07) 1px, transparent 1px), linear-gradient(90deg, rgb(46 71 186/.07) 1px, transparent 1px)",
+        backgroundSize: "24px 24px",
+      }}
+    >
+      {/* Dashed architectural sketch of the gerai signboard */}
+      <g {...line} className={EASE} style={{ opacity: hasLabel ? 0 : 1 }}>
+        <rect x="40" y="34" width="560" height="82" rx="16" />
+        <path d="M72 116v46M568 116v46" />
+      </g>
+      {hasLabel ? null : (
+        <>
+          <text x="320" y="74" textAnchor="middle" fill={BLUE} fontSize="28" fontWeight="600">Nama gerai Anda</text>
+          <text x="320" y="99" textAnchor="middle" fill={BLUE} fontSize="16" className="font-mono">{address}</text>
+        </>
+      )}
+      <g className={EASE} style={{ opacity: hasLabel ? 1 : 0, transform: hasLabel ? "none" : "translateY(-8px)" }}>
+        <rect x="40" y="34" width="560" height="82" rx="16" fill={NAVY} />
+        <rect x="48" y="42" width="544" height="66" rx="10" fill="none" stroke="#fff" strokeOpacity=".22" strokeWidth="2" />
+        {hasLabel ? (
+          <>
+            <text x="320" y="74" textAnchor="middle" fill="#fff" fontSize={Math.min(30, 820 / label.length)} fontWeight="700" letterSpacing="-.5">{label}</text>
+            <text x="320" y="98" textAnchor="middle" fill="#fff" fillOpacity=".85" fontSize="16" className="font-mono">{address}</text>
+          </>
+        ) : null}
+      </g>
+      {/* Side status tags mirroring the full panel */}
+      {hasPlace ? (
+        <g className={EASE}>
+          <rect x="40" y="124" width="166" height="30" rx="8" fill="#fff" stroke="#b9c3dd" strokeWidth="2" />
+          <path d="M60 132a7 7 0 0 1 7 7c0 5-7 10-7 10s-7-5-7-10a7 7 0 0 1 7-7z" fill="#e5484d" />
+          <circle cx="60" cy="139" r="2.5" fill="#fff" />
+          <text x="74" y="144" fill={NAVY} fontSize="15" fontWeight="700">{cut(place, 14)}</text>
+        </g>
+      ) : null}
+      {step === 3 ? (
+        <g className={EASE}>
+          <rect x="492" y="124" width="108" height="30" rx="8" className="transition-[fill] duration-500 motion-reduce:transition-none" fill={account ? "#15803d" : "#475569"} />
+          <text x="546" y="144" textAnchor="middle" fill="#fff" fontSize="15" fontWeight="700" letterSpacing="1.2">{account ? "BUKA" : "TUTUP"}</text>
+        </g>
+      ) : null}
     </svg>
   )
 }

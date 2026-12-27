@@ -58,8 +58,8 @@ export function MasukPage() {
       title="Masuk ke Beranda Gerai"
       corner={
         // Benchmark (Mengantar, KiriminAja, Olsera, Shopee): the way to sign up and a way to get help sit under the form.
-        // Two label + link lines, left-aligned (one pattern; a phone never wraps a lone link onto its own line).
-        <div data-auth-help className="flex flex-col">
+        // Single balanced row in the footer band on ≥ 640 px; stacked with 44 px targets on phones.
+        <div data-auth-help className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6">
           <span>
             Belum punya gerai? <Link to="/daftar">Daftar Sekarang</Link>
           </span>

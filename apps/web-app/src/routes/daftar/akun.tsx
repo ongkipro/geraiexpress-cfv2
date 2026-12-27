@@ -119,6 +119,7 @@ export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreate
     <AuthCard
       flow="daftar"
       corner={<SignInLink />}
+      footNote="Saldo dan dana COD tetap di akun Mengantar Anda."
       build={{ ...build, step: 3, account: code.length === 6 || pending }}
       title="Akun pemilik"
       progress={<WizardBar current={3} />}
@@ -128,7 +129,7 @@ export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreate
       {resent && !error && sub === "otp" ? <FormAlert tone="safe">Kode verifikasi baru telah dikirim ke {email}.</FormAlert> : null}
       {/* One form for both sub-states (DEC-250 Sol R1): field(s), the single Turnstile slot right above the action
           (never re-rendered between the two; `Kirim ulang` needs a fresh token), the OTP links, the security status. */}
-      <form ref={formRef} className="flex flex-col gap-4" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
+      <form ref={formRef} className="flex flex-col gap-3.5 sm:gap-3.5" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
         {sub === "akun" ? (
           <>
             {emailOpen ? (

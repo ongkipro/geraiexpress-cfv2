@@ -52,7 +52,7 @@ export function LupaSandiPage() {
 
   return (
     <AuthCard open={looksLikeEmail(email) ? 1 : 0} title="Atur Ulang Kata Sandi" description="Kami kirim tautan untuk membuat kata sandi baru." corner={
-        <div className="flex flex-col">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6">
           <span>
             Tidak perlu ganti kata sandi? <Link to="/masuk/kode" state={{ loginEmail: email.trim() }}>Masuk dengan Kode Email</Link>
           </span>

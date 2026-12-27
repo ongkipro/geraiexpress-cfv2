@@ -23,10 +23,11 @@ async function comfortable(page: Page, what: string, phone: boolean) {
     const d = document.documentElement
     const main = document.querySelector<HTMLElement>("[data-auth-main]")!
     const card = document.querySelector("[data-auth-card]")!
+    const help = document.querySelector("[data-auth-foot] [data-auth-help]")
     const shown = (el: Element) => el.getClientRects().length > 0
     return {
       scroll: [d.scrollHeight - innerHeight, d.scrollWidth - d.clientWidth, main.scrollHeight - main.clientHeight],
-      small: [...card.querySelectorAll("a, button, input")].filter((el) => shown(el) && el.getBoundingClientRect().height < 43.5).map((el) => el.textContent || (el as HTMLInputElement).name),
+      small: [...card.querySelectorAll("a, button, input"), ...(help ? help.querySelectorAll("a, button") : [])].filter((el) => shown(el) && el.getBoundingClientRect().height < 43.5).map((el) => el.textContent || (el as HTMLInputElement).name),
       font: [...card.querySelectorAll("input")].filter(shown).map((el) => parseFloat(getComputedStyle(el).fontSize)),
     }
   })
