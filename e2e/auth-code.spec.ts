@@ -211,7 +211,8 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   }
   await page.getByRole("link", { name: "Minta Tautan Baru" }).click()
 
-  // The way in without changing the password.
+  // The way in without changing the password. Signed out first: a signed-in operator is sent home from /masuk/kode.
+  await context.clearCookies()
   await page.getByLabel("Email").fill(email)
   await page.getByRole("link", { name: "Masuk dengan Kode Email" }).click()
   await expect(page.getByLabel("Email")).toHaveValue(email)

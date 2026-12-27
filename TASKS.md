@@ -306,6 +306,18 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).
 - **TASK-704** Shift & Laci Kasir UI (P2, DEC-241 — API, route, drawer math and tests kept; UI hidden until owner asks).
+- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §13.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family.
+- **TASK-1227-S2** Shift close and open without an `idempotency_key` (P3, R3, finding S2 of the 2026-12-27 re-check; skipped,
+  needs a tenant migration). AGENTS §3.3 routes shift close through `GeraiVaultDO` with an `idempotency_key`, but
+  `POST /shift/close` and `/shift/open` (`apps/worker/src/api/app/shift.ts`, `shiftOp` in
+  `do/gerai-vault/shift/actions.ts`) take none: a retry after a lost response answers 409 `NO_OPEN_SHIFT` /
+  `SHIFT_ALREADY_OPEN` instead of the first result. The vault has no generic journal to reuse: `dispatch_journal` is
+  bound to a slug and three provider ops, `counter_receipts` to a shipment and an amount above 0. Build with TASK-704
+  (the UI is hidden, DEC-241): tenant migration adding `cashier_shifts.close_idempotency_key TEXT` (unique where not
+  null) and `open_idempotency_key`; `closeShift` replays the closed row for the same key and keeps the state guard for
+  another; the route reads the `Idempotency-Key` header with `idemKey(c)` as `cod-payout` does; the shift page sends it.
+  **Done when:** a second close with the same key returns the first closed result and writes no second audit row or
+  notification; a different key on a closed shift still answers 409.
 
 ---
 

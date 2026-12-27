@@ -53,6 +53,9 @@ export function OwnerDashboard() {
   }
   const d = data.data
   const k = d.kpi
+  // Same wording as Keuangan: a sum that is not known yet is never shown as Rp0.
+  const estLaba = k.estimated_margin_idr === null ? "—" : short(k.estimated_margin_idr)
+  const labaKas = k.cash_profit_idr === null ? "Menunggu" : short(k.cash_profit_idr)
   const heroStats = [
     { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
     { label: "Dibayar", value: short(k.paidIdr) },
@@ -215,8 +218,8 @@ export function OwnerDashboard() {
           { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: inPeriod("/kiriman?terbit=1") },
           { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined, warn: k.unpaidCount > 0 },
           { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan" },
-          { icon: ChartColumnIcon, label: "Estimasi Laba", value: short(k.estimated_margin_idr), to: inPeriod("/keuangan?tab=laba") },
-          { icon: CircleCheckIcon, label: "Laba Kas", value: short(k.cash_profit_idr), to: inPeriod("/keuangan?tab=laba") },
+          { icon: ChartColumnIcon, label: "Estimasi Laba", value: estLaba, to: inPeriod("/keuangan?tab=laba") },
+          { icon: CircleCheckIcon, label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba") },
         ]} />
         {rest}
       </div>
@@ -244,8 +247,8 @@ export function OwnerDashboard() {
           footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}${k.balance.syncedAt ? ` · dicek ${readTime(k.balance.syncedAt)}` : ""}`}
           to="/keuangan"
         />
-        <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to={inPeriod("/keuangan?tab=laba")} />
-        <Figure icon={CircleCheckIcon} label="Laba Kas" value={short(k.cash_profit_idr)} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
+        <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={estLaba} footer="Selisih tarif saat resi terbit" to={inPeriod("/keuangan?tab=laba")} />
+        <Figure icon={CircleCheckIcon} label="Laba Kas" value={labaKas} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
       </Figures>
       {rest}
     </div>

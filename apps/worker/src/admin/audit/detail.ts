@@ -45,6 +45,7 @@ const RULES: Record<string, Rule> = {
   "seller_key.resolve": { facts: KEY_RESULT },
   "seller_key.sync": { facts: KEY_RESULT },
   "hostname.recheck": { facts: ["checked"] },
+  "hostname.delete": { facts: ["state", "code"] },
   "finance.fanout": { facts: ["enqueued"] },
   "super_admin.recovery_code_used": { facts: ["remaining", "resetTotp"] },
   "audit.read": { facts: ["action", "tenant", "dari", "sampai"] },

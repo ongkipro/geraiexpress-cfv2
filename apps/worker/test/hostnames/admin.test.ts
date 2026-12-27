@@ -35,4 +35,20 @@ describe("Super Admin custom domains", () => {
     expect(await env.DB.prepare("SELECT target_id FROM audit_logs WHERE action = 'hostname.delete'").first()).toEqual({ target_id: "kirim.tokoadmin.id" })
     expect((await ownerPost("/domains/kirim.tokoadmin.id/delete", admin, { reason: "kedua kalinya" })).status).toBe(404)
   })
+
+  it("a Hapus that fails at Cloudflare is audited as failed; the one that works as deleted", async () => {
+    const admin = await adminSession()
+    const t = await seedConnected("cdgagal")
+    expect((await ownerPost("/gerai/cdgagal/custom-domain", admin, { enabled: true, reason: "paket Pro dibayar" })).status).toBe(200)
+    expect((await appPost("/custom-domain", t.cookie, { hostname: "kirim.tokogagal.id" })).status).toBe(201)
+    await createAtCloudflare(env, "kirim.tokogagal.id", Date.now())
+    const audits = () => env.DB.prepare("SELECT reason, target_id, tenant_id, metadata_json FROM audit_logs WHERE action = 'hostname.delete' AND tenant_id = ? ORDER BY rowid").bind(t.tenantId).all<{ reason: string; target_id: string; tenant_id: string; metadata_json: string | null }>().then((r) => r.results)
+    mockCf.fail = "remove"
+    expect((await ownerPost("/domains/kirim.tokogagal.id/delete", admin, { reason: "percobaan pertama" })).status).toBe(503)
+    expect(await env.DB.prepare("SELECT state FROM tenant_hostnames WHERE hostname = 'kirim.tokogagal.id'").first<{ state: string }>()).not.toEqual({ state: "purged" })
+    expect((await audits()).map((a) => [a.reason, a.target_id, JSON.parse(a.metadata_json ?? "null")])).toEqual([["percobaan pertama", "kirim.tokogagal.id", { state: "failed", code: "CF_UNAVAILABLE" }]])
+    mockCf.fail = null
+    expect((await ownerPost("/domains/kirim.tokogagal.id/delete", admin, { reason: "percobaan kedua" })).status).toBe(200)
+    expect((await audits()).map((a) => [a.reason, JSON.parse(a.metadata_json ?? "null")])).toEqual([["percobaan pertama", { state: "failed", code: "CF_UNAVAILABLE" }], ["percobaan kedua", { state: "deleted" }]])
+  })
 })

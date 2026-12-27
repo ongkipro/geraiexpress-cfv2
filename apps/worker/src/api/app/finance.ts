@@ -25,7 +25,9 @@ export function mountFinance(r: Route): void {
     const t = now()
     const r = await vaultFor(c.env, m.tenantId).financeView(m.tenantId, t, financePeriod(c, t))
     if (!r.ok) return vaultErr(r)
-    return ok(r.value)
+    // The partial held sum is for API v1 only: here an amount with an unknown cost is not shown at all.
+    const { unpaidHoldPartialIdr: _, ...view } = r.value
+    return ok(view)
   })
   r("GET", "/finance/rows", "app_owner", "role", async (c) => {
     const m = c.get("membership")!

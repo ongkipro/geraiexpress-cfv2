@@ -23,8 +23,8 @@ export interface OwnerData {
     paidByMethod: { qris: number; tunai: number; transfer: number; deposit: number }
     unpaidCount: number
     unpaidIdr: number
-    estimated_margin_idr: number
-    cash_profit_idr: number
+    estimated_margin_idr: number | null
+    cash_profit_idr: number | null
     cashProfitPending: number
     cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }

@@ -12,12 +12,19 @@ export interface FinanceView {
     reserve: number
     codWaiting: { count: number; amount: number }
     counterToday: { tunai: number; qris: number; transfer: number }
-    unpaidHold: { count: number; amount: number }
+    /** `amount` is null while any held INV has no known net cost. */
+    unpaidHold: { count: number; amount: number | null }
     payableToSenders: number
-    estimated_margin_idr: number
-    cash_profit_idr: number
+    /** Both: null = INV were issued in the period and none has a known figure yet; 0 only when it is a real 0. */
+    estimated_margin_idr: number | null
+    cash_profit_idr: number | null
     lastSync: { at: number | null; status: string | null; error: string | null }
   }
+  /**
+   * Internal, for the API v1 boundary only (its `unpaidHold.amount` stays the integer it always was): the held sum with
+   * an unknown net cost counted as 0. The app route removes it; Keuangan shows no amount while a cost is unknown.
+   */
+  unpaidHoldPartialIdr: number
   discrepancies: Array<{ id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }>
   /** Every open Selisih; `discrepancies` holds the newest 100 of them. */
   discrepancyCount: number
@@ -28,6 +35,11 @@ export interface FinanceView {
 }
 
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
+/**
+ * A SUM over rows that exist: NULL (no known row) stays null; no rows at all is an exact 0. The one rule for the
+ * profit sums of Keuangan and Beranda (`ownerDashboard`).
+ */
+export const known = (rows: number, v: unknown) => (rows === 0 ? 0 : typeof v === "number" ? v : null)
 
 /** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. */
 export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost')"
@@ -74,11 +86,11 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
       today.toMs,
     )
     .one()
-  const hold = sql.exec<{ c: number; s: number }>("SELECT COUNT(*) AS c, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr, 0) + COALESCE(s.insurance_fee_idr, 0)) AS s FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.dispatch_state = 'provider_unpaid_hold'").one()
+  const hold = sql.exec<{ c: number; k: number; s: number | null; p: number | null }>("SELECT COUNT(*) AS c, COUNT(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr)) AS k, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr) + COALESCE(s.insurance_fee_idr, 0)) AS s, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr, 0) + COALESCE(s.insurance_fee_idr, 0)) AS p FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.dispatch_state = 'provider_unpaid_hold'").one()
   const payable = n(sql.exec<{ s: number }>(`SELECT SUM(s.sender_cod_payable_idr - COALESCE(s.sender_cod_paid_idr, 0)) AS s FROM shipments s WHERE ${PAYABLE_WHERE}`).one().s)
   const profit = sql
-    .exec<{ est: number; cash: number }>(
-      `SELECT SUM(q.estimated_margin_idr) AS est, SUM(${CASH_PROFIT_SQL}) AS cash FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
+    .exec<{ c: number; est: number | null; cash: number | null }>(
+      `SELECT COUNT(*) AS c, SUM(q.estimated_margin_idr) AS est, SUM(${CASH_PROFIT_SQL}) AS cash FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
        WHERE ${ISSUED_WHERE} AND s.issued_at >= ? AND s.issued_at < ?`,
       period.fromMs,
       period.toMs,
@@ -92,12 +104,13 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
       reserve,
       codWaiting: { count: n(codWaiting.c), amount: n(codWaiting.s) },
       counterToday: counter,
-      unpaidHold: { count: n(hold.c), amount: n(hold.s) },
+      unpaidHold: { count: n(hold.c), amount: hold.k === hold.c ? known(hold.c, hold.s) : null },
       payableToSenders: payable,
-      estimated_margin_idr: n(profit.est),
-      cash_profit_idr: n(profit.cash),
+      estimated_margin_idr: known(profit.c, profit.est),
+      cash_profit_idr: known(profit.c, profit.cash),
       lastSync: { at: conn?.last_invoice_synced_at ?? null, status: conn?.last_sync_status ?? null, error: st?.last_error ?? null },
     },
+    unpaidHoldPartialIdr: n(hold.p),
     discrepancies: sql
       .exec<FinanceView["discrepancies"][number]>("SELECT id, kind, invoice_id, NULLIF(shipment_slug, '') AS shipment_slug, expected_idr, actual_idr, detail, created_at FROM finance_discrepancies WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 100")
       .toArray(),

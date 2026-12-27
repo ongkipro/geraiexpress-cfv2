@@ -306,7 +306,10 @@ export async function login(
     return true
   })
   // A reset or change that lands while the old password was being compared wins: that sign-in opens nothing.
-  const proof = env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ? AND password_hash = ? AND status = 'active'").bind(input.now, userId, hash)
+  // On the console the same statement also needs the Super Admin row to be active still: a disable that lands after the
+  // check above wins too.
+  const stillAdmin = input.ctx === "owner" ? " AND EXISTS (SELECT 1 FROM super_admins WHERE user_id = users.id AND status = 'active')" : ""
+  const proof = env.DB.prepare(`UPDATE users SET last_login_at = ? WHERE id = ? AND password_hash = ? AND status = 'active'${stillAdmin}`).bind(input.now, userId, hash)
   try {
     return await openSession(env, { userId, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, triesBack, proof)
   } catch (err) {

@@ -4,6 +4,7 @@ import { api, ApiError } from "./lib/api"
 import { isChunkLoadError, recoverFromChunkError } from "./lib/chunk-recovery"
 import { forgetArrivingName, takeArrivingName } from "./lib/arriving-name"
 import { takeLinkToken } from "./lib/link-token"
+import { signedInGoesHome } from "./lib/signed-in-home"
 import { AppShell } from "./shell/app-shell"
 import { ErrorState, Forbidden } from "./shell/states"
 import { useWorkspace, WorkspaceContext, type Workspace } from "./shell/workspace"
@@ -290,8 +291,8 @@ const tiketRoute = tiketLayoutRoute.addChildren([
 ])
 const featureRoutes = [tiketRoute, manifestRoute, kasirRoute, cekCepatRoute, shiftRoute, multiRoute, cekResiRoute, riwayatMassalRoute, batchRoute, cetakMassalRoute, kirimanDetailRoute, kirimanRoute, kontakIndexRoute, pengirimDetailRoute, penerimaDetailRoute, pengirimRoute, penerimaRoute, keuanganRoute, pengaturanRoute, akunRoute, bantuanRoute, statusRoute] as const
 
-const masukRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk", component: MasukPage })
-const masukKodeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk/kode", component: MasukKodePage })
+const masukRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk", beforeLoad: signedInGoesHome, component: MasukPage })
+const masukKodeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk/kode", beforeLoad: signedInGoesHome, component: MasukKodePage })
 // TASK-739: registration starts with the gerai and ends with the account (email + OTP), all on `/daftar`; the old
 // account-first address keeps working for links already sent.
 const daftarAkunRoute = createRoute({

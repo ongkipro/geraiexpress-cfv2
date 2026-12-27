@@ -60,6 +60,7 @@ const VALUE: Record<string, string> = {
   failed: "gagal",
   suppressed: "belum 30 menit",
   not_configured: "webhook belum dipasang",
+  deleted: "dihapus",
   rotated: "diganti",
   unknown: "belum pasti",
   synced: "tersimpan",

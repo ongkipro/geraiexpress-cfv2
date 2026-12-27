@@ -29,6 +29,12 @@ test.describe("TASK-105 accounts", () => {
     await page.getByLabel("Kata sandi").fill("sandi-e2e-kuat-1")
     await page.getByRole("button", { name: "Masuk" }).click()
     await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
+    // Signed in, both sign-in pages go where a sign-in goes: home, which sends an account without a gerai to its status.
+    for (const path of ["/masuk", "/masuk/kode"]) {
+      await page.goto(`${APP}${path}`)
+      await expect(page).toHaveURL(/\/daftar\/status$/)
+      await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
+    }
 
     await page.getByRole("button", { name: "Keluar" }).click()
     await page.getByRole("link", { name: "Lupa kata sandi?" }).click()

@@ -179,7 +179,10 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   const expectedResourceError = (m: ConsoleMessage) =>
     (m.location().url.endsWith("/api/app/auth/me") && /^Failed to load resource: the server responded with a status of 401(?: \(|$)/.test(m.text())) ||
     (/\/api\/app\/onboarding\/areas\?q=dago$/.test(m.location().url) && /^Failed to load resource: the server responded with a status of 503(?: \(|$)/.test(m.text())) ||
-    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED")
+    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED") ||
+    // Home asks `/workspace` for an applicant without a gerai and is answered 403 `NO_MEMBERSHIP` on its way to Status
+    // Pendaftaran, as after any sign-in of such an account; the signed-in visit to /masuk below takes that way.
+    (m.location().url.endsWith("/api/app/workspace") && /^Failed to load resource: the server responded with a status of 403(?: \(|$)/.test(m.text()))
   page.on("console", (m) => m.type() === "error" && !expectedResourceError(m) && errors.push(`${m.text()} @ ${m.location().url}`))
 
   for (const size of SIZES) {
@@ -490,11 +493,14 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await expect(page.locator("[data-wizard]")).toContainText("Langkah 2 / 2")
   await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeVisible()
-  // Sol R1 (P1): /masuk → `Daftar Sekarang` lands back on /daftar with the draft, and a typed /daftar-akun does the same.
+  // Sol R1 (P1): from /masuk the applicant gets back to /daftar with the draft, and a typed /daftar-akun does the same.
   // A signed-in applicant sees no `Sudah punya akun? Masuk` (DEC-282).
   await expect(page.locator("[data-auth-help]")).toHaveCount(0)
+  // Signed in, /masuk no longer shows the form: it goes home, which is Status Pendaftaran for an applicant, and
+  // `Daftarkan gerai` there leads back to the draft.
   await page.goto(`${APP}/masuk`)
-  await page.locator("[data-auth-help]").getByRole("link", { name: "Daftar Sekarang" }).click()
+  await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
+  await page.getByRole("link", { name: "Daftarkan gerai" }).click()
   await expect(page).toHaveURL(/\/daftar$/)
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await page.goto(`${APP}/daftar-akun`)

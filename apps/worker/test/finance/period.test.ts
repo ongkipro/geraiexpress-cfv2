@@ -222,6 +222,44 @@ describe("Keuangan period, pages and CSV", () => {
     expect(v1.summary).toMatchObject({ ...month, ...now })
   })
 
+  it("summary sums stay unknown (null) until a row is known; an empty period is an exact 0", async () => {
+    const t = await seedConnected("uangnull")
+    const now = Date.now()
+    await sql(t, (s) => {
+      // Issued and paid, no quote and not reconciled: neither profit is known yet.
+      issued(s, t.tenantId, "nnnnnna", now - DAY)
+      // Waiting for Mengantar balance with no known net cost.
+      issued(s, t.tenantId, "nnnnnnb", now - DAY, { state: "provider_unpaid_hold" })
+      s.exec("UPDATE shipments SET issued_at = NULL, insurance_fee_idr = 500 WHERE slug = 'nnnnnnb'")
+    })
+    type S = { estimated_margin_idr: number | null; cash_profit_idr: number | null; unpaidHold: { count: number; amount: number | null } }
+    const own = async (q = "") => (await data<{ summary: S }>(await appGet(`/finance${q}`, t.cookie))).summary
+    expect(await own()).toMatchObject({ estimated_margin_idr: null, cash_profit_idr: null, unpaidHold: { count: 1, amount: null } })
+    const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Laporan", scopes: ["finance:read"] }))
+    const v1 = async () => (await data<{ summary: S }>(await exports.default.fetch(`${APP}/api/v1/finance/summary`, { headers: { authorization: `Bearer ${k.token}` } }))).summary
+    // API v1 (and MCP, which passes it through) keeps its integer contract: an unknown profit answers 0 there, and the
+    // held amount is the sum it always was (an unknown net cost counts as 0, its insurance still counts).
+    expect(await v1()).toMatchObject({ estimated_margin_idr: 0, cash_profit_idr: 0, unpaidHold: { count: 1, amount: 500 } })
+    // No INV issued in the period: nothing to wait for, so both are exactly 0.
+    expect(await own(`?dari=${wibDay(now - 100 * DAY)}&sampai=${wibDay(now - 50 * DAY)}`)).toMatchObject({ estimated_margin_idr: 0, cash_profit_idr: 0 })
+    // One held INV with a known cost does not make the total known; both known do. Insurance 500 counts once.
+    await sql(t, (s) => {
+      issued(s, t.tenantId, "nnnnnnc", now - DAY, { state: "provider_unpaid_hold" })
+      s.exec("UPDATE shipments SET issued_at = NULL, gerai_shipping_cost_idr = 12000 WHERE slug = 'nnnnnnc'")
+    })
+    expect((await own()).unpaidHold).toEqual({ count: 2, amount: null })
+    // Partly known: the page shows no amount; API v1 answers 12,000 + (unknown as 0 + 500), as before.
+    expect((await v1()).unpaidHold).toEqual({ count: 2, amount: 12_500 })
+    // The partial sum never leaves through the app route.
+    expect(JSON.stringify(await data<unknown>(await appGet("/finance", t.cookie)))).not.toMatch(/[Pp]artial|:12500[,}]/)
+    await sql(t, (s) => s.exec("UPDATE shipments SET gerai_shipping_cost_idr = 9000 WHERE slug = 'nnnnnnb'"))
+    expect((await own()).unpaidHold).toEqual({ count: 2, amount: 21_500 })
+    expect((await v1()).unpaidHold).toEqual({ count: 2, amount: 21_500 })
+    // Reconciled: Laba Kas becomes a number; the margin of an INV without a quote stays unknown.
+    await sql(t, (s) => s.exec("UPDATE shipments SET provider_reconciled_cost_idr = 15000 WHERE slug = 'nnnnnna'"))
+    expect(await own()).toMatchObject({ estimated_margin_idr: null, cash_profit_idr: 5000 })
+  })
+
   it("CSV stops at 5,000 rows and says so in the header and the file name", async () => {
     const t = await seedConnected("uangpotong")
     await sql(t, (s) => s.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5001) INSERT INTO mengantar_invoice_mirror (invoice_id, type, provider_created_at, raw_json, link_state, first_seen_at, last_seen_at) SELECT 'p' || i, 'typePayment', ? + i, '{}', 'linked', 1, 1 FROM n", Date.UTC(2026, 9, 15)))

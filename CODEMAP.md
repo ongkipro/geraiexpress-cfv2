@@ -231,7 +231,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ### Helpers — `src/lib`
 
-- [apps/web-app/src/lib](apps/web-app/src/lib): same-origin `/api/app` client (`api.ts`, Indonesian server messages), input sanitisers, POS config, Turnstile, stale-chunk recovery; `link-token.ts` and `arriving-name.ts` take an emailed token and the gerai name of `/daftar?nama=` out of the address before the router starts.
+- [apps/web-app/src/lib](apps/web-app/src/lib): same-origin `/api/app` client (`api.ts`, Indonesian server messages), input sanitisers, POS config, Turnstile, stale-chunk recovery; `link-token.ts` and `arriving-name.ts` take an emailed token and the gerai name of `/daftar?nama=` out of the address before the router starts; `signed-in-home.ts` sends a signed-in operator from `/masuk` and `/masuk/kode` to the workspace.
 - [apps/web-app/src/lib/status.ts](apps/web-app/src/lib/status.ts): one Indonesian label and colour per shipment status, dispatch state and event; never show a raw identifier.
 - [apps/web-app/src/lib/share-proof.ts](apps/web-app/src/lib/share-proof.ts): `Kirim Bukti via WA`: the WhatsApp proof message (`shareProofUrl`); a masked INV never carries the true sender's number.
 - [apps/web-app/src/lib/xlsx-reader.ts](apps/web-app/src/lib/xlsx-reader.ts): `.xlsx` upload for Paket Massal: the first Excel sheet becomes CSV in the browser, no dependency (DEC-251).
