@@ -12,7 +12,7 @@ import { isSenderMasked, maskPhone, type MaskPreset } from "@gx/domain/masking"
 import { readShipment, setDispatchStatus, type ShipmentRow } from "../status"
 import type { VaultHost } from "../core/host"
 import { accessRefusal, keyRefusal } from "../core/refusals"
-import { findIssued, resendCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
+import { aboutIdempotency, findIssued, ownEnvelope, resendCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
 import type { IssueResult } from "../types"
 import { pickupOutlet, dropshipperFor } from "./pickup"
 
@@ -149,6 +149,9 @@ async function dispatchOwned(
       // Success without an order and without a closed destination is no refusal Mengantar documents: the list may be
       // missing from the answer while the order exists.
       else if (res.success && !item && !isClosedDestination(res)) outcome = { kind: "ambiguous", reason: "HTTP_200 success=true data=0" }
+      // `success: false` with an order in the same answer contradicts itself. The order is neither dropped (a failed
+      // INV would get a new key) nor issued from this answer: the read-back records what Mengantar lists.
+      else if (!res.success && item) outcome = { kind: "ambiguous", reason: `HTTP_200 success=false data=${res.data.length}` }
       else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(refusalText({ message: typeof res.message === "string" ? res.message : "", body: res }), { ...ship, closed: isClosedDestination(res) }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
       else outcome = outcomeOf(item, res.batch_id ?? null, res.batch ?? null, cod)
     } catch (err) {
@@ -157,15 +160,15 @@ async function dispatchOwned(
       // Journal-only provider diagnostics (code, status, text); the shipment and the API answer get Indonesian copy.
       const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${providerReason(err as { message?: string; body?: unknown })}`.slice(0, 280)
       // Unknown or replayed answers are read back first: a copy of an earlier answer never frees a slot or a retry.
-      // Only a 4xx answer of Mengantar itself (JSON) is a refusal. Anything else may hide a created order and a
-      // failed INV would get a new key: no status, an error of our own after the request left, a page of a gateway
-      // (not JSON, whatever its status), and a 408 (the request was cut, not judged).
-      // `IDEMPOTENCY_REQUEST_IN_PROGRESS`: the first request under this key still runs and may create the order.
+      // Only a 4xx in Mengantar's own envelope (`ownEnvelope`) is a refusal. Anything else may hide a created order,
+      // and a failed INV would get a new key: no status, an error of our own after the request left, an empty body,
+      // a page or the JSON of a gateway (whatever its status), a 408 or 499 (the request was cut, not judged), and
+      // every `IDEMPOTENCY_*` code (an earlier request under this key exists, running or done).
       const text = refusalText(err as { message?: string; body?: unknown })
       const access = accessRefusal(err)
       const read = err instanceof MengantarError && err.kind === "http"
-      const refusedByAnswer = read && typeof e.status === "number" && e.status >= 400 && e.status < 500 && e.status !== 408
-      if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED" || e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS") outcome = { kind: "ambiguous", reason: detail }
+      const refusedByAnswer = ownEnvelope(err) && typeof e.status === "number" && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 499 && !aboutIdempotency(e.code)
+      if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed) outcome = { kind: "ambiguous", reason: detail }
       else if (pos) {
         posBlock = pos
         outcome = { kind: "rejected", code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(pos.status, pos.deliveredRate), detail }

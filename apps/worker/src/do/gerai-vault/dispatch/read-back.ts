@@ -79,15 +79,26 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
 }
 
 /**
- * Mengantar's own refusal of a create: a 400 or 422 it answered itself, with its JSON error envelope
- * (`success: false`), and not about the idempotency key. A page of a gateway or WAF, an answer in another shape and
- * every other status say nothing about the order.
+ * An error answer in Mengantar's own JSON envelope: a plain object with `success: false`. An empty body, a page or
+ * the JSON of a gateway or WAF is not one, whatever its status, and says nothing about the order.
+ */
+export function ownEnvelope(err: unknown): err is MengantarError {
+  if (!(err instanceof MengantarError) || err.kind !== "http") return false
+  const body: unknown = err.body
+  return typeof body === "object" && body !== null && !Array.isArray(body) && (body as { success?: unknown }).success === false
+}
+
+/** An error about the idempotency key itself: an earlier request under this key exists and may have created the order. */
+export const aboutIdempotency = (code: string | null | undefined) => (code ?? "").startsWith("IDEMPOTENCY_")
+
+/**
+ * Mengantar's own refusal of a create sent again: a 400 or 422 it answered itself, in its JSON error envelope, and
+ * not about the idempotency key. Every other answer and status says nothing about the order.
  */
 function refusedByMengantar(err: unknown): boolean {
-  if (!(err instanceof MengantarError) || err.kind !== "http" || err.ambiguous) return false
+  if (!ownEnvelope(err) || err.ambiguous) return false
   if (err.status !== 400 && err.status !== 422) return false
-  if ((err.code ?? "").startsWith("IDEMPOTENCY_")) return false
-  return (err.body as { success?: unknown } | null)?.success === false
+  return !aboutIdempotency(err.code)
 }
 
 /**

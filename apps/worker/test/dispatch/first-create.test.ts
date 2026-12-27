@@ -1,6 +1,6 @@
-// The answer to a FIRST create (DEC-337). Only Mengantar's own 4xx answer is a refusal that fails the INV and lets the
-// next issue take a new key. A page of a gateway, a 408 and a 2xx that claims success without an order may follow a
-// create that happened: the INV is read back under its key, never failed.
+// The answer to a FIRST create (DEC-337). Only a 4xx in Mengantar's own envelope is a refusal that fails the INV and
+// lets the next issue take a new key. An empty body, a page or the JSON of a gateway, a 408 or 499, an `IDEMPOTENCY_*`
+// code and a 2xx that contradicts itself may follow a create that happened: the INV is read back under its key.
 import { runInDurableObject } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
@@ -32,11 +32,19 @@ const DOUBTFUL: Array<[string, () => Response]> = [
   ["a 408", () => Response.json({ success: false, message: "Request Timeout" }, { status: 408 })],
   ["a 2xx that says success without an order", () => Response.json({ success: true, data: [], errors: [] })],
   ["a 2xx that says success without an order list", () => Response.json({ success: true })],
+  ["an empty body with 400", () => new Response("", { status: 400 })],
+  ["an empty body with 403", () => new Response("", { status: 403 })],
+  ["an empty body with 499", () => new Response("", { status: 499 })],
+  ["a 400 in the JSON of a gateway", () => Response.json({ error: "Bad Request" }, { status: 400 })],
+  ["a 403 that is a JSON list", () => Response.json([{ success: false }], { status: 403 })],
+  ["a 499 in Mengantar's envelope", () => Response.json({ success: false, message: "Client Closed Request" }, { status: 499 })],
+  ["a 422 about the idempotency key", () => Response.json({ success: false, code: "IDEMPOTENCY_KEY_REUSED", message: "key reused" }, { status: 422 })],
+  ["a 409 about the idempotency key", () => Response.json({ success: false, code: "IDEMPOTENCY_CONFLICT", message: "conflict" }, { status: 409 })],
 ]
 
 describe("the answer to a first create", () => {
   it.each(DOUBTFUL)("%s after the order was created never fails the INV: its one order is recorded", { timeout: 30_000 }, async (label, answer) => {
-    const t = await checkoutGerai(`fc${label.replace(/[^a-z0-9]/g, "").slice(-14)}`)
+    const t = await checkoutGerai(`fcragu${DOUBTFUL.findIndex((d) => d[0] === label)}`)
     const slug = await readyInv(t)
     let first = true
     untap = await tapPublicApi(t.vault, async (url, init, forward) => {
@@ -53,7 +61,7 @@ describe("the answer to a first create", () => {
   })
 
   it.each(DOUBTFUL)("%s whose order no read lists leaves the INV unknown, with no new key at the next press", { timeout: 30_000 }, async (label, answer) => {
-    const t = await checkoutGerai(`fn${label.replace(/[^a-z0-9]/g, "").slice(-14)}`)
+    const t = await checkoutGerai(`fnragu${DOUBTFUL.findIndex((d) => d[0] === label)}`)
     const slug = await readyInv(t)
     // Created, answered doubtfully, and neither listed nor answered again for now.
     untap = await tapPublicApi(t.vault, async (url, init, forward) => {
@@ -72,6 +80,34 @@ describe("the answer to a first create", () => {
     expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
     expect((await keys(t, slug)).map((k) => k.state)).toEqual(["unknown"])
     expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("a 2xx that says `success: false` and carries the order never fails the INV and is not issued from that answer", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("fcsalahdenganorder")
+    const slug = await readyInv(t)
+    let listed = false
+    untap = await tapPublicApi(t.vault, async (url, init, forward) => {
+      if (!url.pathname.endsWith("/order")) return forward()
+      if (init?.method !== "POST") return listed ? forward() : Response.json({ success: true, data: [], nextCursor: null })
+      const body = (await (await forward()).json()) as Record<string, unknown>
+      return Response.json({ ...body, success: false, message: "Error in orders" })
+    })
+    for (let i = 0; i < 2; i++) expect(((await (await dispatch(t, slug)).json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    listed = true
+    expect((await dispatch(t, slug)).status).toBe(200)
+    const order = [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
+    expect((await keys(t, slug)).map((k) => k.state)).toEqual(["done"])
+    expect(mockCreated.size).toBe(1)
+  })
+
+  it("a 2xx that says `success: false` without an order is a refusal", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("fcsalahtanpaorder")
+    const slug = await readyInv(t)
+    untap = await tapPublicApi(t.vault, (url, init, forward) => (url.pathname.endsWith("/order") && init?.method === "POST" ? Response.json({ success: false, message: "Error in orders", data: [] }) : forward()))
+    expect((await dispatch(t, slug)).status).toBe(422)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "failed", awb_number: null })
   })
 
   it("Mengantar's own 400 envelope still fails the INV, and the next issue takes a new key", { timeout: 30_000 }, async () => {
