@@ -103,8 +103,9 @@ async function payUnpaidFenced(
   } catch (err) {
     const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
     // Only a 4xx answer proves nothing was paid — except "no unpaid orders in this batch" (lion, anteraja, pos, spx),
-    // which says the batch is already paid: the read-back below records it.
-    const nothingToPay = /no unpaid orders/i.test(e.message ?? "")
+    // which says the batch is already paid: the read-back below records it. Read by `code` (docs "Pay unpaid", error
+    // responses); the message is the fallback for an answer without one.
+    const nothingToPay = e.code === "NO_UNPAID_ORDERS" || /no unpaid orders/i.test(e.message ?? "")
     // The same key still running, or a first run that never finished (it may have paid part of the batch): unknown.
     const unknownRun = e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED"
     // The run ended with an error, but orders paid before it keep their AWB: the read-back below tells which.
