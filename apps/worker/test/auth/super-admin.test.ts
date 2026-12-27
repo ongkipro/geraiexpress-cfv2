@@ -1,5 +1,5 @@
 import { env, exports } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { login as flowLogin } from "../../src/auth/flows"
 import { hashPassword } from "../../src/auth/password"
 import { hotp, stepAt } from "../../src/auth/totp"
@@ -204,6 +204,44 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     const relog = cookieOf(await post("/auth/login", { email: "c2@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
     expect((await post("/auth/totp/verify", { code: await hotp(b.secret, stepAt(Date.now()) + 1) }, relog)).status).not.toBe(200)
     expect((await post("/auth/totp/enrol", {}, relog)).status).toBe(200)
+  })
+
+  it("two re-adds of a disabled admin at the same moment: one 201, one 409 and one enrol audit row", async () => {
+    const ids = [await makeUser("e1@contoh.test"), await makeUser("e2@contoh.test"), await makeUser("e3@contoh.test")]
+    await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email IN ('e1@contoh.test','e2@contoh.test','e3@contoh.test')").run()
+    const a = await adminSession("e1@contoh.test")
+    const b = await adminSession("e2@contoh.test")
+    await env.DB.prepare("UPDATE super_admins SET status = 'disabled', totp_secret_encrypted = 'lama', totp_state = 'active', totp_last_step = 7 WHERE user_id = ?").bind(ids[2]).run()
+    // Both requests pass the "already active?" read before either writes: each enrol batch waits for the other to arrive.
+    let prepared = false
+    let arrived = 0
+    let both = () => {}
+    const together = new Promise<void>((done) => (both = done))
+    const prepare = env.DB.prepare.bind(env.DB)
+    const batch = env.DB.batch.bind(env.DB)
+    const spies = [
+      vi.spyOn(env.DB, "prepare").mockImplementation((q: string) => {
+        if (q.includes("INSERT INTO super_admins")) prepared = true
+        return prepare(q)
+      }),
+      vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+        if (prepared) {
+          prepared = false
+          if (++arrived === 2) both()
+          await together
+        }
+        return batch(statements) as never
+      }),
+    ]
+    const answers = await Promise.all([post("/admins", { email: "e3@contoh.test", reason: "bekerja kembali" }, a.cookie), post("/admins", { email: "e3@contoh.test", reason: "bekerja kembali" }, b.cookie)]).finally(() => spies.forEach((x) => x.mockRestore()))
+    expect(arrived).toBe(2)
+    expect(answers.map((r) => r.status).sort()).toEqual([201, 409])
+    expect(((await answers.find((r) => r.status === 409)!.json()) as { error: { code: string } }).error.code).toBe("ADMIN_EXISTS")
+    const enrols = await env.DB.prepare("SELECT actor_id FROM audit_logs WHERE action = 'super_admin.enrol' AND target_id = ?").bind(ids[2]).all<{ actor_id: string }>()
+    expect(enrols.results).toHaveLength(1)
+    // The audit row and `enrolled_by` name the admin whose request won.
+    const row = await env.DB.prepare("SELECT status, totp_secret_encrypted, totp_state, totp_last_step, enrolled_by FROM super_admins WHERE user_id = ?").bind(ids[2]).first()
+    expect(row).toEqual({ status: "active", totp_secret_encrypted: null, totp_state: "pending", totp_last_step: null, enrolled_by: enrols.results[0]!.actor_id })
   })
 
   it("a session opened before the re-add is refused after it, even when the disable missed it", async () => {
