@@ -232,16 +232,18 @@ From three audits of the day (features, worker structure, supporting systems).
   write is an unknown outcome. Not changed: middle-mile status categories (the docs do not tell the forward leg from
   the return leg). Spec 09 §5 lists the endpoints the product calls, the documented ones it does not, and the open
   questions for Mengantar. The independent review found six points, all answered
-  (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §16): an unknown issue returns to draft only on Mengantar's word that
-  no order exists (`isDeleted: true` on the read by order number, or a resend refused by Mengantar itself, settled
-  for 10 minutes and followed by a read that lists nothing; spec 09 §5.3); nothing-to-pay only from a 4xx; a
-  not-created issue is a failed Paket Massal row and says why at the counter. The verification round found one P1,
-  two P2 and one P3, answered in §16.1: the stricter resend rule, a deleted order on record as a `failed` INV, the
-  poll back-off, and the docs. **Open:** (1) the second verification of those answers; (2) **not built, owner
-  decision:** an INV that stays `reconciliation_needed` for good (no read lists its order and its create is older
-  than 23 hours, or the key is unresolved) has no way out: it cannot be issued or cancelled, and after 23 hours only
-  `Periksa Status ke Mengantar` reads it. It needs an operator-confirmed release with an audit row (who, when, the
-  INV, the reads made, a typed confirmation), and a rule for what the release allows (cancel only, or a new issue);
+  (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §16): an unknown issue returns to draft only when Mengantar lists
+  its order as deleted (`isDeleted: true` on the read by order number; spec 09 §5.3); nothing-to-pay only from a 4xx;
+  a not-created issue is a failed Paket Massal row and says why at the counter. Two verification rounds followed
+  (§16.1, §16.2). After the second, by the owner's rule "prefer a fail-safe that cannot issue twice": a refused
+  resend frees nothing any more, a first create is failed only by Mengantar's own JSON 4xx, a deleted order on
+  record is a `failed` INV, and the poll backs off. **Open:** (1) the third verification of those answers;
+  (2) **not built, owner decision:** an INV that stays `reconciliation_needed` for good has no automatic way out
+  except an order listed as deleted: it cannot be issued or cancelled, and after 23 hours without an order number
+  only `Periksa Status ke Mengantar` reads it. This now includes every create whose resend Mengantar refused and
+  every first create answered by a gateway page that no read settles. It needs an operator-confirmed release with
+  an audit row (who, when, the INV, the reads made, a typed confirmation), and a rule for what the release allows
+  (cancel only, or a new issue);
   (3) the Kasir panel for a not-issued answer has no browser proof yet; (4) the open questions of spec 09 §5.4 need
   an answer from Mengantar, items 9 and 10 first (sandbox evidence only).
 - **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the

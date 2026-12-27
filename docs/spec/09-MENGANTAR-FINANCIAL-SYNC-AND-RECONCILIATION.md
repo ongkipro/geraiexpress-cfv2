@@ -193,48 +193,57 @@ production.
 
 ### 5.3 Rules fixed in the 2026-12-27 recheck
 
-- **An unknown issue is freed only on Mengantar's word that no order exists (dispatch, fail-safe).** One INV is
-  never issued twice; an INV that stays unknown is accepted instead. A replay is a copy of the first answer; an order
-  deleted since still replays its old order number and AWB, and the key is not released (docs "Create order",
-  idempotency key; sandbox: the replay after a delete answered 200 with the old order number and AWB and created
-  nothing). A first answer that is itself a replay is never recorded; it goes to the same read-back. While the create
-  is younger than 23 hours (the key is remembered for 24) and no order number is on the INV, the journaled request is
-  sent again under its key. An INV leaves `reconciliation_needed` without an order in three ways only:
-  1. **Deleted, by the resend → `draft`.** The resend names an order and the read by that order number lists it with
-     `isDeleted: true`. The next issue uses a new key.
-  2. **Refused, by the resend → `draft`.** All of: (a) the resend is refused by Mengantar itself: a 400 or 422 whose
-     body is its JSON error envelope (`success: false`), with no `IDEMPOTENCY_*` code; (b) no send of the key has
-     gone unanswered in the last 10 minutes (the first send, or a resend that timed out, may still be creating the
-     order); (c) a search by receiver name made after the refusal still lists no order of the INV. When that search
-     lists one, it is recorded instead. Why (b) and (c): the docs say a first request rejected with a 4xx releases
-     the key, but not that the key is looked up before the body is validated. A resend can then be refused (a pickup
-     time that has passed, an address changed since) although the first send created the order, so a refusal alone
-     frees nothing.
-  3. **Deleted, by the order number on record → `failed`.** The order number already on the INV reads back
-     `isDeleted: true`. The INV keeps that number and is `failed` with the reason shown (`cause: courier`, text "sudah
-     dihapus di Mengantar"): no counter payment, no new quote, no second issue, listed in `Perlu Tindakan`; it can
-     only be cancelled. An INV with an order number is never sent again.
+- **An unknown issue is freed only when Mengantar lists its order as deleted (dispatch, fail-safe).** The owner's
+  rule: prefer a fail-safe that cannot issue twice. One INV is never issued twice; an INV that stays unknown is
+  accepted instead. A replay is a copy of the first answer; an order deleted since still replays its old order
+  number and AWB, and the key is not released (docs "Create order", idempotency key; sandbox: the replay after a
+  delete answered 200 with the old order number and AWB and created nothing). A first answer that is itself a replay
+  is never recorded; it goes to the same read-back. While the create is younger than 23 hours (the key is remembered
+  for 24) and no order number is on the INV, the journaled request is sent again under its key. An INV leaves
+  `reconciliation_needed` without an order in two ways only, both a read by order number that lists the order with
+  the literal `isDeleted: true`:
+  1. **The order the resend names → `draft`.** The next issue uses a new key.
+  2. **The order number already on the INV → `failed`.** The INV keeps that number and shows the reason
+     (`cause: courier`, text "sudah dihapus di Mengantar"): no counter payment, no new quote, no new parties, no
+     second issue, listed in `Perlu Tindakan`; it can only be cancelled. Each of those refusals
+     (`REFUSED_ORDER_OPEN`) says the order was deleted at Mengantar. An INV with an order number is never sent again.
 
-  Everything else stays `reconciliation_needed`: an order the read does not list, a read without an answer, a page
-  of a gateway or WAF with any status, a 400/422 without that envelope, a 2xx without an order (`success` true or
-  false, `data` empty or missing), 401/403/404/409/429, any 5xx, `IDEMPOTENCY_REQUEST_IN_PROGRESS`,
-  `IDEMPOTENCY_REQUEST_UNRESOLVED` or a replayed 5xx (the docs say the last two may have created the order), and a
-  create older than 23 hours (no resend is sent, so nothing more can be asked). Such an INV stays in `Perlu Tindakan`
-  with its bell and cannot be cancelled or issued; there is no operator release yet (`TASKS.md`, TASK-836).
+  Everything else stays `reconciliation_needed`. **A refused resend frees nothing**, whatever it says and however
+  old the create is: the docs say a first request rejected with a 4xx releases the key, but not that the key is
+  looked up before the body is validated, so a resend can be refused (a pickup time that has passed, an address
+  changed since) although the first send created the order (§5.4 item 12). After Mengantar's own refusal (a 400 or
+  422 with its JSON error envelope, no `IDEMPOTENCY_*` code) the order is searched once more by receiver name and
+  recorded when listed; not listed, the INV stays unknown. The same holds for an order the read does not list, a read
+  without an answer, a search that still has pages left after its fifth (500 orders: no answer, and no resend in that
+  run), a page of a gateway or WAF with any status, a 2xx without an order (`success` true or false, `data` empty or
+  missing), 401/403/404/409/429, any 5xx, every `IDEMPOTENCY_*` code, a replayed 5xx, and a create older than 23 hours
+  (no resend is sent, so nothing more can be asked). Such an INV stays in `Perlu Tindakan` with its bell and cannot
+  be cancelled or issued. There is no automatic release besides the two ways above, and no operator release yet
+  (`TASKS.md`, TASK-836, an owner decision).
+- **The answer to a first create is a refusal only as Mengantar's own 4xx.** A JSON 4xx answer of Mengantar (the
+  documented 400/422 validation envelope, 403, 404, an uncoded 409, 429) fails the INV, and the next issue takes a
+  new key: the docs say a first request rejected with a 4xx before any order is created releases the key. A page
+  of a gateway or WAF (not JSON, any status), a 408, and a 2xx that says `success: true` without an order and
+  without `ordersClosedDestination` are unknown outcomes like a timeout: the INV becomes `reconciliation_needed`
+  and is read back and sent again under its one key. A 2xx with `success: false`, or one that names a closed
+  destination, stays a refusal.
 - **The alarm backs off an unknown issue.** It reads one again every minute in the first hour after its create,
   hourly after that, and no more once the create is 23 hours old and the INV has no order number (with a number, the
-  hourly read by that number goes on). `Periksa Status ke Mengantar` still reads it at any age. While a gerai has an
-  unknown issue, an alarm tick polls only the shipments whose own interval has passed (hourly, daily with an active
-  webhook); a poll somebody asked for reads all of them. The search by receiver name covers the WIB days from the
-  create to 48 hours after it.
+  hourly read by that number goes on). `Periksa Status ke Mengantar` still reads it at any age. A tick reads at most
+  five, first-hour ones first, then by due time. While a gerai has an unknown issue, an alarm tick polls only the
+  shipments whose own interval has passed (hourly, daily with an active webhook); a poll somebody asked for reads all
+  of them. The timer is then set to the earlier of the next unknown issue due and the oldest read of the other
+  shipments plus their interval, never sooner than a minute; a shipment marked for a read at once counts as never
+  read. The search by receiver name covers the WIB days from the day before the create to 48 hours after it.
 - **`isDeleted` is read strictly (SDK).** Only the literal `true` counts. `getOrder` never returns an order marked
   deleted, so each reader that takes an order as proof it exists (status poll, Cek Resi, manual sync, proof, pay
   read-backs, cancel read-back, restore) sees a deleted order as not listed, as the docs describe it. `readOrder`
   returns it with `isDeleted: true`, for the two reads of an unknown issue that must tell "deleted" from "not
   listed". The search by receiver name skips an order marked deleted.
 - **An issue that read back as not created says so.** The INV's `dispatch_error` and its `cause_message`
-  (`cause: not_issued` for a draft, `cause: courier` for the failed INV of way 3) name the reason; a Paket Massal row fails with it instead of counting as held; `/api/v1`
-  `/issue` and MCP answer the documented 200 with `state: "draft"`, `awb: null` and that cause.
+  (`cause: not_issued` for a draft, `cause: courier` for the failed INV of way 2) name the reason; a Paket Massal
+  row fails with it instead of counting as held; `/api/v1` `/issue` and MCP answer the documented 200 with
+  `awb: null`, that cause, and the state the read-back left: `"draft"` after way 1, `"failed"` after way 2.
 - **No redirect is followed (SDK).** The seller key is in the URL path, so the public transport sends
   `redirect: "manual"` and never reads the body or `Location` of a 3xx. Answered to a `GET` it is a plain refusal
   (`REDIRECT`); answered to `POST`/`PUT`/`DELETE` it is an unknown outcome (`REDIRECT_AFTER_WRITE`, `ambiguous`), so
@@ -259,8 +268,9 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
 3. **Read-after-write of `GET /order`.** Is an order listed by `order_id` as soon as its create has finished?
    Sandbox: listed at the first read, 1 ms after the answer, every time. Production, one observation only
    (2026-12-27): an order created through the Public API was listed by the read by order number immediately after
-   its create answer. Today nothing depends on it: a replayed order that is not listed keeps the INV
-   `reconciliation_needed` (§5.3).
+   its create answer. Today: an order that a read does not list frees nothing, so a late listing can only delay an
+   issue (the INV stays `reconciliation_needed` until a read lists the order). What does depend on that read is the
+   record of an issue after a replay, and both ways out of §5.3, which need it to list a deleted order.
 4. **`goodsValue: 0`.** Is a Non-COD order with `goodsValue: 0` accepted by couriers for which the docs name no
    goods-value minimum? The docs only refuse a negative value or a non-number. Today: the declared value of
    the quote is sent, and `/api/v1` accepts `0`.
@@ -290,7 +300,9 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
     stays `reconciliation_needed`.
 12. **Validation before the key lookup.** Can a resend under a key whose first request created the order be answered
     with a validation 400/422 instead of the replay (a pickup time that has passed, an address or dropshipper changed
-    since)? Today: assumed possible, so a refused resend frees an INV only after the two further checks of §5.3.
+    since)? Today: assumed possible, so a refused resend never frees an INV (§5.3). A release on such a refusal was
+    built with a 10-minute wait of our own (no documented bound) and a second read, and removed again on
+    2026-12-27: neither proves the order absent. Only a yes or no from Mengantar could bring it back.
 13. **Non-integer `COD_FEE` on an order answer.** Production, one observation only (2026-12-27): the create answer
     of an order carried `COD_FEE` as the number `332.99999999999994`. Which integer does Mengantar charge and settle
     for it: rounded up, or to the nearest Rupiah? Today: the value is kept as text and never rounded into a money

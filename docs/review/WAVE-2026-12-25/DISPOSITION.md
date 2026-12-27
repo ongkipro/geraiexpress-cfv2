@@ -284,5 +284,24 @@ written first (red before the fix) and one mutation check.
 | V5 | - | Owner's observation (production, one order, 2026-12-27): a create answer carried `COD_FEE: 332.99999999999994` | No code change needed: the SDK accepts it, the vault stores only its text and compares exact decimal text; no money column takes it. Three tests with that number; rule and open question in spec 09 §2.1 and §5.4 item 13 | `b8c2d95d` |
 
 Still open, not built: an operator-confirmed release of an INV that stays unknown for good (`TASKS.md`, TASK-836,
-owner decision). Not changed: a first create answered by a non-JSON 4xx is still a refusal (a failed INV, new key at
-the next issue); the reviewer did not raise it, and it is named here as a residual risk for the second verification.
+owner decision). Not changed in this round: a first create answered by a non-JSON 4xx was still a refusal (a failed
+INV, new key at the next issue); named here as a residual risk, and taken up as W2 below.
+
+### 16.2 Second verification (`145bceb3..02f50b96`): CHANGES_REQUIRED, answered
+
+Same reviewer family, read only, 2026-12-27. V2 closed. The owner's rule for the answers: "prefer a fail-safe that
+cannot issue twice", applied literally. Each fix has a test that fails without it.
+
+| # | Sev | Finding | Answer | Commit |
+|---|---|---|---|---|
+| W1 | P1 | The refused resend (way 2 of §16.1) could still free a live order: the docs do not put the key lookup before validation, the search by name can miss the order (more than 500 matches, a changed name, WIB midnight, a late listing), and 10 minutes is no documented bound | Way 2 is removed. A refused resend never returns an INV to draft; the order is searched once more and recorded when listed, else the INV stays `reconciliation_needed`. The settle time and its constant are gone. The search by name throws when pages are left after the fifth, and starts one WIB day before the create | `eb184f06` |
+| W2 | P2 | A first create answered by a non-JSON 4xx, a 408, or a 2xx that says success without an order was recorded as refused, so the next issue took a new key | Those answers are unknown outcomes: `reconciliation_needed`, read back and sent again under the one key. Mengantar's own JSON 4xx still fails the INV (the docs: such a rejection releases the key), as does a 2xx that names a closed destination | `8e30e7a6` |
+| W3 | P2 | The poll timer pushed a skipped shipment out by a whole interval once the last unknown issue settled, and turned a shipment marked for a read at once into "read now" | The wait for the other shipments is always the oldest read plus their interval, between a minute and the interval; never read counts as due. One test per case | `abcb1760` |
+| W4 | P2 | Under the cap of five a tick, older hourly unknown issues were read before a first-hour one | First-hour ones first, then by due time | `fa339e03` |
+| W5 | P3 | `/parties` still changed a `failed` INV that keeps an order number; `REFUSED_ORDER_OPEN` said the courier refused an order that was deleted | `setParties` refuses it. The refusal of issue, payment, re-quote and parties carries the deleted-at-Mengantar text when that is the stored reason; the code is unchanged | `4dceec49` |
+| W6 | P3 | Docs: the 10-minute bound not named as ours, §5.4 item 3 "nothing depends on it", `/api/v1` state after a deleted order on record, ADR-0004 on the search window and on the create turn during a read-back | Spec 09 §5.3 and §5.4 (items 3 and 12), DEC-337, ADR-0004 and TASK-836 rewritten to the rule above; the 10-minute bound is recorded as removed | this commit |
+
+Consequence, stated for the owner: more INVs can now stay `reconciliation_needed` for good (a create that timed out
+and whose resend Mengantar refuses; a first create answered by a gateway page while reads are blocked too, past 23
+hours). None of them can be issued twice; none can be cancelled or issued until the operator-confirmed release
+exists (`TASKS.md`, TASK-836, not built, owner decision).
