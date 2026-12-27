@@ -1,10 +1,10 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834): commit `fc5b774f`, Worker `8333d434-0b5a-4ea7-ac9c-1108c7a39f5c`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
+State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333) and the refined hero with still courier logos (DEC-334): commit `116e9cac`, Worker `6b265665-6296-4dfb-ac67-131b0d51b6e1`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
-Independent-Review-Head: `7c6e52fa` (§12.3; the answers to it in `fc5b774f` are R2 at most and were not read by the second family)
+Independent-Review-Head: `7c6e52fa` (§12.3; the answers to it in `fc5b774f` and the layout work up to `116e9cac` are R2 at most and were not read by the second family)
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Handoff

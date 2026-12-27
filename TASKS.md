@@ -207,6 +207,10 @@ From three audits of the day (features, worker structure, supporting systems).
   TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
   production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
   (read only, owner approval).
+- **Deploy probe warm-up (R1) — OPEN:** the probe step of `scripts/deploy/deploy.mjs` runs at once after the upload, and
+  twice on 2026-12-27 one host answered `/healthz` in over 1,000 ms on that first call, so the script ended red on a
+  live release. Done when: a slow first answer is asked once more before it counts as a failure, and a second slow
+  answer still fails.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.
