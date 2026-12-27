@@ -161,7 +161,7 @@ describe("a replayed create answer is read back before it counts", () => {
     const a = await waiting()
     orderOf(a).isDeleted = true
     await dispatch(t, a)
-    expect(await ship(t, a)).toEqual({ dispatch_state: "draft", awb_number: null })
+    expect(await ship(t, a)).toEqual({ dispatch_state: "failed", awb_number: null })
     // Its order number stays: the INV can be cancelled, never issued a second time.
     expect(((await (await dispatch(t, a)).json()) as { error: { code: string } }).error.code).toBe("REFUSED_ORDER_OPEN")
     const b = await waiting()

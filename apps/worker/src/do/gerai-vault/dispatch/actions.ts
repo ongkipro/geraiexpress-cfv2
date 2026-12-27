@@ -274,11 +274,11 @@ export async function reconcileDispatch(host: VaultHost, tenantId: string, slug:
  */
 const REFUSAL_SETTLE_MS = 10 * 60_000
 
-/** Why an INV is a draft again after its read-back (stored as `dispatch_error`, shown on the INV). */
+/** Why an INV has no order after its read-back (stored as `dispatch_error`, shown on the INV). */
 const NOT_ISSUED_COPY = {
   deleted: "Kiriman ini sudah dihapus di Mengantar sehingga resinya tidak berlaku. Resi dapat diterbitkan lagi.",
   refused: "Mengantar tidak membuat kiriman ini sehingga resi belum terbit. Resi dapat diterbitkan lagi.",
-  // Its order number stays on the INV, so it can only be cancelled (`REFUSED_ORDER_OPEN`), never issued again.
+  // Its order number stays on the INV, which is `failed`: it can only be cancelled, like one the courier refused.
   deletedOnRecord: "Kiriman ini sudah dihapus di Mengantar. Batalkan INV ini, lalu buat kiriman baru.",
 }
 
@@ -353,8 +353,15 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
     if (again?.dispatch_state !== "reconciliation_needed") return
     if (outcome?.kind === "rejected") recordRefused(host, slug, journal?.idempotency_key ?? "", outcome, now)
     else if (outcome) recordOutcome(sql, slug, journal?.idempotency_key ?? "", outcome, q?.cod_fee_idr ?? 0, now)
-    else if (gone) {
-      setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "draft", dispatch_error: gone === "refused" ? NOT_ISSUED_COPY.refused : cur.mengantar_order_code ? NOT_ISSUED_COPY.deletedOnRecord : NOT_ISSUED_COPY.deleted })
+    else if (gone === "deleted" && cur.mengantar_order_code) {
+      // The order number stays on record, so the INV is a failed one (journal code `ORDER_DELETED`, which `noResi`
+      // answers with the stored reason): every guard of an INV whose order exists and
+      // cannot leave (no payment, no new quote, no second issue; `Perlu Tindakan`; cancel only) already applies.
+      setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "failed", dispatch_error: NOT_ISSUED_COPY.deletedOnRecord, payment_sync_state: "unissued" })
+      if (journal) sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", "ORDER_DELETED: deleted at Mengantar", now, journal.idempotency_key)
+      releaseIssueClaims(host, slug, now)
+    } else if (gone) {
+      setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "draft", dispatch_error: gone === "refused" ? NOT_ISSUED_COPY.refused : NOT_ISSUED_COPY.deleted })
       if (journal) sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", gone === "deleted" ? "order deleted at Mengantar" : "resend refused: no order", now, journal.idempotency_key)
       // No parcel leaves under this attempt: give back the masking slot and the API cap claimed for it.
       releaseIssueClaims(host, slug, now)

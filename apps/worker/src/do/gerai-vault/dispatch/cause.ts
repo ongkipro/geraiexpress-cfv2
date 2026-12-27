@@ -180,6 +180,8 @@ export function noResi(sql: SqlStorage, slug: string, pays?: OpenPay[]): NoResi 
   const error = sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC, rowid DESC LIMIT 1", slug).toArray()[0]?.error
   const code = /^([A-Z][A-Z0-9_]+): /.exec(error ?? "")?.[1] ?? ""
   if (code === "COURIER_REFUSED") return of("courier")
+  // Its order was deleted at Mengantar: the same step as a refused one (cancel, new shipment), with its own reason.
+  if (code === "ORDER_DELETED" && s.mengantar_order_code && s.dispatch_error) return { cause: "courier", message: s.dispatch_error }
   if (isAccessCode(code)) return { cause: "access", message: ACCESS_COPY[code] }
   const cause = BY_CODE[code]
   if (cause && s.dispatch_error) return { cause, message: s.dispatch_error }
