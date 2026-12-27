@@ -184,6 +184,18 @@ describe("Sistem & Audit", () => {
     expect(await lastAudit("seller_key.rotate")).toMatchObject({ reason: "dugaan kebocoran kunci" })
   })
 
+  it("a Rotasi Kunci that throws is audited as failed with its code, never the error text", async () => {
+    const g = await approved("rotasigagal")
+    // A rotation is already fenced: the route refuses by throwing.
+    expect((await vaultFor(env, g.tenantId).beginKeyRotation(g.tenantId, { actorId: "sa", reason: "uji", now: Date.now() })).ok).toBe(true)
+    const r = await ownerPost("/sistem/rotasi-kunci/rotasigagal", g.admin, { reason: "percobaan saat terkunci" })
+    expect(r.status).toBe(409)
+    const failed = await lastAudit("seller_key.rotate")
+    expect(failed).toMatchObject({ reason: "percobaan saat terkunci", target_id: g.tenantId })
+    expect(JSON.parse(failed!.metadata_json!)).toEqual({ state: "failed", code: "ROTATION_IN_PROGRESS" })
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'seller_key.rotate' AND tenant_id = ?").bind(g.tenantId).first<{ n: number }>())?.n).toBe(1)
+  })
+
   it("risk_review grant is audited and never self-service", async () => {
     const admin = await adminSession()
     const list = ((await (await ownerGet("/sistem/admin", admin)).json()) as { data: { items: Array<{ user_id: string }>; me: string } }).data
