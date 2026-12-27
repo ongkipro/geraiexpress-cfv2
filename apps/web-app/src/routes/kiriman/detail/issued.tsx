@@ -22,6 +22,7 @@ import { rp } from "../../kasir/quote-panel"
 import { ShipmentTicketsCard } from "../../tiket/shipment-section"
 import { COND_LABEL } from "../retur/condition"
 import { CancelSection } from "./cancel"
+import { ReleaseSection } from "./release"
 import { CodPayout, VoidPayout } from "./cod-payout"
 import { ShipmentProgress, SimulateStatus, DeliveryProofs } from "./progress"
 import { Summary, Fact } from "./summary"
@@ -302,6 +303,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   <RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memeriksa…" : "Periksa Status ke Mengantar"}
                 </Button>
               </div>
+              {owner && d.release_opens_at != null ? <ReleaseSection d={d} reload={reload} onDone={(text) => setMsg({ tone: "safe", text })} /> : null}
             </div>
           ) : refusedByCourier(s) ? (
             <div className="flex flex-col gap-2 rounded-lg border border-danger/35 bg-danger-bg/50 p-3.5">
@@ -312,7 +314,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
             <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
           )}
           {msg ? (
-            <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : UNSETTLED.includes(s.dispatch_state) ? "border-border" : "border-safe text-safe"}`}>
+            <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : UNSETTLED.includes(s.dispatch_state) || refusedByCourier(s) ? "border-border" : "border-safe text-safe"}`}>
               {msg.text}
             </p>
           ) : null}

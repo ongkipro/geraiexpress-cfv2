@@ -34,6 +34,8 @@ export interface Detail {
   cancel_refused?: boolean
   /** Its return goes to a separate address, not to the gerai. */
   return_elsewhere?: boolean
+  /** Only for the owner of an INV whose issue is unknown: from when it may be settled by hand (epoch ms, 0 = now). */
+  release_opens_at?: number | null
 }
 
 export const STATE_LABEL: Record<string, string> = {
@@ -49,8 +51,11 @@ export const STATE_LABEL: Record<string, string> = {
 }
 /** Not settled at Mengantar yet: nothing said about such an INV is shown as a success. */
 export const UNSETTLED = ["reconciliation_needed", "cancel_in_flight", "cancel_unknown"]
-/** The courier refused the order at Mengantar: the INV cannot be issued or paid any more, only cancelled. */
-export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && !!s.mengantar_order_code
+/**
+ * The INV cannot be issued or paid any more, only cancelled: the courier refused its order, the order was deleted at
+ * Mengantar, or the owner released it (`cancel_only`, set by the server).
+ */
+export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && (!!s.mengantar_order_code || s.cancel_only === true)
 export const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 export const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
 export const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)

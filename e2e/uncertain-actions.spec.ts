@@ -371,3 +371,101 @@ test("Super Admin: after the TOTP step-up the dialog belongs to the button on sc
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Hapus" }).filter({ visible: true })).toBeFocused()
 })
+
+// TASK-836: the owner settles an unknown issue by what Seller Web shows. Both actions sit behind a dialog, the release
+// needs the INV number typed, and each answer of the server is shown as it came. The rule itself is tested in the vault.
+test("Detail Kiriman: the owner confirms an unknown issue through the two dialogs", async ({ page }, info) => {
+  const { slug } = await seeded(page, "e2e-lepas")
+  const INV = slug.toUpperCase()
+  const RELEASED = "Dilepas oleh operator: tidak ada order di Mengantar. Batalkan INV ini, lalu buat kiriman baru."
+  const { data } = (await (await page.context().request.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: Record<string, unknown>; serverNow: number } }
+  const unknown = { dispatch_state: "reconciliation_needed", status: "reconciliation_needed", awb_number: null }
+  const state: { over: Record<string, unknown>; opensAt: number | null; cause: string | null } = { over: unknown, opensAt: 0, cause: "unknown" }
+  await page.route(`**/api/app/shipments/${slug}`, (route) => route.fulfill({ json: { ok: true, data: { ...data, cause: state.cause, release_opens_at: state.opensAt, shipment: { ...data.shipment, ...state.over } } } }))
+  const sent: Array<{ key: string; body: Record<string, unknown> }> = []
+  let answer: "not_listed" | "recorded" | "released" = "not_listed"
+  await page.route(`**/api/app/shipments/${slug}/release`, async (route) => {
+    sent.push({ key: (await route.request().headerValue("idempotency-key")) ?? "", body: route.request().postDataJSON() as Record<string, unknown> })
+    if (answer === "not_listed") return refuse(route, 409, "ORDER_NOT_LISTED", "Nomor order itu tidak ditemukan di akun Mengantar gerai ini. Periksa lagi nomornya di Seller Web; tidak ada yang diubah.")
+    if (answer === "recorded") {
+      state.over = {}
+      state.opensAt = null
+      state.cause = null
+      return route.fulfill({ json: { ok: true, data: { outcome: "recorded", state: "issued", awb: data.shipment.awb_number, message: "Order itu milik INV ini dan sudah dicatat. Resi sudah terbit.", replayed: false } } })
+    }
+    state.over = { dispatch_state: "failed", status: "draft", awb_number: null, cancel_only: true, dispatch_error: RELEASED }
+    state.opensAt = null
+    state.cause = "courier"
+    return route.fulfill({ json: { ok: true, data: { outcome: "released", state: "failed", awb: null, message: "INV ini dilepas: tidak ada order di Mengantar. INV ini hanya bisa dibatalkan; buat kiriman baru bila paket tetap dikirim.", replayed: false } } })
+  })
+  const exists = page.getByRole("button", { name: "Order Ada di Mengantar" })
+  const none = page.getByRole("button", { name: "Tidak Ada Order di Mengantar" })
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // Not yet: the last request to Mengantar may still be answered.
+  state.opensAt = data.serverNow + 10 * 60_000
+  await page.goto(`${APP}/kiriman/${slug}`)
+  await expect(page.getByText(/Bisa dipakai mulai pukul \d\d\.\d\d WIB\./)).toBeVisible()
+  await expect(exists).toBeDisabled()
+  await expect(none).toBeDisabled()
+  // Without the field the server sends only to the owner, neither action is there.
+  state.opensAt = null
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Periksa Status ke Mengantar" })).toBeVisible()
+  await expect(exists).toHaveCount(0)
+  await expect(none).toHaveCount(0)
+
+  // "The order exists": a number, a refusal shown as it came, then the order recorded.
+  state.opensAt = 0
+  await page.reload()
+  await exists.click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Order ada di Mengantar" })).toBeVisible()
+  await expect(dialog).toContainText(`Ketik nomor order INV ${INV}`)
+  const record = dialog.getByRole("button", { name: "Periksa dan Catat" })
+  await expect(record).toBeDisabled()
+  await dialog.getByLabel("Nomor order Mengantar").fill("MGT-00000000")
+  await fits()
+  await page.screenshot({ path: info.outputPath("release-order-exists.png") })
+  await record.click()
+  // The dialog stays open with what the server said; nothing changed behind it.
+  await expect(dialog.getByRole("alert")).toContainText("tidak ditemukan di akun Mengantar gerai ini")
+  answer = "recorded"
+  await dialog.getByLabel("Nomor order Mengantar").fill("MGT-12345678")
+  await record.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("Order itu milik INV ini dan sudah dicatat. Resi sudah terbit.")).toBeVisible()
+  await expect(page.getByText(/Resi terbit ·/)).toBeVisible()
+  await expect(exists).toHaveCount(0)
+  expect(sent.map((s) => s.body)).toEqual([{ action: "order_exists", orderId: "MGT-00000000" }, { action: "order_exists", orderId: "MGT-12345678" }])
+  // A refusal changed nothing, so the next press is a new attempt under a new key.
+  expect(sent[0]!.key).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+  expect(sent[1]!.key).not.toBe(sent[0]!.key)
+
+  // "There is no order": only with the INV number typed; the released INV says so and can only be cancelled.
+  state.over = unknown
+  state.opensAt = 0
+  state.cause = "unknown"
+  answer = "released"
+  await page.reload()
+  await none.click()
+  await expect(dialog.getByRole("heading", { name: "Tidak ada order di Mengantar" })).toBeVisible()
+  await expect(dialog).toContainText("tidak bisa diterbitkan lagi dan hanya bisa dibatalkan")
+  const let_go = dialog.getByRole("button", { name: "Lepas INV Ini" })
+  await expect(let_go).toBeDisabled()
+  await dialog.getByLabel("Ketik nomor INV ini untuk memastikan").fill("bukan-inv")
+  await expect(let_go).toBeDisabled()
+  await dialog.getByLabel("Ketik nomor INV ini untuk memastikan").fill(slug)
+  await expect(let_go).toBeEnabled()
+  await fits()
+  await page.screenshot({ path: info.outputPath("release-no-order.png") })
+  await let_go.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText(RELEASED).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Periksa Status ke Mengantar" })).toHaveCount(0)
+  await expect(none).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Batalkan kiriman/ })).toBeVisible()
+  expect(sent.at(-1)!.body).toEqual({ action: "no_order", confirm: slug })
+  await fits()
+  await page.screenshot({ path: info.outputPath("released.png"), fullPage: true })
+})

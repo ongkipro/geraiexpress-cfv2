@@ -16,12 +16,12 @@ export class ApiError extends Error {
 
 const NETWORK_MESSAGE = "Koneksi terputus. Periksa internet lalu coba lagi."
 
-export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
   let res: Response
   try {
     res = await fetch(`/api/app${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-      headers: init.body === undefined ? {} : { "content-type": "application/json" },
+      headers: { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(init.idempotencyKey ? { "idempotency-key": init.idempotencyKey } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: "same-origin",
     })
