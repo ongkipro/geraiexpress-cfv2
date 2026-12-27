@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
+import { login as flowLogin } from "../../src/auth/flows"
 import { hashPassword } from "../../src/auth/password"
 import { hotp, stepAt } from "../../src/auth/totp"
 import { IMPERSONATION_PATTERNS } from "../../src/api/owner"
@@ -203,6 +204,41 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     const relog = cookieOf(await post("/auth/login", { email: "c2@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
     expect((await post("/auth/totp/verify", { code: await hotp(b.secret, stepAt(Date.now()) + 1) }, relog)).status).not.toBe(200)
     expect((await post("/auth/totp/enrol", {}, relog)).status).toBe(200)
+  })
+
+  it("a session opened before the re-add is refused after it, even when the disable missed it", async () => {
+    const ids = [await makeUser("d1@contoh.test"), await makeUser("d2@contoh.test")]
+    await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email IN ('d1@contoh.test','d2@contoh.test')").run()
+    const a = await adminSession("d1@contoh.test")
+    // The sign-in that raced the disable: its aal1 session was written after the disable ended the others.
+    const raced = cookieOf(await post("/auth/login", { email: "d2@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
+    await env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(ids[1]).run()
+    expect((await post("/auth/totp/enrol", {}, raced)).status).toBe(403)
+    expect((await post("/admins", { email: "d2@contoh.test", reason: "bekerja kembali" }, a.cookie)).status).toBe(201)
+    expect((await post("/auth/totp/enrol", {}, raced)).status).toBe(401)
+    // The actor's own session is untouched, and a new sign-in with the password enrols.
+    expect((await get("/auth/me", a.cookie)).status).toBe(200)
+    const relog = cookieOf(await post("/auth/login", { email: "d2@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
+    expect((await post("/auth/totp/enrol", {}, relog)).status).toBe(200)
+  })
+
+  it("an owner sign-in opens nothing when the admin is disabled between the check and the session", async () => {
+    const id = await makeUser("d3@contoh.test")
+    await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) VALUES (?, 'pending', 'active', 1, 1)").bind(id).run()
+    const sessions = () => env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").bind(id).first<{ n: number }>().then((r) => r?.n)
+    const signIn = (ctx: "app" | "owner", isSuperAdmin: () => Promise<boolean>) =>
+      flowLogin(env, { email: "d3@contoh.test", password: "admin-kuat-123", ctx, ipHash: "d3", device: { hash: crypto.randomUUID(), userAgent: null }, origin: OWNER, now: Date.now(), isSuperAdmin })
+    // The disable lands right after the route's check answered "active".
+    const disabledAfterCheck = async () => {
+      await env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(id).run()
+      return true
+    }
+    await expect(signIn("owner", disabledAfterCheck)).rejects.toMatchObject({ status: 401, code: "LOGIN_FAILED" })
+    expect(await sessions()).toBe(0)
+    // The app host never asks for a Super Admin row; an active admin still signs in on owner.
+    expect((await signIn("app", async () => false)).userId).toBe(id)
+    await env.DB.prepare("UPDATE super_admins SET status = 'active' WHERE user_id = ?").bind(id).run()
+    expect((await signIn("owner", async () => true)).userId).toBe(id)
   })
 
   it("owner session is 12 h absolute and host-only; it is never accepted on app.", async () => {

@@ -306,6 +306,9 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       endLoginCodes(c.env.DB, user.id, t),
       // The old backup codes belong to the old enrolment (DEC-246); an admin with a secret keeps theirs.
       c.env.DB.prepare("DELETE FROM super_admin_recovery_codes WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM super_admins WHERE user_id = ?1 AND totp_secret_encrypted IS NULL)").bind(user.id),
+      // A console session from before this enrolment never carries over (a sign-in may have raced the disable). Last
+      // in the batch: the audit row reads `changes()` of the upsert.
+      c.env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM super_admins WHERE user_id = ?2 AND totp_secret_encrypted IS NULL)").bind(t, user.id),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw exists()
     return ok({ userId: user.id, totp: "enrol" }, 201)
