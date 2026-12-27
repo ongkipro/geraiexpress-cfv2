@@ -83,7 +83,7 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
               <StatusBadge tone="warn">Belum terbit</StatusBadge>
             </div>
             {issued.cause_message ? <p className="text-sm">{issued.cause_message}</p> : null}
-            <p className="text-sm">Kiriman masih tersimpan. Buka INV ini untuk menerbitkan resinya lagi; jangan buat kiriman baru untuk paket yang sama.{issued.paid ? " Pembayaran sudah tercatat, jangan ditagih lagi." : ""}</p>
+            <p className="text-sm">Kiriman masih tersimpan. Buka INV ini untuk langkah berikutnya.{issued.paid ? " Pembayaran sudah tercatat, jangan ditagih lagi." : ""}</p>
           </>
         ) : (
           <>
