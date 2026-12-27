@@ -215,18 +215,37 @@ production.
   422 with its JSON error envelope, no `IDEMPOTENCY_*` code) the order is searched once more by receiver name and
   recorded when listed; not listed, the INV stays unknown. The same holds for an order the read does not list, a read
   without an answer, a search that still has pages left after its fifth (500 orders: no answer, and no resend in that
-  run), a page of a gateway or WAF with any status, a 2xx without an order (`success` true or false, `data` empty or
-  missing), 401/403/404/409/429, any 5xx, every `IDEMPOTENCY_*` code, a replayed 5xx, and a create older than 23 hours
+  run), an empty body or a page or JSON of a gateway or WAF with any status, a 2xx without an order (`success` true or
+  false, `data` empty or missing), 401/403/404/409/429, any 5xx, every `IDEMPOTENCY_*` code, a replayed 5xx, and a create older than 23 hours
   (no resend is sent, so nothing more can be asked). Such an INV stays in `Perlu Tindakan` with its bell and cannot
   be cancelled or issued. There is no automatic release besides the two ways above, and no operator release yet
   (`TASKS.md`, TASK-836, an owner decision).
-- **The answer to a first create is a refusal only as Mengantar's own 4xx.** A JSON 4xx answer of Mengantar (the
-  documented 400/422 validation envelope, 403, 404, an uncoded 409, 429) fails the INV, and the next issue takes a
-  new key: the docs say a first request rejected with a 4xx before any order is created releases the key. A page
-  of a gateway or WAF (not JSON, any status), a 408, and a 2xx that says `success: true` without an order and
-  without `ordersClosedDestination` are unknown outcomes like a timeout: the INV becomes `reconciliation_needed`
-  and is read back and sent again under its one key. A 2xx with `success: false`, or one that names a closed
-  destination, stays a refusal.
+- **The answer to a first create is a refusal in three cases only.** Then the INV fails and the next issue takes a
+  new key (the docs say a first request rejected with a 4xx before any order is created releases the key):
+  1. a 4xx in Mengantar's own envelope: the body is a plain JSON object with `success: false` (the documented 400/422
+     validation envelope, 403, 404, an uncoded 409, 429), the status is not 408 or 499, and the code is not an
+     `IDEMPOTENCY_*` one;
+  2. a 2xx with `success: false` and no order;
+  3. a 2xx that names a closed destination (`ordersClosedDestination`).
+
+  Every other answer is an unknown outcome like a timeout: the INV becomes `reconciliation_needed` and is read back
+  and sent again under its one key. That covers an empty body with any status, a page or the JSON of a gateway or WAF
+  (`{"error": ...}`, a list), 408 and 499 (the request was cut, not judged), every `IDEMPOTENCY_*` code (an earlier
+  request under this key exists), any 3xx or 5xx, a 2xx `success: true` without an order, and a 2xx `success: false`
+  that carries an order. The last one contradicts itself: the order is not dropped and not recorded from that
+  answer; the read-back records what Mengantar lists (issued, held or refused by the courier).
+- **The attempt that is read back is the newest unknown one.** `reconcileNow` and the alarm's pace take the journal
+  row of the INV with `state = 'unknown'`, the newest by insertion (`rowid`). `created_at` comes from the Worker
+  that journaled the row, so an older attempt already settled as failed (its order deleted) can carry a later or
+  equal stamp; read back, its replay would free the INV while the order of the open attempt lives. An INV with an
+  order number and no unknown row (a COD hold moved here) takes its newest row that is not failed, for the dates of
+  the search only: it is never sent again.
+- **No counter payment while the issue is not settled.** `mark_paid` on an INV in `issuing_in_flight` or
+  `reconciliation_needed` answers `409 DISPATCH_UNRESOLVED`, as cancel does; such an unpaid INV is left out of
+  `Belum Dibayar`, the Beranda count, `Tandai Lunas` and the Paket Massal bill and payment (spec 03 §1.1). It stays
+  in `Perlu Tindakan`. A payment recorded before the issue became unknown keeps its receipt and its place in the
+  counter cash book; the same request sent again answers with that receipt. Once the INV is issued or held it is
+  payable again; back in `draft` it follows the draft rules.
 - **The alarm backs off an unknown issue.** It reads one again every minute in the first hour after its create,
   hourly after that, and no more once the create is 23 hours old and the INV has no order number (with a number, the
   hourly read by that number goes on). `Periksa Status ke Mengantar` still reads it at any age. A tick reads at most
@@ -307,3 +326,7 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
     of an order carried `COD_FEE` as the number `332.99999999999994`. Which integer does Mengantar charge and settle
     for it: rounded up, or to the nearest Rupiah? Today: the value is kept as text and never rounded into a money
     column (§2.1).
+14. **The shape of a create answer.** Does every 4xx that Mengantar itself answers to `POST /order` carry the JSON
+    envelope with `success: false` (401, 403, 409, 429 included)? Can a 2xx carry `success: false` together with an
+    order in `data`? Until answered, a 4xx without that envelope and a 2xx that contradicts itself are unknown
+    outcomes (§5.3), which can leave an INV `reconciliation_needed` after a refusal Mengantar meant as final.

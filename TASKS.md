@@ -237,11 +237,16 @@ From three audits of the day (features, worker structure, supporting systems).
   a not-created issue is a failed Paket Massal row and says why at the counter. Two verification rounds followed
   (§16.1, §16.2). After the second, by the owner's rule "prefer a fail-safe that cannot issue twice": a refused
   resend frees nothing any more, a first create is failed only by Mengantar's own JSON 4xx, a deleted order on
-  record is a `failed` INV, and the poll backs off. **Open:** (1) the third verification of those answers;
+  record is a `failed` INV, and the poll backs off. The third verification (§16.3) closed that and found three
+  more, answered: a first create fails the INV only on Mengantar's own envelope (an empty-body or gateway-JSON 4xx,
+  a 499, an `IDEMPOTENCY_*` code and a 2xx `success: false` that carries an order are read back); the read-back takes
+  the newest `unknown` attempt by insertion order; no counter payment while an issue runs or is unknown.
+  **Open:** (1) the fourth verification of those answers;
   (2) **not built, owner decision:** an INV that stays `reconciliation_needed` for good has no automatic way out
   except an order listed as deleted: it cannot be issued or cancelled, and after 23 hours without an order number
   only `Periksa Status ke Mengantar` reads it. This now includes every create whose resend Mengantar refused and
-  every first create answered by a gateway page that no read settles. It needs an operator-confirmed release with
+  every first create answered by a gateway page, an empty body or an `IDEMPOTENCY_*` code that no read settles;
+  while it lasts the INV takes no counter payment either. It needs an operator-confirmed release with
   an audit row (who, when, the INV, the reads made, a typed confirmation), and a rule for what the release allows
   (cancel only, or a new issue);
   (3) the Kasir panel for a not-issued answer has no browser proof yet; (4) the open questions of spec 09 §5.4 need

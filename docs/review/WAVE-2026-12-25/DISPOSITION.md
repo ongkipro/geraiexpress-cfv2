@@ -305,3 +305,20 @@ Consequence, stated for the owner: more INVs can now stay `reconciliation_needed
 and whose resend Mengantar refuses; a first create answered by a gateway page while reads are blocked too, past 23
 hours). None of them can be issued twice; none can be cancelled or issued until the operator-confirmed release
 exists (`TASKS.md`, TASK-836, not built, owner decision).
+
+### 16.3 Third verification (`02f50b96..fc102962`): CHANGES_REQUIRED, answered
+
+Same reviewer family, read only, 2026-12-27. W1, W3, W4 and W5 closed; W2 and W6 not fully. Each finding was checked
+in code before its fix and all three held. Each fix has a test that fails without it.
+
+| # | Sev | Finding | Answer | Commit |
+|---|---|---|---|---|
+| X1 | P2 | A first create still failed the INV when an order may exist: an empty-body 4xx (the transport reads it as an HTTP error without a body), the JSON of a gateway, a 499, an `IDEMPOTENCY_*` code, and a 2xx `success: false` that carries an order | A first create is a refusal only on a 4xx in Mengantar's own envelope (plain object, `success: false`, not 408 or 499, no `IDEMPOTENCY_*` code), a 2xx `success: false` without an order, or a closed destination. Everything else is `reconciliation_needed` under the same key. A 2xx `success: false` with an order is an unknown outcome, not a recorded issue: the answer contradicts itself, so the read-back decides from what Mengantar lists; either choice keeps the key, and this one never shows a resi Mengantar may have refused | `2e2a70e0` |
+| X2 | P2 | An unpaid INV in `reconciliation_needed` or `issuing_in_flight` stayed payable: `Belum Dibayar`, the Beranda count, `Tandai Lunas`, `POST /shipments/:slug/payment` past the quote, and the Paket Massal payment | Not a recorded decision: no spec, DEC or ADR says a sender may pay while the issue is being confirmed, and the rule dates from `7efb45a6`, which named only cancels. The counter flow pays the draft before it issues, so it is unaffected. `payableWhere` and the web rule leave both states out; `markPaid` answers `409 DISPATCH_UNRESOLVED`. A receipt recorded before the issue became unknown stays, with its place in the cash book (tested) | `4768fe9f` |
+| X3 | P2 | `reconcileNow` and the alarm's pace picked the journal row by `created_at` without its state: an older attempt settled as failed, stamped later by another Worker, could be replayed and free the INV through way 1 while the order of the open attempt lived | Only the newest row in state `unknown`, by `rowid`. An INV with an order number and no unknown row takes its newest row that is not failed, for the search dates only. Tested with an inverted and an equal stamp | `85ee4875` |
+| X4 | P3 | DEC-337 and ADR-0004 left out that a 2xx `success: false` and a closed destination also fail a first create; all documents overstated W2 | DEC-337, ADR-0004 and spec 09 §5.3 state the full first-create rule as it is after X1, the attempt that is read back, and the payment rule; spec 03 §1.1; spec 09 §5.4 item 14; TASK-836 | this commit |
+
+Consequence, stated for the owner: the set of INVs that can stay `reconciliation_needed` for good grows again (a first
+create answered with an empty body, the JSON of a gateway, a 499 or an `IDEMPOTENCY_*` code, when no read settles it),
+and while an INV is there it now takes no counter payment either. A Paket Massal paid while one of its INVs is
+unsettled is marked paid without that INV; once it is issued it is paid on its own page.

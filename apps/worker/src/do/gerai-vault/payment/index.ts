@@ -61,7 +61,7 @@ export function markPaid(
   // The parcel may already be deleted at Mengantar: no money is taken until the cancel is settled one way or the other.
   if (s.dispatch_state === "cancel_in_flight" || s.dispatch_state === "cancel_unknown") return err(409, "CANCEL_UNRESOLVED", `Pembatalan INV ${p.slug.toUpperCase()} belum pasti, pembayaran belum dicatat. Buka halaman kiriman dan selesaikan pembatalannya dulu.`)
   // Whether a parcel leaves under this INV is not known yet (the issue runs, or its answer is being read back): no
-  // money is taken until it is, like `cancelOwned` refuses the cancel. A retry of a payment recorded before is
+  // money is taken until it is, like `cancelShipment` refuses the cancel. A retry of a payment recorded before is
   // answered above.
   if (s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "reconciliation_needed") return err(409, "DISPATCH_UNRESOLVED", `Penerbitan resi INV ${p.slug.toUpperCase()} belum pasti, pembayaran belum dicatat. Tunggu pemeriksaan selesai, lalu catat pembayarannya.`)
   // The courier refused this INV for good (spec 01 §3), or its order was deleted at Mengantar: no money is taken for a

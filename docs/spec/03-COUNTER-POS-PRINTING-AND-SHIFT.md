@@ -70,6 +70,11 @@ and recipients can be added in a Sheet without leaving the screen.
   re-payment appends a new `mark_paid`.
 - **Expired quote:** `mark_paid` on an INV that is not issued (`draft`, `failed`) is refused with `QUOTE_EXPIRED` before
   any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable.
+- **Issue not settled:** `mark_paid` on an INV whose issue runs or is unknown (`issuing_in_flight`,
+  `reconciliation_needed`) is refused with `409 DISPATCH_UNRESOLVED` and no receipt; the INV is not in `Belum Dibayar`,
+  not in the Beranda count and not in a batch bill or batch payment until it is issued or held (spec 09 §5.3). The
+  counter flow is unchanged: it records the payment on the draft and then issues, and that receipt stays whatever
+  the issue answers. A payment voided while the issue is unknown cannot be recorded again until the issue is settled.
 - **Re-quote on `/kiriman/:slug`** (`POST /shipments/:slug/requote`, `draft` or `failed` only): lists today's services
   for the same weight, COD and add-ons, then freezes the chosen one on the same INV if its customer amounts are still
   the ones shown (`PRICE_CHANGED` otherwise). A `paid` INV keeps its receipt: only an equal `counter_due_idr` is
