@@ -63,14 +63,14 @@ infra/partner-relay/*
 | `apps/web-app/src/routes/kasir/*` | 18 |
 | `apps/web-app/src/routes/kiriman/*` | 11 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
-| `apps/web-app/src/components/*` | 9 |
+| `apps/web-app/src/components/*` | 10 |
 | `apps/web-app/src/print/*` | 3 |
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 32 |
+| `packages/*/src/*` | 33 |
 | `packages/db/migrations/*` | 2 |
-| `scripts/*` | 8 |
+| `scripts/*` | 9 |
 | `scripts/ci/*` | 7 |
 | `scripts/deploy/*` | 2 |
 | `infra/partner-relay/*` | 6 |
@@ -250,6 +250,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/components/admin/shell.tsx](apps/web-app/src/components/admin/shell.tsx): frame of both consoles: sidebar, topbar, account menu with `Ukuran Teks`, and the command palette (⌘K / Ctrl K shortcut).
 - [apps/web-app/src/components/ui](apps/web-app/src/components/ui): shadcn primitives (Base UI); re-adding one overwrites local edits, so back it up first.
 - [apps/web-app/src/components/auth](apps/web-app/src/components/auth): auth card layout for sign-in, reset and invitation screens.
+- [apps/web-app/src/components/brand-wordmark.tsx](apps/web-app/src/components/brand-wordmark.tsx): the GeraiExpress wordmark as inline SVG for both apps, drawn from `packages/domain/src/brand` (DEC-336).
 - [apps/web-app/src/components/masking](apps/web-app/src/components/masking): masking preset chooser for the counter.
 - [apps/web-app/src/components/balance-advice.tsx](apps/web-app/src/components/balance-advice.tsx): advisory note about the Mengantar balance before an issue; it never blocks a button.
 - [apps/web-app/src/components/period-filter](apps/web-app/src/components/period-filter): `PeriodFilter` (WIB calendar days, DEC-221).
