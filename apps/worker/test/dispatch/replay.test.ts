@@ -4,7 +4,9 @@
 import { runInDurableObject } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { unknownIssues } from "../../src/do/gerai-vault/dispatch/read-back"
+import { wibDay } from "@gx/domain/period"
+import type { VaultHost } from "../../src/do/gerai-vault/core/host"
+import { recordRefused, unknownIssues } from "../../src/do/gerai-vault/dispatch/read-back"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv, tapPublicApi } from "./helpers"
@@ -87,6 +89,29 @@ describe("a replayed create answer is read back before it counts", () => {
     await sql(t, "UPDATE dispatch_journal SET created_at = CASE state WHEN 'unknown' THEN ?2 ELSE ?3 END WHERE slug = ?1 AND op = 'create_order'", slug, now - 2 * 3600_000, now - 60_000)
     await sql(t, "UPDATE shipments SET last_polled_at = ?2 WHERE slug = ?1", slug, now)
     expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => unknownIssues(s.storage.sql, now))).toEqual([{ slug, dueAt: now + 3600_000 }])
+  })
+
+  // TASK-837 Z1: a refusal seen by a later read-back, and the claims it gives back, belong to the newest attempt by
+  // insertion, whatever another Worker's clock stamped on an older one.
+  it("a refusal read back later lands on the attempt that made the order, and gives back that day's masking slot", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("replaytolakurut")
+    const slug = await readyInv(t)
+    mockFaults.order = "validation_error"
+    expect((await dispatch(t, slug)).status).toBe(422)
+    mockFaults.order = undefined
+    expect((await dispatch(t, slug)).status).toBe(200)
+    const DAY = 86_400_000
+    const now = Date.now()
+    await sql(t, "UPDATE dispatch_journal SET created_at = CASE state WHEN 'failed' THEN ?2 ELSE ?3 END WHERE slug = ?1 AND op = 'create_order'", slug, now + 2 * DAY, now)
+    await sql(t, "UPDATE shipments SET mask_preset = 'full_nama_gerai' WHERE slug = ?", slug)
+    await sql(t, "DELETE FROM masking_usage")
+    await sql(t, "INSERT INTO masking_usage (wib_day, count) VALUES (?, 1), (?, 1)", wibDay(now), wibDay(now + 2 * DAY))
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => recordRefused((i as unknown as { host: VaultHost }).host, slug, "", { kind: "rejected", code: "COURIER_REFUSED", message: "ditolak kurir", detail: "status error" }, now))
+    expect(await sql(t, "SELECT state, error FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY rowid", slug)).toEqual([
+      { state: "failed", error: expect.stringContaining("VALIDATION_ERROR") },
+      { state: "failed", error: "COURIER_REFUSED: status error" },
+    ])
+    expect(await sql(t, "SELECT wib_day, count FROM masking_usage ORDER BY wib_day")).toEqual([{ wib_day: wibDay(now), count: 0 }, { wib_day: wibDay(now + 2 * DAY), count: 1 }])
   })
 
   it("while the read of the replayed order gets no answer the INV stays unknown, never issued and never freed", { timeout: 30_000 }, async () => {

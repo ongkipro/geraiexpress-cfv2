@@ -177,7 +177,9 @@ export function fencePaidBatch(host: VaultHost, slug: string, batch: string | nu
 export function releaseIssueClaims(host: VaultHost, slug: string, now: number): void {
   const sql = host.storage.sql
   const s = sql.exec<{ mask_preset: string | null; sender_kind: string | null }>("SELECT s.mask_preset, c.sender_kind FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id WHERE s.slug = ?", slug).toArray()[0]
-  const claimedAt = sql.exec<{ t: number }>("SELECT created_at AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.t ?? now
+  // The newest attempt by insertion (`rowid`), as in `unknownCreate`: a stamp of another Worker's clock can put an older
+  // attempt last, and the masking count of the wrong WIB day would be lowered.
+  const claimedAt = sql.exec<{ t: number }>("SELECT created_at AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY rowid DESC LIMIT 1", slug).toArray()[0]?.t ?? now
   releasePreset(sql, (s?.mask_preset ?? "standar_gerai") as MaskPreset, s?.sender_kind === "reseller_dropship", claimedAt)
   releaseApiSpend(sql, slug)
 }
@@ -185,8 +187,9 @@ export function releaseIssueClaims(host: VaultHost, slug: string, now: number): 
 /** A read-back shows the courier refused the order: the INV leaves the queue it was in and can only be cancelled. */
 export function recordRefused(host: VaultHost, slug: string, journalKey: string, outcome: Extract<OrderOutcome, { kind: "rejected" }>, now: number): void {
   const sql = host.storage.sql
-  // Without a journal row of its own (a plain read-back), the courier's reason goes to the create attempt.
-  const key = journalKey || (sql.exec<{ k: string }>("SELECT idempotency_key AS k FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.k ?? "")
+  // Without a journal row of its own (a plain read-back), the courier's reason goes to the create attempt that made
+  // the order: the newest by insertion that was not refused before, else the newest.
+  const key = journalKey || (sql.exec<{ k: string }>("SELECT idempotency_key AS k FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY state = 'failed', rowid DESC LIMIT 1", slug).toArray()[0]?.k ?? "")
   recordOutcome(sql, slug, key, outcome, 0, now)
   releaseIssueClaims(host, slug, now)
 }
