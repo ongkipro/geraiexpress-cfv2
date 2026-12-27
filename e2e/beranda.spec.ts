@@ -87,6 +87,8 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   const figures = page.getByRole("region", { name: "Ringkasan periode" })
   await expect(figures.getByText("Estimasi Laba", { exact: true })).toBeVisible()
   await expect(figures.getByText("Laba Kas", { exact: true })).toBeVisible()
+  // One issued INV that Mengantar has not settled: Laba Kas is not known yet, so it reads Menunggu (as in Keuangan), never Rp0.
+  await expect(figures.getByRole("link", { name: /^Laba Kas/ })).toContainText("Menunggu")
   await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&terbit=1&periode=7d")
   await expect(figures.getByRole("link", { name: /^Kiriman/ })).toHaveAttribute("href", "/kiriman?terbit=1&periode=7d")
   expect((await figures.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y)
@@ -132,6 +134,10 @@ test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi meny
   for (const [query, periode] of [["", "7d"], ["?periode=bulan-lalu", "bulan-lalu"]]) {
     await page.goto(`${APP}/${query}`)
     for (const label of ["Estimasi Laba", "Laba Kas"]) await expect(figures.getByRole("link", { name: new RegExp(`^${label}`) })).toHaveAttribute("href", `/keuangan?tab=laba&periode=${periode}`)
+    // Unsettled INVs in the period: Menunggu. A period without any INV has nothing to wait for and shows an exact Rp0.
+    const labaKas = figures.getByRole("link", { name: /^Laba Kas/ })
+    if (periode === "7d") await expect(labaKas).toContainText("Menunggu")
+    else await expect(labaKas).not.toContainText("Menunggu")
     if (!phone) await expect(figures.getByRole("link", { name: /^Tercatat dibayar/ })).toHaveAttribute("href", `/keuangan?tab=aktivitas&periode=${periode}`)
   }
 

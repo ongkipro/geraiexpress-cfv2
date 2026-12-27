@@ -30,8 +30,11 @@ export interface FinanceView {
 }
 
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
-/** A SUM over rows that exist: NULL (no known row) stays null; no rows at all is an exact 0. */
-const known = (rows: number, v: unknown) => (rows === 0 ? 0 : typeof v === "number" ? v : null)
+/**
+ * A SUM over rows that exist: NULL (no known row) stays null; no rows at all is an exact 0. The one rule for the
+ * profit sums of Keuangan and Beranda (`ownerDashboard`).
+ */
+export const known = (rows: number, v: unknown) => (rows === 0 ? 0 : typeof v === "number" ? v : null)
 
 /** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. */
 export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost')"

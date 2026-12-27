@@ -51,12 +51,12 @@ const status = (t: T, slug: string, to: string) => run(t, (s) => void s.exec("UP
 async function laba(t: T) {
   const list = await data<{ items: Row[] }>(await appGet("/finance/rows?kind=laba", t.cookie))
   const page = await data<{ summary: { cash_profit_idr: number | null; reserve: number } }>(await appGet("/finance", t.cookie))
-  const kpi = (await data<{ data: { kpi: { cash_profit_idr: number; cashProfitPending: number; cashProfitReturned: number } } }>(await appGet("/dashboard?periode=30d", t.cookie))).data.kpi
+  const kpi = (await data<{ data: { kpi: { cash_profit_idr: number | null; cashProfitPending: number; cashProfitReturned: number } } }>(await appGet("/dashboard?periode=30d", t.cookie))).data.kpi
   const csv = (await (await appGet("/finance-export.csv?kind=laba", t.cookie)).text()).trimEnd().split("\r\n").slice(1)
   const sum = list.items.reduce((a, r) => a + (r.cash_profit_idr ?? 0), 0)
-  // Keuangan says null, never 0, while INV exist and none has a known Laba Kas; Beranda keeps its sum beside `cashProfitPending`.
+  // Keuangan and Beranda say null, never 0, while INV exist and none has a known Laba Kas.
   const unknown = list.items.length > 0 && list.items.every((r) => r.cash_profit_idr === null)
-  expect([page.summary.cash_profit_idr, kpi.cash_profit_idr, csv.reduce((a, l) => a + Number(l.split(",")[3]), 0)]).toEqual([unknown ? null : sum, sum, sum])
+  expect([page.summary.cash_profit_idr, kpi.cash_profit_idr, csv.reduce((a, l) => a + Number(l.split(",")[3]), 0)]).toEqual([unknown ? null : sum, unknown ? null : sum, sum])
   // Beranda counts the returned COD the list marks, paid at the counter or not.
   expect(kpi.cashProfitReturned).toBe(list.items.filter((r) => r.cod_lost_label).length)
   return { sum, csv, by: Object.fromEntries(list.items.map((r) => [r.slug, r])), pending: kpi.cashProfitPending, back: kpi.cashProfitReturned, reserve: page.summary.reserve }
@@ -328,7 +328,7 @@ describe("one Rupiah Mengantar took is in the reserve while pending and in Laba 
             laba: refs.map((r) => by(r).cash_profit_idr),
             unknown: refs.map((r) => by(r).deductions.includes("Rincian potongan Mengantar belum diketahui")),
             waits: [kpi.cashProfitPending, kpi.cashProfitReturned],
-            agree: view.summary.cash_profit_idr === (items.length > 0 && items.every((i) => i.cash_profit_idr === null) ? null : sum) && kpi.cash_profit_idr === sum && kpi.cashProfitReturned === items.filter((i) => i.cod_lost_label).length,
+            agree: view.summary.cash_profit_idr === (items.length > 0 && items.every((i) => i.cash_profit_idr === null) ? null : sum) && kpi.cash_profit_idr === view.summary.cash_profit_idr && kpi.cashProfitReturned === items.filter((i) => i.cod_lost_label).length,
           }
         }
         const invoice = (status: string) => applyInvoice(sql, { _id: "tabel", type: "typePayment", status, createdAt: iso(1), description: KINDS[c.kind](a.awb), ...SPLITS[c.split]!.invoice(a.awb, b.awb) }, now)

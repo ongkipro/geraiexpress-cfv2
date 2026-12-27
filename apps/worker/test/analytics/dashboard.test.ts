@@ -1,13 +1,13 @@
 // TASK-309 dashboard (PR-18, DEC-213/221): WIB period from the URL, owner KPIs with Estimasi Laba and Laba Kas kept
 // apart, Kasir home without money, daily stats pushed through the outbox as absolute versioned rows.
-import { env } from "cloudflare:workers"
+import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
-import { appGet } from "../webhooks/helpers"
+import { APP, OWNER_PASSWORD, appGet, appPost } from "../webhooks/helpers"
 import { mapMengantarCategory } from "@gx/domain/status"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { addCashier, addInv, tiketGerai } from "../tickets/helpers"
@@ -18,7 +18,7 @@ beforeEach(() => {
   hostCache.clear()
 })
 
-type Owner = { kind: "owner"; period: { preset: string | null; from: string; to: string; days: number }; data: { kpi: { shipments: number; nonCod: number; cod: number; paidIdr: number; paidByMethod: Record<string, number>; unpaidCount: number; unpaidIdr: number; estimated_margin_idr: number; cash_profit_idr: number; cashProfitPending: number; cashProfitReturned: number }; chart: Array<{ bucket: string; nonCod: number; cod: number }>; recent: Array<{ slug: string; payment: string }>; actions: { unpaid: number; variance: number } } }
+type Owner = { kind: "owner"; period: { preset: string | null; from: string; to: string; days: number }; data: { kpi: { shipments: number; nonCod: number; cod: number; paidIdr: number; paidByMethod: Record<string, number>; unpaidCount: number; unpaidIdr: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cashProfitPending: number; cashProfitReturned: number }; chart: Array<{ bucket: string; nonCod: number; cod: number }>; recent: Array<{ slug: string; payment: string }>; actions: { unpaid: number; variance: number } } }
 const dash = async (cookie: string, q = "") => (await appGet(`/dashboard${q}`, cookie))
 
 describe("dashboard", () => {
@@ -38,8 +38,8 @@ describe("dashboard", () => {
     expect(d.data.kpi).toMatchObject({ shipments: 2, nonCod: 2, cod: 0, paidIdr: 15500, unpaidCount: 1, unpaidIdr: 15500 })
     expect(d.data.kpi.paidByMethod.tunai).toBe(15500)
     expect(d.data.kpi.estimated_margin_idr).toBeGreaterThan(0)
-    // Non-COD rows wait for the invoice sync: nothing realised yet, one paid row pending.
-    expect(d.data.kpi).toMatchObject({ cash_profit_idr: 0, cashProfitPending: 1 })
+    // Non-COD rows wait for the invoice sync: nothing realised yet (unknown, not Rp0), one paid row pending.
+    expect(d.data.kpi).toMatchObject({ cash_profit_idr: null, cashProfitPending: 1 })
     expect(d.data.chart).toHaveLength(7)
     expect(d.data.chart.reduce((x, c) => x + c.nonCod, 0)).toBe(2)
     expect(d.data.recent.map((r) => r.payment).sort()).toEqual(["paid", "unpaid"])
@@ -127,15 +127,42 @@ describe("dashboard", () => {
     const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
     const before = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
-    expect(before.cash_profit_idr).toBe(0)
+    expect(before.cash_profit_idr).toBeNull()
     await settleCod(t.vault, s, 147500)
     // Reconciled, but the counter still owes packing (K = 3.000): still not realised.
-    expect(((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi.cash_profit_idr).toBe(0)
+    expect(((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi.cash_profit_idr).toBeNull()
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
     const after = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
     // credit 147.500 − sender payable 145.000 + packing 3.000 = 5.500; Estimasi Laba is a separate figure.
     expect(after.cash_profit_idr).toBe(5500)
     expect(after.estimated_margin_idr).toBeGreaterThan(0)
+  })
+
+  it("profit sums follow the Keuangan rule: unknown is null, an empty period is 0, known is the sum; API v1 stays integer", async () => {
+    const t = await checkoutGerai("dasbornull")
+    const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
+    await post(`/shipments/${s}/dispatch`, t.cookie, {})
+    const kpi = async (q = "") => ((await (await dash(t.cookie, q)).json()) as { data: Owner }).data.data.kpi
+    const exec = (q: string) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec(q, s))
+    // Issued, not settled: the margin of its quote is known, Laba Kas is not.
+    const first = await kpi()
+    expect(first.estimated_margin_idr).toBeGreaterThan(0)
+    expect(first.cash_profit_idr).toBeNull()
+    // No quote behind the only INV: the margin is unknown too.
+    const quote = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ q: string }>("SELECT quote_snapshot_id AS q FROM shipments WHERE slug = ?", s).one().q)
+    await exec("UPDATE shipments SET quote_snapshot_id = NULL WHERE slug = ?")
+    expect(await kpi()).toMatchObject({ shipments: 1, estimated_margin_idr: null, cash_profit_idr: null })
+    // API v1 /finance/analytics (and MCP) keeps integers: unknown answers 0 there.
+    const k = ((await (await appPost("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Laporan", scopes: ["finance:read"] })).json()) as { data: { token: string } }).data
+    const v1 = ((await (await exports.default.fetch(`${APP}/api/v1/finance/analytics`, { headers: { authorization: `Bearer ${k.token}` } })).json()) as { data: { kpi: Owner["data"]["kpi"] } }).data.kpi
+    expect(v1).toMatchObject({ shipments: 1, estimated_margin_idr: 0, cash_profit_idr: 0 })
+    // Nothing issued in the period: nothing to wait for, both are an exact 0.
+    expect(await kpi("?periode=kemarin")).toMatchObject({ shipments: 0, estimated_margin_idr: 0, cash_profit_idr: 0 })
+    // Known: quote back, COD credit reconciled and the counter paid. 147.500 − 145.000 + 3.000 = 5.500.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET quote_snapshot_id = ? WHERE slug = ?", quote, s))
+    await settleCod(t.vault, s, 147500)
+    await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
+    expect(await kpi()).toMatchObject({ estimated_margin_idr: first.estimated_margin_idr, cash_profit_idr: 5500 })
   })
 
   it("MONEY-06: a returned or lost COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
@@ -148,8 +175,8 @@ describe("dashboard", () => {
       const k = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
       return [k.cashProfitPending, k.cashProfitReturned, k.cash_profit_idr]
     }
-    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, 0])
-    expect(await at("delivered")).toEqual([1, 0, 0])
+    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, null])
+    expect(await at("delivered")).toEqual([1, 0, null])
     await settleCod(t.vault, s, 147500)
     expect(await at("rts_in_transit")).toEqual([0, 0, 5500])
     // A returned Non-COD parcel still waits for its shipping debit.
