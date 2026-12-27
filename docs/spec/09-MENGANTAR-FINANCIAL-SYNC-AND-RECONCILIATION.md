@@ -2,6 +2,7 @@
 
 - **Related Decisions:** `DEC-203`, `DEC-216`
 - **Primary Evidence:** Verified Mengantar Public API `GET /api/public/{API_KEY}/invoices` read-only capture (150 invoices / 554 `subItems` verified, 5 observed top-level types), Mengantar client bundle invoice mapper (`411606a4_5a5ed2d.js` for additional subtype awareness), and the `POST /order/pay-unpaid` operations contract. The app reads `GET /invoices` and `GET /order`; it does not call `GET /batch`.
+- **Docs read:** Mengantar Public API docs **v2.3.2** and Partner docs **v2.2.0**, re-read in full on 2026-12-27 (unchanged since 2026-12-25). What the product calls, what it leaves out and what the docs leave open: §5.
 
 ---
 
@@ -65,7 +66,7 @@ Only a **Non-COD** order can be in this state. A COD order without a resi, also 
    - **`Gerai Admin` sees:** *"Saldo Mengantar Rp12.000 (dicek 14.05 WIB), perkiraan potongan Rp19.200. Resi mungkin menunggu saldo. Kiriman COD tetap bisa dikirim."* with `Cek Saldo` (`POST /api/app/balance/refresh`, owner only). A `403` on the read says *"Saldo belum bisa dibaca: periksa izin Check balance pada API key di Mengantar."*
    - **`Kasir` sees only:** *"Saldo pengiriman gerai sepertinya belum cukup, jadi resi mungkin menunggu saldo. Beri tahu pemilik gerai. Kiriman COD tetap bisa dikirim."* The API sends a Kasir the boolean alone (`balance_sufficient`, and `balanceSufficient` per Non-COD card of `/quotes`); balance, debit, read time and read error are owner-only keys (`AGENTS.md §3.4`).
 2. **Crash-Safe `pay-unpaid` Settlement:**
-   - Because repeat-call idempotency on an already-paid batch is treated as **non-idempotent**, `GeraiVaultDO` serializes per batch (`pay:<batch_id>`), writes a `pay_unpaid` `in_flight` journal before calling `{ courier, batch_id: mengantar_batch_object_id }`, and **always reads back `GET /order?order_id=`** per member before retrying or unlocking label printing. A 400 `PAY_UNPAID_FAILED` may follow a partial payment: every member is read back, paid ones are issued, and the rest may be paid again with a new key only after a clean read-back.
+   - Because repeat-call idempotency on an already-paid batch is treated as **non-idempotent**, `GeraiVaultDO` serializes per batch (`pay:<batch_id>`), writes a `pay_unpaid` `in_flight` journal before calling `{ courier, batch_id: mengantar_batch_object_id }`, and **always reads back `GET /order?order_id=`** per member before retrying or unlocking label printing. A 400 `PAY_UNPAID_FAILED` may follow a partial payment: every member is read back, paid ones are issued, and the rest may be paid again with a new key only after a clean read-back. Errors are read by `code` (docs "Pay unpaid", error responses); `NO_UNPAID_ORDERS` (lion, anteraja, pos, spx: nothing in the batch is unpaid) counts as an accepted payment and is read back, never as a failed one. The message is matched only for an answer without a `code` (the live low-balance 400 above, and the same nothing-to-pay text).
    - **Paid evidence is kept:** the batch is paid as one, so a read-back (click, timer, poll or cancel) that shows `isPaid: true` or an AWB on any Non-COD INV of it marks every open `pay_unpaid` attempt as accepted. From then on the batch is only read back, also when a later view lags or that INV is cancelled; the way out for an INV whose AWB never comes is `Batalkan`. When no attempt is open (paid in Mengantar's own dashboard), the read-back journals an accepted one while an INV of the batch still waits for a resi. The exception is an open attempt that Mengantar itself answered with `PAY_UNPAID_FAILED`: there one paid INV says nothing about the others. That also holds when the attempt is closed already because its read-back lagged: while that run is the last payment sent (one refused for certain does not count), a late paid INV is journaled as failed midway, not as accepted. The AWB of a COD INV proves no payment.
    - **What ends an open attempt:** click and timer share one rule (`payVerdict`). It looks at the Non-COD INVs of the batch, without those the courier refused, as this read-back shows them. While an attempt is open nothing is sent; two rules decide: a batch Mengantar may have been paid for is not paid again, and no unpaid INV waits for ever after a clean read-back. Where both cannot hold the first wins, and `Batalkan` stays open.
 
@@ -114,6 +115,7 @@ One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause fo
    - Incremental sync pages `GET /invoices` (size 50, live-verified strictly newest-first across 200 rows) up to a hard cap of **5 pages per run** until hitting known `statusCleared / statusExpired / statusFailed` `_id`s; sets `synced_balance_idr` from Mengantar's rounded top-level `balance` (documented as the current balance), falling back to the newest `statusCleared` row's `balanceAmount` (not present on every invoice) only when `balance` is missing.
    - The running-balance check skips a neighbour without `balanceAmount` and records a `balance_gap` only when the row breaks the chain both in creation order and in last-change order (a top-up can clear after later invoices).
    - Each page with unseen rows saves its next cursor in the same transaction, so a page that fails later is continued by the next run; when the history was complete before, that catch-up stops at the first fully known page. A run that stops at the 5-page cap stores `finance_sync_state.backfill_cursor`, and later runs continue the older history from there instead of looping unboundedly.
+   - **A refused cursor (2026-12-27).** Mengantar answers a `cursor` it does not recognise with 400 and the message `Invalid cursor…` (docs "Get Invoices and Balance", error responses; no `code`, so the start of the message is matched). On a regular run that answer drops `backfill_cursor`, opens the `balance_gap` row of the sync (`invoice_id = 'sync'`, closed by the next run that ends uncapped) and marks the history for one full walk (`finance_restart` in the object's key-value store, no migration): the next run reads from the newest row without stopping at a page of known final rows, 5 pages a run, and saves its own cursor when capped. The run that met the refusal still ends in error; `applyInvoice` sets amounts, so the second read adds nothing. Any other 400 keeps the saved place. The daily sweep already dropped its own cursor on a 400 and restarts from the same mark. How long a cursor stays valid is not documented (§5.4).
    - A daily sweep (TASK-744, Public API 2.1.0) reads the invoices **changed** since its mark with `updatedSince` (oldest change first, 100 a page, `cursor` pages, at most 10 per run; a capped pass is continued 2 minutes later by a new queue message, at most 20 times), which also reaches a row created long ago that cleared later. The mark is the newest `updatedAt` read (kept as `seen` with the cursor while a pass is unfinished) minus 5 minutes (Mengantar: a change can become visible just after a later one); rows come back again and are upserted. The first pass starts 5 minutes before the oldest non-final mirror row (or now). `rescan_range` holds `{ "updatedSince": … }` and `rescan_cursor` the unfinished pass; any other stored shape (the old `dateRange` sweep) starts a fresh pass.
 
 ### 4.0 COD owed and paid to senders (owner only)
@@ -131,3 +133,91 @@ One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause fo
 - `GET /finance/mutasi/:invoiceId` returns the order lines of one mutation, 20 a page, signed like the mutation (`signedAmountIdr`). A line without an INV is shown as `Tidak cocok dengan INV`. `Resi` is the one Mengantar sent, else the resi of the line's INV; an order number is never shown there. The raw COD fee, receiver, phone and goods are never returned.
 - Only a `statusCleared` row moved the balance. A row without a status (Mengantar documents one on every row; none without it has been seen) is unknown, as it is for the reconciliation: `Tidak diketahui`, never settled. Any other amount is muted, without a plus; expired and failed rows add `tidak mengubah saldo`. Stored amounts and balances are unchanged by this.
 - CSV `mutasi` ends with `Jumlah Selesai`, filled for `statusCleared` rows only. CSV `rincian` has one line per order of the same period and type. Both stop at 5,000 rows, and the page says so before the download.
+
+---
+
+## 5. Mengantar API Surface, Rules of the 2026-12-27 Recheck, Open Questions
+
+Checked against Public API docs v2.3.2 and Partner docs v2.2.0 (re-read 2026-12-27) and against the code
+(`packages/mengantar-sdk`, `apps/worker/src`). The partner docs are private: this section cites them by section name
+only. Every call goes through the redacting transport; the raw upstream URL is never logged or returned.
+
+### 5.1 Endpoints the product calls
+
+| Endpoint | Used for |
+|---|---|
+| `GET /address/search` | area ids for quotes, contacts and the outlet |
+| `GET /order/estimate` | every quote (account-specific discount, COD fee, coverage flags) |
+| `GET /api/order/allEstimatePublic` (no key) | the daily base-discount reference (`pricing/base-discounts.ts`) |
+| `POST /address`, `PUT /address/{id}`, `GET /address` | the outlet's pickup address: register, sync contact and pinpoint, return address back to the gerai, read the return setting |
+| `POST /time` | pickup slot of a scheduled-pickup courier (spec 04 §1) |
+| `POST /order` | one order per INV, always with `idempotencyKey` (ADR-0004) |
+| `GET /order` | read-back by order number or AWB, the search of an unknown issue, status polling, delivery proof |
+| `DELETE /order` | cancel one INV |
+| `POST /order/pay-unpaid` | a held Non-COD batch, with its own `idempotencyKey` (§3) |
+| `GET /invoices` | the mirror book and the balance (§2, §4) |
+| `GET /getReceiverScoreByNumberUser` | receiver score at the counter (whitelisted in production) |
+| `POST /dropshippers` | a reseller brand as dropshipper (DEC-238); it answers the saved record when one exists |
+| `POST /ticket`, `POST /ticket/attachment`, `GET /ticket`, `GET /ticket/detail`, `POST /ticket/reply` | tickets and claims (spec 04 §4) |
+| `POST /order/simulation` | sandbox only: status drills |
+| Webhook (seller and partner) | status updates; never the only path, `GET /order` reconciles (spec 01 §3) |
+| Partner: register a seller, list sellers, get a seller's API key, regenerate it | onboarding and key read-back, through the relay (spec 10) |
+
+### 5.2 Documented endpoints the product deliberately does not call
+
+| Endpoint or field | Why not |
+|---|---|
+| `GET /batch` | orders are tracked per INV by order number; the batch code is stored, never used to match |
+| `DELETE /batch` | a cancel is one INV: `DELETE /order` |
+| `GET /time` | the slot id that `POST /time` answers is stored per address and slot; a refused slot is forgotten and booked again |
+| `DELETE /address` | one pickup address per outlet, changed in place; an id Mengantar no longer has is forgotten locally |
+| `GET /my-users` | no `assignee` is sent: one seller account per gerai (DEC-203) |
+| `GET /dropshippers` | `POST /dropshippers` already answers the saved record; the SDK method exists and has no caller |
+| `GET /ticket/summary` | counts come from the local ticket mirror (spec 04 §4.3) |
+| `POST /order/getPerformancePublic` (courier performance) | whitelisted accounts only; no feature reads it |
+| `GET /api/order/allEstimate3PL` | raw courier rates without the account discount or a COD amount; quotes need the keyed estimate |
+| `POST` / `GET /label-generation` | by design: the product prints its own labels from its own settings, never Mengantar's PDF |
+| create-order `customProducts` (with `sku`) and `draft` | one parcel per order with a content declaration; no product catalog, and an INV draft is local |
+
+### 5.3 Rules fixed in the 2026-12-27 recheck
+
+- **A replayed create answer is read back (dispatch).** A replay is a copy of the first answer; an order deleted since
+  still replays its old order number and AWB, and the key is not released (docs "Create order", idempotency key).
+  When the resend of an unknown issue comes back as a replay that names an order, the vault reads that order by its
+  number: listed → recorded from what Mengantar lists now; not listed → not issued, the INV returns to `draft` and the
+  next issue uses a new key; no answer → stays `reconciliation_needed`. A first answer that is itself a replay is never
+  recorded; it goes to the same read-back.
+- **No redirect is followed (SDK).** The seller key is in the URL path, so the public transport sends
+  `redirect: "manual"` and never reads the body or `Location` of a 3xx. Answered to a `GET` it is a plain refusal
+  (`REDIRECT`); answered to `POST`/`PUT`/`DELETE` it is an unknown outcome (`REDIRECT_AFTER_WRITE`, `ambiguous`), so
+  create, pay, cancel, ticket and return calls read back instead of reporting a definite failure.
+- **`pay-unpaid` "nothing to pay" by code** (§3 item 2).
+- **A refused history cursor restarts the history** (§4 item 2).
+- **Not changed: middle-mile status categories.** `OUTGOING`, `INCOMING`, `ON TRANSIT`, `IN WAREHOUSE`, `ON PROCESS`
+  and the gateway categories stay history-only (`mapMengantarCategory`): the docs say only that everything other than
+  `DELIVERED` and `RTS` is ongoing, and do not say which of these names a courier also uses on the return leg. A parcel
+  whose pickup update was missed therefore shows as waiting for pickup until a mapped category arrives (§5.4).
+
+### 5.4 Open questions for Mengantar
+
+Each is **open**: the docs do not answer it, and the code keeps the behaviour named after it. None is a fact.
+
+1. **Cursor lifetime.** How long does a `nextCursor` of `/invoices` (and of `/order`, `/ticket`) stay valid, and can a
+   stored one stop being recognised? Today: stored between runs; a refusal restarts the history (§4).
+2. **Redirects.** Can the Public API ever answer a 3xx, and if so, is a write applied before it? Today: never
+   followed; unknown for a write.
+3. **Read-after-write of `GET /order`.** Is an order listed by `order_id` as soon as its create has finished? Today a
+   replayed order that is not listed counts as deleted; a listing that lags would free an INV whose order exists.
+4. **`goodsValue: 0`.** Is a Non-COD order with `goodsValue: 0` accepted by couriers for which the docs name no
+   goods-value minimum? The docs only refuse a negative value or a non-number. Today: the declared value of
+   the quote is sent, and `/api/v1` accepts `0`.
+5. **Webhook delivery.** Is the 5-second limit measured to the status line or to the end of the body? Is an update
+   that failed all retries, or fell into a pause, ever sent again or listed anywhere? Today: answered once the
+   event is stored and queued, and `GET /order` polling is the reconciliation path.
+6. **Status categories per leg.** Which `status_category` values can occur on the return leg as well as the forward
+   leg (`OUTGOING`, `INCOMING`, `ON TRANSIT`, `IN WAREHOUSE`, `ON PROCESS`, gateway categories), and is there a field
+   that tells the leg? Today: history-only.
+7. **`Invalid cursor` without a `code`.** The 400 answers of `/invoices` carry a message only. Will they get a `code`,
+   as `pay-unpaid` errors have? Today: the start of the message is matched.
+8. **`pay-unpaid` message language.** Are its messages fixed, or can they follow the account language as create-order
+   messages do? Today: `code` first, message as a fallback.
