@@ -124,7 +124,8 @@ export async function request(opts: TransportOptions, spec: RequestSpec): Promis
   const replayed = res.headers.get("idempotent-replayed") === "true" || (json as { idempotentReplayed?: unknown })?.idempotentReplayed === true
   if (!res.ok) {
     const body = scrubDeep(json, opts.apiKey) as Record<string, unknown> | null
-    const code = typeof body?.code === "string" ? body.code : typeof body?.errorCode === "string" ? body.errorCode : null
+    // An empty `code` is no code: it must not hide `errorCode`.
+    const code = typeof body?.code === "string" && body.code ? body.code : typeof body?.errorCode === "string" && body.errorCode ? body.errorCode : null
     const msg = typeof body?.message === "string" ? scrubKey(body.message, opts.apiKey) : `HTTP ${res.status}`
     const ra = Number(res.headers.get("retry-after"))
     throw new MengantarError("http", templ, res.status, code, msg, Number.isFinite(ra) && ra > 0 ? ra : null, replayed, body)

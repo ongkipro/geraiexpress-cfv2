@@ -103,17 +103,29 @@ export function ownEnvelope(err: unknown): err is MengantarError {
   return typeof body === "object" && body !== null && !Array.isArray(body) && (body as { success?: unknown }).success === false
 }
 
+/** An answer whose `data` is anything but absent or an empty list: it may name an order, whatever else it says. */
+export function carriesData(body: unknown): boolean {
+  const data = (body as { data?: unknown } | null)?.data
+  return data !== undefined && data !== null && !(Array.isArray(data) && data.length === 0)
+}
+
+/** The code of an answer body, read as the transport reads it: `code`, else `errorCode`; an empty one is none. */
+export function answerCode(body: unknown): string | null {
+  const b = body as { code?: unknown; errorCode?: unknown } | null
+  return typeof b?.code === "string" && b.code ? b.code : typeof b?.errorCode === "string" && b.errorCode ? b.errorCode : null
+}
+
 /** An error about the idempotency key itself: an earlier request under this key exists and may have created the order. */
 export const aboutIdempotency = (code: string | null | undefined) => (code ?? "").startsWith("IDEMPOTENCY_")
 
 /**
- * Mengantar's own refusal of a create sent again: a 400 or 422 it answered itself, in its JSON error envelope, and
- * not about the idempotency key. Every other answer and status says nothing about the order.
+ * Mengantar's own refusal of a create sent again: a 400 or 422 it answered itself, in its JSON error envelope, not
+ * about the idempotency key and without `data`. Every other answer and status says nothing about the order.
  */
 function refusedByMengantar(err: unknown): boolean {
   if (!ownEnvelope(err) || err.ambiguous) return false
   if (err.status !== 400 && err.status !== 422) return false
-  return !aboutIdempotency(err.code)
+  return !aboutIdempotency(err.code) && !carriesData(err.body)
 }
 
 /**

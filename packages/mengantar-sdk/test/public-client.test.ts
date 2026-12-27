@@ -74,6 +74,13 @@ describe("Mengantar Public API client (TASK-201)", () => {
     await expect(client.createOrder(body, "x".repeat(51))).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_INVALID" })
   })
 
+  it("an empty `code` does not hide `errorCode`", async () => {
+    const { client } = fake([{ status: 409, json: { success: false, code: "", errorCode: "IDEMPOTENCY_REQUEST_IN_PROGRESS" } }, { status: 400, json: { success: false, code: "", errorCode: "" } }])
+    const body = { courier: "JT" as const, pickup: { type: "scheduledPickup" as const, address_id: "a1", time_id: "t1", volume: "volumeMotor" as const }, orders: [{ goodsValue: 100000 }] }
+    await expect(client.createOrder(body, "gx:t1:3333333:1")).rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_REQUEST_IN_PROGRESS" })
+    await expect(client.createOrder(body, "gx:t1:4444444:1")).rejects.toMatchObject({ status: 400, code: null })
+  })
+
   it("GET /order history read-back; invoices with balance and unknown types; pay-unpaid; delete", async () => {
     const { calls, client } = fake([{ json: ORDER_HISTORY }, { json: INVOICES }, { json: PAY_UNPAID }, { json: { success: true, deletedCount: 0, deletedOrderIds: [] } }])
     const o = await client.getOrder({ orderId: "MGT-0001" })

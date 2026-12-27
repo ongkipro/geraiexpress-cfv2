@@ -40,6 +40,10 @@ const DOUBTFUL: Array<[string, () => Response]> = [
   ["a 499 in Mengantar's envelope", () => Response.json({ success: false, message: "Client Closed Request" }, { status: 499 })],
   ["a 422 about the idempotency key", () => Response.json({ success: false, code: "IDEMPOTENCY_KEY_REUSED", message: "key reused" }, { status: 422 })],
   ["a 409 about the idempotency key", () => Response.json({ success: false, code: "IDEMPOTENCY_CONFLICT", message: "conflict" }, { status: 409 })],
+  // TASK-837 Z5: an envelope that still carries `data`, a key code on a 2xx, and one behind an empty `code`.
+  ["a 400 envelope that carries data", () => Response.json({ success: false, message: "Error in orders", data: [{ ORDER_ID: "MGT-00000000" }] }, { status: 400 })],
+  ["a 2xx that says `success: false` with an idempotency code", () => Response.json({ success: false, code: "IDEMPOTENCY_REQUEST_IN_PROGRESS", message: "in progress", data: [] })],
+  ["a 409 whose idempotency code sits in errorCode behind an empty code", () => Response.json({ success: false, code: "", errorCode: "IDEMPOTENCY_REQUEST_IN_PROGRESS", message: "in progress" }, { status: 409 })],
 ]
 
 describe("the answer to a first create", () => {

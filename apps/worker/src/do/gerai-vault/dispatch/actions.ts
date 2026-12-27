@@ -12,7 +12,7 @@ import { isSenderMasked, maskPhone, type MaskPreset } from "@gx/domain/masking"
 import { readShipment, setDispatchStatus, type ShipmentRow } from "../status"
 import type { VaultHost } from "../core/host"
 import { accessRefusal, keyRefusal } from "../core/refusals"
-import { aboutIdempotency, findIssued, ownEnvelope, resendCreate, unknownCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
+import { aboutIdempotency, answerCode, carriesData, findIssued, ownEnvelope, resendCreate, unknownCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
 import type { IssueResult } from "../types"
 import { pickupOutlet, dropshipperFor } from "./pickup"
 
@@ -151,7 +151,8 @@ async function dispatchOwned(
       else if (res.success && !item && !isClosedDestination(res)) outcome = { kind: "ambiguous", reason: "HTTP_200 success=true data=0" }
       // `success: false` with an order in the same answer contradicts itself. The order is neither dropped (a failed
       // INV would get a new key) nor issued from this answer: the read-back records what Mengantar lists.
-      else if (!res.success && item) outcome = { kind: "ambiguous", reason: `HTTP_200 success=false data=${res.data.length}` }
+      // The same for a 2xx `success: false` about the idempotency key: an earlier request under this key exists.
+      else if (!res.success && (item || aboutIdempotency(answerCode(res)))) outcome = { kind: "ambiguous", reason: `${answerCode(res) ?? ""} HTTP_200 success=false data=${res.data.length}`.trim() }
       else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(refusalText({ message: typeof res.message === "string" ? res.message : "", body: res }), { ...ship, closed: isClosedDestination(res) }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
       else outcome = outcomeOf(item, res.batch_id ?? null, res.batch ?? null, cod)
     } catch (err) {
@@ -163,11 +164,12 @@ async function dispatchOwned(
       // Only a 4xx in Mengantar's own envelope (`ownEnvelope`) is a refusal. Anything else may hide a created order,
       // and a failed INV would get a new key: no status, an error of our own after the request left, an empty body,
       // a page or the JSON of a gateway (whatever its status), a 408 or 499 (the request was cut, not judged), and
-      // every `IDEMPOTENCY_*` code (an earlier request under this key exists, running or done).
+      // every `IDEMPOTENCY_*` code (an earlier request under this key exists, running or done), and an envelope that
+      // still carries `data` (it may name the order).
       const text = refusalText(err as { message?: string; body?: unknown })
       const access = accessRefusal(err)
       const read = err instanceof MengantarError && err.kind === "http"
-      const refusedByAnswer = ownEnvelope(err) && typeof e.status === "number" && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 499 && !aboutIdempotency(e.code)
+      const refusedByAnswer = ownEnvelope(err) && typeof e.status === "number" && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 499 && !aboutIdempotency(e.code) && !carriesData((err as { body?: unknown }).body)
       if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed) outcome = { kind: "ambiguous", reason: detail }
       else if (pos) {
         posBlock = pos
