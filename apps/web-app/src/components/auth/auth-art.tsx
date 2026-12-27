@@ -279,7 +279,7 @@ export function DaftarArt({ step, name = "", slug = "", contact = false, email =
 /** Phones have no room for the scene: the page itself stands under the awning, and on Daftar it is painted step by step. */
 export function AwningEdge({ painted = 1 }: { painted?: number }) {
   return (
-    <div aria-hidden data-awning={painted} className="relative z-10 flex h-4 shrink-0 min-[960px]:hidden">
+    <div aria-hidden data-awning={painted} className="relative z-10 hidden h-4 shrink-0 sm:max-[959px]:flex">
       {Array.from({ length: 12 }, (_, i) => (
         <span
           key={i}
@@ -297,7 +297,7 @@ export function DoorStrip({ open, refused = false }: MasukScene) {
   // Cropped at the chest: the shutter starts at the lower edge of the strip.
   const lift = refused ? 0.42 : [0.4, 0.62, 0.93, 1][open]!
   return (
-    <svg data-auth-strip data-open={open} aria-hidden viewBox="-70 166 780 236" preserveAspectRatio="xMidYMid slice" className="-mt-4 hidden h-[88px] w-full shrink-0 sm:h-[180px] max-[959px]:[@media(min-height:730px)]:block" style={{ background: DAY[part].sky }}>
+    <svg data-auth-strip data-open={open} aria-hidden viewBox="-70 166 780 236" preserveAspectRatio="xMidYMid slice" className="-mt-4 hidden h-[88px] w-full shrink-0 sm:h-[180px] sm:max-[959px]:[@media(min-height:730px)]:block" style={{ background: DAY[part].sky }}>
       <clipPath id={id}><path d="M72 136h496v410H72z" /></clipPath>
       <path d="M40 96h560v532H40z" fill="#fff" />
       <Interior />
@@ -322,7 +322,7 @@ export function DaftarStrip({ step, name = "", slug = "", contact = false, place
       aria-hidden
       viewBox="-140 16 920 148"
       preserveAspectRatio="xMidYMid slice"
-      className="-mt-4 hidden h-[92px] w-full shrink-0 bg-brand-tint sm:h-[144px] max-[959px]:[@media(min-height:890px)]:block"
+      className="-mt-4 hidden h-[92px] w-full shrink-0 bg-brand-tint sm:h-[144px] sm:max-[959px]:[@media(min-height:890px)]:block"
       style={{
         backgroundImage: "linear-gradient(rgb(46 71 186/.07) 1px, transparent 1px), linear-gradient(90deg, rgb(46 71 186/.07) 1px, transparent 1px)",
         backgroundSize: "24px 24px",

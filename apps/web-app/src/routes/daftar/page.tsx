@@ -405,7 +405,7 @@ export function DaftarPage() {
             />
             {fieldErrors.streetAddress ? <FieldError>{fieldErrors.streetAddress}</FieldError> : null}
           </Field>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 items-end gap-3 sm:gap-4">
             <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={(v) => { setPicName(v); clearErr("picName") }} error={fieldErrors.picName} required maxLength={80} />
             <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); clearErr("picPhone"); setPicPhoneEdited(true); setConsent(false) }} error={fieldErrors.picPhone} required />
           </div>

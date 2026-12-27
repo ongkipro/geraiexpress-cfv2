@@ -74,7 +74,7 @@ async function stage(page: Page, what: string, kind: "masuk" | "daftar" | "owner
 /** DEC-326: the title keeps its place between pages, steps and error states. */
 const titleTop = async (page: Page) => Math.round((await page.locator("[data-auth-card] h1").boundingBox())!.y)
 
-test("DEC-333: the form stands in the middle of the height that is left, on every device height", async ({ page }, info) => {
+test("DEC-333, DEC-335: the form stands in the middle of the height that is left; on phones it starts at the top", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "the viewports are set inside this test")
   // Space above the form and below it, between the last visible header part (bar, awning, or strip) and the footer band.
   const gaps = () =>
@@ -116,7 +116,14 @@ test("DEC-333: the form stands in the middle of the height that is left, on ever
       seen.push(`${path} ${size.width}x${size.height} ${JSON.stringify(g)}`)
       // Never against the top while room is left below: the two gaps differ by at most an eighth of the height,
       // for Masuk, Daftar, and the console across all non-360 sizes.
-      if (g.below > 24 && size.height >= 720) expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
+      const phoneApp = size.width < 640 && !path.startsWith("http")
+      if (phoneApp) {
+        // DEC-335: on phones (< 640 px) the app forms start at the top of the white sheet, at most 40 px under the
+        // canopy, so the fields stay above the keyboard and the title does not move between steps.
+        expect.soft(g.above, seen.at(-1)).toBeLessThanOrEqual(40)
+      } else if (g.below > 24 && size.height >= 720) {
+        expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
+      }
       expect.soft(g.above, seen.at(-1)).toBeGreaterThanOrEqual(0)
       // Where the page fitted before (and now also 1280x720), it fits with zero scroll.
       if (size.height >= 720) expect.soft(g.scroll, seen.at(-1)).toBe(0)

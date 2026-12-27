@@ -211,6 +211,9 @@ From three audits of the day (features, worker structure, supporting systems).
   twice on 2026-12-27 one host answered `/healthz` in over 1,000 ms on that first call, so the script ended red on a
   live release. Done when: a slow first answer is asked once more before it counts as a failure, and a second slow
   answer still fails.
+- **Masuk on a tall phone (R1) — OPEN:** since DEC-335 the white sheet of `/masuk` and `/masuk/kode` is empty under the
+  buttons at 390x844 and taller; the owner accepted it for staging on 2026-12-27. Done when: the owner has a proposal for
+  that space (or says it stays), without moving the form from the top.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.

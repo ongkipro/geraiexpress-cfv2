@@ -165,5 +165,9 @@ inner scroll (including a 65 px Turnstile challenge and one field error), Masuk 
 pages and error states, and each Daftar step keeps its `h1` steady within the step while typing or toggling `Ubah`.
 C4: `<DaftarStrip>` is an inline SVG built from `DaftarArt` shapes (no external image, no duplicate `data-auth-preview`
 or `data-auth-slug` attributes, `aria-hidden`), shown only when height ≥ 890 px below 960 px.
+C5 (DEC-335, owner 2026-12-27): below 640 px the column is a canopy (`[data-auth-bar]`: navy on Masuk, tinted grid on
+Daftar) over a white sheet with a 24 px top radius; the form starts at the top of the sheet (C3 does not apply there),
+the strips and the awning edge show only from 640 to 959 px, the foot band is white, and `WizardBar` is a rail of three
+segments. Note: `docs/visual/concepts/mobile-auth-2026-12-27.md`.
 
 
