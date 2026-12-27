@@ -653,18 +653,19 @@ describe("Paket Massal", () => {
     const t = await checkoutGerai("massaltakjadi2")
     const id = await mixedBatch(t)
     expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
-    // The answer is lost and the same request is refused: not believed while the first send may still be running.
-    mockFaults.order = "timeout_then_refused"
+    // The answer and the first read-back are lost: the row is unknown, its order exists at Mengantar.
+    mockFaults.order = "timeout_after_create"
+    mockFaults.readBack = "timeout"
     await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null }))
     const before = await told(t.cookie, id)
     expect(before.rows[0]).toMatchObject({ dispatch_state: "reconciliation_needed", cause: "unknown" })
     expect(before.summary).toMatchObject({ issued: 2, unknown: 1 })
     const slug = before.rows[0]!.shipment_slug!
-    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE dispatch_journal SET created_at = created_at - 660000, updated_at = updated_at - 660000 WHERE slug = ?", slug))
-    mockFaults.order = "validation_error"
+    // Deleted in Seller Web meanwhile: the resend replays it, and the read by its number says it is deleted.
+    for (const o of mockCreated.values()) if (o.destinationMark === slug.toUpperCase()) o.isDeleted = true
     expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(200)
     const v = await told(t.cookie, id)
-    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("Mengantar tidak membuat kiriman ini") })
+    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("sudah dihapus di Mengantar") })
     expect(v.summary).toMatchObject({ issued: 2, not_sent: 1, unknown: 0 })
   })
 

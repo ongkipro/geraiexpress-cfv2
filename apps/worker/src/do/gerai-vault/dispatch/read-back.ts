@@ -46,19 +46,21 @@ export type Found = { item: OrderItem; batchId: string | null; batchCode: string
 
 /**
  * The order an issue created, read back by what `GET /order` searches: the receiver name of the request (the INV
- * travels as `destinationMark`, which the search does not cover), on the WIB days since the attempt, matched by INV.
+ * travels as `destinationMark`, which the search does not cover), on the WIB days around the attempt, matched by INV.
+ * `null` = the whole list was read and the order is not in it; a list not read to its end throws.
  */
 export async function findIssued(client: ReturnType<typeof publicClient>, slug: string, journal: { created_at: number; request_json: string | null } | undefined, recipientJson: string | null, now: number): Promise<OrderItem | null> {
   const fromRequest = journal?.request_json ? (JSON.parse(journal.request_json) as { orders?: Array<{ customerName?: unknown }> }).orders?.[0]?.customerName : undefined
   const fromRow = recipientJson ? (JSON.parse(recipientJson) as { name?: unknown }).name : undefined
   const name = typeof fromRequest === "string" ? fromRequest : typeof fromRow === "string" ? fromRow : ""
   // Mengantar counts `dateRange` in whole WIB days. The order of an attempt is created within its key's 24 hours, so
-  // the search ends 48 h after the attempt however old the INV is.
+  // the search ends 48 h after the attempt however old the INV is; it starts a day early, for a create around WIB
+  // midnight whose day at Mengantar is the earlier one.
   const from = journal?.created_at ?? now - 2 * 86_400_000
-  const dateRange = { startDate: wibDay(from), endDate: wibDay(Math.min(now, from + 48 * HOUR)) }
+  const dateRange = { startDate: wibDay(from - 24 * HOUR), endDate: wibDay(Math.min(now, from + 48 * HOUR)) }
   let cursor: string | null = null
-  // lazy: five pages of 100 orders to one receiver since the attempt; past that the order reads as not found and the
-  // same-key resend below settles it while the key lives.
+  // lazy: five pages of 100 orders to one receiver since the attempt. With more left the search has no answer (it
+  // throws, like a read that failed): "not found" is said only by a list read to its end. Upgrade: a longer walk.
   for (let page = 0; page < 5; page++) {
     const list = await client.listOrders({ keyword: name.trim() || undefined, dateRange, size: 100, cursor })
     // An order listed as deleted is not the order of this INV any more (the list normally drops it).
@@ -67,7 +69,7 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
     if (!list.nextCursor) return null
     cursor = list.nextCursor
   }
-  return null
+  throw new Error("order search not read to its end")
 }
 
 /**
@@ -88,9 +90,9 @@ function refusedByMengantar(err: unknown): boolean {
  * - an order that exists now (a first create, or the order a replay names, read by its number): recorded;
  * - `deleted`: the read by the order number lists that order with `isDeleted: true`. A replay is a copy of the first
  *   answer (docs "Create order", idempotency key), so an order deleted since still replays its old AWB;
- * - `refused`: Mengantar itself refused this very request (`refusedByMengantar`). Not yet proof that no order exists:
- *   the docs do not say that the key is looked up before the body is validated, so the caller frees the INV only
- *   after the checks of `reconcileNow`;
+ * - `refused`: Mengantar itself refused this very request (`refusedByMengantar`). No proof that no order exists:
+ *   the docs do not say that the key is looked up before the body is validated. The caller frees nothing on it and
+ *   only searches once more for the order;
  * - `pending`: everything else. A 2xx without an order (whatever it says), an answer that is not Mengantar's JSON, an
  *   order the read does not list (yet), a read without an answer, a first request Mengantar cannot vouch for
  *   (`IDEMPOTENCY_REQUEST_UNRESOLVED`, a replayed 5xx: it may have created the order), or any other error. Nothing

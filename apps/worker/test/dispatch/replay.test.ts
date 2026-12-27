@@ -204,9 +204,9 @@ describe("a replayed create answer is read back before it counts", () => {
   })
 })
 
-// DEC-337, the resend: an INV goes back to draft only on a refusal that is Mengantar's own (a 400/422 with its JSON
-// error envelope), once no send of the key is still unanswered, and a read made after the refusal lists no order.
-describe("a refused resend frees the INV only on Mengantar's own refusal", () => {
+// DEC-337, the resend: no refusal of it returns an INV to draft. The docs do not say that Mengantar looks the key up
+// before it validates the body, so a refused resend can stand next to an order the first send created.
+describe("a refused resend never frees the INV", () => {
   const MIN = 60_000
   const age = (t: T, slug: string, ms: number) => sql(t, "UPDATE dispatch_journal SET created_at = created_at - ?1, updated_at = updated_at - ?1 WHERE slug = ?2", ms, slug)
   const isCreate = (url: URL, init: RequestInit | undefined) => url.pathname.endsWith("/order") && init?.method === "POST"
@@ -247,45 +247,46 @@ describe("a refused resend frees the INV only on Mengantar's own refusal", () =>
     expect(mockSeller.createCalls).toBe(1)
   })
 
-  it("Mengantar's own refusal frees it only after the send has settled and a later read still lists nothing", { timeout: 30_000 }, async () => {
-    const t = await checkoutGerai("resendtolak")
+  it.each([["minutes", 11 * MIN], ["hours", 5 * 60 * MIN]])("Mengantar's own refusal of a resend never frees the INV, %s after the create: it is read once more and stays unknown", { timeout: 30_000 }, async (label, old) => {
+    const t = await checkoutGerai(`resendtolak${label}`)
     const slug = await readyInv(t)
     mockFaults.order = "timeout_before_create"
     mockFaults.readBack = "timeout"
     expect((await dispatch(t, slug)).status).toBe(503)
+    await age(t, slug, old)
     let reads = 0
     untap = await tapPublicApi(t.vault, (url, init, forward) => {
       if (url.searchParams.has("keyword")) reads++
       return isCreate(url, init) ? refusal() : forward()
     })
-    // The first send may still be running at Mengantar: refused now proves nothing yet.
-    expect((await dispatch(t, slug)).status).toBe(503)
-    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
-    await age(t, slug, 11 * MIN)
-    reads = 0
     const r = await dispatch(t, slug)
-    expect(r.status).toBe(200)
+    expect(r.status).toBe(503)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
     // One read before the resend, one after its refusal.
     expect(reads).toBe(2)
-    expect(await ship(t, slug)).toEqual({ dispatch_state: "draft", awb_number: null })
-    expect(await creates(t, slug)).toEqual([{ state: "failed" }])
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
     expect(mockSeller.createCalls).toBe(0)
   })
 
-  it("a resend left without an answer restarts the wait: a refusal right after it frees nothing", { timeout: 30_000 }, async () => {
-    const t = await checkoutGerai("resendulang")
-    const slug = await readyInv(t)
-    mockFaults.order = "timeout_before_create"
-    mockFaults.readBack = "timeout"
+  it("a search that ends with more pages left is no answer: nothing is sent and nothing is concluded", { timeout: 30_000 }, async () => {
+    const { t, slug, order } = await hidden("resendpotong")
+    let sent = 0
+    let pages = 0
+    untap = await tapPublicApi(t.vault, (url, init, forward) => {
+      if (isCreate(url, init)) sent++
+      if (!url.searchParams.has("keyword")) return forward()
+      pages++
+      return Response.json({ success: true, data: [], nextCursor: `halaman-${pages}` })
+    })
     expect((await dispatch(t, slug)).status).toBe(503)
-    await age(t, slug, 11 * MIN)
-    // This resend may be creating the order when it is lost.
-    mockFaults.order = "timeout_before_create"
-    expect((await dispatch(t, slug)).status).toBe(503)
-    untap = await tapPublicApi(t.vault, (url, init, forward) => (isCreate(url, init) ? refusal() : forward()))
-    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(pages).toBe(5)
+    expect(sent).toBe(0)
     expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
-    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
+    await untap()
+    untap = null
+    expect((await dispatch(t, slug)).status).toBe(200)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
   })
 
   it("a refusal next to an order the later read lists records that order, never a draft", { timeout: 30_000 }, async () => {

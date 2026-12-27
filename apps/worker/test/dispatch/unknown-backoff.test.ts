@@ -120,14 +120,15 @@ describe("the alarm backs off an unknown issue", () => {
     expect(seen.reads).toBe(2)
   })
 
-  it("the search by receiver name ends 48 h after the create, however old the INV is", { timeout: 30_000 }, async () => {
+  it("the search by receiver name runs from the day before the create to 48 h after it, however old the INV is", { timeout: 30_000 }, async () => {
     const t = await checkoutGerai("mundurjendela")
     const slug = await unknown(t)
     const seen = await watch(t)
     const at = Date.now() - 9 * 24 * HOUR
     await tried(t, slug, at)
     expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(503)
-    expect(seen.ranges).toEqual([{ startDate: wibDay(at), endDate: wibDay(at + 48 * HOUR) }])
+    // From the WIB day before the create (its day at Mengantar may be the earlier one around midnight).
+    expect(seen.ranges).toEqual([{ startDate: wibDay(at - 24 * HOUR), endDate: wibDay(at + 48 * HOUR) }])
     // A young one is searched up to today.
     await tried(t, slug, Date.now() - HOUR)
     await post(`/shipments/${slug}/reconcile`, t.cookie, {})
