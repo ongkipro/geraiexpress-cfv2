@@ -248,3 +248,24 @@ Mengantar stores what Mengantar gives, also above the ceiling, on purpose (DEC-2
 closed. Three P3, all taken: the limit of Z3 covers every `Batas Khusus` that changes only the minimum, not only a lower
 one; the test of a save in between reads the newest audit row by commit order, not by clock; the test of gerai discounts
 left alone now saves a ceiling below and a minimum above running rules. No further round.
+
+## 16. Money and dispatch against the Mengantar docs (`099a25f0..2cd62cea`, TASK-836, DEC-337): CHANGES_REQUIRED, answered
+
+Reviewer: another model family than the implementer (Gemini family through the agy CLI), read only, 2026-12-27. Held:
+every keyed caller of the public client handles a refused redirect without a loop or a leak; a restarted history walk
+carries its progress over later runs; the mirror and COD writes stay idempotent. Findings:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| R1 | P1 | A replayed order that `GET /order` did not list (a read that lags) sent the INV back to draft: a live, charged order without a recorded AWB, and the next issue would make a second one | Fixed in `99a84daa`, as a fail-safe: an unknown issue returns to draft only when the read by the order number lists the order with `isDeleted: true`, or when the resend itself is refused with a 400/422 or answers without an order. Not listed, no answer, an unresolved key, a replayed 5xx and an attempt older than the key (the former 23-hour fallback) all keep `reconciliation_needed`. The SDK parses `isDeleted` (literal `true` only); `getOrder` never returns a deleted order, so every other reader sees it as not listed. The mock answers a deleted order as the sandbox did. Eight tests red before, two mutations red |
+| R2 | P2 | `pay-unpaid` took the nothing-to-pay text as a paid batch also under another code or on a 5xx | Fixed in `4ee17d03`: 4xx only, by code or by a message without a code; the low-balance text likewise. `INSUFFICIENT_BALANCE` stays a low balance (spec 09 §5.4 item 10) |
+| R3 | P2 | An issue that read back as not created answered ok without a resi: a held Paket Massal row with no reason, and a Kasir panel that said the outcome was still being checked | Fixed in `df28f078` and `af4b438e`: the row fails with the reason, the cause message of the draft is the stored reason, Kasir says the resi was not issued. `/api/v1` `/issue` and MCP keep the documented 200 with `state: "draft"` and `cause: "not_issued"`; no contract change |
+| R4 | P3 | After a restart that failed midway, a four-page history was capped for one more run by a stale place to continue | Fixed in `e8ad606e`; the restart flag is cleared in the same transaction as that place |
+| R5 | P3 | The test of a live replay passed without the fix; the API tap of the tests threw on a `Request` | Fixed in `4c61c662`: the listed order carries another AWB than the replay; the tap takes a `Request` |
+| R6 | P3 | Spec 09 §5 said every call goes through the redacting transport and that all gateway categories are history-only; §3 said the message is matched only without a code | Fixed in `65d59ceb` (the unkeyed estimate read follows no redirect) and in the spec: the sentence names keyed calls, `ORIGIN GATEWAY` is named as mapped, §3 matches the code |
+
+Not taken from the reviewer's R1 proposal: an operator release of an INV that stays unknown, and a release on a
+synced refund row. Both are new behaviour and an owner decision (`TASKS.md`, TASK-836). Until then such an INV stays in
+`Perlu Tindakan` and can be neither issued nor cancelled.
+Sandbox reads of 2026-12-27 behind R1 and R2 are sandbox evidence only; what production answers is an open question
+(spec 09 §5.4 items 3, 9 and 10). The verification round of these answers is open.

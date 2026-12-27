@@ -224,14 +224,22 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
   export of 2026-12-26.
-- **TASK-836 (recheck of money and dispatch code against the Mengantar docs, R3; DEC-337) — BUILT, REVIEW REQUIRED:**
-  four findings of the read-only recheck of 2026-12-27 fixed on `task-1227-recheck-r3`, each with a test written first
-  and one mutation check: a refused `/invoices` history cursor no longer stalls the finance sync; a replayed create
-  answer is read back by order number before an issue is recorded; `pay-unpaid` reads `NO_UNPAID_ORDERS` by code; the
-  public transport follows no redirect, and a 3xx to a write is an unknown outcome. Not changed: middle-mile status
-  categories (the docs do not tell the forward leg from the return leg). Spec 09 §5 lists the endpoints the product
-  calls, the documented ones it does not, and the open questions for Mengantar. **Open:** the independent review an
-  R3 change needs (`docs/WORKFLOW.md` §6); the open questions of spec 09 §5.4 need an answer from Mengantar.
+- **TASK-836 (recheck of money and dispatch code against the Mengantar docs, R3; DEC-337) — BUILT, REVIEWED
+  (CHANGES_REQUIRED), ANSWERED, VERIFICATION OPEN:** four findings of the read-only recheck of 2026-12-27 fixed on
+  `task-1227-recheck-r3`, each with a test written first and one mutation check: a refused `/invoices` history cursor
+  no longer stalls the finance sync; a replayed create answer is read back by order number before an issue is
+  recorded; `pay-unpaid` reads `NO_UNPAID_ORDERS` by code; the public transport follows no redirect, and a 3xx to a
+  write is an unknown outcome. Not changed: middle-mile status categories (the docs do not tell the forward leg from
+  the return leg). Spec 09 §5 lists the endpoints the product calls, the documented ones it does not, and the open
+  questions for Mengantar. The independent review found six points, all answered
+  (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §16): an unknown issue returns to draft only on Mengantar's word that
+  no order exists (`isDeleted: true` on the read by order number, or a refused resend); nothing-to-pay only from a
+  4xx; a not-created issue is a failed Paket Massal row and says why at the counter. **Open:** (1) the verification
+  round of those answers; (2) an INV that stays `reconciliation_needed` for good (no read lists its order and the key
+  is older than 24 hours, or the key is unresolved) has no way out: it cannot be issued or cancelled, and the poll
+  reads it every minute. It needs an operator-confirmed release with an audit row, which is an owner decision;
+  (3) the Kasir panel for a not-issued answer has no browser proof yet; (4) the open questions of spec 09 §5.4 need
+  an answer from Mengantar, items 9 and 10 first (sandbox evidence only).
 - **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
   names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
   outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at

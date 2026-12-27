@@ -66,7 +66,7 @@ Only a **Non-COD** order can be in this state. A COD order without a resi, also 
    - **`Gerai Admin` sees:** *"Saldo Mengantar Rp12.000 (dicek 14.05 WIB), perkiraan potongan Rp19.200. Resi mungkin menunggu saldo. Kiriman COD tetap bisa dikirim."* with `Cek Saldo` (`POST /api/app/balance/refresh`, owner only). A `403` on the read says *"Saldo belum bisa dibaca: periksa izin Check balance pada API key di Mengantar."*
    - **`Kasir` sees only:** *"Saldo pengiriman gerai sepertinya belum cukup, jadi resi mungkin menunggu saldo. Beri tahu pemilik gerai. Kiriman COD tetap bisa dikirim."* The API sends a Kasir the boolean alone (`balance_sufficient`, and `balanceSufficient` per Non-COD card of `/quotes`); balance, debit, read time and read error are owner-only keys (`AGENTS.md §3.4`).
 2. **Crash-Safe `pay-unpaid` Settlement:**
-   - Because repeat-call idempotency on an already-paid batch is treated as **non-idempotent**, `GeraiVaultDO` serializes per batch (`pay:<batch_id>`), writes a `pay_unpaid` `in_flight` journal before calling `{ courier, batch_id: mengantar_batch_object_id }`, and **always reads back `GET /order?order_id=`** per member before retrying or unlocking label printing. A 400 `PAY_UNPAID_FAILED` may follow a partial payment: every member is read back, paid ones are issued, and the rest may be paid again with a new key only after a clean read-back. Errors are read by `code` (docs "Pay unpaid", error responses); `NO_UNPAID_ORDERS` (lion, anteraja, pos, spx: nothing in the batch is unpaid) counts as an accepted payment and is read back, never as a failed one. The message is matched only for an answer without a `code` (the live low-balance 400 above, and the same nothing-to-pay text).
+   - Because repeat-call idempotency on an already-paid batch is treated as **non-idempotent**, `GeraiVaultDO` serializes per batch (`pay:<batch_id>`), writes a `pay_unpaid` `in_flight` journal before calling `{ courier, batch_id: mengantar_batch_object_id }`, and **always reads back `GET /order?order_id=`** per member before retrying or unlocking label printing. A 400 `PAY_UNPAID_FAILED` may follow a partial payment: every member is read back, paid ones are issued, and the rest may be paid again with a new key only after a clean read-back. Errors are read by `code` (docs "Pay unpaid", error responses); a 4xx `NO_UNPAID_ORDERS` (lion, anteraja, pos, spx: nothing in the batch is unpaid) counts as an accepted payment and is read back, never as a failed one. A message is matched only on a 4xx answer without a `code` (the live low-balance 400 above, and the same nothing-to-pay text): another `code`, or a 5xx, with the same words is neither. `INSUFFICIENT_BALANCE` is always a low balance, also where it came back for a batch with nothing unpaid (§5.4 item 10).
    - **Paid evidence is kept:** the batch is paid as one, so a read-back (click, timer, poll or cancel) that shows `isPaid: true` or an AWB on any Non-COD INV of it marks every open `pay_unpaid` attempt as accepted. From then on the batch is only read back, also when a later view lags or that INV is cancelled; the way out for an INV whose AWB never comes is `Batalkan`. When no attempt is open (paid in Mengantar's own dashboard), the read-back journals an accepted one while an INV of the batch still waits for a resi. The exception is an open attempt that Mengantar itself answered with `PAY_UNPAID_FAILED`: there one paid INV says nothing about the others. That also holds when the attempt is closed already because its read-back lagged: while that run is the last payment sent (one refused for certain does not count), a late paid INV is journaled as failed midway, not as accepted. The AWB of a COD INV proves no payment.
    - **What ends an open attempt:** click and timer share one rule (`payVerdict`). It looks at the Non-COD INVs of the batch, without those the courier refused, as this read-back shows them. While an attempt is open nothing is sent; two rules decide: a batch Mengantar may have been paid for is not paid again, and no unpaid INV waits for ever after a clean read-back. Where both cannot hold the first wins, and `Batalkan` stays open.
 
@@ -140,7 +140,12 @@ One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause fo
 
 Checked against Public API docs v2.3.2 and Partner docs v2.2.0 (re-read 2026-12-27) and against the code
 (`packages/mengantar-sdk`, `apps/worker/src`). The partner docs are private: this section cites them by section name
-only. Every call goes through the redacting transport; the raw upstream URL is never logged or returned.
+only. Every call that carries a seller key goes through the redacting transport; the raw upstream URL is never logged
+or returned. The one call without a key (`allEstimatePublic`, §5.1) is a plain fetch that follows no redirect either.
+
+Evidence marked **sandbox** below was read on the Mengantar sandbox on 2026-12-27 (four orders, two couriers, through
+`scripts/mengantar-sandbox/resi-check.mjs`). It says how the sandbox answered that day and nothing certain about
+production.
 
 ### 5.1 Endpoints the product calls
 
@@ -181,20 +186,40 @@ only. Every call goes through the redacting transport; the raw upstream URL is n
 
 ### 5.3 Rules fixed in the 2026-12-27 recheck
 
-- **A replayed create answer is read back (dispatch).** A replay is a copy of the first answer; an order deleted since
-  still replays its old order number and AWB, and the key is not released (docs "Create order", idempotency key).
-  When the resend of an unknown issue comes back as a replay that names an order, the vault reads that order by its
-  number: listed → recorded from what Mengantar lists now; not listed → not issued, the INV returns to `draft` and the
-  next issue uses a new key; no answer → stays `reconciliation_needed`. A first answer that is itself a replay is never
-  recorded; it goes to the same read-back.
+- **An unknown issue is freed only on Mengantar's word that no order exists (dispatch, fail-safe).** A replay is a
+  copy of the first answer; an order deleted since still replays its old order number and AWB, and the key is not
+  released (docs "Create order", idempotency key; sandbox: the replay after a delete answered 200 with the old order
+  number and AWB and created nothing). A first answer that is itself a replay is never recorded; it goes to the same
+  read-back. An INV in `reconciliation_needed` returns to `draft`, where the next issue uses a new key, only when:
+  1. the resend names an order and the read by that order number lists it with `isDeleted: true`; or
+  2. the resend itself is refused with a 400 or 422 (not `IDEMPOTENCY_KEY_REUSED`), or answers without any order:
+     Mengantar ran this request and created nothing under the key.
+
+  An order number already on the INV that reads back `isDeleted: true` also ends the wait, but that INV keeps its
+  order number and can only be cancelled (`REFUSED_ORDER_OPEN`), never issued again. Everything else stays
+  `reconciliation_needed` and is read again by the poll: an order the read does not list, a read without an answer,
+  `IDEMPOTENCY_REQUEST_IN_PROGRESS`, `IDEMPOTENCY_REQUEST_UNRESOLVED` or a replayed 5xx (the docs say the last two may
+  have created the order), any other error, and an attempt older than the key's 24 hours (no resend is possible, so nothing
+  more can be asked). Such an INV stays in `Perlu Tindakan` with its bell and cannot be cancelled or issued; there is no
+  operator release yet (`TASKS.md`, TASK-836).
+- **`isDeleted` is read strictly, everywhere (SDK).** Only the literal `true` counts. `getOrder` never returns an
+  order marked deleted, so every reader that takes an order as proof it exists (status poll, Cek Resi, manual sync,
+  proof, pay read-backs, cancel read-back, restore) sees a deleted order as not listed, as the docs describe it;
+  `readOrder` returns it for the two readers above that must tell "deleted" from "not listed". The search by receiver
+  name skips an order marked deleted.
+- **An issue that read back as not created says so.** The INV's `dispatch_error` and its `cause_message`
+  (`cause: not_issued`) name the reason; a Paket Massal row fails with it instead of counting as held; `/api/v1`
+  `/issue` and MCP answer the documented 200 with `state: "draft"`, `awb: null` and that cause.
 - **No redirect is followed (SDK).** The seller key is in the URL path, so the public transport sends
   `redirect: "manual"` and never reads the body or `Location` of a 3xx. Answered to a `GET` it is a plain refusal
   (`REDIRECT`); answered to `POST`/`PUT`/`DELETE` it is an unknown outcome (`REDIRECT_AFTER_WRITE`, `ambiguous`), so
   create, pay, cancel, ticket and return calls read back instead of reporting a definite failure.
-- **`pay-unpaid` "nothing to pay" by code** (§3 item 2).
-- **A refused history cursor restarts the history** (§4 item 2).
+- **`pay-unpaid` "nothing to pay" by code, on a 4xx only** (§3 item 2).
+- **A refused history cursor restarts the history** (§4 item 2). A restarted walk that reaches the last page leaves
+  no older place to continue; the restart flag is cleared in the same transaction as that place.
 - **Not changed: middle-mile status categories.** `OUTGOING`, `INCOMING`, `ON TRANSIT`, `IN WAREHOUSE`, `ON PROCESS`
-  and the gateway categories stay history-only (`mapMengantarCategory`): the docs say only that everything other than
+  and the gateway categories `GATEWAY PROCESS` and `INBOUND PROCESS` stay history-only (`mapMengantarCategory`;
+  `ORIGIN GATEWAY` is forward-leg by name and maps to `in_transit`): the docs say only that everything other than
   `DELIVERED` and `RTS` is ongoing, and do not say which of these names a courier also uses on the return leg. A parcel
   whose pickup update was missed therefore shows as waiting for pickup until a mapped category arrives (§5.4).
 
@@ -206,8 +231,9 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
    stored one stop being recognised? Today: stored between runs; a refusal restarts the history (§4).
 2. **Redirects.** Can the Public API ever answer a 3xx, and if so, is a write applied before it? Today: never
    followed; unknown for a write.
-3. **Read-after-write of `GET /order`.** Is an order listed by `order_id` as soon as its create has finished? Today a
-   replayed order that is not listed counts as deleted; a listing that lags would free an INV whose order exists.
+3. **Read-after-write of `GET /order`.** Is an order listed by `order_id` as soon as its create has finished?
+   Sandbox: listed at the first read, 1 ms after the answer, every time. Today nothing depends on it: a replayed order
+   that is not listed keeps the INV `reconciliation_needed` (§5.3).
 4. **`goodsValue: 0`.** Is a Non-COD order with `goodsValue: 0` accepted by couriers for which the docs name no
    goods-value minimum? The docs only refuse a negative value or a non-number. Today: the declared value of
    the quote is sent, and `/api/v1` accepts `0`.
@@ -221,3 +247,17 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
    as `pay-unpaid` errors have? Today: the start of the message is matched.
 8. **`pay-unpaid` message language.** Are its messages fixed, or can they follow the account language as create-order
    messages do? Today: `code` first, message as a fallback.
+9. **A deleted order on the read by order number.** The docs say a deleted order is not listed and that `isDeleted`
+   on this read is always `false` (docs "Get orders"). Sandbox: after
+   `DELETE /order`, `GET /order?order_id=` still listed the order, with `status: "active"`, its old AWB and
+   `isDeleted: true`; the list by receiver name and the read by AWB dropped it at once. Is that the same in production,
+   and will it stay? Today: both answers are handled. `isDeleted: true` on that read is the only
+   proof of a delete that frees an unknown issue; an unlisted order frees nothing there, and still ends a cancel whose
+   `DELETE` was not refused (DEC-284).
+10. **`pay-unpaid` with nothing unpaid.** The docs promise a 200 with `data: 0`. Sandbox: one courier answered 400
+    `NO_UNPAID_ORDERS`, another 400 `INSUFFICIENT_BALANCE` ("balance is not enough"). Which is right, and can
+    `INSUFFICIENT_BALANCE` mean "nothing to pay"? Today: `INSUFFICIENT_BALANCE` is a low balance, the INV stays held,
+    and the read-back of the held order adopts a resi that exists.
+11. **An unknown issue older than the key.** After 24 hours the key is forgotten, and an order that no read lists cannot
+    be told from one that was never created. Is there a read that finds an order by `destinationMark`? Today: the INV
+    stays `reconciliation_needed`.
