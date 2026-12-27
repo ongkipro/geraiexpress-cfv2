@@ -38,6 +38,15 @@ export function mountShipmentActions(r: Route): void {
     if (!r.ok) return vaultErr(r)
     return ok(r.value)
   })
+  // The owner settles an unknown issue by what Seller Web shows (TASK-836): the vault reads Mengantar before it
+  // changes anything and audits every attempt. Workspace only: not on API v1, MCP or the console.
+  r("POST", "/shipments/:slug/release", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const b = await body(c)
+    const r = await vaultFor(c.env, m.tenantId).releaseUnknownIssue(m.tenantId, { slug: slugParam(c), action: b.action, orderId: b.orderId, confirm: b.confirm, idempotencyKey: idemKey(c), actorId: c.get("session").user.id, role: m.role })
+    if (!r.ok) return issueErr(c, r)
+    return ok({ ...r.value, replayed: r.replayed })
+  })
   r("POST", "/shipments/:slug/sync", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).syncShipmentStatus(m.tenantId, slugParam(c))

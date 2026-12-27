@@ -142,6 +142,10 @@ export interface ShipmentDetail {
   cancel_refused: boolean
   /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
   return_elsewhere: boolean
+  /** A failed INV that can only be cancelled: refused by the courier, its order deleted, or released by the owner. */
+  cancel_only: boolean
+  /** An unknown issue: from when the owner may settle it by hand (epoch ms; 0 = now). Null for every other INV. */
+  release_opens_at: number | null
 }
 
 /** One proof-of-delivery link of the courier; `date` in epoch ms, null when Mengantar sent none. */

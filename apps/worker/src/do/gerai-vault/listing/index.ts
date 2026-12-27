@@ -3,6 +3,7 @@
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
 import { kendalaWhere, PAID_DRAFT } from "../exceptions"
 import { payableWhere } from "../payment"
+import { cancelOnlyWhere } from "../dispatch"
 import { RECIPIENT_AREA_SQL, RECIPIENT_NAME_SQL, SENDER_BRAND_SQL, SENDER_NAME_SQL } from "../contacts"
 import { PICKUP_FAILED_AT } from "../pickup"
 import { openDraftWhere } from "../minisite"
@@ -13,8 +14,8 @@ import { COD_MODE_LABEL, codeLabel, PAYMENT_LABEL, PAYMENT_METHOD_LABEL, STATUS_
 export const TABS = ["semua", "belum-dibayar", "draf-qr", "menunggu-saldo", "pickup", "kendala", "retur"] as const
 export type Tab = (typeof TABS)[number]
 
-/** The courier refused the order (spec 01 §3): the INV can only be cancelled, so nothing is due at the counter (`markPaid`). */
-const COURIER_REFUSED = "(s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL)"
+/** The INV can only be cancelled (`cancelOnly`: refused by the courier, deleted, or released), so nothing is due at the counter. */
+const COURIER_REFUSED = cancelOnlyWhere("s")
 
 /**
  * Each tab is one SQL predicate over `shipments s`. Abandoned counter drafts never show (they have no AWB yet); a draft

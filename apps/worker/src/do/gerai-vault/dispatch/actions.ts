@@ -4,7 +4,7 @@ import { publicClient } from "../../../mengantar/factory"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "../api-spend"
 import { MengantarError, posCodRefusal } from "@gx/mengantar-sdk"
 import { emit } from "@gx/telemetry"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, ORDER_DELETED_COPY, REFUSED_ORDER_OPEN, refusedOrderOpen, refusalText, rejectedMessage, rejectionCopy, type OrderOutcome } from "./index"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, cancelOnly, ORDER_DELETED_COPY, REFUSED_ORDER_OPEN, refusedOrderOpen, refusalText, rejectedMessage, rejectionCopy, type OrderOutcome } from "./index"
 import { causeFields, isAccessCode } from "./cause"
 import { posCodMessage } from "../../../pricing/quote/messages"
 import { claimPreset, printedIdentity, readSettings, releasePreset, type Platform } from "../masking"
@@ -108,7 +108,7 @@ async function dispatchOwned(
     const claim = host.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
       // Re-checked at journal time: the INV is still the draft bound to the quote that built this payload.
       const now2 = sql.exec<{ dispatch_state: string; quote_snapshot_id: string | null; mengantar_order_code: string | null; dispatch_error: string | null }>("SELECT dispatch_state, quote_snapshot_id, mengantar_order_code, dispatch_error FROM shipments WHERE slug = ?", slug).toArray()[0]
-      if (now2?.mengantar_order_code && ["draft", "failed"].includes(now2.dispatch_state)) return { ok: false, ...refusedOrderOpen(now2.dispatch_error) }
+      if ((now2?.mengantar_order_code && ["draft", "failed"].includes(now2.dispatch_state)) || cancelOnly(now2)) return { ok: false, ...refusedOrderOpen(now2!.dispatch_error) }
       if (!now2 || !["draft", "failed"].includes(now2.dispatch_state) || now2.quote_snapshot_id !== ready.q.id) return { ok: false, status: 409, code: "QUOTE_CHANGED", message: "Ongkir kiriman ini baru saja berubah. Periksa lagi lalu terbitkan." }
       // An API key spends its daily cap here, atomically with the journal (spec 08 §2).
       if (apiSpend && reserveApiSpend(sql, apiSpend, [{ slug, amount: spendAmount(ready.q) }], now) === "cap") return { ok: false, ...CAP_REACHED }
@@ -319,6 +319,8 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
       // seller, nor with a key replaced while waiting.
       // It stays unknown and is read back again.
       if ((await host.suspended(tenantId).catch(() => true)) || host.restricted() || !host.keyVersionCurrent(key.version)) return pending
+      // When this key was last sent: the owner's release waits for it (`releaseUnknownIssue`).
+      sql.exec("UPDATE dispatch_journal SET updated_at = ?, attempts = attempts + 1 WHERE idempotency_key = ? AND state = 'unknown'", Math.max(now, Date.now()), journal.idempotency_key)
       const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
       if (again === "pending") return pending
       if (again === "refused") {

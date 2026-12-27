@@ -69,6 +69,7 @@ import { dispatchShipment, reconcileDispatch, reconcileNow } from "./dispatch/ac
 import { NO_ADVICE, freezeQuote, setShipmentParties, shipmentDetail } from "./dispatch/checkout"
 import { payUnpaid, recoverUnpaid } from "./dispatch/pay"
 import { cancelShipment } from "./dispatch/cancel"
+import { releaseUnknownIssue, type ReleaseInput, type ReleaseResult } from "./dispatch/release"
 import { bulkCancelUnissued, bulkCreate, bulkDispatchRun, bulkMaterialize, bulkPay, bulkView } from "./bulk/actions"
 import { financeRun } from "./finance/sync"
 import { ROTATION_STALE_MS, abortKeyRotation, beginKeyRotation, completeKeyRotation, markKeyRotationUnknown, pendingKeyRotation, resolveKeyRotation, syncSellerKeyFromPartner } from "./credentials/actions"
@@ -800,6 +801,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return reconcileDispatch(this.host, tenantId, slug, now)
+  }
+
+  /** The owner settles an unknown issue by what Seller Web shows (TASK-836); every attempt is audited. Workspace only. */
+  async releaseUnknownIssue(tenantId: string, p: ReleaseInput, now: number = Date.now()): Promise<ReleaseResult> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return releaseUnknownIssue(this.host, tenantId, p, now)
   }
 
   async payUnpaid(tenantId: string, slug: string, actorId: string, now: number = Date.now(), apiSpend: ApiSpend | null = null): Promise<IssueResult> {

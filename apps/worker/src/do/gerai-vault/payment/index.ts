@@ -1,7 +1,7 @@
 // Counter payment record (DEC-220, spec 03 §1.1). The outlet collects the money itself; this only records it.
 // Every monetary event appends a `counter_receipts` row in the same transaction as the shipment projection; an
 // idempotency key makes a double tap return the first receipt.
-import { latestQuote, refusedOrderOpen } from "../dispatch"
+import { cancelOnly, cancelOnlyWhere, latestQuote, refusedOrderOpen } from "../dispatch"
 
 /** Counter payment methods the server accepts (spec 03 §1.1). */
 const PAY_METHODS = ["qris", "tunai", "transfer"] as const
@@ -31,11 +31,11 @@ const err = (status: number, code: string, message: string): { ok: false; error:
 
 /**
  * What a payment at the counter may be recorded for (alias `a`; `markPaid` enforces it, lists and batch bills use it):
- * not a cancelled INV, not one whose cancel or issue is still running or unknown, not one the courier refused for
- * good. An INV paid before its issue became unknown keeps its receipt: this only decides what is still collected.
+ * not a cancelled INV, not one whose cancel or issue is still running or unknown, not one that can only be cancelled
+ * (`cancelOnly`: refused by the courier, its order deleted, or released by the owner). An INV paid before its issue became unknown keeps its receipt: this only decides what is still collected.
  */
 export const payableWhere = (a: string) =>
-  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown','issuing_in_flight','reconciliation_needed') AND NOT (${a}.dispatch_state = 'failed' AND ${a}.mengantar_order_code IS NOT NULL))`
+  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown','issuing_in_flight','reconciliation_needed') AND NOT ${cancelOnlyWhere(a)})`
 
 function existing(sql: SqlStorage, key: string): Receipt | null {
   return (sql.exec("SELECT * FROM counter_receipts WHERE idempotency_key = ?", key).toArray()[0] as unknown as Receipt) ?? null
@@ -67,7 +67,7 @@ export function markPaid(
   if (s.counter_payment_status === "unpaid" && (s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "reconciliation_needed")) return err(409, "DISPATCH_UNRESOLVED", `Penerbitan resi INV ${p.slug.toUpperCase()} belum pasti, pembayaran belum dicatat. Tunggu pemeriksaan selesai, lalu catat pembayarannya.`)
   // The courier refused this INV for good (spec 01 §3), or its order was deleted at Mengantar: no money is taken for a
   // parcel that cannot leave under it.
-  if (s.dispatch_state === "failed" && s.mengantar_order_code) return { ok: false, error: refusedOrderOpen(s.dispatch_error) }
+  if (cancelOnly(s)) return { ok: false, error: refusedOrderOpen(s.dispatch_error) }
   // Money is never recorded for an INV that cannot be issued as priced: an unissued INV whose quote expired is re-quoted
   // first (`requote`). Once the order exists at Mengantar the quote is settled and its age no longer matters.
   if (s.counter_payment_status === "unpaid" && ["draft", "failed"].includes(s.dispatch_state)) {

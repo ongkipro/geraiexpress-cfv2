@@ -1,8 +1,9 @@
 // What the checkout RPCs of the vault do before an INV is issued: the frozen quote, the parties, Detail Kiriman.
 import { slugTaken } from "../slug"
 import { recipientOfShipment, senderOfShipment } from "../contacts"
-import { ensureDraft, latestQuote, setParties, type DispatchError } from "./index"
+import { cancelOnly, ensureDraft, latestQuote, setParties, type DispatchError } from "./index"
 import { causeFields } from "./cause"
+import { releaseOpensAt } from "./release"
 import { receiptsFor } from "../payment"
 import { returnRecord } from "../returns"
 import { courierCancel } from "../exceptions"
@@ -27,12 +28,12 @@ export async function freezeQuote(host: VaultHost, tenantId: string, snap: Froze
   return host.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" | "PAYMENT_CHANGED" } => {
     // Re-quoting is allowed only while the INV is an unpaid draft; then the draft follows the new quote, so the
     // counter amount, courier and weight can never disagree with what is dispatched.
-    const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string; counter_due_idr: number; mengantar_order_code: string | null }>("SELECT dispatch_state, counter_payment_status, counter_due_idr, mengantar_order_code FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
+    const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string; counter_due_idr: number; mengantar_order_code: string | null; dispatch_error: string | null }>("SELECT dispatch_state, counter_payment_status, counter_due_idr, mengantar_order_code, dispatch_error FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
     const paid = cur?.counter_payment_status === "paid"
     if (cur && !(requote ? ["draft", "failed"] : ["draft"]).includes(cur.dispatch_state)) return { ok: false, refused: "SHIPMENT_LOCKED" }
     if (paid && !requote) return { ok: false, refused: "SHIPMENT_LOCKED" }
-    // The courier refused the order that exists at Mengantar: this INV can only be cancelled (spec 01 §3).
-    if (cur?.dispatch_state === "failed" && cur.mengantar_order_code) return { ok: false, refused: "SHIPMENT_LOCKED" }
+    // The courier refused the order that exists at Mengantar, or the owner released it: cancel only (spec 01 §3).
+    if (cancelOnly(cur)) return { ok: false, refused: "SHIPMENT_LOCKED" }
     // A draft whose amount an API key already reserved (Paket Massal via `/api/v1`) keeps that frozen quote.
     if (cur && sql.exec("SELECT 1 FROM api_key_spend WHERE slug = ?", snap.shipment_slug).toArray().length) return { ok: false, refused: "SHIPMENT_LOCKED" }
     // A dispatch that already read this draft's quote (awaiting key/pickup) owns it until it journals or gives up.
@@ -107,6 +108,8 @@ export async function shipmentDetail(host: VaultHost, tenantId: string, slug: st
       ...causeFields(sql, slug),
       ...courierCancel(sql, slug),
       return_elsewhere: returnElsewhere(s0),
+      cancel_only: cancelOnly(s0),
+      release_opens_at: releaseOpensAt(sql, slug),
       events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
     },
   }
