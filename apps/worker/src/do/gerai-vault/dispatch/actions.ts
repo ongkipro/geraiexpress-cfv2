@@ -12,7 +12,7 @@ import { isSenderMasked, maskPhone, type MaskPreset } from "@gx/domain/masking"
 import { readShipment, setDispatchStatus, type ShipmentRow } from "../status"
 import type { VaultHost } from "../core/host"
 import { accessRefusal, keyRefusal } from "../core/refusals"
-import { aboutIdempotency, findIssued, ownEnvelope, resendCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
+import { aboutIdempotency, findIssued, ownEnvelope, resendCreate, unknownCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
 import type { IssueResult } from "../types"
 import { pickupOutlet, dropshipperFor } from "./pickup"
 
@@ -290,9 +290,7 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
   if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
   const q = latestQuote(sql, slug)
   const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
-  const journal = sql
-    .exec<{ idempotency_key: string; created_at: number; request_json: string | null }>("SELECT idempotency_key, created_at, request_json FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug)
-    .toArray()[0]
+  const journal = unknownCreate(sql, slug, !!cur.mengantar_order_code)
   const client = publicClient(host.env, key.key, tenantId)
   let found: Found | null = null
   // Mengantar's own word that the order of this INV is deleted (see above). Without it the INV is never freed.

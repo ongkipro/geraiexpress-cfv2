@@ -24,6 +24,20 @@ export const RESEND_UNTIL_MS = 23 * HOUR
 export const unknownIssueWait = (ageMs: number, hasOrderNumber: boolean): number | null => (ageMs < HOUR ? 60_000 : hasOrderNumber || ageMs < RESEND_UNTIL_MS ? HOUR : null)
 
 /**
+ * Which create attempt an unknown INV is read back from: `state = 'unknown'`, the newest by insertion (`rowid`).
+ * Never by `created_at`: two Workers' clocks can order an older, settled attempt after the open one, and its deleted
+ * order would then free the INV while the order of the open attempt lives. An INV that keeps an order number has no
+ * unknown attempt when it came here from a hold; its newest attempt that was not refused then gives the dates only
+ * (such an INV is never sent again).
+ */
+const attemptOf = (state: string, slug = "?") => `FROM dispatch_journal j WHERE j.slug = ${slug} AND j.op = 'create_order' AND j.state ${state} ORDER BY j.rowid DESC LIMIT 1`
+type Attempt = { idempotency_key: string; created_at: number; request_json: string | null }
+export function unknownCreate(sql: SqlStorage, slug: string, hasOrderNumber: boolean): Attempt | undefined {
+  const cols = "SELECT j.idempotency_key, j.created_at, j.request_json"
+  return sql.exec<Attempt>(`${cols} ${attemptOf("= 'unknown'")}`, slug).toArray()[0] ?? (hasOrderNumber ? sql.exec<Attempt>(`${cols} ${attemptOf("!= 'failed'")}`, slug).toArray()[0] : undefined)
+}
+
+/**
  * The unknown issues as the alarm sees them: when each is read next (`null` = by the operator only). First-hour ones
  * come first, then by due time, so the cap of one tick never holds a fresh issue back behind older hourly ones.
  */
@@ -31,12 +45,13 @@ export function unknownIssues(sql: SqlStorage, now: number): Array<{ slug: strin
   return sql
     .exec<{ slug: string; code: string | null; polled: number | null; tried: number | null }>(
       `SELECT s.slug, s.mengantar_order_code AS code, s.last_polled_at AS polled,
-              (SELECT MAX(j.created_at) FROM dispatch_journal j WHERE j.slug = s.slug AND j.op = 'create_order') AS tried
+              COALESCE((SELECT j.created_at ${attemptOf("= 'unknown'", "s.slug")}),
+                       CASE WHEN s.mengantar_order_code IS NOT NULL THEN (SELECT j.created_at ${attemptOf("!= 'failed'", "s.slug")}) END) AS tried
        FROM shipments s WHERE s.dispatch_state = 'reconciliation_needed' ORDER BY COALESCE(s.last_polled_at, 0), s.updated_at`,
     )
     .toArray()
     .map((r) => {
-      // Without a journal row there is nothing to send again: it counts as past the resend.
+      // Without an attempt to read back (`unknownCreate`) there is nothing to send again: it counts as past the resend.
       const wait = unknownIssueWait(r.tried === null ? RESEND_UNTIL_MS : now - r.tried, !!r.code)
       return { slug: r.slug, wait, dueAt: wait === null ? null : (r.polled ?? 0) + wait }
     })

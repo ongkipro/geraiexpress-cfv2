@@ -4,6 +4,7 @@
 import { runInDurableObject } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { unknownIssues } from "../../src/do/gerai-vault/dispatch/read-back"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv, tapPublicApi } from "./helpers"
@@ -52,6 +53,40 @@ describe("a replayed create answer is read back before it counts", () => {
     const after = await ship(t, slug)
     expect(after.dispatch_state).toBe("issued")
     expect(after.awb_number).not.toBe(order.cnote_no)
+  })
+
+  // Attempt 1 was freed (its order deleted). Attempt 2, journaled by a Worker whose clock runs behind or on the same
+  // millisecond, has a live order and no answer. Read back is attempt 2, the open one: never the older row again.
+  it.each([["later than", 200], ["equal to", 0]])("the open attempt is read back although the freed one is stamped %s it", { timeout: 30_000 }, async (label, skew) => {
+    const { t, slug, order: first } = await lostAnswer(`replayjam${label.length}`)
+    first.isDeleted = true
+    await dispatch(t, slug)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "draft", awb_number: null })
+    mockFaults.order = "timeout_after_create"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    const second = [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase() && o.ORDER_ID !== first.ORDER_ID)!
+    expect(second.isDeleted).not.toBe(true)
+    await sql(t, "UPDATE dispatch_journal SET created_at = (SELECT MAX(created_at) FROM dispatch_journal WHERE slug = ?1 AND state = 'unknown') + ?2 WHERE slug = ?1 AND op = 'create_order' AND state = 'failed'", slug, skew)
+    expect((await sql<{ state: string }>(t, "SELECT state FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY rowid", slug)).map((r) => r.state)).toEqual(["failed", "unknown"])
+    // The search by receiver name does not list the order (yet): only the resend of the right attempt names it.
+    untap = await tapPublicApi(t.vault, (url, _init, forward) => (url.searchParams.has("keyword") ? Response.json({ success: true, data: [], nextCursor: null }) : forward()))
+    expect((await dispatch(t, slug)).status).toBe(200)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: second.cnote_no })
+    expect(mockSeller.createCalls).toBe(2)
+  })
+
+  it("the alarm paces an unknown INV by its open attempt, not by a refused one stamped later", { timeout: 30_000 }, async () => {
+    const { t, slug, order: first } = await lostAnswer("replaytempo")
+    first.isDeleted = true
+    await dispatch(t, slug)
+    mockFaults.order = "timeout_after_create"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    const now = Date.now()
+    await sql(t, "UPDATE dispatch_journal SET created_at = CASE state WHEN 'unknown' THEN ?2 ELSE ?3 END WHERE slug = ?1 AND op = 'create_order'", slug, now - 2 * 3600_000, now - 60_000)
+    await sql(t, "UPDATE shipments SET last_polled_at = ?2 WHERE slug = ?1", slug, now)
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => unknownIssues(s.storage.sql, now))).toEqual([{ slug, dueAt: now + 3600_000 }])
   })
 
   it("while the read of the replayed order gets no answer the INV stays unknown, never issued and never freed", { timeout: 30_000 }, async () => {
