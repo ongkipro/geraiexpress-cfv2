@@ -192,3 +192,36 @@ one address and one slot" read the clock of the run. From Saturday 16:00 to Sund
 while the other two couriers of the test still have Sunday, so two slots are right there and the test fails (seen on
 2026-12-26 at 16:05 WIB). Its clock is now a fixed Wednesday morning; no product code changed.
 
+
+## 13. Recheck of 2026-12-27, console access, Keuangan sums and sign-in (`d9441541..d1c34e52`): APPROVE
+
+One read-only round by the second family on 2026-12-27, on the diff of four fixes on R3 paths: a re-added Super Admin
+starts a new TOTP enrolment (`ebb0c47e`), the Keuangan summary keeps an unknown sum as `null` (`afcd0903`), a domain
+delete or seller-key rotation that throws is audited (`bb410286`), `/masuk` sends a signed-in operator to the
+workspace (`52135ba3`). No P1 or P2. All eight claims hold: the old secret, step, backup codes and sessions of a
+disabled admin never return; the audit row of the re-add reads the upsert; the last-active and never-self guards are
+untouched; no reader of the finance view shows a partial sum; only codes are stored for a failed attempt; no assertion
+was removed or loosened beyond the three named ones. Two P3, both taken:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| Y1 | P3 | A password sign-in on the console that passed the "active admin?" check just before a disable wrote its `aal1` session after the disable had ended the others. A re-add within 12 h made that session valid again: TOTP enrolment without entering the password. It could not reach `aal2` with the old factor | Fixed, both parts (`aac0a3b2`): the re-add ends the user's console sessions (last statement of the batch, so the audit row still reads `changes()` of the upsert), and the console sign-in opens a session only while the `super_admins` row is still active, in the same statement that proves the password. The app host is unchanged |
+| Y2 | P3 | No test reached the batch of the re-add with two requests at once (the second of two sequential requests stops at the read before it), and none made a seller-key rotation throw anything other than a refusal | Fixed (`2acd295c`): two re-adds held until both passed the read give one `201`, one `409` and one audit row; a call to Mengantar that throws is audited once as `unknown` / `EXCEPTION`, without the error text |
+
+Y1 has two tests that fail on the code before the fix, one per part. The tests of Y2 pass on the reviewed code and
+fail under mutation: the `WHERE` of the upsert removed, the audit row not tied to `changes()`, the session statement
+placed before the audit row, a thrown error left unaudited.
+
+Not run by the reviewer (read-only): the test suites, typecheck, the browser.
+
+After review, in the verification round (not part of the reviewed diff):
+
+- `dbdca873`: API v1 `/finance/summary` keeps its integer contract. `afcd0903` had declared three fields nullable
+  there; without proof that no client reads them, an unknown profit answers 0 on API v1 and MCP, and only the app route
+  answers `null`.
+- `6e57a1eb`: Beranda reads an unknown profit sum as `Menunggu`, like Keuangan, not `Rp0`.
+- `d09143ff`: found by the implementer on `dbdca873`, not by the review. That commit answered 0 for a held amount that
+  is only partly known, where API v1 used to answer the sum with an unknown net cost counted as 0 (12,000 and an
+  unknown with 500 insurance: 12,500). API v1 answers that sum again; the view carries it under an internal name that
+  the app route removes, so Keuangan still shows no amount while a cost is unknown.
+- `aac0a3b2`, `2acd295c`: the answers to Y1 and Y2 above.
