@@ -9,6 +9,7 @@
 // Every attempt leaves one audit row (`shipment.release`): who, when, which action, what each read answered, the end.
 import type { OrderItem } from "@gx/mengantar-sdk"
 import { WIB_OFFSET_MS } from "@gx/domain/period"
+import { redactString } from "@gx/telemetry"
 import { publicClient } from "../../../mengantar/factory"
 import { keyRefusal } from "../core/refusals"
 import type { VaultHost } from "../core/host"
@@ -27,6 +28,7 @@ export type ReleaseValue = { outcome: ReleaseOutcome; state: string; awb: string
 export type ReleaseResult = { ok: true; value: ReleaseValue; replayed: boolean } | { ok: false; refused?: VaultRefusal; error?: DispatchError & { fields?: Record<string, string> } }
 
 type Inv = ShipmentRow & { dispatch_state: string; mengantar_order_code: string | null; true_recipient_json: string | null }
+const ORDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/
 const sameInv = (item: OrderItem, slug: string) => (item.destinationMark ?? "").toUpperCase() === slug.toUpperCase()
 const wibClock = (at: number) => new Date(Math.ceil(at / 60_000) * 60_000 + WIB_OFFSET_MS).toISOString().slice(11, 16).replace(":", ".")
 
@@ -51,10 +53,12 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
   const { slug } = p
   const action = p.action === "order_exists" || p.action === "no_order" ? p.action : null
   const orderId = typeof p.orderId === "string" ? p.orderId.trim() : ""
-  const loggedId = orderId.slice(0, 64)
+  // The audit row keeps a typed number only when it has the shape of an order number, and never a phone number in
+  // full (a customer's number pasted into the field): the telemetry redaction keeps its last four digits.
+  const loggedId = action === "order_exists" && ORDER_ID.test(orderId) ? redactString(orderId) : ""
   const reads: string[] = []
   const log = (outcome: string, changed: boolean, value?: ReleaseValue) =>
-    host.audit(tenantId, Math.max(now, Date.now()), "user", p.actorId, RELEASE_ACTION, { slug, action: action ?? String(p.action).slice(0, 40), key: p.idempotencyKey, ...(loggedId ? { orderId: loggedId } : {}), reads, outcome, changed: changed ? 1 : 0, ...(value ? { value } : {}) })
+    host.audit(tenantId, Math.max(now, Date.now()), "user", p.actorId, RELEASE_ACTION, { slug, action: action ?? "invalid", key: p.idempotencyKey, ...(loggedId ? { orderId: loggedId } : {}), reads, outcome, changed: changed ? 1 : 0, ...(value ? { value } : {}) })
   const refuse = (status: number, code: string, message: string, fields?: Record<string, string>): ReleaseResult => {
     log(code, false)
     return { ok: false, error: { status, code, message, ...(fields ? { fields } : {}) } }
@@ -92,7 +96,7 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
   try {
     const opensAt = releaseOpensAt(sql, slug) ?? 0
     if (now < opensAt) return refuse(409, "RELEASE_TOO_EARLY", `Permintaan terakhir ke Mengantar masih bisa dijawab. Coba lagi pukul ${wibClock(opensAt)} WIB.`)
-    if (action === "order_exists" && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(orderId)) return refuse(422, "ORDER_ID_INVALID", "Isi nomor order Mengantar seperti yang tertulis di Seller Web.", { orderId: "Nomor order belum benar." })
+    if (action === "order_exists" && !ORDER_ID.test(orderId)) return refuse(422, "ORDER_ID_INVALID", "Isi nomor order Mengantar seperti yang tertulis di Seller Web.", { orderId: "Nomor order belum benar." })
     const key = await host.keyForDispatch(tenantId, true)
     if (!key.ok) {
       log(key.refused, false)

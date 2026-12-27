@@ -415,3 +415,24 @@ describe("one key settles one INV, once, for the owner only", () => {
     expect(await journal(t, slug)).toEqual([{ state: "unknown", error: expect.anything() }])
   })
 })
+
+describe("what the audit row of a release keeps", () => {
+  it("an order number only when it is one, a phone number never in full, an unknown action as invalid", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepasaudit")
+    const slug = await stuck(t, false)
+    expect((await release(t, slug, { action: "order_exists", orderId: "Budi 081200001234" })).error?.code).toBe("ORDER_ID_INVALID")
+    expect((await release(t, slug, { action: "order_exists", orderId: "081200001234" })).error?.code).toBe("ORDER_NOT_LISTED")
+    expect((await release(t, slug, { action: "no_order", orderId: "MGT-00000001" })).error?.code).toBe("CONFIRM_REQUIRED")
+    expect((await release(t, slug, { action: "hapus 081200001234" })).error?.code).toBe("RELEASE_ACTION_INVALID")
+    expect((await release(t, slug, { action: "order_exists", orderId: "MGT-00000000" })).error?.code).toBe("ORDER_NOT_LISTED")
+    const rows = await sql<{ m: string }>(t, "SELECT metadata_json AS m FROM audit_logs WHERE action = 'shipment.release' ORDER BY at, rowid")
+    expect(rows.map((r) => r.m).join("\n")).not.toContain("081200001234")
+    expect((await audits(t)).map((a) => [a.action, a.outcome, a.orderId])).toEqual([
+      ["order_exists", "ORDER_ID_INVALID", undefined],
+      ["order_exists", "ORDER_NOT_LISTED", "08xx-xxxx-1234"],
+      ["no_order", "CONFIRM_REQUIRED", undefined],
+      ["invalid", "RELEASE_ACTION_INVALID", undefined],
+      ["order_exists", "ORDER_NOT_LISTED", "MGT-00000000"],
+    ])
+  })
+})
