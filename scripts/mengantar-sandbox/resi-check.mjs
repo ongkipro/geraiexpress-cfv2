@@ -66,13 +66,13 @@ const mark = `SBX${runId}`.toUpperCase()
 const RECEIVER = "Uji Sandbox"
 const created = new Map()
 
-/** The product's reads: `getOrder` by order number and by AWB, and the receiver-name list `findIssued` matches by mark. */
+/** The raw reads (`readOrder`, which keeps an order marked deleted; `getOrder` hides it) by order number and by AWB, and the receiver-name list `findIssued` matches by mark. */
 const seen = (r) => (r.ok ? { listed: r.value !== null, status: r.value?.status ?? null, cnote_no: r.value?.cnote_no ?? null, isDeleted: r.value?.isDeleted ?? null } : r.error)
 async function reads(orderId, awb) {
   const [one, list, byAwb] = await Promise.all([
-    call(() => client.getOrder({ orderId })),
+    call(() => client.readOrder({ orderId })),
     call(() => client.listOrders({ keyword: RECEIVER, dateRange: { startDate: wibDay(Date.now() - 86_400_000), endDate: wibDay(Date.now()) }, size: 100 })),
-    awb ? call(() => client.getOrder({ trackingId: awb })) : null,
+    awb ? call(() => client.readOrder({ trackingId: awb })) : null,
   ])
   return {
     getOrder: seen(one),
