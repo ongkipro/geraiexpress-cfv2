@@ -268,4 +268,21 @@ Not taken from the reviewer's R1 proposal: an operator release of an INV that st
 synced refund row. Both are new behaviour and an owner decision (`TASKS.md`, TASK-836). Until then such an INV stays in
 `Perlu Tindakan` and can be neither issued nor cancelled.
 Sandbox reads of 2026-12-27 behind R1 and R2 are sandbox evidence only; what production answers is an open question
-(spec 09 §5.4 items 3, 9 and 10). The verification round of these answers is open.
+(spec 09 §5.4 items 3, 9 and 10).
+
+### 16.1 Verification round (`2cd62cea..145bceb3`): CHANGES_REQUIRED, answered
+
+Same reviewer family, read only, 2026-12-27. R2 to R6 closed. R1 not closed because of V1. Each answer has a test
+written first (red before the fix) and one mutation check.
+
+| # | Sev | Finding | Answer | Commit |
+|---|---|---|---|---|
+| V1 | P1 | The refused resend still freed a live order: a gateway or WAF page with 400/422 (not Mengantar's answer) and a 2xx without `data` were taken as "no order" | A refusal counts only as Mengantar's own (400/422 with its JSON error envelope, no `IDEMPOTENCY_*` code). A 2xx without an order is never a refusal. Stricter than proposed, because the docs do not say that the key is looked up before the body is validated: the refusal frees the INV only when no send of the key went unanswered in the last 10 minutes and a search made after the refusal still lists no order. An INV with an order number on record is never sent again | `05714186` |
+| V2 | P2 | An order number on record that read back deleted left a `draft` with that number: payment, a new quote and a courier switch were possible on an INV that could not be issued | Such an INV is `failed` with the reason shown, so the existing guards apply (`payableWhere`, `markPaid`, `/requote`, `freezeQuote`, the issue, the INV page, `Perlu Tindakan`); cancel works, after a void when paid. The simpler alternative of the reviewer | `d69d785d` |
+| V3 | P2 | An INV unknown for good re-armed the one-minute poll for ever; each tick also polled up to 50 other shipments and searched with an open end date | The alarm reads an unknown issue every minute for an hour, hourly after, and no more after 23 hours without an order number; `Periksa Status ke Mengantar` still reads it. Alarm ticks of a gerai with an unknown issue poll only shipments whose own interval has passed (`last_polled_at`, an existing column). The search ends 48 hours after the create. Before this branch (`next-1226`): the one-minute re-arm, the 50-shipment batch without a due filter and the open end date all existed, but the INV went back to draft after 23 hours, which ended the loop; the fail-safe of R1 made it permanent | `1155c44f` |
+| V4 | P3 | Four doc sentences disagreed with the code (24 h for 23 h, way 3 "can only be cancelled", "every reader", ADR-0004 grouping) | Spec 09 §5.3, DEC-337, ADR-0004 and TASK-836 rewritten to the final rule | this commit |
+| V5 | - | Owner's observation (production, one order, 2026-12-27): a create answer carried `COD_FEE: 332.99999999999994` | No code change needed: the SDK accepts it, the vault stores only its text and compares exact decimal text; no money column takes it. Three tests with that number; rule and open question in spec 09 §2.1 and §5.4 item 13 | `b8c2d95d` |
+
+Still open, not built: an operator-confirmed release of an INV that stays unknown for good (`TASKS.md`, TASK-836,
+owner decision). Not changed: a first create answered by a non-JSON 4xx is still a refusal (a failed INV, new key at
+the next issue); the reviewer did not raise it, and it is named here as a residual risk for the second verification.

@@ -332,7 +332,7 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
   setDispatchStatus(sql, slug, "reconciliation_needed", now, { dispatch_state: "reconciliation_needed", dispatch_error: "Hasil penerbitan belum pasti; sedang dicocokkan dengan Mengantar. Jangan terbitkan ulang." })
   sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", out.reason.slice(0, 300), now, key)
   // The follow-up must come while Mengantar still remembers the key (the same-key resend stops at 23 h): the status
-  // poll re-checks in a minute and re-arms itself every minute while anything is unresolved.
+  // poll re-checks in a minute, then at the pace of `unknownIssueWait` (every minute for an hour, hourly after).
   setTimer(sql, "status_poll", now + 60_000, "earliest")
 }
 
