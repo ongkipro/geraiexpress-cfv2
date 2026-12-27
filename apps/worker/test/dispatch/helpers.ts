@@ -53,9 +53,12 @@ export async function tapPublicApi(vault: Awaited<ReturnType<typeof seedConnecte
   const { mockFetch } = await import("../../src/mengantar/mock")
   await runInDurableObject(vault, (i) => void ((i as unknown as { env: Env }).env = { ...env, MENGANTAR_PUBLIC_ORIGIN: WIRE } as unknown as Env))
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
+    // A `Request` carries its own method, headers and body: they are passed on as the `init` the hook and the mock read.
+    const req = input instanceof Request ? input : null
+    const url = new URL(req ? req.url : String(input))
     if (url.origin !== WIRE) return realFetch(input, init)
-    return hook(url, init, (other) => mockFetch(`https://mock.mengantar.local${(other ?? url).pathname}${(other ?? url).search}`, init))
+    const sent: RequestInit | undefined = req ? { method: req.method, headers: req.headers, body: req.body ? await req.clone().text() : undefined, ...init } : init
+    return hook(url, sent, (other) => mockFetch(`https://mock.mengantar.local${(other ?? url).pathname}${(other ?? url).search}`, sent))
   }) as typeof fetch
   return async () => {
     globalThis.fetch = realFetch

@@ -68,9 +68,14 @@ describe("a replayed create answer is read back before it counts", () => {
 
   it("a replay of an order that still exists is issued with the AWB Mengantar lists now", { timeout: 30_000 }, async () => {
     const { t, slug, order } = await lostAnswer("replayhidup")
-    order.customerName = "Nama Lain" // the search by receiver name misses it, so the same request is sent again
-    expect((await dispatch(t, slug)).status).toBe(200)
-    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
+    // The order as Mengantar lists it now: another receiver name (the search by name misses it, so the same request
+    // is sent again) and another AWB. The replay stays the copy of the first answer, with the first AWB.
+    const first = order.cnote_no
+    mockCreated.set(order.ORDER_ID, { ...order, customerName: "Nama Lain", cnote_no: "JT0000000777" })
+    const r = await dispatch(t, slug)
+    expect(r.status).toBe(200)
+    expect(await r.text()).not.toContain(first!)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: "JT0000000777" })
     expect(mockSeller.createCalls).toBe(1)
   })
 
@@ -180,5 +185,19 @@ describe("a replayed create answer is read back before it counts", () => {
     expect(mockSeller.createCalls).toBe(1)
     expect(await ship(t, slug)).toEqual({ dispatch_state: "draft", awb_number: null })
     expect(await creates(t, slug)).toEqual([{ state: "failed" }])
+  })
+})
+
+describe("tapPublicApi", () => {
+  it("reads a fetch made with a Request, its method and body included", async () => {
+    const t = await checkoutGerai("tapreq")
+    const seen: Array<[string, string | undefined, unknown]> = []
+    untap = await tapPublicApi(t.vault, (url, init) => {
+      seen.push([url.pathname, init?.method, init?.body])
+      return Response.json({ ok: true })
+    })
+    const res = await fetch(new Request("https://wire.mengantar.test/api/public/k/order", { method: "POST", body: '{"a":1}' }))
+    expect(res.status).toBe(200)
+    expect(seen).toEqual([["/api/public/k/order", "POST", '{"a":1}']])
   })
 })
