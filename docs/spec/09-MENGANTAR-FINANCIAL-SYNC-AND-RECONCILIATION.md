@@ -218,8 +218,43 @@ production.
   run), an empty body or a page or JSON of a gateway or WAF with any status, a 2xx without an order (`success` true or
   false, `data` empty or missing), 401/403/404/409/429, any 5xx, every `IDEMPOTENCY_*` code, a replayed 5xx, and a create older than 23 hours
   (no resend is sent, so nothing more can be asked). Such an INV stays in `Perlu Tindakan` with its bell and cannot
-  be cancelled or issued. There is no automatic release besides the two ways above, and no operator release yet
-  (`TASKS.md`, TASK-836, an owner decision).
+  be cancelled or issued. There is no automatic release besides the two ways above; the owner can settle it by hand
+  (next item).
+- **The owner settles an unknown issue by hand (DEC-338, `POST /shipments/:slug/release`).** For the gerai's owner
+  only (never the cashier, a Super Admin, API v1 or MCP), on an INV that is `reconciliation_needed`, once its newest
+  create attempt and the last resend of that key are both 15 minutes old (the journal row's `updated_at` is stamped at
+  each resend; before that the answer is `409 RELEASE_TOO_EARLY` with the hour). The detail of such an INV carries
+  `release_opens_at` for the owner. Never beside a read-back of the same INV. Two actions, both with an
+  `Idempotency-Key`:
+  1. **`order_exists` with the order number typed from Seller Web.** Read by number. Listed, not deleted and
+     `destinationMark` = this INV: recorded exactly as a read-back records it; an order without a resi yet only has
+     its number stored on the INV, which stays unknown and is read by that number from then on (never sent again).
+     Listed with `isDeleted: true`: the order is searched once more by receiver name; a live order of the INV is
+     recorded instead, none leaves the INV `failed` with the typed number kept (way 2 above), no answer changes
+     nothing. Not listed (`ORDER_NOT_LISTED`), marked with another INV (`ORDER_OF_OTHER_INV`) or no answer
+     (`RELEASE_NO_ANSWER`): nothing changes.
+  2. **`no_order`.** Refused for an INV that keeps an order number (`RELEASE_HAS_ORDER`). The order is searched once
+     more by receiver name, fail-closed as always. Found: recorded instead, and the answer says so. No answer or
+     pages left: nothing changes. The whole list without it: the INV number must be typed (`confirm`, else
+     `422 CONFIRM_REQUIRED`), and the INV becomes `failed` with the reason "Dilepas oleh operator: tidak ada order di
+     Mengantar. Batalkan INV ini, lalu buat kiriman baru." Its unknown journal row fails with `OPERATOR_RELEASED`,
+     and the masking slot and API cap of the attempt are given back.
+
+  **A released INV is cancel-only and never `draft`.** Its key may have created an order that no read found, so no
+  other create may ever follow under this INV: issue, counter payment, re-quote and parties answer
+  `REFUSED_ORDER_OPEN` with that reason, it is not in `Belum Dibayar`, and it stays in `Perlu Tindakan` until it is
+  cancelled (a paid one: void, then cancel; its receipt and the cash book are untouched by the release). A new
+  shipment is a new INV. The same lock (`cancelOnly`) covers a failed INV that keeps an order number. No column says
+  "released": the lock is the stored reason itself, so that text is never reworded in place.
+  **Audit.** Every attempt that reaches the vault writes one `audit_logs` row, action `shipment.release`: actor,
+  time, INV, action, the typed order number, what each read answered (`read_order:listed|deleted|not_listed|
+  other_inv|no_answer`, `search:found|none|no_answer`), the end, and whether anything changed. The row of a change
+  answers a repeat of the same `Idempotency-Key` without reading again; a refused attempt changed nothing and may be
+  repeated.
+  **What it does not prove.** "The whole list holds no order" is a search by receiver name over the WIB days around
+  the attempt; an order created under another receiver name, or one Mengantar lists later than 15 minutes after its
+  create (§5.4 item 15), would stay unseen and live. The release never issues twice; it can leave such an order
+  unrecorded, which is why the owner is asked to look in Seller Web first.
 - **The answer to a first create is a refusal in three cases only.** Then the INV fails and the next issue takes a
   new key (the docs say a first request rejected with a 4xx before any order is created releases the key):
   1. a 4xx in Mengantar's own envelope: the body is a plain JSON object with `success: false` (the documented 400/422
@@ -330,3 +365,6 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
     envelope with `success: false` (401, 403, 409, 429 included)? Can a 2xx carry `success: false` together with an
     order in `data`? Until answered, a 4xx without that envelope and a 2xx that contradicts itself are unknown
     outcomes (§5.3), which can leave an INV `reconciliation_needed` after a refusal Mengantar meant as final.
+15. **Read-after-write of `GET /order`.** How long after a create (also one made by a same-key resend) can the order
+    be missing from the search by receiver name and from the read by its number? Today: assumed listed within 15
+    minutes, the wait before the owner's release (§5.3, DEC-338).

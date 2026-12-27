@@ -337,3 +337,44 @@ reviewed head stays the head (`TASKS.md`, TASK-837):
 | Z3 | P3 | Paket Massal banner: a batch paid while one INV was unsettled says it is paid in full after that INV is issued; a batch whose non-COD INVs are all unsettled says "semua COD" |
 | Z4 | P3 | The equal-timestamp case of the journal test passes without its fix (SQLite breaks the tie by rowid); the skewed case is the guard |
 | Z5 | P3 | Defensive gaps of the first-create rule: a 4xx envelope that carries `data` counts as a refusal; the 2xx `success: false` branch does not look for an `IDEMPOTENCY_*` code; an empty `code` hides `errorCode` |
+
+### 16.5 TASK-837 and the owner's release of TASK-836 (`a024f07a..`): built, second-family read open
+
+Owner instruction of 2026-12-27: continue on the recommendations. No migration, no call to a Mengantar host.
+
+**TASK-837, the five P3 of §16.4.**
+
+| # | Answer | Commit |
+|---|---|---|
+| Z1 | `recordRefused` takes the newest attempt by `rowid` that was not refused before, `releaseIssueClaims` the newest by `rowid`. Test: a refusal read back under an inverted stamp lands on the attempt that made the order and gives back that day's masking slot | `27730d2d` |
+| Z2 | `markPaid` answers `DISPATCH_UNRESOLVED` only for an unpaid INV; a paid one answers `NOT_UNPAID` | `b8609642` |
+| Z3 | The Paket Massal payment note is one tested function (`payNote`): a paid batch with an INV owed again says so and points to that INV's page; an unpaid batch whose only bills wait for a certain status says that instead of "semua COD" | `b99599f8` |
+| Z4 | The test says which case is the guard | `46c93dbc` |
+| Z5 | A 4xx envelope that carries `data` is no refusal (first create and resend); a 2xx `success: false` with an `IDEMPOTENCY_*` code is read back; an empty `code` no longer hides `errorCode` (SDK transport) | `5993eb24` |
+
+**The owner's release (DEC-338, spec 09 §5.3).** Built as designed by the coordinator, with these points decided
+while building, each stated in DEC-338:
+
+1. **The wait also counts from the last resend of the key**, not only from the create. A resend can create the order
+   (the first send never arrived) seconds before the owner presses; a search right after may not list it yet. The
+   journal row's `updated_at` is stamped at each resend. Effect: no release in the first hour, while the alarm
+   resends every minute; afterwards 15 minutes after the hourly resend or after `Periksa Status ke Mengantar`.
+2. **The lock of a released INV is its stored reason.** A released INV has no order number, and the closed `CHECK`
+   lists of `dispatch_state`, `payment_sync_state` and the journal leave no other mark without a migration. One
+   predicate (`cancelOnly`, `cancelOnlyWhere`) now carries every "cancel only" rule: issue, the claim inside the
+   create transaction, payment, `payableWhere`, re-quote, freeze, parties, the Kiriman list. The text must never be
+   reworded in place; a `released_at` column is the upgrade.
+3. **"The order exists" with a deleted order searches once more** before the INV fails: another live order of the
+   INV (a later attempt) is recorded instead.
+4. **An order of the INV without a resi yet** is not refused: its number is stored, the INV stays unknown and is read
+   by that number from then on.
+5. **"There is no order" is refused for an INV that keeps an order number**; that one is settled by the read of its
+   number.
+6. **Audit and idempotency share one store**: `audit_logs` of the vault, action `shipment.release`. Only an attempt
+   that changed something is replayed by its key; a refused attempt changed nothing, is audited, and may be sent
+   again. A role refusal at the route (cashier) never reaches the vault and leaves no row; the vault refuses the
+   role too and audits that.
+
+Commits: the vault, API and tests; the web-app section with its Playwright test; these documents (see `git log`).
+Not proven: Mengantar's read-after-write lag (spec 09 §5.4 item 15) and an order under another receiver name; the
+release cannot issue twice, but it can leave such an order unrecorded.

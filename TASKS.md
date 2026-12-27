@@ -241,21 +241,23 @@ From three audits of the day (features, worker structure, supporting systems).
   more, answered: a first create fails the INV only on Mengantar's own envelope (an empty-body or gateway-JSON 4xx,
   a 499, an `IDEMPOTENCY_*` code and a 2xx `success: false` that carries an order are read back); the read-back takes
   the newest `unknown` attempt by insertion order; no counter payment while an issue runs or is unknown.
-  The fourth verification (§16.4) ended APPROVE with five P3, recorded as TASK-837.
-  **Open:** (1) TASK-837;
-  (2) **not built, owner decision:** an INV that stays `reconciliation_needed` for good has no automatic way out
-  except an order listed as deleted: it cannot be issued or cancelled, and after 23 hours without an order number
-  only `Periksa Status ke Mengantar` reads it. This now includes every create whose resend Mengantar refused and
-  every first create answered by a gateway page, an empty body or an `IDEMPOTENCY_*` code that no read settles;
-  while it lasts the INV takes no counter payment either. It needs an operator-confirmed release with
-  an audit row (who, when, the INV, the reads made, a typed confirmation), and a rule for what the release allows
-  (cancel only, or a new issue);
+  The fourth verification (§16.4) ended APPROVE with five P3 (TASK-837, built). **The owner's release is built
+  (DEC-338, spec 09 §5.3, DISPOSITION §16.5):** the owner of the gerai settles an INV that stays
+  `reconciliation_needed` by what Seller Web shows, 15 minutes after the create and the last resend at the earliest.
+  "The order exists" reads the typed order number and records it only when it is listed, not deleted and marked with
+  the INV; "there is no order" searches once more and, with the INV number typed, makes the INV a failed one that can
+  only be cancelled (never `draft`, never issued again). Every attempt is audited. The lock of a released INV is its
+  stored reason; a `released_at` column is the upgrade and needs a migration.
+  **Open:** (1) the second-family read of the release and of TASK-837 (Z1, Z5);
+  (2) an order created under another receiver name, or listed later than the 15 minutes, stays unseen by the release
+  (spec 09 §5.4 item 15);
   (3) the Kasir panel for a not-issued answer has no browser proof yet; (4) the open questions of spec 09 §5.4 need
   an answer from Mengantar, items 9 and 10 first (sandbox evidence only).
-- **TASK-837 (five P3 of the fourth verification of TASK-836, R3) — OPEN:** Z1 to Z5 of DISPOSITION §16.4: journal
-  row choice in `recordRefused` and `releaseIssueClaims` by insertion order; `NOT_UNPAID` before `DISPATCH_UNRESOLVED`
-  for a paid INV; the Paket Massal banner for a batch with an unsettled or later-issued INV; the test note; the three
-  defensive checks of the first-create rule. Z1 and Z5 touch dispatch code and need a second-family read.
+- **TASK-837 (five P3 of the fourth verification of TASK-836, R3) — BUILT, review open:** Z1 to Z5 of DISPOSITION
+  §16.4, answered in §16.5: journal row choice in `recordRefused` and `releaseIssueClaims` by insertion order;
+  `NOT_UNPAID` before `DISPATCH_UNRESOLVED` for a paid INV; the Paket Massal payment note for a batch with an
+  unsettled or later-issued INV; the test note; the three defensive checks of the first-create rule. Z1 and Z5 touch
+  dispatch code and wait for the second-family read.
 - **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
   names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
   outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
