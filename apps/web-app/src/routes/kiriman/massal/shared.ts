@@ -63,6 +63,26 @@ export interface BulkView {
   /** Non-COD rows about to be created against the Mengantar balance; only while the batch is `ready`. */
   balance: (BalanceInfo & { non_cod_count: number; balance_sufficient: boolean | null; estimated_debit_idr?: number | null }) | null
 }
+/** An unpaid INV whose issue or cancel is not settled takes no counter payment yet (`payableWhere` in the vault). */
+const UNSETTLED = ["issuing_in_flight", "reconciliation_needed", "cancel_in_flight", "cancel_unknown"]
+
+/**
+ * What the batch panel says instead of the payment form; `null` = show the form. The batch flag alone is not "paid in
+ * full": an INV left out of the batch payment while unsettled is owed again once it is issued, and is then paid on
+ * its own page (the batch payment is recorded once).
+ */
+export function payNote(v: Pick<BulkView, "batch" | "totals" | "rows">, rp: (n: number) => string): { tone: "safe" | "warn" | "plain"; text: string } | null {
+  const { outstanding, due } = v.totals
+  if (v.batch.counter_payment_status === "paid") {
+    if (outstanding > 0) return { tone: "warn", text: `Paket Massal sudah dibayar, tetapi masih ada INV yang belum lunas senilai ${rp(outstanding)}. Lunasi lewat tombol Tandai Lunas di halaman INV tersebut.` }
+    return { tone: "safe", text: `Paket Massal sudah lunas${v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.` }
+  }
+  if (v.batch.counter_payment_status !== "not_required" && outstanding > 0) return null
+  const waiting = v.rows.filter((r) => r.counter_payment_status === "unpaid" && UNSETTLED.includes(r.dispatch_state ?? "")).length
+  if (waiting > 0) return { tone: "warn", text: `Belum ada tagihan yang bisa dibayar: ${waiting} INV masih menunggu kepastian status dari Mengantar. Tagihannya muncul di sini setelah statusnya pasti.` }
+  return { tone: "plain", text: due > 0 ? "Semua tagihan loket Paket Massal ini sudah dibayar per INV." : "Tidak ada pembayaran di loket untuk Paket Massal ini (semua COD)." }
+}
+
 export const BATCH_STATE: Record<string, string> = {
   draft: "Perlu diperbaiki",
   checking: "Memeriksa baris",

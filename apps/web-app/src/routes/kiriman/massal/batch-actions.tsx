@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { api, ApiError } from "../../../lib/api"
 import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
 import { rp } from "../../kasir/quote-panel"
-import type { BulkView } from "./shared"
+import { payNote, type BulkView } from "./shared"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
 // totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (≤ 50 per PDF).
@@ -102,7 +102,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   // Mengantar refused the account: the run waits instead of failing every row (spec 09 §3.3).
   const stopped = v.batch.state === "dispatching" ? (v.rows.find((r) => r.cause === "access" && r.dispatch_attempted_at === null)?.cause_message ?? null) : null
   const leftOut = v.rows.filter((r) => r.state === "needs_fix").length
-  const paid = v.batch.counter_payment_status === "paid"
+  const note = payNote(v, rp)
   const outstanding = v.totals.outstanding
   const cashNum = Number(cash.replace(/\D/g, ""))
   async function pay() {
@@ -162,10 +162,8 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
     <Panel as="div" className="mt-5 flex flex-col gap-4">
       <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
       {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Paket yang belum dikirim dilanjutkan dari halaman ini setelah aksesnya pulih.</p> : null}
-      {paid ? (
-        <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
-      ) : v.batch.counter_payment_status === "not_required" || outstanding === 0 ? (
-        <p className="text-base md:text-sm font-medium">{v.totals.due > 0 ? "Semua tagihan loket Paket Massal ini sudah dibayar per INV." : "Tidak ada pembayaran di loket untuk Paket Massal ini (semua COD)."}</p>
+      {note ? (
+        <p role={note.tone === "warn" ? "status" : undefined} className={`text-base md:text-sm font-medium${note.tone === "safe" ? " text-safe" : note.tone === "warn" ? " text-warn" : ""}`}>{note.text}</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <ToggleGroup value={[method]} onValueChange={(x) => x[0] && setMethod(x[0] as typeof method)} variant="outline" aria-label="Cara bayar" className="flex-wrap">
