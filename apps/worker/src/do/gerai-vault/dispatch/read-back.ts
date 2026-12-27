@@ -1,6 +1,6 @@
 // Reading an issue back from Mengantar: the order it created, or the same request sent once more under its own key.
 import type { publicClient } from "../../../mengantar/factory"
-import type { OrderItem } from "@gx/mengantar-sdk"
+import { MengantarError, type OrderItem } from "@gx/mengantar-sdk"
 import { wibDay } from "@gx/domain/period"
 import { releaseApiSpend } from "../api-spend"
 import { outcomeOf, recordOutcome, type OrderOutcome } from "./index"
@@ -42,33 +42,43 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
 }
 
 /**
+ * Mengantar's own refusal of a create: a 400 or 422 it answered itself, with its JSON error envelope
+ * (`success: false`), and not about the idempotency key. A page of a gateway or WAF, an answer in another shape and
+ * every other status say nothing about the order.
+ */
+function refusedByMengantar(err: unknown): boolean {
+  if (!(err instanceof MengantarError) || err.kind !== "http" || err.ambiguous) return false
+  if (err.status !== 400 && err.status !== 422) return false
+  if ((err.code ?? "").startsWith("IDEMPOTENCY_")) return false
+  return (err.body as { success?: unknown } | null)?.success === false
+}
+
+/**
  * The journaled create request sent again under its own key and body (Mengantar docs: a timeout is retried with the
- * same key and the exact same body). Four answers, and only two of them let the INV go back to draft:
+ * same key and the exact same body). Four answers:
  * - an order that exists now (a first create, or the order a replay names, read by its number): recorded;
  * - `deleted`: the read by the order number lists that order with `isDeleted: true`. A replay is a copy of the first
  *   answer (docs "Create order", idempotency key), so an order deleted since still replays its old AWB;
- * - `refused`: Mengantar answered this very request with a 400/422 or without any order, so no order exists under
- *   the key;
- * - `pending`: everything else. An order the read does not list (yet), a read without an answer, a first request
- *   Mengantar cannot vouch for (`IDEMPOTENCY_REQUEST_UNRESOLVED`, a replayed 5xx: it may have created the order), or
- *   any other error. Nothing here proves the order absent, so the INV stays unknown and is read again.
+ * - `refused`: Mengantar itself refused this very request (`refusedByMengantar`). Not yet proof that no order exists:
+ *   the docs do not say that the key is looked up before the body is validated, so the caller frees the INV only
+ *   after the checks of `reconcileNow`;
+ * - `pending`: everything else. A 2xx without an order (whatever it says), an answer that is not Mengantar's JSON, an
+ *   order the read does not list (yet), a read without an answer, a first request Mengantar cannot vouch for
+ *   (`IDEMPOTENCY_REQUEST_UNRESOLVED`, a replayed 5xx: it may have created the order), or any other error. Nothing
+ *   here proves the order absent, so the INV stays unknown and is read again.
  */
 export async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "deleted" | "refused" | "pending"> {
   let res: Awaited<ReturnType<typeof client.createOrder>>
   try {
     res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
   } catch (err) {
-    const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null }
-    if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED" || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "pending"
-    // Only a validation refusal says the request itself cannot create an order; 401/403/408/429 are answered before
-    // Mengantar looks at the key and say nothing about the first attempt.
-    if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
-    return "pending"
+    return refusedByMengantar(err) ? "refused" : "pending"
   }
   const item = res.data[0]
-  if (!item) return "refused"
+  // No order in a 2xx is never taken as "no order exists": the list may be missing from the answer (the SDK reads a
+  // missing `data` as empty), and an empty one is not an error Mengantar documents.
   // An order without a number cannot be read back: never freed on it.
-  if (!item.ORDER_ID) return "pending"
+  if (!item?.ORDER_ID) return "pending"
   if (res.success && !res.idempotentReplayed) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
   let now: OrderItem | null
   try {

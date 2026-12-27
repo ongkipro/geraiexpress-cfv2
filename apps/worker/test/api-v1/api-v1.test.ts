@@ -319,10 +319,15 @@ describe("/api/v1", () => {
     open()
     expect((await first).status).toBe(200)
     expect(await spent(t.vault, k.id)).toEqual({ n: 22_500, c: 1 })
-    // #5: ambiguous → read back "not found" and the same request refused under its key → draft: the reservation is
-    // released; a heavier re-quote is charged in full.
+    // #5: ambiguous → read back "not found" and the same request refused under its key, believed once the first send
+    // has settled (DEC-337) → draft: the reservation is released; a heavier re-quote is charged in full.
     const b = await draft()
     mockFaults.order = "timeout_then_refused"
+    expect((await v1(`/shipments/${b}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `b0-${b}` } })).status).toBe(503)
+    expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    expect((await spent(t.vault, k.id)).c).toBe(2)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE dispatch_journal SET created_at = created_at - 660000, updated_at = updated_at - 660000 WHERE slug = ?", b))
+    mockFaults.order = "validation_error"
     const notIssued = await v1(`/shipments/${b}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `b1-${b}` } })
     // The documented answer of a call that issued nothing: the state it left, and why, in the gerai's own words.
     expect(notIssued.status).toBe(200)

@@ -89,8 +89,8 @@ export async function bulkView(host: VaultHost, tenantId: string, batchId: strin
   const nudge = claimLostSteps(sql, now, batchId)[0]?.kind ?? null
   const sender = readSender(sql, batch.sender_contact_id)
   const rows = sql
-    .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; not_owed: number | null }>(
-      `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status, s.print_count,
+    .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; not_owed: number | null; inv_reason: string | null }>(
+      `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status, s.print_count, s.dispatch_error AS inv_reason,
               (s.counter_payment_status = 'unpaid' AND NOT ${payableWhere("s")}) AS not_owed FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
        WHERE r.batch_id = ? AND r.state != 'removed' ORDER BY r.row_no`,
       batchId,
@@ -100,11 +100,12 @@ export async function bulkView(host: VaultHost, tenantId: string, batchId: strin
   const recent = recentInvsOfBatch(sql, batchId, batch.sender_contact_id, now)
   const repeated = repeatedRows(rows)
   const pays = rows.some((r) => r.dispatch_state === "provider_unpaid_hold") ? openPays(sql) : []
-  const marked = rows.map((r) => {
+  const marked = rows.map(({ inv_reason: invReason, ...r }) => {
     const why = r.shipment_slug ? causeFields(sql, r.shipment_slug, pays) : { cause: null, cause_message: null }
     // What this system refused before sending left the INV a draft: its reason is stored on the row only. On a row
-    // still in the queue it is the refused account that stopped the run.
-    if (why.cause === "not_issued" && r.dispatch_error) {
+    // still in the queue it is the refused account that stopped the run. A row that was tried and whose INV a later
+    // read-back freed shows the reason of that read-back, not the one stored when it was tried.
+    if (why.cause === "not_issued" && r.dispatch_error && !(invReason && r.dispatch_attempted_at !== null)) {
       why.cause_message = r.dispatch_error
       if (r.dispatch_attempted_at === null) why.cause = "access"
     }

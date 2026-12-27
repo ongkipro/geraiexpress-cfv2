@@ -243,13 +243,17 @@ async function dispatchOwned(
 
 /**
  * `reconciliation_needed` → read back, then settle. Found and not deleted → record. Otherwise, while Mengantar still
- * remembers the key (24 h), the same request goes out again under the same key (a replay names the order, a fresh
- * create makes the only one, a refusal created nothing).
+ * remembers the key (resent only in its first 23 of 24 h) and no order number is on record, the same request goes out
+ * again under the same key (a replay names the order, a fresh create makes the only one).
  *
- * Fail-safe (DEC-337): the INV goes back to draft, where a new key may follow, only on Mengantar's own word that no
- * order of it exists: the read by the order number lists it with `isDeleted: true`, or the resend was refused. An
- * order that is merely not listed, a read without an answer, or an attempt older than the key proves nothing: the INV
- * stays `reconciliation_needed` (Perlu Tindakan, the bell) and the poll reads it again.
+ * Fail-safe (DEC-337): one INV is never issued twice. It leaves `reconciliation_needed` without an order only when:
+ * 1. the resend names an order and the read by that number lists it with `isDeleted: true` → `draft`;
+ * 2. Mengantar itself refused the resend (`refusedByMengantar`), no send of the key has gone unanswered for
+ *    `REFUSAL_SETTLE_MS`, and a search made after the refusal still lists no order → `draft`;
+ * 3. the order number already on the INV reads back `isDeleted: true` → `failed`, number kept: it can only be
+ *    cancelled.
+ * An order that is merely not listed, a read without an answer, any other answer to the resend, or an attempt older
+ * than the key proves nothing: the INV stays `reconciliation_needed` (Perlu Tindakan, the bell).
  */
 export async function reconcileDispatch(host: VaultHost, tenantId: string, slug: string, now: number): Promise<IssueResult> {
   // Never while this object is still awaiting `POST /order` for the INV (the dispatch path reconciles itself).
@@ -262,6 +266,13 @@ export async function reconcileDispatch(host: VaultHost, tenantId: string, slug:
     host.dispatching.delete(slug)
   }
 }
+
+/**
+ * How long after the last unanswered send of a key a refusal of its resend is not yet believed. The docs do not say
+ * that Mengantar looks the key up before it validates the body, so a resend can be refused (a pickup time that has
+ * passed meanwhile) while the first send is still creating the order.
+ */
+const REFUSAL_SETTLE_MS = 10 * 60_000
 
 /** Why an INV is a draft again after its read-back (stored as `dispatch_error`, shown on the INV). */
 const NOT_ISSUED_COPY = {
@@ -282,7 +293,7 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
   const q = latestQuote(sql, slug)
   const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
   const journal = sql
-    .exec<{ idempotency_key: string; created_at: number; request_json: string | null }>("SELECT idempotency_key, created_at, request_json FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug)
+    .exec<{ idempotency_key: string; created_at: number; updated_at: number; request_json: string | null }>("SELECT idempotency_key, created_at, updated_at, request_json FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug)
     .toArray()[0]
   const client = publicClient(host.env, key.key, tenantId)
   let found: Found | null = null
@@ -302,6 +313,8 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
   if (!found && !gone) {
     // Past the key's memory a resend would be a new create: nothing more can be asked, so nothing is concluded.
     if (!journal?.request_json || now - journal.created_at >= 23 * 3600_000) return pending
+    // The order number is known and its read did not list it: only that read can settle it, never another create.
+    if (cur.mengantar_order_code) return pending
     const release = await host.createTurn(cur.courier_code ?? "")
     try {
       // The resend may create the order: not for a suspended gerai (TASK-770) or a restricted
@@ -309,8 +322,23 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
       // It stays unknown and is read back again.
       if ((await host.suspended(tenantId).catch(() => true)) || host.restricted() || !host.keyVersionCurrent(key.version)) return pending
       const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
-      if (again === "pending") return pending
-      if (again === "deleted" || again === "refused") gone = again
+      if (again === "pending") {
+        // This send may itself be creating the order: a refusal counts only once it has had time to finish.
+        sql.exec("UPDATE dispatch_journal SET updated_at = ? WHERE idempotency_key = ? AND state = 'unknown'", Math.max(now, Date.now()), journal.idempotency_key)
+        return pending
+      }
+      if (again === "refused") {
+        if (now - Math.max(journal.created_at, journal.updated_at) < REFUSAL_SETTLE_MS) return pending
+        // Read once more, after the refusal: an order of this INV that is listed now is the one to record.
+        let late: Found["item"] | null
+        try {
+          late = await findIssued(client, slug, journal, cur.true_recipient_json, Math.max(now, Date.now()))
+        } catch {
+          return pending
+        }
+        if (late) found = { item: late, batchId: late.batch_id ?? null, batchCode: late.batch ?? null }
+        else gone = "refused"
+      } else if (again === "deleted") gone = again
       else found = again
     } finally {
       release()

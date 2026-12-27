@@ -6,14 +6,14 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkBatch, consumeBulkBatch, parseRow, parseRows, type BulkMessage } from "../../src/bulk/service"
 import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
 import { bulkBatchStuck } from "../../src/telemetry/checks"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
-import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, tapPublicApi } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -633,15 +633,39 @@ describe("Paket Massal", () => {
     const t = await checkoutGerai("massaltakjadi")
     const id = await mixedBatch(t)
     expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
-    // The answer is lost, the read-back lists nothing and the same request is refused: no order, the INV is a draft again.
-    mockFaults.order = "timeout_then_refused"
-    const r = await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null }))
+    // The first answer is a replay of an order deleted since: its read-back says so at once, the INV is a draft again.
+    const untap = await tapPublicApi(t.vault, async (url, init, forward) => {
+      if (!url.pathname.endsWith("/order") || init?.method !== "POST" || mockSeller.createCalls > 0) return forward()
+      await forward()
+      for (const o of mockCreated.values()) o.isDeleted = true
+      return forward()
+    })
+    const r = await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })).finally(untap)
     expect(r).toEqual({ ok: true, value: { issued: 2, held: 0, failed: 1, more: false } })
     const v = await told(t.cookie, id)
     expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("Resi dapat diterbitkan lagi") })
     expect(v.summary).toMatchObject({ issued: 2, not_sent: 1, unknown: 0, waiting_balance: 0 })
     const row = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ e: string | null }>("SELECT dispatch_error AS e FROM bulk_import_rows WHERE batch_id = ? AND row_no = 1", id).one().e)
-    expect(row).toContain("Mengantar tidak membuat kiriman ini")
+    expect(row).toContain("sudah dihapus di Mengantar")
+  })
+
+  it("a row left unknown that a later read-back frees shows the reason of that read-back, not the one of its first try", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massaltakjadi2")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
+    // The answer is lost and the same request is refused: not believed while the first send may still be running.
+    mockFaults.order = "timeout_then_refused"
+    await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null }))
+    const before = await told(t.cookie, id)
+    expect(before.rows[0]).toMatchObject({ dispatch_state: "reconciliation_needed", cause: "unknown" })
+    expect(before.summary).toMatchObject({ issued: 2, unknown: 1 })
+    const slug = before.rows[0]!.shipment_slug!
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE dispatch_journal SET created_at = created_at - 660000, updated_at = updated_at - 660000 WHERE slug = ?", slug))
+    mockFaults.order = "validation_error"
+    expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(200)
+    const v = await told(t.cookie, id)
+    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("Mengantar tidak membuat kiriman ini") })
+    expect(v.summary).toMatchObject({ issued: 2, not_sent: 1, unknown: 0 })
   })
 
   it("a rejected key stops the run with nothing marked; a new key continues it, without a second order", { timeout: 20_000 }, async () => {

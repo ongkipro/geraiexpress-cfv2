@@ -171,6 +171,22 @@ describe("a replayed create answer is read back before it counts", () => {
     expect(mockSeller.createCalls).toBe(2)
   })
 
+  it("an order number on record that is not listed never sends the create again", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("replaynomor")
+    const slug = await readyInv(t)
+    expect((await dispatch(t, slug)).status).toBe(200)
+    await sql(t, "UPDATE shipments SET dispatch_state = 'reconciliation_needed', awb_number = NULL WHERE slug = ?", slug)
+    mockCreated.delete(orderOf(slug).ORDER_ID)
+    let sent = 0
+    untap = await tapPublicApi(t.vault, (url, init, forward) => {
+      if (url.pathname.endsWith("/order") && init?.method === "POST") sent++
+      return forward()
+    })
+    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(sent).toBe(0)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+  })
+
   it("a first answer that is itself a replay goes through the same read-back", { timeout: 30_000 }, async () => {
     const t = await checkoutGerai("replayawal")
     const slug = await readyInv(t)
@@ -185,6 +201,121 @@ describe("a replayed create answer is read back before it counts", () => {
     expect(mockSeller.createCalls).toBe(1)
     expect(await ship(t, slug)).toEqual({ dispatch_state: "draft", awb_number: null })
     expect(await creates(t, slug)).toEqual([{ state: "failed" }])
+  })
+})
+
+// DEC-337, the resend: an INV goes back to draft only on a refusal that is Mengantar's own (a 400/422 with its JSON
+// error envelope), once no send of the key is still unanswered, and a read made after the refusal lists no order.
+describe("a refused resend frees the INV only on Mengantar's own refusal", () => {
+  const MIN = 60_000
+  const age = (t: T, slug: string, ms: number) => sql(t, "UPDATE dispatch_journal SET created_at = created_at - ?1, updated_at = updated_at - ?1 WHERE slug = ?2", ms, slug)
+  const isCreate = (url: URL, init: RequestInit | undefined) => url.pathname.endsWith("/order") && init?.method === "POST"
+  const refusal = () => Response.json({ success: false, message: "customerPhone must be 10-15 digits" }, { status: 400 })
+  const page = (status: number) => () => new Response("<html><h1>Request blocked</h1></html>", { status, headers: { "content-type": "text/html" } })
+
+  /** The order exists at Mengantar, the search by name misses it and the first send is long over. */
+  async function hidden(name: string) {
+    const lost = await lostAnswer(name)
+    lost.order.customerName = "Nama Lain"
+    await age(lost.t, lost.slug, 11 * MIN)
+    return lost
+  }
+
+  it.each([
+    ["a gateway page with 400", page(400)],
+    ["a gateway page with 422", page(422)],
+    ["a 400 without Mengantar's envelope", () => Response.json({ error: "Bad Request" }, { status: 400 })],
+    ["a 400 about the key itself", () => Response.json({ success: false, code: "IDEMPOTENCY_KEY_INVALID", message: "idempotencyKey header must not exceed 50 characters" }, { status: 400 })],
+    ["a 2xx that is not successful and lists nothing", () => Response.json({ success: false, message: "failed" })],
+    ["a 2xx without an order list", () => Response.json({ success: true })],
+    ["a 2xx with an empty order list", () => Response.json({ success: true, data: [], errors: [] })],
+    ["an empty 2xx", () => new Response(null, { status: 200 })],
+    ["a 404", () => Response.json({ success: false, message: "Not found" }, { status: 404 })],
+  ])("%s proves nothing: the INV stays unknown and its order is never doubled", { timeout: 30_000 }, async (label, answer) => {
+    const { t, slug, order } = await hidden(`rs${label.replace(/[^a-z0-9]/g, "").slice(-12)}`)
+    untap = await tapPublicApi(t.vault, (url, init, forward) => (isCreate(url, init) ? answer() : forward()))
+    const r = await dispatch(t, slug)
+    expect(r.status).toBe(503)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
+    // Once Mengantar answers the same key, its one order is the one recorded.
+    await untap()
+    untap = null
+    expect((await dispatch(t, slug)).status).toBe(200)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("Mengantar's own refusal frees it only after the send has settled and a later read still lists nothing", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("resendtolak")
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    let reads = 0
+    untap = await tapPublicApi(t.vault, (url, init, forward) => {
+      if (url.searchParams.has("keyword")) reads++
+      return isCreate(url, init) ? refusal() : forward()
+    })
+    // The first send may still be running at Mengantar: refused now proves nothing yet.
+    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    await age(t, slug, 11 * MIN)
+    reads = 0
+    const r = await dispatch(t, slug)
+    expect(r.status).toBe(200)
+    // One read before the resend, one after its refusal.
+    expect(reads).toBe(2)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "draft", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "failed" }])
+    expect(mockSeller.createCalls).toBe(0)
+  })
+
+  it("a resend left without an answer restarts the wait: a refusal right after it frees nothing", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("resendulang")
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    await age(t, slug, 11 * MIN)
+    // This resend may be creating the order when it is lost.
+    mockFaults.order = "timeout_before_create"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    untap = await tapPublicApi(t.vault, (url, init, forward) => (isCreate(url, init) ? refusal() : forward()))
+    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
+  })
+
+  it("a refusal next to an order the later read lists records that order, never a draft", { timeout: 30_000 }, async () => {
+    const { t, slug, order } = await lostAnswer("resendada")
+    await age(t, slug, 11 * MIN)
+    // The first search misses the order (not listed yet), the resend is refused, the read after it lists the order.
+    let reads = 0
+    untap = await tapPublicApi(t.vault, (url, init, forward) => {
+      if (isCreate(url, init)) return refusal()
+      if (url.searchParams.has("keyword") && reads++ === 0) return Response.json({ success: true, data: [], nextCursor: null })
+      return forward()
+    })
+    expect((await dispatch(t, slug)).status).toBe(200)
+    expect(reads).toBe(2)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
+    expect(await creates(t, slug)).toEqual([{ state: "done" }])
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("a refusal whose later read gets no answer frees nothing", { timeout: 30_000 }, async () => {
+    const { t, slug } = await hidden("resendbisu")
+    let reads = 0
+    untap = await tapPublicApi(t.vault, (url, init, forward) => {
+      if (isCreate(url, init)) return refusal()
+      if (url.searchParams.has("keyword") && reads++ === 1) return new Response("<html>502</html>", { status: 502 })
+      return forward()
+    })
+    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(reads).toBe(2)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
   })
 })
 
