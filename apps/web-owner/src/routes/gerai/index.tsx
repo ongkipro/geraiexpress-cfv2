@@ -34,7 +34,7 @@ export function GeraiPage() {
   const s = summary.data
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Gerai" description="Pengajuan, direktori, dan domain mitra seluruh gerai.">
+      <PageHeader title="Gerai">
         <ReloadButton loading={summary.loading} onClick={() => { summary.reload(); setRefreshTick((t) => t + 1); void router.invalidate() }} />
       </PageHeader>
       {/* DEC-244: platform-wide summary strip from /gerai/summary. */}
@@ -189,28 +189,25 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   const hasFilter = Boolean(debouncedQ || status)
   return (
-    <SectionCard
-      icon={StoreIcon} title="Semua gerai"
-      action={
-        <div className="relative w-full sm:w-64">
+    <SectionCard icon={StoreIcon} title="Semua gerai" flush>
+      <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+        <div className="relative w-full lg:max-w-xs">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Cari gerai" placeholder="Cari nama atau slug gerai…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-      }
-      flush
-    >
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-3 md:px-5" role="group" aria-label="Filter status gerai">
-        {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => {
-          const on = status === id
-          return (
-            <FilterChip key={label} active={on} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
-              {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
-            </FilterChip>
-          )
-        })}
-        <FilterChip active={sort === "volume"} className="md:ml-auto" onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
-          <ArrowDownWideNarrowIcon aria-hidden /> Paket terbanyak
-        </FilterChip>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status gerai">
+          {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => {
+            const on = status === id
+            return (
+              <FilterChip key={label} active={on} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
+                {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
+              </FilterChip>
+            )
+          })}
+          <FilterChip active={sort === "volume"} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
+            <ArrowDownWideNarrowIcon aria-hidden /> Paket terbanyak
+          </FilterChip>
+        </div>
       </div>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>

@@ -91,7 +91,7 @@ export function DataTableShell<T>({
             <Table>
               <caption className="sr-only">{caption}</caption>
               <TableHeader>
-                <TableRow className="hover:bg-transparent">
+                <TableRow className="border-slate-200/80 hover:bg-transparent">
                   {columns.map((c, i) => (
                     <TableHead key={c.key} className={cn(c.align === "right" && "text-right", c.wide && "hidden lg:table-cell", bare && bareEdgePadding(i, columns), c.className)}>
                       {c.header}

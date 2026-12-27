@@ -72,7 +72,7 @@ export function PenerimaPage() {
   }, [load])
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Penerima" description={`Klik nama penerima atau Riwayat untuk melihat semua paket yang pernah diterima dan status INV.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
+      <PageTitle title="Penerima" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB.` : undefined}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Penerima
         </Button>

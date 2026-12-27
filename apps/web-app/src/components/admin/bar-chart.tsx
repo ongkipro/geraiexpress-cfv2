@@ -50,7 +50,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
         </ul>
       ) : null}
       <ChartContainer config={config} className="aspect-auto w-full" style={{ height }} role="img" aria-label={caption}>
-        <BarChart data={data} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} accessibilityLayer>
+        <BarChart data={data} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} accessibilityLayer aria-hidden="true">
           <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="3 3" />
           <XAxis dataKey={xKey as string} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} tickFormatter={xLabel} tick={{ fontSize: 12, fill: "#64748b" }} />
           <YAxis tickLine={false} axisLine={false} width={40} allowDecimals={false} tick={{ fontSize: 12, fill: "#64748b" }} tickFormatter={(v: number) => nf.format(v)} />

@@ -100,9 +100,9 @@ export function PageNav({
                   aria-label={`Halaman ${p}`}
                   onClick={() => p !== safePage && onPageChange(p)}
                   className={cn(
-                    "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border px-2 text-sm font-medium tabular-nums transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 md:h-8 md:min-w-8 md:text-xs",
+                    "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border px-2 text-sm font-medium tabular-nums transition-colors duration-150 active:duration-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60 md:h-8 md:min-w-8 md:text-xs",
                     p === safePage
-                      ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                      ? "border-primary bg-primary text-primary-foreground"
                       : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100",
                   )}
                 >

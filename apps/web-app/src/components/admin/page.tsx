@@ -23,13 +23,13 @@ import { Switch } from "../ui/switch"
  */
 export function PageHeader({ title, description, children, inlineActions, className }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string }) {
   return (
-    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-3 [.flex-col>&]:mb-0", className)}>
-      <div className="flex min-w-0 flex-col gap-1">
+    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 [.flex-col>&]:mb-0", inlineActions && "max-md:items-center", className)}>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="max-w-[65ch] text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {/* Phones: full-row actions by default (e.g. PeriodFilter); `inlineActions` keeps compact buttons beside `h1`. */}
-      {children ? <div className={cn("flex flex-wrap items-center gap-2", !inlineActions && "max-md:w-full")}>{children}</div> : null}
+      {children ? <div className={cn("flex shrink-0 flex-wrap items-center gap-2", !inlineActions && "max-md:w-full")}>{children}</div> : null}
     </div>
   )
 }
@@ -65,7 +65,7 @@ export function SectionCard({
   const headingId = id ? `${id}-judul` : undefined
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("border-b border-slate-100 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("border-b border-slate-200/70 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
@@ -90,7 +90,7 @@ export type Trend = { value: number; label: string; goodWhen?: "up" | "down" }
  */
 export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }: { label: string; value: ReactNode; trend?: Trend | null; footer?: ReactNode; to?: string; tone?: "warn"; icon?: typeof ArrowUpRightIcon }) {
   const body = (
-    <Card data-metric className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60 group-active/metric:bg-slate-100/70")}>
+    <Card data-metric className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors duration-150 group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/70 group-active/metric:bg-slate-100/80 group-active/metric:duration-0")}>
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
           {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}

@@ -69,7 +69,7 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-xl: 0.75rem;
   --radius-2xl: calc(var(--radius) * 1.5);
   --radius-3xl: calc(var(--radius) * 1.5);
   --radius-4xl: calc(var(--radius) * 1.5);
@@ -131,6 +131,13 @@
   --pickup-warn: #6b2fba;
   --pickup-warn-bg: #f4ecff;
   --shell-max-w: 1440px;
+  /* CSS-first motion & interaction tokens (no JS animation dep; reduced-motion honoured below). */
+  --ease-out: cubic-bezier(0.22, 0.8, 0.36, 1);
+  --t-hover: 150ms;
+  --t-release: 180ms;
+  --t-glide: 200ms;
+  --t-arrive: 200ms;
+  --pressed: #e4e4e7;
 }
 
 /* Text size preference (visual 01 §1): root rem only, never zoom. */
@@ -176,11 +183,36 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   &:hover::-webkit-scrollbar-thumb { background: rgb(226 232 240 / 0.8); }
 }
 
-/* DEC-280: a sticky bar inside the page (Kasir progress) sets --sticky-offset; focused or scrolled-to content keeps
-   clear of it. */
+/* DEC-280: sticky topbar (56 px) + optional inner sticky bar (--sticky-offset) never cover focused content. */
 @layer base {
-  main * {
-    scroll-margin-top: var(--sticky-offset, 0px);
+  [data-admin-shell] main :is(a[href], button, summary, input, select, textarea, [tabindex="0"]) {
+    scroll-margin-top: max(72px, var(--sticky-offset, 0px));
+  }
+  [data-admin-shell] main p {
+    text-wrap: pretty;
+  }
+  [data-admin-shell] main p.text-muted-foreground:not([class*="border"], [class*="text-center"], [class*="flex"], [class*="grid"], .truncate, .tabular-nums) {
+    max-width: 65ch;
+  }
+}
+
+/* Tactile press (clinic-dashboard pattern, zero layout shift): 0 ms in on press, smooth colour/border release. */
+@layer components {
+  [data-slot="button"] {
+    transition-duration: var(--t-release);
+    transition-timing-function: var(--ease-out);
+  }
+  [data-slot="button"]:active:not(:disabled) {
+    transition-duration: 0s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-admin-shell] *,
+  [data-admin-shell] *::before,
+  [data-admin-shell] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 

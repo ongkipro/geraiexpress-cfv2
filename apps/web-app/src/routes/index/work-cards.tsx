@@ -45,7 +45,7 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
                         <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${GROUP_DOT[g.tone]}`} />
                         <span className="min-w-0 flex-1 text-slate-700">{x.label}</span>
                         <span className={`text-base font-semibold tabular-nums ${GROUP_TEXT[g.tone]}`}>{nf.format(x.n)}</span>
-                        <ChevronRightIcon aria-hidden className="size-4 text-slate-300 group-hover:text-muted-foreground" />
+                        <ChevronRightIcon aria-hidden className="size-4 text-slate-300 transition-[color,transform] duration-150 group-hover:text-muted-foreground motion-safe:group-hover:translate-x-0.5" />
                       </Link>
                     </li>
                   ))}
@@ -162,7 +162,7 @@ export function ChartCard({ description, children }: { description: string; chil
 
 export function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" }: { greeting: string; tenant: string; stats: Array<{ label: string; value: string }>; footer: ReactNode; title?: string }) {
   return (
-    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-linear-to-br from-primary to-brand-deep px-4 pt-5 pb-4 text-white md:mx-0 md:mt-0 md:rounded-xl md:px-6 md:pt-6 md:pb-5">
+    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-primary px-4 pt-5 pb-4 text-white md:mx-0 md:mt-0 md:rounded-xl md:px-6 md:pt-6 md:pb-5">
       <p className="text-sm text-white/85">{greeting} · {tenant}</p>
       <h1 id="hero-title" className="mt-0.5 text-2xl font-bold tracking-[-0.02em]">{title}</h1>
       <dl className="mt-4 grid grid-cols-3 gap-2 md:gap-3">

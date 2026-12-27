@@ -16,7 +16,7 @@ export function SistemPage() {
   const current: Tab = tab ?? "kesehatan"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Sistem & Audit" description="Kesehatan integrasi, konfigurasi Mengantar API, log audit, daftar admin, dan profil perusahaan." />
+      <PageHeader title="Sistem & Audit" />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/sistem", search: v === "kesehatan" ? {} : { tab: v as Exclude<Tab, "kesehatan"> } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian sistem" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">

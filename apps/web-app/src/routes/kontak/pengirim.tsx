@@ -86,7 +86,7 @@ export function PengirimPage() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Pengirim" description={`Klik nama pengirim atau Riwayat untuk melihat seluruh riwayat kiriman dan status INV.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
+      <PageTitle title="Pengirim" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB.` : undefined}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Pengirim
         </Button>

@@ -232,7 +232,7 @@ export function KirimanPage() {
   }
   return (
     <div className={`flex flex-col gap-4 md:gap-5 min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""} ${sel.length ? "pb-24" : ""}`}>
-      <PageTitle title="Kiriman">
+      <PageTitle title="Kiriman" inlineActions={phone}>
         {phone ? (
           // DEC-260 (TASK-725): the bulk actions sit under one `⋯` on phones instead of two rows of buttons.
           <DropdownMenu>
@@ -267,37 +267,41 @@ export function KirimanPage() {
           }
         })}
       />
-      <div className="flex flex-wrap items-end gap-2">
-        <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-64" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
-          <div className="relative min-w-0 flex-1">
-            <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
-            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id="cari-kiriman" type="search" className="pl-9" placeholder="Cari INV, resi, nama, atau HP" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <Button type="submit" variant="outline">Cari</Button>
-        </form>
-        <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
-        <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+      <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span aria-hidden className="text-base text-muted-foreground md:text-sm">Cetak:</span>
-          <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-            {(["semua", "belum", "sudah"] as const).map((c) => (
-              <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-72" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
+              <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input id="cari-kiriman" type="search" className="pl-9" placeholder="Cari INV, resi, nama, atau HP" value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            <Button type="submit" variant="outline">Cari</Button>
+          </form>
+          <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
+          <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
         </div>
-        <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-          <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full sm:w-44 ${macet ? "border-warn/60 text-warn" : ""}`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {STUCK.map((o) => (
-                <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span aria-hidden className="text-base text-muted-foreground md:text-sm">Cetak:</span>
+            <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+              {(["semua", "belum", "sudah"] as const).map((c) => (
+                <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
               ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+            </ToggleGroup>
+          </div>
+          <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+            <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full sm:w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {STUCK.map((o) => (
+                  <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
       {terbit ? (
         <Button variant="outline" className="w-fit" aria-label="Hapus filter: Resi terbit pada periode ini" onClick={() => go({ terbit: undefined })}>
