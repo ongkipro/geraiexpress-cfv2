@@ -1,0 +1,466 @@
+{
+  "url": "https://komship.id",
+  "capturedAt": "2026-12-26T11:41:53.615Z",
+  "viewports": {
+    "360": {
+      "height": 14972,
+      "viewportHeight": 800,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 56,
+          "cols": 1,
+          "bg": "rgba(255, 255, 255, 0.7)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "main",
+          "y": 56,
+          "h": 13228,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 85,
+          "heading": "Kirim Barang Tanpa Ribet, COD Langsung Cair!"
+        },
+        {
+          "kind": "footer",
+          "tag": "footer",
+          "y": 13348,
+          "h": 1624,
+          "cols": 1,
+          "bg": "rgb(248, 248, 248)",
+          "media": 18,
+          "heading": null
+        }
+      ],
+      "title": "Komship - Platform Kirim Barang",
+      "fonts": [
+        {
+          "v": "__Plus_Jakarta_Sans_64a611",
+          "c": 11163
+        },
+        {
+          "v": "ui-sans-serif",
+          "c": 225
+        },
+        {
+          "v": "__Rubik_1995c5",
+          "c": 58
+        }
+      ],
+      "sizes": [
+        {
+          "v": "12px",
+          "c": 4714
+        },
+        {
+          "v": "14px",
+          "c": 3265
+        },
+        {
+          "v": "16px",
+          "c": 1061
+        },
+        {
+          "v": "18px",
+          "c": 901
+        },
+        {
+          "v": "10px",
+          "c": 619
+        },
+        {
+          "v": "24px",
+          "c": 320
+        },
+        {
+          "v": "20px",
+          "c": 317
+        },
+        {
+          "v": "30px",
+          "c": 198
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(111, 108, 144)",
+            "c": 2152
+          },
+          {
+            "v": "rgb(0, 0, 0)",
+            "c": 2095
+          },
+          {
+            "v": "rgb(51, 51, 51)",
+            "c": 1844
+          },
+          {
+            "v": "rgb(98, 98, 98)",
+            "c": 1398
+          },
+          {
+            "v": "rgb(69, 69, 69)",
+            "c": 805
+          },
+          {
+            "v": "rgba(34, 34, 34, 0.75)",
+            "c": 774
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 2542043
+          },
+          {
+            "v": "rgb(249, 249, 253)",
+            "c": 1538134
+          },
+          {
+            "v": "rgb(253, 255, 252)",
+            "c": 1148046
+          },
+          {
+            "v": "rgb(255, 250, 245)",
+            "c": 777510
+          },
+          {
+            "v": "rgb(248, 248, 248)",
+            "c": 584696
+          },
+          {
+            "v": "rgba(235, 112, 34, 0.05)",
+            "c": 351618
+          }
+        ]
+      },
+      "navLabels": [
+        1,
+        7,
+        7,
+        10,
+        13,
+        5
+      ],
+      "buttons": 25,
+      "primaryButtons": 13,
+      "outboundLinks": 30,
+      "images": 81,
+      "h1": null
+    },
+    "768": {
+      "height": 11443,
+      "viewportHeight": 1024,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 56,
+          "cols": 2,
+          "bg": "rgba(255, 255, 255, 0.7)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "main",
+          "y": 56,
+          "h": 10266,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 95,
+          "heading": "Kirim Barang Tanpa Ribet, COD Langsung Cair!"
+        },
+        {
+          "kind": "footer",
+          "tag": "footer",
+          "y": 10386,
+          "h": 1057,
+          "cols": 2,
+          "bg": "rgb(248, 248, 248)",
+          "media": 18,
+          "heading": null
+        }
+      ],
+      "title": "Komship - Platform Kirim Barang",
+      "fonts": [
+        {
+          "v": "__Plus_Jakarta_Sans_64a611",
+          "c": 11163
+        },
+        {
+          "v": "ui-sans-serif",
+          "c": 225
+        },
+        {
+          "v": "__Rubik_1995c5",
+          "c": 58
+        }
+      ],
+      "sizes": [
+        {
+          "v": "12px",
+          "c": 4487
+        },
+        {
+          "v": "14px",
+          "c": 3311
+        },
+        {
+          "v": "16px",
+          "c": 1861
+        },
+        {
+          "v": "18px",
+          "c": 901
+        },
+        {
+          "v": "24px",
+          "c": 376
+        },
+        {
+          "v": "20px",
+          "c": 217
+        },
+        {
+          "v": "30px",
+          "c": 180
+        },
+        {
+          "v": "36px",
+          "c": 44
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(111, 108, 144)",
+            "c": 2152
+          },
+          {
+            "v": "rgb(0, 0, 0)",
+            "c": 2095
+          },
+          {
+            "v": "rgb(51, 51, 51)",
+            "c": 1844
+          },
+          {
+            "v": "rgb(98, 98, 98)",
+            "c": 1398
+          },
+          {
+            "v": "rgb(69, 69, 69)",
+            "c": 805
+          },
+          {
+            "v": "rgba(34, 34, 34, 0.75)",
+            "c": 774
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 3234000
+          },
+          {
+            "v": "rgb(253, 255, 252)",
+            "c": 2328264
+          },
+          {
+            "v": "rgb(249, 249, 253)",
+            "c": 1938120
+          },
+          {
+            "v": "rgb(255, 250, 245)",
+            "c": 1648128
+          },
+          {
+            "v": "rgb(248, 248, 248)",
+            "c": 811776
+          },
+          {
+            "v": "rgba(34, 34, 34, 0.5)",
+            "c": 786432
+          }
+        ]
+      },
+      "navLabels": [
+        5,
+        1,
+        7,
+        7,
+        10,
+        13
+      ],
+      "buttons": 25,
+      "primaryButtons": 13,
+      "outboundLinks": 30,
+      "images": 81,
+      "h1": null
+    },
+    "1440": {
+      "height": 11895,
+      "viewportHeight": 900,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 80,
+          "cols": 1,
+          "bg": "rgba(255, 255, 255, 0.7)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "main",
+          "y": 80,
+          "h": 11125,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 95,
+          "heading": "Kirim Barang Tanpa Ribet, COD Langsung Cair!"
+        },
+        {
+          "kind": "footer",
+          "tag": "footer",
+          "y": 11269,
+          "h": 626,
+          "cols": 2,
+          "bg": "rgb(248, 248, 248)",
+          "media": 18,
+          "heading": null
+        }
+      ],
+      "title": "Komship - Platform Kirim Barang",
+      "fonts": [
+        {
+          "v": "__Plus_Jakarta_Sans_64a611",
+          "c": 10605
+        },
+        {
+          "v": "ui-sans-serif",
+          "c": 225
+        },
+        {
+          "v": "__Rubik_1995c5",
+          "c": 58
+        }
+      ],
+      "sizes": [
+        {
+          "v": "18px",
+          "c": 4317
+        },
+        {
+          "v": "16px",
+          "c": 2470
+        },
+        {
+          "v": "20px",
+          "c": 2428
+        },
+        {
+          "v": "24px",
+          "c": 625
+        },
+        {
+          "v": "12px",
+          "c": 343
+        },
+        {
+          "v": "36px",
+          "c": 273
+        },
+        {
+          "v": "30px",
+          "c": 184
+        },
+        {
+          "v": "14px",
+          "c": 95
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(111, 108, 144)",
+            "c": 2152
+          },
+          {
+            "v": "rgb(0, 0, 0)",
+            "c": 2095
+          },
+          {
+            "v": "rgb(51, 51, 51)",
+            "c": 1844
+          },
+          {
+            "v": "rgb(98, 98, 98)",
+            "c": 1398
+          },
+          {
+            "v": "rgb(69, 69, 69)",
+            "c": 805
+          },
+          {
+            "v": "rgb(23, 15, 73)",
+            "c": 549
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(253, 255, 252)",
+            "c": 4614278
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 3936920
+          },
+          {
+            "v": "rgb(249, 249, 253)",
+            "c": 3347145
+          },
+          {
+            "v": "rgb(255, 250, 245)",
+            "c": 3135600
+          },
+          {
+            "v": "rgb(255, 253, 249)",
+            "c": 1385280
+          },
+          {
+            "v": "rgba(34, 34, 34, 0.5)",
+            "c": 1296000
+          }
+        ]
+      },
+      "navLabels": [
+        7,
+        7,
+        10,
+        13,
+        5,
+        1,
+        7,
+        7,
+        10,
+        13
+      ],
+      "buttons": 25,
+      "primaryButtons": 13,
+      "outboundLinks": 30,
+      "images": 89,
+      "h1": null
+    }
+  }
+}

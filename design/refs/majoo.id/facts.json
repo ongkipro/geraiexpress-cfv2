@@ -1,0 +1,903 @@
+{
+  "url": "https://majoo.id",
+  "capturedAt": "2026-12-26T11:41:12.234Z",
+  "viewports": {
+    "360": {
+      "height": 12465,
+      "viewportHeight": 800,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 103,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 28,
+          "heading": "Produk"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 46,
+          "h": 1080,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 5,
+          "heading": "Aplikasi Manajemen Bisnis, Operasional Serba Otomatis"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1210,
+          "h": 2031,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Fitur Canggih untuk Hemat Biaya dan Waktu Operasional"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3295,
+          "h": 839,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "Lebih dari 45.000 wirausaha di 600 kota sudah bertumbuh bers"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4188,
+          "h": 186,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Solusi Bisnis"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4411,
+          "h": 52,
+          "cols": 5,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4490,
+          "h": 582,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Food & Beverages"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5150,
+          "h": 938,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "PRODUK prime"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6159,
+          "h": 866,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "PRODUK PENDUKUNG"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7151,
+          "h": 693,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Layanan majoo"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7952,
+          "h": 962,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 11,
+          "heading": "Kenapa Harus majoo?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8968,
+          "h": 587,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 21,
+          "heading": "Media Coverage"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 9616,
+          "h": 4616,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Apa itu Aplikasi POS?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 9799,
+          "h": 482,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Punya Pertanyaan? Kami Siap Membantu 24 Jam"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 10341,
+          "h": 596,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Mulai majoo sekarang, GRATIS!"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 11025,
+          "h": 1416,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 12,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 608,
+          "h": 89,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 730,
+          "h": 50,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": null
+        }
+      ],
+      "title": "Aplikasi POS Lengkap Pendukung UMKM Lebih Maju",
+      "fonts": [
+        {
+          "v": "Open Sans",
+          "c": 9796
+        },
+        {
+          "v": "Metropolis",
+          "c": 1153
+        },
+        {
+          "v": "system-ui",
+          "c": 1140
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 8379
+        },
+        {
+          "v": "20px",
+          "c": 1772
+        },
+        {
+          "v": "16px",
+          "c": 698
+        },
+        {
+          "v": "12px",
+          "c": 438
+        },
+        {
+          "v": "24px",
+          "c": 342
+        },
+        {
+          "v": "18px",
+          "c": 141
+        },
+        {
+          "v": "10px",
+          "c": 113
+        },
+        {
+          "v": "30px",
+          "c": 98
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(163, 163, 163)",
+            "c": 7266
+          },
+          {
+            "v": "rgb(82, 82, 82)",
+            "c": 1626
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1018
+          },
+          {
+            "v": "rgb(25, 109, 107)",
+            "c": 987
+          },
+          {
+            "v": "rgb(33, 146, 143)",
+            "c": 421
+          },
+          {
+            "v": "rgb(214, 214, 214)",
+            "c": 344
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 879852
+          },
+          {
+            "v": "rgb(246, 250, 242)",
+            "c": 757001
+          },
+          {
+            "v": "rgb(33, 146, 143)",
+            "c": 541440
+          },
+          {
+            "v": "rgb(41, 182, 179)",
+            "c": 455040
+          },
+          {
+            "v": "rgb(245, 245, 245)",
+            "c": 398698
+          },
+          {
+            "v": "rgb(25, 25, 25)",
+            "c": 339876
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 26,
+      "primaryButtons": 14,
+      "outboundLinks": 44,
+      "images": 84,
+      "h1": {
+        "el": "h1 \"Aplikasi Manajemen Bisnis, Operasional S\"",
+        "words": 6,
+        "lines": 4
+      }
+    },
+    "768": {
+      "height": 11622,
+      "viewportHeight": 1024,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 103,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 28,
+          "heading": "Produk"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 46,
+          "h": 979,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 5,
+          "heading": "Aplikasi Manajemen Bisnis, Operasional Serba Otomatis"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1109,
+          "h": 1775,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Fitur Canggih untuk Hemat Biaya dan Waktu Operasional"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2938,
+          "h": 827,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "Lebih dari 45.000 wirausaha di 600 kota sudah bertumbuh bers"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3819,
+          "h": 124,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Solusi Bisnis"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3980,
+          "h": 52,
+          "cols": 5,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4059,
+          "h": 492,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Food & Beverages"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4629,
+          "h": 726,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "PRODUK prime"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5427,
+          "h": 684,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "PRODUK PENDUKUNG"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6236,
+          "h": 474,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Layanan majoo"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6818,
+          "h": 1108,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 11,
+          "heading": "Kenapa Harus majoo?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7981,
+          "h": 551,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 21,
+          "heading": "Media Coverage"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8593,
+          "h": 2740,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Apa itu Aplikasi POS?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8776,
+          "h": 668,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Punya Pertanyaan? Kami Siap Membantu 24 Jam"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 9504,
+          "h": 677,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Mulai majoo sekarang, GRATIS!"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 10270,
+          "h": 1328,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 12,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 832,
+          "h": 89,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 954,
+          "h": 50,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": null
+        }
+      ],
+      "title": "Aplikasi POS Lengkap Pendukung UMKM Lebih Maju",
+      "fonts": [
+        {
+          "v": "Open Sans",
+          "c": 9796
+        },
+        {
+          "v": "system-ui",
+          "c": 1166
+        },
+        {
+          "v": "Metropolis",
+          "c": 1153
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 8176
+        },
+        {
+          "v": "20px",
+          "c": 1772
+        },
+        {
+          "v": "16px",
+          "c": 916
+        },
+        {
+          "v": "12px",
+          "c": 540
+        },
+        {
+          "v": "24px",
+          "c": 298
+        },
+        {
+          "v": "18px",
+          "c": 141
+        },
+        {
+          "v": "30px",
+          "c": 69
+        },
+        {
+          "v": "11px",
+          "c": 55
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(163, 163, 163)",
+            "c": 7266
+          },
+          {
+            "v": "rgb(82, 82, 82)",
+            "c": 1626
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1018
+          },
+          {
+            "v": "rgb(25, 109, 107)",
+            "c": 998
+          },
+          {
+            "v": "rgb(33, 146, 143)",
+            "c": 439
+          },
+          {
+            "v": "rgb(214, 214, 214)",
+            "c": 344
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(246, 250, 242)",
+            "c": 1418328
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1274038
+          },
+          {
+            "v": "rgb(33, 146, 143)",
+            "c": 1087488
+          },
+          {
+            "v": "rgb(41, 182, 179)",
+            "c": 893184
+          },
+          {
+            "v": "rgb(245, 245, 245)",
+            "c": 815756
+          },
+          {
+            "v": "rgb(25, 25, 25)",
+            "c": 593871
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 26,
+      "primaryButtons": 14,
+      "outboundLinks": 44,
+      "images": 85,
+      "h1": {
+        "el": "h1 \"Aplikasi Manajemen Bisnis, Operasional S\"",
+        "words": 6,
+        "lines": 3
+      }
+    },
+    "1440": {
+      "height": 9607,
+      "viewportHeight": 900,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 103,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 28,
+          "heading": "Produk"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 120,
+          "h": 640,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 5,
+          "heading": "Aplikasi Manajemen Bisnis, Operasional Serba Otomatis"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 952,
+          "h": 862,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Fitur Canggih untuk Hemat Biaya dan Waktu Operasional"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1958,
+          "h": 507,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "Lebih dari 45.000 wirausaha di 600 kota sudah bertumbuh bers"
+        },
+        {
+          "kind": "section",
+          "tag": "h2",
+          "y": 2651,
+          "h": 56,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2812,
+          "h": 40,
+          "cols": 4,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2907,
+          "h": 440,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Food & Beverages"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3539,
+          "h": 879,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "PRODUK prime"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4550,
+          "h": 791,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "PRODUK PENDUKUNG"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5575,
+          "h": 344,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Layanan majoo"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6165,
+          "h": 585,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 11,
+          "heading": "Kenapa Harus majoo?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6895,
+          "h": 424,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 21,
+          "heading": "Media Coverage"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7464,
+          "h": 2100,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Apa itu Aplikasi POS?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7761,
+          "h": 333,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Punya Pertanyaan? Kami Siap Membantu 24 Jam"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8238,
+          "h": 361,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Mulai majoo sekarang, GRATIS!"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8775,
+          "h": 752,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 12,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 708,
+          "h": 89,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 830,
+          "h": 50,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": null
+        }
+      ],
+      "title": "Aplikasi POS Lengkap Pendukung UMKM Lebih Maju",
+      "fonts": [
+        {
+          "v": "Open Sans",
+          "c": 9872
+        },
+        {
+          "v": "system-ui",
+          "c": 1849
+        },
+        {
+          "v": "Metropolis",
+          "c": 1160
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 8455
+        },
+        {
+          "v": "20px",
+          "c": 1891
+        },
+        {
+          "v": "16px",
+          "c": 789
+        },
+        {
+          "v": "12px",
+          "c": 457
+        },
+        {
+          "v": "18px",
+          "c": 436
+        },
+        {
+          "v": "48px",
+          "c": 419
+        },
+        {
+          "v": "24px",
+          "c": 216
+        },
+        {
+          "v": "15px",
+          "c": 122
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(163, 163, 163)",
+            "c": 7266
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1717
+          },
+          {
+            "v": "rgb(82, 82, 82)",
+            "c": 1658
+          },
+          {
+            "v": "rgb(25, 109, 107)",
+            "c": 827
+          },
+          {
+            "v": "rgb(33, 146, 143)",
+            "c": 583
+          },
+          {
+            "v": "rgb(214, 214, 214)",
+            "c": 344
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(246, 250, 242)",
+            "c": 1517175
+          },
+          {
+            "v": "rgb(33, 146, 143)",
+            "c": 1336320
+          },
+          {
+            "v": "rgb(41, 182, 179)",
+            "c": 1319040
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1210736
+          },
+          {
+            "v": "rgb(245, 245, 245)",
+            "c": 998898
+          },
+          {
+            "v": "rgb(25, 25, 25)",
+            "c": 378521
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 27,
+      "primaryButtons": 13,
+      "outboundLinks": 44,
+      "images": 85,
+      "h1": {
+        "el": "h1 \"Aplikasi Manajemen Bisnis, Operasional S\"",
+        "words": 6,
+        "lines": 3
+      }
+    }
+  }
+}

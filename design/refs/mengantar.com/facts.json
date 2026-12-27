@@ -1,0 +1,771 @@
+{
+  "url": "https://mengantar.com",
+  "capturedAt": "2026-12-26T11:40:43.497Z",
+  "viewports": {
+    "360": {
+      "height": 7858,
+      "viewportHeight": 800,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 68,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 70,
+          "h": 666,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Di Mengantar, delivery adalah suatu obsesi"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 767,
+          "h": 238,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Kita membantu agar pengirimanmu menjadi delivered, bukan ret"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 1055,
+          "h": 102,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1187,
+          "h": 662,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "100% gratis, Tanpa syarat"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1879,
+          "h": 683,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Misi Kami, Mengantar Sampai Tujuan"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2592,
+          "h": 486,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 9,
+          "heading": "Ekspedisi yang Siap Mengantar Paketmu"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 3108,
+          "h": 725,
+          "cols": 1,
+          "bg": "rgb(47, 51, 98)",
+          "media": 3,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 3833,
+          "h": 947,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Semua Ada di Dashboard Kamu"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4810,
+          "h": 1154,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Mudah & Praktis"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 6059,
+          "h": 96,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6185,
+          "h": 764,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Kita berfokus untuk membantu kamu agar pengiriman jadi lebih"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7024,
+          "h": 558,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "FAQ"
+        },
+        {
+          "kind": "footer",
+          "tag": "footer",
+          "y": 7622,
+          "h": 236,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Made with Love © 2026 Mengantar"
+        }
+      ],
+      "title": "Kirim Paket Jadi Delivered, Bukan Returned - Mengantar",
+      "fonts": [
+        {
+          "v": "Inter",
+          "c": 3201
+        },
+        {
+          "v": "-apple-system",
+          "c": 35
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 1047
+        },
+        {
+          "v": "16px",
+          "c": 766
+        },
+        {
+          "v": "18px",
+          "c": 425
+        },
+        {
+          "v": "0px",
+          "c": 384
+        },
+        {
+          "v": "20px",
+          "c": 163
+        },
+        {
+          "v": "35px",
+          "c": 89
+        },
+        {
+          "v": "28px",
+          "c": 87
+        },
+        {
+          "v": "24px",
+          "c": 82
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(108, 126, 149)",
+            "c": 1598
+          },
+          {
+            "v": "rgb(32, 53, 81)",
+            "c": 787
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 678
+          },
+          {
+            "v": "rgb(46, 71, 186)",
+            "c": 113
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.69)",
+            "c": 28
+          },
+          {
+            "v": "rgb(54, 54, 54)",
+            "c": 18
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(46, 71, 186)",
+            "c": 932142
+          },
+          {
+            "v": "rgb(246, 248, 252)",
+            "c": 907560
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 678337
+          },
+          {
+            "v": "rgb(47, 51, 98)",
+            "c": 329732
+          },
+          {
+            "v": "rgb(247, 248, 252)",
+            "c": 259920
+          },
+          {
+            "v": "rgb(20, 45, 157)",
+            "c": 151988
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 18,
+      "primaryButtons": 4,
+      "outboundLinks": 7,
+      "images": 34,
+      "h1": {
+        "el": "h1 \"Di Mengantar, delivery adalah suatu obse\"",
+        "words": 6,
+        "lines": 3
+      }
+    },
+    "768": {
+      "height": 8020,
+      "viewportHeight": 1024,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 78,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 108,
+          "h": 950,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Di Mengantar, delivery adalah suatu obsesi"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1089,
+          "h": 280,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Kita membantu agar pengirimanmu menjadi delivered, bukan ret"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 1480,
+          "h": 100,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1621,
+          "h": 575,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "100% gratis, Tanpa syarat"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2316,
+          "h": 852,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Misi Kami, Mengantar Sampai Tujuan"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3288,
+          "h": 406,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 9,
+          "heading": "Ekspedisi yang Siap Mengantar Paketmu"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 3756,
+          "h": 730,
+          "cols": 1,
+          "bg": "rgb(47, 51, 98)",
+          "media": 3,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 4486,
+          "h": 598,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Semua Ada di Dashboard Kamu"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5144,
+          "h": 622,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Mudah & Praktis"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 5938,
+          "h": 105,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6103,
+          "h": 919,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Kita berfokus untuk membantu kamu agar pengiriman jadi lebih"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7142,
+          "h": 620,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "FAQ"
+        },
+        {
+          "kind": "footer",
+          "tag": "footer",
+          "y": 7822,
+          "h": 198,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Made with Love © 2026 Mengantar"
+        }
+      ],
+      "title": "Kirim Paket Jadi Delivered, Bukan Returned - Mengantar",
+      "fonts": [
+        {
+          "v": "Inter",
+          "c": 3344
+        },
+        {
+          "v": "-apple-system",
+          "c": 98
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 923
+        },
+        {
+          "v": "18px",
+          "c": 802
+        },
+        {
+          "v": "16px",
+          "c": 463
+        },
+        {
+          "v": "13px",
+          "c": 456
+        },
+        {
+          "v": "40px",
+          "c": 204
+        },
+        {
+          "v": "20px",
+          "c": 163
+        },
+        {
+          "v": "28px",
+          "c": 136
+        },
+        {
+          "v": "30px",
+          "c": 109
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(108, 126, 149)",
+            "c": 1598
+          },
+          {
+            "v": "rgb(32, 53, 81)",
+            "c": 912
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 683
+          },
+          {
+            "v": "rgb(46, 71, 186)",
+            "c": 126
+          },
+          {
+            "v": "rgb(54, 54, 54)",
+            "c": 95
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.69)",
+            "c": 28
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(46, 71, 186)",
+            "c": 2617765
+          },
+          {
+            "v": "rgb(246, 248, 252)",
+            "c": 1667184
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1109331
+          },
+          {
+            "v": "rgb(47, 51, 98)",
+            "c": 773976
+          },
+          {
+            "v": "rgb(247, 248, 252)",
+            "c": 519168
+          },
+          {
+            "v": "rgb(20, 45, 157)",
+            "c": 250560
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 19,
+      "primaryButtons": 5,
+      "outboundLinks": 7,
+      "images": 43,
+      "h1": {
+        "el": "h1 \"Di Mengantar, delivery adalah suatu obse\"",
+        "words": 6,
+        "lines": 3
+      }
+    },
+    "1440": {
+      "height": 5740,
+      "viewportHeight": 900,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 78,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 78,
+          "h": 550,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Di Mengantar, delivery adalah suatu obsesi"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 659,
+          "h": 148,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Kita membantu agar pengirimanmu menjadi delivered, bukan ret"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 917,
+          "h": 50,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1008,
+          "h": 370,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "100% gratis, Tanpa syarat"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1498,
+          "h": 459,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Misi Kami, Mengantar Sampai Tujuan"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2078,
+          "h": 378,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 9,
+          "heading": "Ekspedisi yang Siap Mengantar Paketmu"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 2518,
+          "h": 464,
+          "cols": 2,
+          "bg": "rgb(47, 51, 98)",
+          "media": 3,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 2982,
+          "h": 465,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Semua Ada di Dashboard Kamu"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3507,
+          "h": 404,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Mudah & Praktis"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 4084,
+          "h": 92,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4266,
+          "h": 550,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Kita berfokus untuk membantu kamu agar pengiriman jadi lebih"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4906,
+          "h": 620,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "FAQ"
+        },
+        {
+          "kind": "footer",
+          "tag": "footer",
+          "y": 5586,
+          "h": 154,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Made with Love © 2026 Mengantar"
+        }
+      ],
+      "title": "Kirim Paket Jadi Delivered, Bukan Returned - Mengantar",
+      "fonts": [
+        {
+          "v": "Inter",
+          "c": 3344
+        },
+        {
+          "v": "-apple-system",
+          "c": 98
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 1379
+        },
+        {
+          "v": "18px",
+          "c": 802
+        },
+        {
+          "v": "16px",
+          "c": 463
+        },
+        {
+          "v": "40px",
+          "c": 241
+        },
+        {
+          "v": "28px",
+          "c": 136
+        },
+        {
+          "v": "20px",
+          "c": 135
+        },
+        {
+          "v": "36px",
+          "c": 109
+        },
+        {
+          "v": "15px",
+          "c": 95
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(108, 126, 149)",
+            "c": 1598
+          },
+          {
+            "v": "rgb(32, 53, 81)",
+            "c": 912
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 683
+          },
+          {
+            "v": "rgb(46, 71, 186)",
+            "c": 126
+          },
+          {
+            "v": "rgb(54, 54, 54)",
+            "c": 95
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.69)",
+            "c": 28
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(46, 71, 186)",
+            "c": 2975219
+          },
+          {
+            "v": "rgb(246, 248, 252)",
+            "c": 2700900
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1067077
+          },
+          {
+            "v": "rgb(47, 51, 98)",
+            "c": 1049175
+          },
+          {
+            "v": "rgb(247, 248, 252)",
+            "c": 678240
+          },
+          {
+            "v": "rgb(20, 45, 157)",
+            "c": 235467
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 19,
+      "primaryButtons": 5,
+      "outboundLinks": 7,
+      "images": 43,
+      "h1": {
+        "el": "h1 \"Di Mengantar, delivery adalah suatu obse\"",
+        "words": 6,
+        "lines": 2
+      }
+    }
+  }
+}

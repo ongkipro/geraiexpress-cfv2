@@ -57,6 +57,19 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
   await expect(page.locator("#h-sign")).toHaveText("Nama Toko Anda")
   const name = page.getByLabel("Coba tulis nama toko Anda")
   expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // Quick-try preset fills the input and updates the sign + readable address immediately.
+  const preset = page.getByRole("button", { name: "Warung Maju" })
+  await preset.click()
+  await expect(preset).toHaveAttribute("aria-pressed", "true")
+  await expect(name).toHaveValue("Warung Maju")
+  await expect(page.locator("#h-sign")).toHaveText("Warung Maju")
+  await expect(page.locator("#h-url")).toHaveText("warungmaju.geraimitra.com")
+  // Keyboard ArrowRight in the day dock moves focus and switches the scene from Pagi to Siang.
+  await page.getByRole("button", { name: /^Pagi/ }).focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(page.getByRole("button", { name: /^Siang/ })).toBeFocused()
+  await expect(page.locator(".hero")).toHaveAttribute("data-day", "siang")
+  await page.getByRole("button", { name: /^Pagi/ }).click()
   await name.fill("Berkah & Jaya Cell")
   await expect(page.locator("#h-sign")).toHaveText("Berkah & Jaya Cell")
   await expect(page.locator("#h-addr")).toHaveText("berkahjayacell.geraimitra.com")
@@ -456,83 +469,75 @@ test("Brand DEC-247B: halaman dalam (lompat langkah, pipeline, indeks FAQ, foote
   }
 })
 
-// DEC-249: the slim home (<= 6,300px at 1440) runs the courier marquee (paused on hover, a static
-// wrap under reduced motion); /fitur opens with the moved showcase.
-test("Brand DEC-249: beranda ramping, marquee kurir, dan /fitur diperkaya", async ({ page, browser }, info) => {
+// DEC-249 + 2026-12-26 addendum: slim home (<= 6,300px at 1440), balanced static courier logos (5+4 below 1024px,
+// 1 row of 9 at >= 1024px, no clipping or horizontal scroll across 320–1440), and /fitur opens with the moved showcase.
+test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi, dan /fitur diperkaya", async ({ page, browser }, info) => {
   const apex = APP.replace("app.", "")
-  // Sol R4: the project's own viewport, restored after the 1440/1920 checks so the reduced-motion block runs at it.
-  const initial = page.viewportSize()!
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()))
+  const checkLogos = async (path: string, sel: string, vw: number, expectedRows: number[]) => {
+    await page.setViewportSize({ width: vw, height: 800 })
+    await page.goto(`${apex}${path}`)
+    const band = page.locator(sel)
+    await band.scrollIntoViewIfNeeded()
+    await expect.poll(() => band.locator("img").evaluateAll((els) => els.filter((i) => !((i as HTMLImageElement).naturalWidth > 0)).length)).toBe(0)
+    const m = await page.evaluate((s) => {
+      const ul = document.querySelector(s)!
+      const pband = ul.closest(".pband")!
+      const cw = document.documentElement.clientWidth
+      const sw = document.documentElement.scrollWidth
+      const pr = pband.getBoundingClientRect()
+      const imgs = [...ul.querySelectorAll("img")].map((i) => {
+        const r = i.getBoundingClientRect()
+        return { alt: (i as HTMLImageElement).alt, x: r.x, y: r.y, r: r.right, h: r.height }
+      })
+      const rows: Array<{ cy: number; n: number }> = []
+      for (const im of imgs) {
+        const cy = im.y + im.h / 2
+        const hit = rows.find((rr) => Math.abs(rr.cy - cy) < 12)
+        if (hit) hit.n++
+        else rows.push({ cy, n: 1 })
+      }
+      const hs = imgs.map((i) => Math.round(i.h))
+      const outside = imgs.filter((i) => i.x < -0.5 || i.r > cw + 0.5 || i.x < pr.left - 1 || i.r > pr.right + 1).map((i) => i.alt)
+      return { overflow: sw - cw, count: imgs.length, rows: rows.map((r) => r.n), minH: Math.min(...hs), maxH: Math.max(...hs), outside }
+    }, sel)
+    expect(m.count, `${path}@${vw}`).toBe(9)
+    expect(m.overflow, `${path}@${vw} overflow`).toBe(0)
+    expect(m.outside, `${path}@${vw} outside`).toEqual([])
+    expect(m.maxH - m.minH, `${path}@${vw} height spread`).toBeLessThanOrEqual(1)
+    expect(m.rows, `${path}@${vw} rows`).toEqual(expectedRows)
+  }
+
   await page.goto(`${apex}/`)
   if (info.project.name === "desktop-1280") {
     await page.setViewportSize({ width: 1440, height: 900 })
-    // ≤ 6,300 px (supervisor pre-review: the compact pricing keeps its feature list; was ≤ 6,200 without it).
+    // <= 6,300 px at 1440.
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(6300)
   }
-  const track = page.locator(".mq-track")
-  await page.locator("section.partners").scrollIntoViewIfNeeded()
-  expect(await track.evaluate((el) => getComputedStyle(el).animationName)).toBe("gx-mq")
-  await page.locator(".marquee").hover()
-  expect(await track.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("paused")
-  await expect(page.locator('.mq-list[aria-hidden="true"] img[alt=""]')).toHaveCount(9)
-  // Sol R1: the pause button holds the marquee still (keyboard), whatever has focus afterwards; pressed again it runs.
-  await page.mouse.move(2, 2)
-  const pause = page.getByRole("button", { name: "Jeda animasi daftar ekspedisi" })
-  await pause.focus()
-  await page.keyboard.press("Enter")
-  await expect(pause).toHaveAttribute("aria-pressed", "true")
-  await page.keyboard.press("Tab")
-  await expect(pause).not.toBeFocused()
-  expect(await track.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("paused")
-  await pause.focus()
-  await page.keyboard.press(" ")
-  await expect(pause).toHaveAttribute("aria-pressed", "false")
-  await page.locator("h1").focus().catch(() => {})
-  await page.mouse.move(2, 2)
-  expect(await track.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("running")
-  if (info.project.name === "desktop-1280") {
-    // At 1920 the marquee is never wider than one track, so the loop never shows an empty tail.
-    await page.setViewportSize({ width: 1920, height: 900 })
-    const w = await page.evaluate(() => ({ box: document.querySelector(".marquee")!.getBoundingClientRect().width, list: document.querySelector(".mq-list")!.getBoundingClientRect().width }))
-    expect(w.box).toBeLessThanOrEqual(w.list)
-  }
-  await page.setViewportSize(initial)
   await expect(page.locator(".street a")).toHaveCount(6)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-  // Sol R3: reduced motion switched on after load (data-ready already set) falls back to the static wrap: nine whole
-  // logos inside the viewport, no pause button, no duplicate track, no animation.
-  await page.locator("section.partners").scrollIntoViewIfNeeded()
-  await expect(page.locator(".marquee")).toHaveAttribute("data-ready", "")
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  expect(await track.evaluate((el) => getComputedStyle(el).animationName)).toBe("none")
-  await expect(page.locator(".mq-ctl")).toBeHidden()
-  await expect(page.locator('.mq-list[aria-hidden="true"]')).toBeHidden()
-  const vw = page.viewportSize()!.width
-  for (const img of await page.locator(".mq-list").first().locator("img").all()) {
-    const box = (await img.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(0)
-    expect(box.x + box.width).toBeLessThanOrEqual(vw)
+  await expect(page.locator(".mq-pause")).toHaveCount(0)
+  await expect(page.locator('.mq-list[aria-hidden="true"]')).toHaveCount(0)
+
+  const widths: Array<[number, number[]]> = info.project.name === "phone-390"
+    ? [[320, [5, 4]], [360, [5, 4]], [390, [5, 4]]]
+    : [[768, [5, 4]], [1024, [9]], [1280, [9]], [1440, [9]]]
+  for (const [vw, rows] of widths) {
+    await checkLogos("/", "ul.mq-list", vw, rows)
+    await checkLogos("/ekspedisi", "ul.pgrid", vw, rows)
   }
-  await page.emulateMedia({ reducedMotion: "no-preference" })
-  // Reduced motion: the marquee is a static wrap of nine logos (no duplicate track).
-  const still = await browser.newContext({ reducedMotion: "reduce", viewport: page.viewportSize()! })
-  const sp = await still.newPage()
-  await sp.goto(`${apex}/`)
-  expect(await sp.locator(".mq-track").evaluate((el) => getComputedStyle(el).animationName)).toBe("none")
-  await expect(sp.locator('.mq-list[aria-hidden="true"]')).toBeHidden()
-  await still.close()
-  // Sol R2: without JavaScript the marquee is a static wrap of the nine logos with no pause button.
-  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: page.viewportSize()! })
+
+  // Without JavaScript: all nine logos remain visible and presets stay hidden.
+  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.name === "phone-390" ? { width: 320, height: 740 } : { width: 1280, height: 800 } })
   const np = await nojs.newPage()
   await np.goto(`${apex}/`)
-  expect(await np.locator(".mq-track").evaluate((el) => getComputedStyle(el).animationName)).toBe("none")
-  await expect(np.locator(".mq-ctl")).toBeHidden()
-  await expect(np.locator('.mq-list[aria-hidden="true"]')).toBeHidden()
-  await expect(np.locator(".mq-list").first().locator("img")).toHaveCount(9)
-  for (const img of await np.locator(".mq-list").first().locator("img").all()) await expect(img).toBeVisible()
+  await expect(np.locator(".h-presets")).toBeHidden()
+  await expect(np.locator(".mq-list img")).toHaveCount(9)
+  for (const img of await np.locator(".mq-list img").all()) await expect(img).toBeVisible()
+  expect(await np.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   await nojs.close()
+
   // /fitur: the showcase and the proof band sit between the page head and the six pillars.
   await page.goto(`${apex}/fitur`)
   const order = await page.evaluate(() => ["satu-layar-title", "bukti-title", "kasir-title"].map((id) => document.getElementById(id)!.getBoundingClientRect().top + scrollY))
