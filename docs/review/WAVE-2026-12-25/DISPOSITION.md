@@ -405,3 +405,14 @@ Notes for the next read:
 - **After R1 the `order_noted` end closes the release for that INV**: from then on only the read by its number
   settles it. If Mengantar never gives that order a resi, a status or a deletion, the INV stays unknown with its
   number; that is the fail-safe side.
+
+### 16.7 Verification of the release answers (`51c7df2d..bd29817b`): APPROVE
+
+Same reviewer family, read only, 2026-12-27. R1 to R5 closed; no new P1 or P2. The key fence is removed on every path and
+no other reader of that set takes it for an INV; after `order_noted` the INV is read each hour for as long as it is open.
+
+- **P3, taken:** the change for the opening hour had also rounded up `fmtWib`, so past events on the INV page showed one
+  minute late. `fmtWib` shows the minute of the event again, with a test. Display only; not read again.
+- **Left to Mengantar:** if production does not list deleted orders (spec 09 §5.4 item 9), an INV with an order number
+  that is gone stays unknown and is read each hour, with no action for the owner.
+- Not run by the reviewer: tests, typecheck, build, the browser.

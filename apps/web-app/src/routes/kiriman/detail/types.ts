@@ -58,7 +58,7 @@ export const UNSETTLED = ["reconciliation_needed", "cancel_in_flight", "cancel_u
 export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && (!!s.mengantar_order_code || s.cancel_only === true)
 export const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 export const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
-export const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(Math.ceil(ms / 60_000) * 60_000)
+export const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 // DEC-278: one shipment colour map for every page (`lib/status.ts`).
 export const statusTone = (dispatchState: string, status: string): StatusTone => shipmentColour(dispatchState, status)
 export const newKey = () => crypto.randomUUID().replace(/-/g, "")
