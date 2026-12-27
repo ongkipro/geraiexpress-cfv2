@@ -23,6 +23,18 @@ function assertNoKey(e: unknown) {
 }
 
 describe("Mengantar Public API client (TASK-201)", () => {
+  it("never follows a 3xx: one request with redirect manual, an error without the key or the Location", async () => {
+    const location = `https://elsewhere.example/api/public/${KEY}/order`
+    const { calls, client } = fake([{ status: 302, text: `<a href="${location}">moved</a>`, headers: { location } }])
+    const e = await client.estimate({ originId: "o1", destinationId: "d1", courier: "all", weightKg: 1 }).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(MengantarError)
+    expect(e).toMatchObject({ kind: "http", status: 302, code: "REDIRECT", ambiguous: false, body: null })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.init.redirect).toBe("manual")
+    expect(JSON.stringify(e) + String(e)).not.toContain("elsewhere.example")
+    assertNoKey(e)
+  })
+
   it("estimate (courier=all): keyed path, query, parsed map; unknown fields kept raw", async () => {
     const { calls, client } = fake([{ json: ESTIMATE_ALL }])
     const rates = await client.estimate({ originId: "o1", destinationId: "d1", courier: "all", weightKg: 2, codAmountIdr: 167560 })

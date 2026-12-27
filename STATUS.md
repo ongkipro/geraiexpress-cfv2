@@ -63,7 +63,7 @@ of an export for a large gerai is still unmeasured.
    (`docs/runbooks/backups-and-restore.md`; owner approval), count old `deposit` receipts per gerai (read only), and
    keep `TENANT_RESTORE` at `off`. Expect one extra new-device email per person, and one round of announcements for
    discount gaps that were never announced.
-3. **After `main`:** `pnpm deploy:prober` (TASK-775), then TASK-764.
+3. **After `main`:** `pnpm deploy:prober` (TASK-775).
 4. **Owner decisions** are listed in `TASKS.md`; nothing accepted is left unbuilt.
 5. **Owner on-device checks (open):** one Kiriman Satuan to a printed 58 mm label, one Paket Massal of 2 to 3 rows, one
    registration in production with an email that has no Mengantar account.

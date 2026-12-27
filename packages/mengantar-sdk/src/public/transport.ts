@@ -91,6 +91,8 @@ export async function request(opts: TransportOptions, spec: RequestSpec): Promis
       method: spec.method,
       headers: { accept: "application/json", ...(spec.body === undefined || spec.form ? {} : { "content-type": "application/json" }), ...spec.headers },
       body: spec.form ?? (spec.body === undefined ? undefined : JSON.stringify(spec.body)),
+      // Never followed: the key is in the path, and a redirect would carry the request (and its body) elsewhere.
+      redirect: "manual",
       signal: AbortSignal.timeout(spec.timeoutMs ?? opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
   } catch (err) {
@@ -98,6 +100,8 @@ export async function request(opts: TransportOptions, spec: RequestSpec): Promis
     const timeout = name === "TimeoutError" || name === "AbortError"
     throw new MengantarError(timeout ? "timeout" : "network", templ, null, null, timeout ? "Mengantar tidak merespons tepat waktu." : "Tidak dapat terhubung ke Mengantar.")
   }
+  // A 3xx is a refusal (nothing was applied). Its body and `Location` are never read: they may name the real URL.
+  if (res.status >= 300 && res.status < 400) throw new MengantarError("http", templ, res.status, "REDIRECT", "Mengantar mengalihkan permintaan; permintaan tidak dilanjutkan.")
   let text: string
   try {
     text = await res.text()

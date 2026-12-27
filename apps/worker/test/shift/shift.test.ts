@@ -59,8 +59,10 @@ describe("shift drawer", () => {
     expect(((await bad.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "VARIANCE_REASON_REQUIRED", message: "Ada selisih kas. Pilih alasan dan tulis catatan sebelum menutup shift." })
     const okRes = await post("/shift/close", k.cookie, { countedCashIdr: 110000, reasonCode: "salah_kembalian", note: "kembalian lebih" })
     expect(((await okRes.json()) as { data: { variance_idr: number } }).data.variance_idr).toBe(-5500)
-    const notes = ((await (await appGet("/notifications", t.cookie)).json()) as { data: { items: Array<{ title: string }> } }).data.items
+    const notes = ((await (await appGet("/notifications", t.cookie)).json()) as { data: { items: Array<{ title: string; body: string }> } }).data.items
     expect(notes.map((n) => n.title)).toContain("Selisih kas shift Rp 5.500 (kurang)")
+    // The owner reads the reason's label, never its code.
+    expect(notes.find((n) => n.title.startsWith("Selisih kas shift"))!.body).toBe("Salah kembalian: kembalian lebih")
     // Kasir sees only own shifts; owner sees all.
     expect((await view(k.cookie, "/shifts")).shifts.every((s) => s.cashier_user_id === k.id)).toBe(true)
     expect((await view(t.cookie, "/shifts")).shifts.length).toBeGreaterThanOrEqual(1)

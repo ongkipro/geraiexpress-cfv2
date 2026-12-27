@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
+import { Link } from "@tanstack/react-router"
 import { AuthCard, FormAlert, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import type { DaftarScene } from "../../components/auth/auth-art"
 import { TextField } from "../../components/auth/text-field"
@@ -167,6 +168,14 @@ export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreate
               {wait > 0 ? `Kirim ulang (0:${String(wait).padStart(2, "0")})` : "Kirim ulang"}
             </button>
           </div>
+        ) : null}
+        {/* Always shown, so it says nothing about this email: a registered email is sent no code (anti-enumeration). */}
+        {sub === "otp" ? (
+          <p className="text-[13px] leading-snug text-slate-500">
+            Kode tidak datang? Jika email ini sudah terdaftar, silakan{" "}
+            <Link to="/masuk" className="font-medium text-primary underline underline-offset-2">Masuk</Link> atau pakai{" "}
+            <Link to="/lupa-sandi" className="font-medium text-primary underline underline-offset-2">Lupa kata sandi</Link>.
+          </p>
         ) : null}
         <SecurityStatus ts={ts} />
       </form>

@@ -16,7 +16,7 @@ import { Discrepancies, ReserveList } from "./discrepancies"
 import { Mutations } from "./mutations"
 import { OwedList } from "./owed-list"
 import { Profits } from "./profits"
-import { type Finance, TABS, JENIS, LIST_LIMIT, PERIOD_TABS, type Tab, when, ago, type Search, usePeriodData, Figure } from "./types"
+import { type Finance, TABS, JENIS, PERIOD_TABS, type Tab, when, ago, type Search, usePeriodData, Figure } from "./types"
 
 export function KeuanganPage() {
   const search = useSearch({ strict: false }) as Search
@@ -105,7 +105,7 @@ export function KeuanganPage() {
           id: t.id,
           label: t.label,
           to: tabHref(t.id),
-          badge: t.id === "selisih" && d.discrepancies.length ? { count: d.discrepancies.length >= LIST_LIMIT ? `${LIST_LIMIT}+` : d.discrepancies.length, tone: "danger" as const } : null,
+          badge: t.id === "selisih" && d.discrepancyCount ? { count: d.discrepancyCount.toLocaleString("id-ID"), tone: "danger" as const } : null,
         }))}
       />
       {/* One instance on every period tab, so switching tabs never tears down an open period list. */}

@@ -18,7 +18,7 @@ import { FormAlert } from "../../../components/auth/auth-card"
 import { CourierLogo } from "../../../components/admin/courier-logo"
 import { PickupChip } from "../pickup-chip"
 import { usePosConfig } from "../../../lib/pos-config"
-import { readXlsxToCsv, XLSX_MIME } from "../../../lib/xlsx-reader"
+import { readXlsxToCsv, XLSX_MIME, XlsxError } from "../../../lib/xlsx-reader"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { cn } from "cn"
 
@@ -160,7 +160,8 @@ export function PaketMassalPage() {
       setFile({ name: f.name, text })
     } catch (err) {
       if (mine !== pickGen.current) return
-      setErrors({ file: err instanceof Error ? err.message : "Berkas tidak dapat dibaca." })
+      // Only the reader's own messages are Indonesian; a failed file read by the browser is not.
+      setErrors({ file: err instanceof XlsxError ? err.message : "Berkas tidak dapat dibaca." })
     } finally {
       if (mine === pickGen.current) setReading(false)
     }

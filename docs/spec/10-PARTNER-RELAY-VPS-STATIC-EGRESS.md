@@ -176,7 +176,8 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
 ---
 
 - **Partner answer → onboarding state** (`onboarding/service.ts`, checked against Partner docs v2.0.0 "Errors" on
-  2026-12-03; the Super Admin gerai page shows the code with its operator hint):
+  2026-12-03 and re-read against v2.2.0 on 2026-12-27, codes unchanged; the Super Admin gerai page shows the code with
+  its operator hint):
 
   | Partner answer | State | Registration unit | Next step |
   |---|---|---|---|
