@@ -179,7 +179,10 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   const expectedResourceError = (m: ConsoleMessage) =>
     (m.location().url.endsWith("/api/app/auth/me") && /^Failed to load resource: the server responded with a status of 401(?: \(|$)/.test(m.text())) ||
     (/\/api\/app\/onboarding\/areas\?q=dago$/.test(m.location().url) && /^Failed to load resource: the server responded with a status of 503(?: \(|$)/.test(m.text())) ||
-    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED")
+    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED") ||
+    // Home asks `/workspace` for an applicant without a gerai and is answered 403 `NO_MEMBERSHIP` on its way to Status
+    // Pendaftaran, as after any sign-in of such an account; the signed-in visit to /masuk below takes that way.
+    (m.location().url.endsWith("/api/app/workspace") && /^Failed to load resource: the server responded with a status of 403(?: \(|$)/.test(m.text()))
   page.on("console", (m) => m.type() === "error" && !expectedResourceError(m) && errors.push(`${m.text()} @ ${m.location().url}`))
 
   for (const size of SIZES) {
