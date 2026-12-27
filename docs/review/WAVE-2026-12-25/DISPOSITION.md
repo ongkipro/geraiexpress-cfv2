@@ -378,3 +378,30 @@ while building, each stated in DEC-338:
 Commits: the vault, API and tests; the web-app section with its Playwright test; these documents (see `git log`).
 Not proven: Mengantar's read-after-write lag (spec 09 §5.4 item 15) and an order under another receiver name; the
 release cannot issue twice, but it can leave such an order unrecorded.
+
+### 16.6 Second-family read of the owner's release (`a024f07a..51c7df2d`): CHANGES_REQUIRED, answered
+
+Full text: `review-r3-mengantar-release.out` (agy cache of the wave). Three P2 and two P3; Z1 to Z5, the text lock
+and the duplicate checks passed. Each finding was verified in the code first: all five hold. No migration, no call
+to a Mengantar host.
+
+| # | Sev | Finding | Answer | Commit |
+|---|---|---|---|---|
+| R1 | P2 | `order_exists` acted on an INV that already keeps an order number: a deleted earlier order could replace the number of a live one; the UI offered a dead `no_order` | Both actions answer `RELEASE_HAS_ORDER` before any read; `releaseOpensAt` is `null` for such an INV, so the detail offers neither and `Periksa Status ke Mengantar` stays; the journal row is closed by its key; release.ts no longer uses the fallback of `unknownCreate` | `e4a3677c` |
+| R2 | P2 | `order_noted` did not arm `status_poll`; past 23 h the INV was never read again | `setTimer("status_poll", +1 min, "earliest")` in that branch; test with the timer row deleted | `93e495a3` |
+| R3 | P2 | Replay before the role check; a replay with another `orderId` answered the first result; one key could commit on two INVs side by side | Role first; `orderId` is part of the replay match; the key is fenced in `host.dispatching` and looked up again inside `transactionSync`, the loser changes nothing and answers `409 IDEMPOTENCY_KEY_REUSED`; the UI takes a new key when the order number changes | `6ef5b416` |
+| R4 | P3 | Free text, a phone number and the raw action went into `audit_logs` | `orderId` only for `order_exists`, only in order-number shape, through `redactString`; an unknown action is `invalid` | `f4d8b02a` |
+| R5 | P3 | The UI hour was not rounded up and never ticked; no test of the released claims or of the key across INVs; spec 09 §5.3 lacked the two Z5 clauses | `opensClock` rounds up like the vault (unit test); a timer opens the actions when the hour passes (Playwright); tests of the masking slot and API spend for both ends, mutation-checked; the cross-INV key tests are in R3; spec amended | `7a5a0183` |
+
+Notes for the next read:
+
+- **Fence and re-check are tested apart.** The fence: a second call under the same key on another INV, made while
+  the first is reading Mengantar, is refused and the first commits (fails with the fence disabled). The re-check: a
+  committed row of the key inserted while Mengantar is read makes the release change nothing. Two HTTP requests sent
+  together do not interleave in the test runtime, so that case alone proves neither.
+- **Replay match on a redacted number.** The audit row stores a phone-shaped order number redacted, and the replay
+  compares the redacted forms: two phone-shaped numbers with the same last four digits under one key would replay
+  the first answer. A replay never changes anything, so this cannot record or release a second time.
+- **After R1 the `order_noted` end closes the release for that INV**: from then on only the read by its number
+  settles it. If Mengantar never gives that order a resi, a status or a deletion, the INV stays unknown with its
+  number; that is the fail-safe side.

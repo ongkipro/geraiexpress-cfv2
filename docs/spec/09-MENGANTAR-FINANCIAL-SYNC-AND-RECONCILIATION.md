@@ -223,21 +223,24 @@ production.
 - **The owner settles an unknown issue by hand (DEC-338, `POST /shipments/:slug/release`).** For the gerai's owner
   only (never the cashier, a Super Admin, API v1 or MCP), on an INV that is `reconciliation_needed`, once its newest
   create attempt and the last resend of that key are both 15 minutes old (the journal row's `updated_at` is stamped at
-  each resend; before that the answer is `409 RELEASE_TOO_EARLY` with the hour). The detail of such an INV carries
-  `release_opens_at` for the owner. Never beside a read-back of the same INV. Two actions, both with an
-  `Idempotency-Key`:
+  each resend; before that the answer is `409 RELEASE_TOO_EARLY` with the hour). **Not for an INV that keeps an
+  order number:** both actions answer `409 RELEASE_HAS_ORDER` before anything is read, because a typed number must
+  never replace the number of a live order; that INV is settled by `Periksa Status ke Mengantar`, which reads its
+  order. The detail carries `release_opens_at` for the owner only where the release applies (`null` otherwise). Never
+  beside a read-back of the same INV. Two actions, both with an `Idempotency-Key`:
   1. **`order_exists` with the order number typed from Seller Web.** Read by number. Listed, not deleted and
      `destinationMark` = this INV: recorded exactly as a read-back records it; an order without a resi yet only has
-     its number stored on the INV, which stays unknown and is read by that number from then on (never sent again).
+     its number stored on the INV, which stays unknown and is read by that number from then on (never sent again;
+     `status_poll` is armed one minute out, since past 23 hours the vault had stopped reading the INV).
      Listed with `isDeleted: true`: the order is searched once more by receiver name; a live order of the INV is
      recorded instead, none leaves the INV `failed` with the typed number kept (way 2 above), no answer changes
      nothing. Not listed (`ORDER_NOT_LISTED`), marked with another INV (`ORDER_OF_OTHER_INV`) or no answer
      (`RELEASE_NO_ANSWER`): nothing changes.
-  2. **`no_order`.** Refused for an INV that keeps an order number (`RELEASE_HAS_ORDER`). The order is searched once
+  2. **`no_order`.** The order is searched once
      more by receiver name, fail-closed as always. Found: recorded instead, and the answer says so. No answer or
      pages left: nothing changes. The whole list without it: the INV number must be typed (`confirm`, else
      `422 CONFIRM_REQUIRED`), and the INV becomes `failed` with the reason "Dilepas oleh operator: tidak ada order di
-     Mengantar. Batalkan INV ini, lalu buat kiriman baru." Its unknown journal row fails with `OPERATOR_RELEASED`,
+     Mengantar. Batalkan INV ini, lalu buat kiriman baru." The journal row of that attempt, addressed by its key, fails with `OPERATOR_RELEASED`,
      and the masking slot and API cap of the attempt are given back.
 
   **A released INV is cancel-only and never `draft`.** Its key may have created an order that no read found, so no
@@ -247,10 +250,16 @@ production.
   shipment is a new INV. The same lock (`cancelOnly`) covers a failed INV that keeps an order number. No column says
   "released": the lock is the stored reason itself, so that text is never reworded in place.
   **Audit.** Every attempt that reaches the vault writes one `audit_logs` row, action `shipment.release`: actor,
-  time, INV, action, the typed order number, what each read answered (`read_order:listed|deleted|not_listed|
+  time, INV, action (`invalid` for an unknown one), the typed order number (only for `order_exists`, only when it has
+  the shape of an order number, and through the telemetry redaction, so a phone number keeps its last four digits),
+  what each read answered (`read_order:listed|deleted|not_listed|
   other_inv|no_answer`, `search:found|none|no_answer`), the end, and whether anything changed. The row of a change
   answers a repeat of the same `Idempotency-Key` without reading again; a refused attempt changed nothing and may be
   repeated.
+  **One key, one change.** The role is checked before the key is looked up. A key that changed something answers
+  only the same INV, action and (for `order_exists`) order number; anything else is `409 IDEMPOTENCY_KEY_REUSED`.
+  While Mengantar is read the key is fenced in the vault, and it is looked up again inside the transaction that
+  writes: the same key on a second INV changes nothing and answers 409.
   **What it does not prove.** "The whole list holds no order" is a search by receiver name over the WIB days around
   the attempt; an order created under another receiver name, or one Mengantar lists later than 15 minutes after its
   create (§5.4 item 15), would stay unseen and live. The release never issues twice; it can leave such an order
