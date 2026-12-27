@@ -59,6 +59,8 @@ describe("a replayed create answer is read back before it counts", () => {
 
   // Attempt 1 was freed (its order deleted). Attempt 2, journaled by a Worker whose clock runs behind or on the same
   // millisecond, has a live order and no answer. Read back is attempt 2, the open one: never the older row again.
+  // The skewed case is the regression guard. The equal one passes without the fix too (SQLite walks the index on
+  // `(slug, created_at)` backwards and breaks the tie by rowid): it guards against a change of that query plan.
   it.each([["later than", 200], ["equal to", 0]])("the open attempt is read back although the freed one is stamped %s it", { timeout: 30_000 }, async (label, skew) => {
     const { t, slug, order: first } = await lostAnswer(`replayjam${label.length}`)
     first.isDeleted = true
