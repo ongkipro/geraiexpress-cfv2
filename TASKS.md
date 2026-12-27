@@ -1,6 +1,6 @@
 # Tasks — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-24
+Updated: 2026-12-27
 
 Open and in-progress tasks only, newest milestone first. Finished contracts move to `docs/archive/TASKS-*.md` and
 leave one index line. Hard limit 50 KB (`~/.config/ai/policies/planning-artifacts.md`).

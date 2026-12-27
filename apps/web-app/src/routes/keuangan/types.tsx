@@ -35,7 +35,7 @@ export interface Access { id: string; at: number; name: string; slug: string; ac
 export interface Owed { slug: string; sender: string | null; sender_brand: string | null; status: string; payable_idr: number; paid_idr: number; remaining_idr: number; matched: boolean; blocked: boolean }
 export interface Discrepancy { id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }
 export interface Reserve { slug: string; kind: "retur" | "tagihan" | "sengketa"; status: string; amount_idr: number }
-export interface Finance { summary: Summary; discrepancies: Discrepancy[]; reserve: Reserve[]; codPaidOutToday: { tunai: number; transfer: number } | null }
+export interface Finance { summary: Summary; discrepancies: Discrepancy[]; /** Every open Selisih; `discrepancies` holds the newest `LIST_LIMIT`. */ discrepancyCount: number; reserve: Reserve[]; codPaidOutToday: { tunai: number; transfer: number } | null }
 
 export const TABS = [
   { id: "ringkasan", label: "Ringkasan & Saldo" },

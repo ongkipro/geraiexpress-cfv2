@@ -47,6 +47,7 @@ const ACTION_LABEL: Record<string, string> = {
   "tenant.onboarding_retry": "Pendaftaran seller diulang",
   "tenant.registration_correct": "Data akun Mengantar diperbaiki pemilik",
   "tenant.ticket_counts.read": "Jumlah tiket gerai dibuka",
+  "tenant.return_address.read": "Tujuan retur gerai dibuka",
   "tenant.contact_read": "Kontak pemilik gerai dibuka",
   "tenant.conditions_read": "Kondisi per gerai diperiksa",
   "tenant.sync_recheck": "Gerai disinkronkan ulang",

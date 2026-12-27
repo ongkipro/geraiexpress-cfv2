@@ -62,12 +62,15 @@ function KasirFormatInfo({ density }: { density: "normal" | "tebal" }) {
   const cacheKey = `print-format:${w.tenant.id}`
   const [fmt, setFmt] = useState<Format | null>(() => readSettingsCache<Format>(cacheKey))
   const [err, setErr] = useState<string | null>(null)
+  // What the label really carries; empty until the read answers (the cache keeps the format only).
+  const [outlet, setOutlet] = useState<{ remark: string; whatsapp: string | null }>({ remark: "", whatsapp: null })
   const load = useCallback(() => {
-    api<{ format: Format }>("/print/settings")
+    api<{ format: Format; remark?: string; whatsapp?: string | null }>("/print/settings")
       .then((s) => {
         writeSettingsCache(cacheKey, s.format)
         setErr(null)
         setFmt(s.format)
+        setOutlet({ remark: s.remark ?? "", whatsapp: s.whatsapp ?? null })
       })
       .catch((e) => {
         if (!readSettingsCache<Format>(cacheKey)) setErr(e instanceof ApiError ? e.body.message : "Format label tidak dapat dimuat.")
@@ -89,10 +92,10 @@ function KasirFormatInfo({ density }: { density: "normal" | "tebal" }) {
           </div>
           <LabelPreview
             format={fmt}
-            remark="Rekam video saat buka paket untuk klaim"
+            remark={outlet.remark}
             density={density}
             outletName={w.tenant.name}
-            outletWhatsapp={null}
+            outletWhatsapp={outlet.whatsapp}
             miniSiteHost={w.tenant.miniSiteHost}
           />
         </div>

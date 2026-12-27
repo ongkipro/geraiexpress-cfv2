@@ -138,7 +138,7 @@ function TicketCounts({ slug }: { slug: string }) {
 /** Why this gerai's orders may be refused: states only, nothing to press (the gerai owner completes them). */
 function Readiness({ slug, state }: { slug: string; state: GeraiDetail["readiness"] }) {
   // The one fact Mengantar has to be asked for: read once, after the page.
-  const { data, loading } = useApi<{ returns: "gerai" | "terpisah" | null }>(`/gerai/${encodeURIComponent(slug)}/alamat-retur`)
+  const { data, error, loading, reload } = useApi<{ returns: "gerai" | "terpisah" | null }>(`/gerai/${encodeURIComponent(slug)}/alamat-retur`)
   const returns = data?.returns ?? null
   return (
     <section aria-labelledby="kesiapan-kirim" className="mt-4 border-t border-slate-100 pt-4">
@@ -162,6 +162,11 @@ function Readiness({ slug, state }: { slug: string; state: GeraiDetail["readines
         <KV label="Alamat retur">
           {loading ? (
             <span className="text-muted-foreground">Membaca…</span>
+          ) : error ? (
+            <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
+              <span>Alamat retur belum dapat dibaca.</span>
+              <Button type="button" variant="outline" size="sm" onClick={reload}>Coba Lagi</Button>
+            </span>
           ) : returns === "gerai" ? (
             <StatusBadge tone="safe">Ke gerai</StatusBadge>
           ) : returns === "terpisah" ? (

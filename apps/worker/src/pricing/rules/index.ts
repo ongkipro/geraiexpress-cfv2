@@ -132,7 +132,9 @@ export async function updateRule(env: Env, input: { tenantId: string; serviceCod
   const band = bandForCourier(bands.get(cur.courier_code), policy)
   const assigned = input.assignedBps
   if (typeof assigned !== "number" || !isAssignedBpsAllowed(assigned, band)) {
-    throw new AppError(422, "DISCOUNT_OUT_OF_BAND", `Diskon harus antara ${band.minBps / 100}% dan ${band.maxBps / 100}%.`, { assignedBps: `Isi ${band.minBps / 100}–${band.maxBps / 100}%.` })
+    // Indonesian copy: a comma decimal (12,5%).
+    const pct = (bps: number) => (bps / 100).toLocaleString("id-ID")
+    throw new AppError(422, "DISCOUNT_OUT_OF_BAND", `Diskon harus antara ${pct(band.minBps)}% dan ${pct(band.maxBps)}%.`, { assignedBps: `Isi ${pct(band.minBps)}–${pct(band.maxBps)}%.` })
   }
   const cashback = input.cashbackBps === undefined ? cur.cashback_bps : input.cashbackBps
   if (typeof cashback !== "number" || !Number.isSafeInteger(cashback) || cashback < 0 || cashback > 10_000) {

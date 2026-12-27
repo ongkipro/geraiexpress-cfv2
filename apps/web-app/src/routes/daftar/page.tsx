@@ -242,8 +242,10 @@ export function DaftarPage() {
         }
       }
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
-      setFieldErrors(ae?.body.field_errors ?? {})
-      const fe = ae?.body.field_errors ?? {}
+      // The server names the consent field `consentMengantar`; the checkbox reads `consent`.
+      const { consentMengantar, ...rest } = ae?.body.field_errors ?? {}
+      const fe: Record<string, string> = consentMengantar ? { ...rest, consent: consentMengantar } : rest
+      setFieldErrors(fe)
       setStep(fe.slug || fe.businessName || fe.contactWhatsapp || fe.sellerEmail ? 1 : 2)
       if (fe.slug) setSlugOpen(true)
       if (Object.keys(fe).length) focusInvalid()

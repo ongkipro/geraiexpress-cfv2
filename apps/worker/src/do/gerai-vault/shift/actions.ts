@@ -2,7 +2,7 @@
 import { revokeForShift } from "../customer-display"
 import type { ShiftOp, ShiftView, PayoutOp, PayoutView } from "../types"
 import type { VaultHost } from "../core/host"
-import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./index"
+import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, VARIANCE_REASON_LABEL, type ShiftError, type ShiftRow } from "./index"
 
 export function shiftOp(host: VaultHost, tenantId: string, actor: { userId: string; role: "gerai_admin" | "cashier" }, op: ShiftOp): { ok: true; value: ShiftView } | { ok: false; error: ShiftError } {
   const sql = host.storage.sql
@@ -32,7 +32,7 @@ export function shiftOp(host: VaultHost, tenantId: string, actor: { userId: stri
           crypto.randomUUID(),
           tenantId,
           `Selisih kas shift Rp ${Math.abs(r.value.variance_idr ?? 0).toLocaleString("id-ID")} (${(r.value.variance_idr ?? 0) > 0 ? "lebih" : "kurang"})`,
-          `${r.value.variance_reason_code}: ${r.value.variance_note}`.slice(0, 300),
+          `${VARIANCE_REASON_LABEL[r.value.variance_reason_code as keyof typeof VARIANCE_REASON_LABEL] ?? "Selisih lain"}: ${r.value.variance_note}`.slice(0, 300),
           now,
         )
       }

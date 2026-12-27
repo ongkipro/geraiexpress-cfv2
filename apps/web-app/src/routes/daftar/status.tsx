@@ -40,7 +40,11 @@ export function DaftarStatusPage() {
         setError(null)
         setData(d)
       })
-      .catch((e) => setError(e instanceof ApiError ? e.body.message : "Status tidak dapat dimuat."))
+      .catch((e) => {
+        // Signed out: trying again cannot succeed, the way back is to sign in.
+        if (e instanceof ApiError && e.status === 401) return window.location.assign("/masuk")
+        setError(e instanceof ApiError ? e.body.message : "Status tidak dapat dimuat.")
+      })
   }, [])
   useEffect(load, [load])
   if (error) return <AuthCard title="Status Pendaftaran" corner={<LogoutLink />}><FormAlert>{error}</FormAlert><Button variant="outline" onClick={() => { setError(null); load() }}>Coba lagi</Button></AuthCard>
