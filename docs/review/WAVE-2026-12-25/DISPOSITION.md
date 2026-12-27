@@ -224,4 +224,6 @@ After review, in the verification round (not part of the reviewed diff):
   is only partly known, where API v1 used to answer the sum with an unknown net cost counted as 0 (12,000 and an
   unknown with 500 insurance: 12,500). API v1 answers that sum again; the view carries it under an internal name that
   the app route removes, so Keuangan still shows no amount while a cost is unknown.
-- `aac0a3b2`, `2acd295c`: the answers to Y1 and Y2 above.
+- `aac0a3b2`, `2acd295c`: the answers to Y1 and Y2 above. `19f77914`: the password-race test of the console signed in
+  with a stubbed admin check and no `super_admins` row, which Y1 no longer lets through; its fixture got the row, its
+  assertions are unchanged.
