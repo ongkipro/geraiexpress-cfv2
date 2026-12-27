@@ -17,10 +17,10 @@ export interface Summary {
   reserve: number
   codWaiting: { count: number; amount: number }
   counterToday: { tunai: number; qris: number; transfer: number }
-  unpaidHold: { count: number; amount: number }
+  unpaidHold: { count: number; amount: number | null }
   payableToSenders: number
-  estimated_margin_idr: number
-  cash_profit_idr: number
+  estimated_margin_idr: number | null
+  cash_profit_idr: number | null
   lastSync: { at: number | null; status: string | null; error: string | null }
 }
 export interface Mutation { invoice_id: string; inv_number: string | null; type: string; type_label: string; settled: boolean; order_count: number; slug_count: number; status: string | null; status_label: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; link_state: string; slugs: string[] }

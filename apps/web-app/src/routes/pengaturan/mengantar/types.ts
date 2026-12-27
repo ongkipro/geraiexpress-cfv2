@@ -167,7 +167,7 @@ export interface BalanceSummary {
   balance: number | null
   safeBalance: number | null
   reserve: number
-  unpaidHold: { count: number; amount: number }
+  unpaidHold: { count: number; amount: number | null }
   lastSyncAt: number | null
 }
 
