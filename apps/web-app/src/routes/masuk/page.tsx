@@ -58,8 +58,8 @@ export function MasukPage() {
       title="Masuk ke Beranda Gerai"
       corner={
         // Benchmark (Mengantar, KiriminAja, Olsera, Shopee): the way to sign up and a way to get help sit under the form.
-        // Two label + link lines, left-aligned (one pattern; a phone never wraps a lone link onto its own line).
-        <div data-auth-help className="flex flex-col">
+        // Single balanced row in the footer band on ≥ 640 px; stacked with 44 px targets on phones.
+        <div data-auth-help className="flex flex-col max-sm:gap-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6">
           <span>
             Belum punya gerai? <Link to="/daftar">Daftar Sekarang</Link>
           </span>
@@ -83,7 +83,7 @@ export function MasukPage() {
         </TurnstileAction>
         <SecurityStatus ts={ts} />
         <div aria-hidden className="flex items-center gap-3 text-xs text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">atau</div>
-        <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={`${buttonVariants({ variant: "outline", size: "lg" })} md:h-10`}>
+        <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={`${buttonVariants({ variant: "outline", size: "lg" })} max-sm:rounded-xl md:h-10`}>
           Masuk dengan Kode Email
         </Link>
       </form>

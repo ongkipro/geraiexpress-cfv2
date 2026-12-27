@@ -901,7 +901,11 @@ export const ROUTES: Route[] = [
       const period = periodFromParams({ periode: c.query.get("periode") ?? "7d" }, t)
       const r = await vaultFor(c.env, c.key.tenantId).dashboard(c.key.tenantId, { role: "gerai_admin", userId: c.actor, period, previous: previousOf(period), today: resolvePreset("today", t) })
       if (!r.ok) return vaultErr(r)
-      return ok({ period, ...r.value.data })
+      if (r.value.kind !== "owner") return vaultErr({})
+      // Contract stability, as in `/finance/summary` below: both profit sums stay integers on API v1 and MCP, so an
+      // unknown sum (`null` on the app route) answers 0; `kpi.cashProfitPending` counts the shipments it waits for.
+      const { kpi } = r.value.data
+      return ok({ period, ...r.value.data, kpi: { ...kpi, estimated_margin_idr: kpi.estimated_margin_idr ?? 0, cash_profit_idr: kpi.cash_profit_idr ?? 0 } })
     },
   },
   {
@@ -916,7 +920,14 @@ export const ROUTES: Route[] = [
       const period = resolvePreset("30d", now)
       const r = await vaultFor(c.env, c.key.tenantId).financeView(c.key.tenantId, now, { fromMs: period.fromMs, toMs: period.toMs })
       if (!r.ok) return vaultErr(r)
-      return ok({ summary: { ...r.value.summary, profit_period: { from: period.from, to: period.to, days: period.days } }, discrepancies: r.value.discrepancyCount })
+      // Contract stability: API v1 (and MCP, which passes this through) has always answered these three sums as
+      // integers. A profit the app route reports as unknown (`null`) stays 0 here, and `unpaidHold.amount` stays the
+      // sum it always was: a held shipment with no known net cost counts as 0 (the same number as the app route when
+      // every cost is known). `unpaidHold.count` still says how many held shipments the amount is about; for the
+      // profits, `kpi.cashProfitPending` of `/finance/analytics` counts the paid shipments Mengantar has not settled yet.
+      const s = r.value.summary
+      const summary = { ...s, unpaidHold: { count: s.unpaidHold.count, amount: r.value.unpaidHoldPartialIdr }, estimated_margin_idr: s.estimated_margin_idr ?? 0, cash_profit_idr: s.cash_profit_idr ?? 0 }
+      return ok({ summary: { ...summary, profit_period: { from: period.from, to: period.to, days: period.days } }, discrepancies: r.value.discrepancyCount })
     },
   },
   {

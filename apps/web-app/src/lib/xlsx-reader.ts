@@ -16,12 +16,13 @@ const MAX_INFLATED = 32 * BULK_MAX_BYTES
 /** lazy: columns past this are ignored (the template has 13); raise it if a real sheet ever needs more. */
 const MAX_COLS = 256
 
-class XlsxError extends Error {}
+/** Every failure of the reader: its message is Indonesian and may be shown as it is. */
+export class XlsxError extends Error {}
 function fail(message: string): never {
   throw new XlsxError(message)
 }
 
-/** Reads the first worksheet of an `.xlsx` workbook as CSV text. Throws an `Error` with an Indonesian message. */
+/** Reads the first worksheet of an `.xlsx` workbook as CSV text. Throws an `XlsxError` with an Indonesian message. */
 export async function readXlsxToCsv(buffer: ArrayBuffer): Promise<string> {
   if (buffer.byteLength > BULK_MAX_BYTES) fail(XLSX_TOO_BIG)
   try {
@@ -35,7 +36,7 @@ export async function readXlsxToCsv(buffer: ArrayBuffer): Promise<string> {
     const shared = parseSharedStrings((await text("xl/sharedStrings.xml")) ?? "")
     return toCsv(sheetRows(stripPrefixes(sheet), shared))
   } catch (e) {
-    throw e instanceof XlsxError ? new Error(e.message) : new Error(XLSX_INVALID)
+    throw e instanceof XlsxError ? e : new XlsxError(XLSX_INVALID)
   }
 }
 

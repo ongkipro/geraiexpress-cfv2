@@ -1,0 +1,363 @@
+{
+  "url": "https://shipper.id",
+  "capturedAt": "2026-12-26T11:41:38.261Z",
+  "viewports": {
+    "360": {
+      "height": 9174,
+      "viewportHeight": 800,
+      "outline": [
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 0,
+          "h": 9174,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 131,
+          "heading": "Solusi Logistik Digital untuk Bisnis Anda"
+        }
+      ],
+      "title": "Solusi Logistik & Pengiriman Barang berbasis Teknologi Terbaik di Indonesia | Sh",
+      "fonts": [
+        {
+          "v": "Source Sans Pro",
+          "c": 7521
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 3692
+        },
+        {
+          "v": "16px",
+          "c": 1949
+        },
+        {
+          "v": "18px",
+          "c": 1014
+        },
+        {
+          "v": "28px",
+          "c": 310
+        },
+        {
+          "v": "24px",
+          "c": 275
+        },
+        {
+          "v": "12px",
+          "c": 240
+        },
+        {
+          "v": "32px",
+          "c": 41
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 4000
+          },
+          {
+            "v": "rgb(20, 22, 23)",
+            "c": 2630
+          },
+          {
+            "v": "rgb(240, 74, 65)",
+            "c": 314
+          },
+          {
+            "v": "rgb(250, 251, 252)",
+            "c": 268
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.8)",
+            "c": 125
+          },
+          {
+            "v": "rgb(68, 93, 192)",
+            "c": 120
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 2300542
+          },
+          {
+            "v": "rgb(20, 22, 23)",
+            "c": 1763398
+          },
+          {
+            "v": "rgb(246, 248, 250)",
+            "c": 239616
+          },
+          {
+            "v": "rgb(240, 74, 65)",
+            "c": 48930
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.008)",
+            "c": 20160
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 4,
+      "primaryButtons": 4,
+      "outboundLinks": 8,
+      "images": 51,
+      "h1": {
+        "el": "h1 \"Solusi Logistik Digital untuk Bisnis And\"",
+        "words": 6,
+        "lines": 2
+      }
+    },
+    "768": {
+      "height": 9465,
+      "viewportHeight": 1024,
+      "outline": [
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 0,
+          "h": 9465,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 131,
+          "heading": "Solusi Logistik Digital untuk Bisnis Anda"
+        }
+      ],
+      "title": "Solusi Logistik & Pengiriman Barang berbasis Teknologi Terbaik di Indonesia | Sh",
+      "fonts": [
+        {
+          "v": "Source Sans Pro",
+          "c": 7573
+        }
+      ],
+      "sizes": [
+        {
+          "v": "16px",
+          "c": 3087
+        },
+        {
+          "v": "18px",
+          "c": 1531
+        },
+        {
+          "v": "24px",
+          "c": 1428
+        },
+        {
+          "v": "14px",
+          "c": 438
+        },
+        {
+          "v": "36px",
+          "c": 346
+        },
+        {
+          "v": "48px",
+          "c": 328
+        },
+        {
+          "v": "12px",
+          "c": 240
+        },
+        {
+          "v": "42px",
+          "c": 97
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 4000
+          },
+          {
+            "v": "rgb(20, 22, 23)",
+            "c": 2647
+          },
+          {
+            "v": "rgb(240, 74, 65)",
+            "c": 314
+          },
+          {
+            "v": "rgb(250, 251, 252)",
+            "c": 303
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.8)",
+            "c": 125
+          },
+          {
+            "v": "rgb(68, 93, 192)",
+            "c": 120
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(20, 22, 23)",
+            "c": 4397772
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 3476217
+          },
+          {
+            "v": "rgb(246, 248, 250)",
+            "c": 232165
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.008)",
+            "c": 61440
+          },
+          {
+            "v": "rgb(240, 74, 65)",
+            "c": 47442
+          }
+        ]
+      },
+      "navLabels": [
+        7,
+        8,
+        11,
+        7
+      ],
+      "buttons": 6,
+      "primaryButtons": 4,
+      "outboundLinks": 8,
+      "images": 77,
+      "h1": {
+        "el": "h1 \"Solusi Logistik Digital untuk Bisnis And\"",
+        "words": 6,
+        "lines": 2
+      }
+    },
+    "1440": {
+      "height": 7921,
+      "viewportHeight": 900,
+      "outline": [
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 0,
+          "h": 7921,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 131,
+          "heading": "Solusi Logistik Digital untuk Bisnis Anda"
+        }
+      ],
+      "title": "Solusi Logistik & Pengiriman Barang berbasis Teknologi Terbaik di Indonesia | Sh",
+      "fonts": [
+        {
+          "v": "Source Sans Pro",
+          "c": 7573
+        }
+      ],
+      "sizes": [
+        {
+          "v": "16px",
+          "c": 3087
+        },
+        {
+          "v": "18px",
+          "c": 1531
+        },
+        {
+          "v": "24px",
+          "c": 1428
+        },
+        {
+          "v": "14px",
+          "c": 438
+        },
+        {
+          "v": "36px",
+          "c": 346
+        },
+        {
+          "v": "48px",
+          "c": 328
+        },
+        {
+          "v": "12px",
+          "c": 240
+        },
+        {
+          "v": "42px",
+          "c": 97
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 4000
+          },
+          {
+            "v": "rgb(20, 22, 23)",
+            "c": 2647
+          },
+          {
+            "v": "rgb(240, 74, 65)",
+            "c": 314
+          },
+          {
+            "v": "rgb(250, 251, 252)",
+            "c": 303
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.8)",
+            "c": 125
+          },
+          {
+            "v": "rgb(68, 93, 192)",
+            "c": 120
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(20, 22, 23)",
+            "c": 6590250
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 5433986
+          },
+          {
+            "v": "rgb(246, 248, 250)",
+            "c": 302400
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.008)",
+            "c": 115200
+          },
+          {
+            "v": "rgb(240, 74, 65)",
+            "c": 37723
+          }
+        ]
+      },
+      "navLabels": [
+        7,
+        8,
+        11,
+        7
+      ],
+      "buttons": 6,
+      "primaryButtons": 4,
+      "outboundLinks": 8,
+      "images": 80,
+      "h1": {
+        "el": "h1 \"Solusi Logistik Digital untuk Bisnis And\"",
+        "words": 6,
+        "lines": 1
+      }
+    }
+  }
+}

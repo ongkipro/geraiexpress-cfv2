@@ -1,0 +1,703 @@
+{
+  "url": "https://kasirpintar.co.id",
+  "capturedAt": "2026-12-26T11:41:25.743Z",
+  "viewports": {
+    "360": {
+      "height": 12181,
+      "viewportHeight": 800,
+      "outline": [
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 64,
+          "h": 760,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Perangkat terbaik untuk usaha Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 824,
+          "h": 91,
+          "cols": 6,
+          "bg": "rgb(251, 253, 255)",
+          "media": 23,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 979,
+          "h": 3279,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Fitur Yang Mengintegrasikan Seluruh Aspek Bisnis Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 4321,
+          "h": 958,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 8,
+          "heading": "Berkembang Bersama Kami"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5344,
+          "h": 1631,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 10,
+          "heading": "Aplikasi Kasir Yang Didesain Untuk Setiap Aspek Usaha"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7103,
+          "h": 919,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 41,
+          "heading": "Solusi Terbaik untuk Pertumbuhan Bisnis Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8150,
+          "h": 459,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 16,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8673,
+          "h": 1116,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 9916,
+          "h": 345,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 10525,
+          "h": 1592,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 9,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 722,
+          "h": 48,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 1,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "iframe",
+          "y": 706,
+          "h": 94,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        }
+      ],
+      "title": "Kasir Pintar® : Aplikasi Kasir Digital untuk UMKM Indonesia",
+      "fonts": [
+        {
+          "v": "Montserrat",
+          "c": 6397
+        }
+      ],
+      "sizes": [
+        {
+          "v": "16px",
+          "c": 3998
+        },
+        {
+          "v": "14px",
+          "c": 1532
+        },
+        {
+          "v": "24px",
+          "c": 388
+        },
+        {
+          "v": "20px",
+          "c": 231
+        },
+        {
+          "v": "32px",
+          "c": 224
+        },
+        {
+          "v": "0px",
+          "c": 24
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(0, 0, 0)",
+            "c": 3885
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1787
+          },
+          {
+            "v": "rgb(0, 135, 99)",
+            "c": 448
+          },
+          {
+            "v": "rgb(96, 96, 96)",
+            "c": 241
+          },
+          {
+            "v": "rgba(0, 0, 0, 0)",
+            "c": 24
+          },
+          {
+            "v": "rgb(0, 175, 129)",
+            "c": 12
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 6774493
+          },
+          {
+            "v": "rgb(251, 253, 255)",
+            "c": 32693
+          },
+          {
+            "v": "rgb(219, 58, 46)",
+            "c": 30720
+          },
+          {
+            "v": "rgba(205, 240, 234, 0.8)",
+            "c": 9905
+          }
+        ]
+      },
+      "navLabels": [
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "buttons": 53,
+      "primaryButtons": 8,
+      "outboundLinks": 51,
+      "images": 106,
+      "h1": {
+        "el": "h1 \"Kondisi Tak Menentu, Usaha Tetap Maju\"",
+        "words": 6,
+        "lines": 2
+      }
+    },
+    "768": {
+      "height": 8770,
+      "viewportHeight": 1024,
+      "outline": [
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 64,
+          "h": 768,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Perangkat terbaik untuk usaha Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 832,
+          "h": 96,
+          "cols": 6,
+          "bg": "rgb(251, 253, 255)",
+          "media": 23,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 992,
+          "h": 1767,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Fitur Yang Mengintegrasikan Seluruh Aspek Bisnis Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "p",
+          "y": 2939,
+          "h": 48,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3147,
+          "h": 1543,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 10,
+          "heading": "Aplikasi Kasir Yang Didesain Untuk Setiap Aspek Usaha"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4818,
+          "h": 843,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 41,
+          "heading": "Solusi Terbaik untuk Pertumbuhan Bisnis Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5906,
+          "h": 412,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 16,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6437,
+          "h": 494,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7171,
+          "h": 327,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7750,
+          "h": 956,
+          "cols": 4,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 9,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 946,
+          "h": 48,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 1,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "iframe",
+          "y": 930,
+          "h": 94,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        }
+      ],
+      "title": "Kasir Pintar® : Aplikasi Kasir Digital untuk UMKM Indonesia",
+      "fonts": [
+        {
+          "v": "Montserrat",
+          "c": 6394
+        }
+      ],
+      "sizes": [
+        {
+          "v": "20px",
+          "c": 2716
+        },
+        {
+          "v": "14px",
+          "c": 1645
+        },
+        {
+          "v": "16px",
+          "c": 1389
+        },
+        {
+          "v": "28px",
+          "c": 330
+        },
+        {
+          "v": "24px",
+          "c": 282
+        },
+        {
+          "v": "0px",
+          "c": 24
+        },
+        {
+          "v": "12px",
+          "c": 8
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(0, 0, 0)",
+            "c": 3885
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1837
+          },
+          {
+            "v": "rgb(0, 135, 99)",
+            "c": 370
+          },
+          {
+            "v": "rgb(96, 96, 96)",
+            "c": 241
+          },
+          {
+            "v": "rgb(255, 212, 60)",
+            "c": 25
+          },
+          {
+            "v": "rgba(0, 0, 0, 0)",
+            "c": 24
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 11155961
+          },
+          {
+            "v": "rgb(251, 253, 255)",
+            "c": 73368
+          },
+          {
+            "v": "rgb(219, 58, 46)",
+            "c": 29376
+          }
+        ]
+      },
+      "navLabels": [
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "buttons": 46,
+      "primaryButtons": 8,
+      "outboundLinks": 51,
+      "images": 96,
+      "h1": {
+        "el": "h1 \"Kondisi Tak Menentu, Usaha Tetap Maju\"",
+        "words": 6,
+        "lines": 2
+      }
+    },
+    "1440": {
+      "height": 6898,
+      "viewportHeight": 900,
+      "outline": [
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 64,
+          "h": 855,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Perangkat terbaik untuk usaha Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 919,
+          "h": 105,
+          "cols": 1,
+          "bg": "rgb(251, 253, 255)",
+          "media": 23,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1088,
+          "h": 1286,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Fitur Yang Mengintegrasikan Seluruh Aspek Bisnis Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "h3",
+          "y": 2502,
+          "h": 48,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 2750,
+          "h": 456,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 10,
+          "heading": "Aplikasi Kasir Yang Didesain Untuk Setiap Aspek Usaha"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3334,
+          "h": 783,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 41,
+          "heading": "Solusi Terbaik untuk Pertumbuhan Bisnis Anda"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4277,
+          "h": 595,
+          "cols": 4,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 16,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4968,
+          "h": 491,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5699,
+          "h": 363,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6314,
+          "h": 520,
+          "cols": 5,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 9,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "a",
+          "y": 822,
+          "h": 48,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 1,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "iframe",
+          "y": 806,
+          "h": 94,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        }
+      ],
+      "title": "Kasir Pintar® : Aplikasi Kasir Digital untuk UMKM Indonesia",
+      "fonts": [
+        {
+          "v": "Montserrat",
+          "c": 6343
+        }
+      ],
+      "sizes": [
+        {
+          "v": "20px",
+          "c": 2628
+        },
+        {
+          "v": "16px",
+          "c": 2110
+        },
+        {
+          "v": "14px",
+          "c": 594
+        },
+        {
+          "v": "32px",
+          "c": 329
+        },
+        {
+          "v": "48px",
+          "c": 298
+        },
+        {
+          "v": "18px",
+          "c": 257
+        },
+        {
+          "v": "24px",
+          "c": 63
+        },
+        {
+          "v": "40px",
+          "c": 32
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(0, 0, 0)",
+            "c": 3834
+          },
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 1832
+          },
+          {
+            "v": "rgb(96, 96, 96)",
+            "c": 295
+          },
+          {
+            "v": "rgb(0, 135, 99)",
+            "c": 291
+          },
+          {
+            "v": "rgb(33, 37, 41)",
+            "c": 30
+          },
+          {
+            "v": "rgb(255, 212, 60)",
+            "c": 25
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 17105443
+          },
+          {
+            "v": "rgb(251, 253, 255)",
+            "c": 151155
+          }
+        ]
+      },
+      "navLabels": [
+        13,
+        13,
+        6,
+        8,
+        5,
+        9,
+        6,
+        5,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "buttons": 39,
+      "primaryButtons": 8,
+      "outboundLinks": 51,
+      "images": 105,
+      "h1": {
+        "el": "h1 \"Kondisi Tak Menentu, Usaha Tetap Maju\"",
+        "words": 6,
+        "lines": 2
+      }
+    }
+  }
+}

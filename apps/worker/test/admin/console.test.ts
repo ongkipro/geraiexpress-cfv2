@@ -2,7 +2,8 @@
 // through the fence, legal profile NULL vs filled, non-impersonation scan.
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { PartnerClient } from "@gx/mengantar-sdk"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { enqueueOutbox } from "../../src/do/gerai-vault/core/outbox"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
@@ -182,6 +183,39 @@ describe("Sistem & Audit", () => {
     const after = await vaultFor(env, g.tenantId).connectionView(g.tenantId)
     expect(after.ok && before.ok && after.value!.keyVersion).toBe(before.ok ? before.value!.keyVersion + 1 : -1)
     expect(await lastAudit("seller_key.rotate")).toMatchObject({ reason: "dugaan kebocoran kunci" })
+  })
+
+  it("a Rotasi Kunci that throws is audited as failed with its code, never the error text", async () => {
+    const g = await approved("rotasigagal")
+    // A rotation is already fenced: the route refuses by throwing.
+    expect((await vaultFor(env, g.tenantId).beginKeyRotation(g.tenantId, { actorId: "sa", reason: "uji", now: Date.now() })).ok).toBe(true)
+    const r = await ownerPost("/sistem/rotasi-kunci/rotasigagal", g.admin, { reason: "percobaan saat terkunci" })
+    expect(r.status).toBe(409)
+    const failed = await lastAudit("seller_key.rotate")
+    expect(failed).toMatchObject({ reason: "percobaan saat terkunci", target_id: g.tenantId })
+    expect(JSON.parse(failed!.metadata_json!)).toEqual({ state: "failed", code: "ROTATION_IN_PROGRESS" })
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'seller_key.rotate' AND tenant_id = ?").bind(g.tenantId).first<{ n: number }>())?.n).toBe(1)
+  })
+
+  it("a Rotasi Kunci that throws something else is audited as unknown/EXCEPTION, never the error text", async () => {
+    const g = await approved("rotasilempar")
+    // Not a refusal: the call to Mengantar itself throws, so the request may or may not have arrived.
+    const spy = vi.spyOn(PartnerClient.prototype, "regenerate").mockImplementationOnce(async () => {
+      throw new Error("fetch failed: https://partner.contoh.test/sellers/rahasia")
+    })
+    try {
+      const r = await ownerPost("/sistem/rotasi-kunci/rotasilempar", g.admin, { reason: "percobaan yang terputus" })
+      expect(r.status).toBe(500)
+      expect(await r.text()).not.toMatch(/partner\.contoh|rahasia/)
+      expect(spy).toHaveBeenCalledTimes(1)
+    } finally {
+      spy.mockRestore()
+    }
+    const rows = (await env.DB.prepare("SELECT reason, target_id, metadata_json FROM audit_logs WHERE action = 'seller_key.rotate' AND tenant_id = ?").bind(g.tenantId).all<{ reason: string; target_id: string; metadata_json: string }>()).results
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ reason: "percobaan yang terputus", target_id: g.tenantId })
+    expect(JSON.parse(rows[0]!.metadata_json)).toEqual({ state: "unknown", code: "EXCEPTION" })
+    expect(rows[0]!.metadata_json).not.toMatch(/partner\.contoh|rahasia|fetch failed/)
   })
 
   it("risk_review grant is audited and never self-service", async () => {

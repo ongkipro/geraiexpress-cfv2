@@ -304,14 +304,18 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     const row = await c.env.DB.prepare("SELECT tenant_id FROM tenant_hostnames WHERE hostname = ? AND kind = 'custom' AND state != 'purged'").bind(host).first<{ tenant_id: string }>()
     if (!row) throw new AppError(404, "DOMAIN_NOT_FOUND", "Domain tidak ditemukan.")
     const now = Date.now()
+    const audit = (metadata: { state: "deleted" } | { state: "failed"; code: string }) =>
+      auditStatement(c.env, { actorId: c.get("session").user.id, action: "hostname.delete", targetType: "hostname", targetId: host, tenantId: row.tenant_id, reason, metadata, now }).run()
     try {
       // Root + www are one domain: deleting one deletes both (no orphan the gerai cannot manage).
       await purgeDomain(c.env, row.tenant_id, now)
     } catch (e) {
+      // An attempt that failed half-way may have removed one of the two names: it is recorded too (a code, never the error text).
+      await audit({ state: "failed", code: e instanceof CfError ? "CF_UNAVAILABLE" : "EXCEPTION" })
       if (e instanceof CfError) throw new AppError(503, "CF_UNAVAILABLE", "Cloudflare belum bisa dihubungi. Coba lagi nanti.")
       throw e
     }
-    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "hostname.delete", targetType: "hostname", targetId: host, tenantId: row.tenant_id, reason, now }).run()
+    await audit({ state: "deleted" })
     return ok({ deleted: true })
   })
 

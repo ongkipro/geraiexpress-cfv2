@@ -126,6 +126,10 @@ describe("editing rules (TOTP + reason + audit, band per courier)", () => {
     const g2 = await approved("tarifband2")
     expect((await ruleOf(g2.tenantId, "JT"))!.assigned_bps).toBe(2200)
     expect((await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: { defaultBps: 1000, minBps: 2000, maxBps: 3000 }, reason: "band tidak valid" })).status).toBe(422)
+    // A band that is not a whole percent is written the Indonesian way (comma decimal).
+    expect((await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: { defaultBps: 2250, minBps: 2250, maxBps: 3550 }, reason: "band setengah persen" })).status).toBe(200)
+    const half = await ownerPost(`/tarif/gerai/${g.tenantId}/JT`, g.admin, { assignedBps: 3600, reason: "di atas band" })
+    expect(((await half.json()) as { error: { message: string; field_errors: Record<string, string> } }).error).toMatchObject({ message: "Diskon harus antara 22,5% dan 35,5%.", field_errors: { assignedBps: "Isi 22,5–35,5%." } })
   })
 })
 

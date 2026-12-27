@@ -65,7 +65,7 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
     for (const origin of [APP, OWNER, "http://geraiexpress.localhost:8787"]) {
       const logo = await exports.default.fetch(`${origin}/logo.svg`)
       expect(logo.status, origin).toBe(200)
-      expect(await logo.text()).toContain('viewBox="0 0 1044 618"')
+      expect(await logo.text()).toContain('viewBox="59 -757 6259 957"')
       expect((await exports.default.fetch(`${origin}/favicon.ico`)).status, origin).toBe(200)
     }
     const shell = await (await exports.default.fetch(`${APP}/`)).text()

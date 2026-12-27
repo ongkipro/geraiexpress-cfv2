@@ -415,4 +415,76 @@ no other reader of that set takes it for an INV; after `order_noted` the INV is 
   minute late. `fmtWib` shows the minute of the event again, with a test. Display only; not read again.
 - **Left to Mengantar:** if production does not list deleted orders (spec 09 §5.4 item 9), an INV with an order number
   that is gone stays unknown and is read each hour, with no action for the owner.
+
+## 17. Recheck of 2026-12-27, console access, Keuangan sums and sign-in (`d9441541..d1c34e52`): APPROVE
+
+Renumbered at the merge of `main` into `task-1227-recheck-r3` (2026-12-27): on `main` these four sections were §13, §13.1, §13.2 and §13.3; §13 to §16 here are the branch's own.
+
+One read-only round by the second family on 2026-12-27, on the diff of four fixes on R3 paths: a re-added Super Admin
+starts a new TOTP enrolment (`ebb0c47e`), the Keuangan summary keeps an unknown sum as `null` (`afcd0903`), a domain
+delete or seller-key rotation that throws is audited (`bb410286`), `/masuk` sends a signed-in operator to the
+workspace (`52135ba3`). No P1 or P2. All eight claims hold: the old secret, step, backup codes and sessions of a
+disabled admin never return; the audit row of the re-add reads the upsert; the last-active and never-self guards are
+untouched; no reader of the finance view shows a partial sum; only codes are stored for a failed attempt; no assertion
+was removed or loosened beyond the three named ones. Two P3, both taken:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| Y1 | P3 | A password sign-in on the console that passed the "active admin?" check just before a disable wrote its `aal1` session after the disable had ended the others. A re-add within 12 h made that session valid again: TOTP enrolment without entering the password. It could not reach `aal2` with the old factor | Fixed, both parts (`aac0a3b2`): the re-add ends the user's console sessions (last statement of the batch, so the audit row still reads `changes()` of the upsert), and the console sign-in opens a session only while the `super_admins` row is still active, in the same statement that proves the password. The app host is unchanged |
+| Y2 | P3 | No test reached the batch of the re-add with two requests at once (the second of two sequential requests stops at the read before it), and none made a seller-key rotation throw anything other than a refusal | Fixed (`2acd295c`): two re-adds held until both passed the read give one `201`, one `409` and one audit row; a call to Mengantar that throws is audited once as `unknown` / `EXCEPTION`, without the error text |
+
+Y1 has two tests that fail on the code before the fix, one per part. The tests of Y2 pass on the reviewed code and
+fail under mutation: the `WHERE` of the upsert removed, the audit row not tied to `changes()`, the session statement
+placed before the audit row, a thrown error left unaudited.
+
+Not run by the reviewer (read-only): the test suites, typecheck, the browser.
+
+After review, in the verification round (not part of the reviewed diff):
+
+- `dbdca873`: API v1 `/finance/summary` keeps its integer contract. `afcd0903` had declared three fields nullable
+  there; without proof that no client reads them, an unknown profit answers 0 on API v1 and MCP, and only the app route
+  answers `null`.
+- `6e57a1eb`: Beranda reads an unknown profit sum as `Menunggu`, like Keuangan, not `Rp0`.
+- `d09143ff`: found by the implementer on `dbdca873`, not by the review. That commit answered 0 for a held amount that
+  is only partly known, where API v1 used to answer the sum with an unknown net cost counted as 0 (12,000 and an
+  unknown with 500 insurance: 12,500). API v1 answers that sum again; the view carries it under an internal name that
+  the app route removes, so Keuangan still shows no amount while a cost is unknown.
+- `aac0a3b2`, `2acd295c`: the answers to Y1 and Y2 above. `19f77914`: the password-race test of the console signed in
+  with a stubbed admin check and no `super_admins` row, which Y1 no longer lets through; its fixture got the row, its
+  assertions are unchanged.
+
+### 17.1 Verification of the answers and of the later commits (`d1c34e52..d1341ffa`): APPROVE
+
+Same reviewer, read only. Y1 and Y2 closed. The commits made after the first round were read too: the API v1 and MCP
+answers are what they were before `afcd0903` for an empty period, all unknown, a partly known hold and a fully known
+one; `unpaidHoldPartialIdr` leaves through no app route and reaches no Kasir; Beranda and Keuangan share one rule
+and one set of rows.
+
+- **Y3 (P3), not taken, recorded as TASK-1227-Y3:** two Super Admins re-add one disabled admin at the same moment;
+  the winner's target signs in before enrolling a new TOTP; the loser's batch then answers 409, but its session
+  statement still matches (no TOTP secret yet) and ends that fresh sign-in. The cost is one more sign-in; no access,
+  no audit row and no factor is wrong. The proposed answer (gate the statement on the audit row of this batch) changes
+  the batch that was just approved, so it waits for a change that is reviewed with it.
+- Not run by the reviewer: tests, typecheck, build, the browser.
+
+
+### 17.2 Probe retry and Y3 (`3dfd5217..46f49740`): APPROVE
+
+Same reviewer family, read only, 2026-12-27. Both commits meet their contract: a probe is asked again only for a slow
+answer or a run into its time limit, and the session statement of a re-add runs only for the batch that wrote its own
+audit row. The two statements a losing batch still runs were read and cannot harm the re-added admin.
+
+- **P3, taken in part:** no test had a wrong answer that is also slow; two such cases were added. Not taken: a test that
+  runs `probes.mjs` itself, so the `RETRY` line is covered by one local run against a stub only.
+- The scheduled production round uses the same CLI and gets the same single retry; the external prober does not.
+- Not run by the reviewer: tests, typecheck, build, the probes, D1.
+
+### 17.3 Idempotent shift open and close (`c6241d6d..0fa04250`, TASK-1227-S2): APPROVE
+
+Same reviewer family, read only, 2026-12-27. No P1 or P2: a replay cannot touch a newer open shift, cannot read the
+shift of another cashier, and answers the totals of the first close; nothing deletes tenant audit rows, and backup and
+restore copy them.
+
+- **P3, taken:** the close form kept its spent key when another tab had opened the next shift before the page reloaded.
+  The form is now bound to its shift, so a new shift starts with a new key. This one line was not read again.
 - Not run by the reviewer: tests, typecheck, build, the browser.

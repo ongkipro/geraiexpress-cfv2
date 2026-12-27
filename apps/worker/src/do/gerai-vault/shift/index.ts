@@ -16,6 +16,8 @@ export type ShiftRow = {
 }
 export type ShiftError = { status: number; code: string; message: string; fields?: Record<string, string> }
 export const VARIANCE_REASONS = ["salah_kembalian", "uang_palsu", "lupa_catat", "pengeluaran_kecil", "selisih_lain"] as const
+/** What the owner reads in the notification; the same wording as the Tutup Shift form (`routes/kasir/shift.tsx`). */
+export const VARIANCE_REASON_LABEL: Record<(typeof VARIANCE_REASONS)[number], string> = { salah_kembalian: "Salah kembalian", uang_palsu: "Uang palsu", lupa_catat: "Lupa dicatat", pengeluaran_kecil: "Pengeluaran kecil", selisih_lain: "Selisih lain" }
 
 export function openShiftOf(sql: SqlStorage, userId: string): ShiftRow | null {
   return sql.exec<ShiftRow>("SELECT * FROM cashier_shifts WHERE cashier_user_id = ? AND state = 'open'", userId).toArray()[0] ?? null

@@ -53,11 +53,22 @@ export async function runProbe(p, { forceFail = false, fetchImpl = fetch } = {})
     const ms = Math.round(performance.now() - t0)
     if (res.status !== p.status) return { ok: false, status: res.status, ms, reason: `status ${res.status}, seharusnya ${p.status}` }
     if (p.contains && !body.includes(p.contains)) return { ok: false, status: res.status, ms, reason: "isi respons tidak sesuai" }
-    if (ms > p.maxMs) return { ok: false, status: res.status, ms, reason: `latensi ${ms} ms > ${p.maxMs} ms` }
+    if (ms > p.maxMs) return { ok: false, status: res.status, ms, slow: true, reason: `latensi ${ms} ms > ${p.maxMs} ms` }
     return { ok: true, status: res.status, ms }
   } catch (e) {
-    return { ok: false, status: null, ms: Math.round(performance.now() - t0), reason: `tidak terjangkau: ${String(e?.message ?? e).slice(0, 80)}` }
+    // `slow` only for the probe's own time limit; a refused connection or a DNS error is not a slow answer.
+    return { ok: false, status: null, ms: Math.round(performance.now() - t0), slow: e?.name === "TimeoutError", reason: `tidak terjangkau: ${String(e?.message ?? e).slice(0, 80)}` }
   }
+}
+
+/**
+ * `runProbe` for the CLI: the first call after an upload can land on a cold isolate, so an answer that was right but
+ * over the latency limit, or that ran into the time limit, is asked once more and the second answer counts. A wrong
+ * status or body and an unreachable host fail at once. `firstReason` is set when the probe was asked twice.
+ */
+export async function runProbeWarm(p, opts = {}) {
+  const first = await runProbe(p, opts)
+  return first.slow ? { ...(await runProbe(p, opts)), firstReason: first.reason } : first
 }
 
 export function alertPayload(env, failed) {

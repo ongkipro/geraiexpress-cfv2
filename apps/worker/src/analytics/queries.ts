@@ -2,7 +2,7 @@
 // tables; the caller passes WIB-resolved bounds `[fromMs, toMs)`. A shipment counts on its issue time; drafts and
 // cancelled INVs never count. `Estimasi Laba` and `Laba Kas` are separate numbers, never summed.
 import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
-import { CASH_PROFIT_SQL, COD_LOST_SQL } from "../do/gerai-vault/finance/view"
+import { CASH_PROFIT_SQL, COD_LOST_SQL, known } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
 import { TICKET_CLAIM_OPEN_SQL, TICKET_NEEDS_REPLY_SQL } from "../do/gerai-vault/tickets"
@@ -22,8 +22,9 @@ export interface OwnerDashboard {
     paidByMethod: { qris: number; tunai: number; transfer: number; deposit: number }
     unpaidCount: number
     unpaidIdr: number
-    estimated_margin_idr: number
-    cash_profit_idr: number
+    /** Both: null = INV were issued in the period and none has a known figure yet (`known`, as in Keuangan). */
+    estimated_margin_idr: number | null
+    cash_profit_idr: number | null
     cashProfitPending: number
     /** COD parcels returned or lost without a COD credit or a return debit: not in `cashProfitPending`. */
     cashProfitReturned: number
@@ -130,8 +131,8 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
       paidByMethod: byMethod,
       unpaidCount: n(unpaid.c),
       unpaidIdr: n(unpaid.s),
-      estimated_margin_idr: n(est.s),
-      cash_profit_idr: n(cash.s),
+      estimated_margin_idr: known(shipments, est.s),
+      cash_profit_idr: known(shipments, cash.s),
       cashProfitPending: n(cash.pending),
       cashProfitReturned: n(cash.returned),
       balance: { synced_balance_idr: balance, reserve_idr: n(reserve.s), safe_balance_idr: balance === null ? null : balance - n(reserve.s), reserveCount: n(reserve.c), syncedAt: conn?.last_invoice_synced_at ?? null },

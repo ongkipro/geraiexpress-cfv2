@@ -23,10 +23,11 @@ async function comfortable(page: Page, what: string, phone: boolean) {
     const d = document.documentElement
     const main = document.querySelector<HTMLElement>("[data-auth-main]")!
     const card = document.querySelector("[data-auth-card]")!
+    const help = document.querySelector("[data-auth-foot] [data-auth-help]")
     const shown = (el: Element) => el.getClientRects().length > 0
     return {
       scroll: [d.scrollHeight - innerHeight, d.scrollWidth - d.clientWidth, main.scrollHeight - main.clientHeight],
-      small: [...card.querySelectorAll("a, button, input")].filter((el) => shown(el) && el.getBoundingClientRect().height < 43.5).map((el) => el.textContent || (el as HTMLInputElement).name),
+      small: [...card.querySelectorAll("a, button, input"), ...(help ? help.querySelectorAll("a, button") : [])].filter((el) => shown(el) && el.getBoundingClientRect().height < 43.5).map((el) => el.textContent || (el as HTMLInputElement).name),
       font: [...card.querySelectorAll("input")].filter(shown).map((el) => parseFloat(getComputedStyle(el).fontSize)),
     }
   })
@@ -210,7 +211,8 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   }
   await page.getByRole("link", { name: "Minta Tautan Baru" }).click()
 
-  // The way in without changing the password.
+  // The way in without changing the password. Signed out first: a signed-in operator is sent home from /masuk/kode.
+  await context.clearCookies()
   await page.getByLabel("Email").fill(email)
   await page.getByRole("link", { name: "Masuk dengan Kode Email" }).click()
   await expect(page.getByLabel("Email")).toHaveValue(email)

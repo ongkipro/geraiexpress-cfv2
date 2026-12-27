@@ -88,7 +88,7 @@ export const mockCf = {
   hosts: new Map<string, CfHostname>(),
   quota: { allocated: 100, hard_cap: 50_000 } as { allocated: number; hard_cap: number },
   calls: [] as string[],
-  fail: null as null | "create" | "get" | "quota",
+  fail: null as null | "create" | "get" | "quota" | "remove",
   /** Next status for a host on the next GET (test hook). */
   advance(hostname: string, status: CfStatus, sslStatus: string) {
     for (const h of mockCf.hosts.values()) if (h.hostname === hostname) Object.assign(h, { status, ssl: { ...h.ssl, status: sslStatus } })
@@ -132,6 +132,7 @@ const mockSaas: SaasClient = {
   },
   async remove(id) {
     mockCf.calls.push(`delete ${id}`)
+    if (mockCf.fail === "remove") throw new CfError(503, [], "unavailable")
     mockCf.hosts.delete(id)
   },
   async quota() {

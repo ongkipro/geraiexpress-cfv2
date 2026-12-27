@@ -343,9 +343,12 @@ describe("brand site DEC-247", () => {
     expect(h).toContain('<div class="stage"><aside class="float" aria-labelledby="demo-title">')
     expect(h).toContain('<h3 id="demo-title" class="demo-title">Tinjau Tarif Loket</h3>')
     expect(h).not.toMatch(/Pratinjau/)
-    // DEC-249: the nine couriers run in a marquee; the duplicate track is hidden from assistive tech.
-    expect(h.match(/<ul class="mq-list" aria-label="Sembilan ekspedisi mitra Mengantar">(<li class="pbadge"><img src="\/couriers\/\w+\.svg" alt="[^"]+"[^>]*><\/li>){9}<\/ul>/)).not.toBeNull()
-    expect(h.match(/<ul class="mq-list" aria-hidden="true">(<li class="pbadge"><img src="\/couriers\/\w+\.svg" alt=""[^>]*><\/li>){9}<\/ul>/)).not.toBeNull()
+    // Addendum 2026-12-26: nine couriers sit in one static balanced band (no duplicate marquee track).
+    expect(h.match(/<div class="pband">\n<ul class="mq-list" aria-label="Sembilan ekspedisi mitra Mengantar">(<li class="pbadge"><img src="\/couriers\/\w+\.svg" alt="[^"]+"[^>]*><\/li>){9}<\/ul>\n<\/div>/)).not.toBeNull()
+    expect(h).not.toContain('mq-list" aria-hidden="true"')
+    expect(h).not.toContain("mq-pause")
+    const eksp = await html("/ekspedisi")
+    expect(eksp.match(/<div class="pband pgrid-gap"><ul class="pgrid" aria-label="Sembilan ekspedisi mitra Mengantar">(<li class="pbadge"><img src="\/couriers\/\w+\.svg" alt="[^"]+"[^>]*><\/li>){9}<\/ul><\/div>/)).not.toBeNull()
     const bento = h.slice(h.indexOf("<div class=\"bento\" data-bento"), h.indexOf("</div>\n<p class=\"note\">Ilustrasi fitur", h.indexOf("data-bento")))
     expect([...bento.matchAll(/<article class="tile ([^"]+)">/g)].map((m) => m[1])).toEqual(["s6", "s6", "s4", "s4", "s4 b5", "s12"])
     expect([...bento.matchAll(/<span class="idx">(\d\d)<\/span>/g)].map((m) => m[1])).toEqual(["01", "02", "03", "04", "05", "06"])
@@ -404,36 +407,28 @@ describe("brand site DEC-247", () => {
     expect(hero).toMatch(/<form class="h-form" action="[^"]+\/daftar" method="get">\n<label for="h-name">/)
     expect(hero).toContain('<input id="h-name" name="nama" type="text" maxlength="80"')
     expect([...hero.matchAll(/data-d="(\w+)" aria-pressed="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(["pagi true", "siang false", "sore false", "malam false"])
+    expect(hero.match(/<button type="button" data-preset="[^"]+">/g)).toHaveLength(3)
+    expect(hero.match(/data-d="\w+"[^>]*><svg /g)).toHaveLength(4)
     // The two people who are not on stage in the morning are fetched later, not with the page.
     expect(hero).toContain('<image class="owner" href="/pemilik-gerai.webp"')
     expect([...hero.matchAll(/data-href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/pelanggan-gerai.webp", "/kurir-gerai.webp"])
     expect((await get("/")).headers.get("content-security-policy")).toContain("form-action 'self' http://app.geraiexpress.localhost:8787")
-    // Seven blocks after the hero: intro, marquee, Raka, bento, screenshot, pricing, FAQ (+ the shared closing).
+    // Seven blocks after the hero: intro, partners, shops, bento, screenshot, pricing, FAQ (+ the shared closing).
     const main = h.slice(h.indexOf("</section>", h.indexOf('<section class="hero"')))
     expect([...main.matchAll(/<section class="([^"]+)"(?: id="[^"]+")?(?: aria-labelledby="([^"]+)")?/g)].map((m) => m[2] ?? m[1])).toEqual([
       "coba-title", "mitra-title", "toko-title", "enam-title", "layar-title", "paket-title", "faq-title", "tutup-title",
     ])
-    // Marquee: CSS-only, pauses on hover/focus, a static wrap under reduced motion.
     const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!
-    // Sol R2: static by default; motion and the pause button only once the script has set data-ready.
-    expect(css).toContain(".mq-track{display:block}")
-    expect(css).toContain(".mq-list[aria-hidden]{display:none}")
-    expect(css).toContain(".marquee[data-ready] .mq-track{display:flex;width:max-content;animation:gx-mq 42s linear infinite}")
-    expect(css).toContain(".marquee[data-ready]:hover .mq-track,.marquee[data-ready]:focus-within .mq-track,.marquee[data-paused] .mq-track{animation-play-state:paused}")
-    expect(css).toContain(".mq-ctl{display:none;justify-content:flex-end;margin-top:-18px}")
-    // Sol R3: every data-ready rule sits under no-preference, so turning reduced motion on after load restores the wrap.
-    const motion = css.slice(css.indexOf("@media(prefers-reduced-motion:no-preference){\n.marquee[data-ready]{"), css.indexOf("@keyframes gx-mq"))
-    expect(motion).toContain(".marquee[data-ready]+.mq-ctl{display:flex}")
-    expect(motion).toContain(".marquee[data-ready] .mq-track{display:flex;width:max-content;animation:gx-mq 42s linear infinite}")
-    expect(css.replace(motion, "")).not.toContain("[data-ready]")
-    expect(css).toContain("@media(prefers-reduced-motion:reduce){.mq-ctl{display:none!important}.mq-track{animation:none!important}}")
-    expect(h).toContain('if(!b||!m||matchMedia("(prefers-reduced-motion: reduce)").matches)return;')
-    expect(h).toContain('m.setAttribute("data-ready","");')
-    // Sol R1: never wider than one track (no empty tail on wide screens), and a real pause control (WCAG 2.2.2).
-    expect(css).toContain(".marquee{max-width:1476px;margin:0 auto;overflow:hidden;")
-    expect(h).toContain('<button type="button" class="mq-pause" aria-pressed="false" aria-label="Jeda animasi daftar ekspedisi">')
-    expect(h).toContain('if(on)m.setAttribute("data-paused","");else m.removeAttribute("data-paused")')
-    expect(css).toContain("mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)")
+    // Addendum 2026-12-26: static balanced courier band (5+4 wrap below 1024px, 1 row of 9 at >= 1024px, uniform height).
+    expect(css).toContain(".mq-list,.pgrid{list-style:none;margin:0 auto;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;--logo-h:15px;gap:14px 12px;max-width:380px}")
+    expect(css).toContain("@media(min-width:640px){.mq-list,.pgrid{--logo-h:25px;gap:18px 26px;max-width:580px}}")
+    // The logos stand on the page itself: no panel behind them.
+    expect(css).toContain(".pband{padding:6px 0}")
+    expect(css).toContain("@media(min-width:1024px){.mq-list,.pgrid{--logo-h:22px;gap:16px 22px;max-width:none;flex-wrap:nowrap}}")
+    expect(css).toContain(".pbadge img{display:block;height:var(--logo-h);width:auto;max-width:100%;max-height:none}")
+    expect(css).toContain("html:not(.js) .h-presets{display:none}")
+    expect(css).not.toContain("@keyframes gx-mq")
+    expect(css).not.toContain(".mq-pause")
     const street = h.slice(h.indexOf('<ul class="street">'), h.indexOf("</ul>", h.indexOf('<ul class="street">')))
     const page = await html("/jenis-usaha")
     const ids = [...street.matchAll(/<a href="\/jenis-usaha#([a-z-]+)">/g)].map((m) => m[1])

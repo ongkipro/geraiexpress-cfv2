@@ -17,7 +17,7 @@ export function mountPrint(r: Route): void {
     if (!r.ok) return vaultErr(r)
     const logoId = s.ok ? s.value.profile?.logoMediaId ?? null : null
     const logoUrl = logoId ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoId, now()) : null
-    return ok({ ...r.value, logoUrl })
+    return ok({ ...r.value, logoUrl, whatsapp: s.ok ? s.value.profile?.whatsapp ?? null : null })
   })
   // The PDF is the body, so why an INV was skipped travels in a header: each text once with its INVs, URI-encoded.
   const refusedDetail = (list: Array<{ slug: string; message: string }>) => {

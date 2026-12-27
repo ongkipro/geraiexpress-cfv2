@@ -241,7 +241,7 @@ export type PickupOp =
   | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
   | { op: "history"; page: number }
 
-export type ShiftOp = { op: "current" } | { op: "open"; floatIdr: unknown } | { op: "close"; countedCashIdr: unknown; reasonCode?: unknown; note?: unknown } | { op: "list"; limit?: number }
+export type ShiftOp = { op: "current" } | { op: "open"; floatIdr: unknown; idempotencyKey: string } | { op: "close"; countedCashIdr: unknown; reasonCode?: unknown; note?: unknown; idempotencyKey: string } | { op: "list"; limit?: number }
 
 export type PayoutOp = { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string }
 

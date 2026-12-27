@@ -241,8 +241,10 @@ export function DaftarPage() {
         }
       }
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
-      setFieldErrors(ae?.body.field_errors ?? {})
-      const fe = ae?.body.field_errors ?? {}
+      // The server names the consent field `consentMengantar`; the checkbox reads `consent`.
+      const { consentMengantar, ...rest } = ae?.body.field_errors ?? {}
+      const fe: Record<string, string> = consentMengantar ? { ...rest, consent: consentMengantar } : rest
+      setFieldErrors(fe)
       setStep(fe.slug || fe.businessName || fe.contactWhatsapp || fe.sellerEmail ? 1 : 2)
       if (fe.slug) setSlugOpen(true)
       if (Object.keys(fe).length) focusInvalid()
@@ -329,6 +331,7 @@ export function DaftarPage() {
       build={build}
       // Step 1 (the start) and the account step carry `Sudah punya akun? Masuk`; step 2 keeps one phone screen.
       corner={signedIn || step !== 1 ? undefined : <SignInLink />}
+      footNote={step === 1 ? "Rp 0 untuk mendaftar dan memakai aplikasi kasir." : "Gerai langsung aktif setelah pendaftaran selesai."}
       title={step === 1 ? "Identitas gerai" : "Titik jemput kurir"}
       progress={<WizardBar current={step} steps={signedIn ? ["Gerai", "Titik Jemput"] : undefined} />}
       description={step === 1 ? "Nama dan alamat situs gerai, serta kontak untuk akun Mengantar." : "Tempat kurir menjemput paket gerai Anda."}
@@ -336,7 +339,7 @@ export function DaftarPage() {
       {rejectNote && !error ? <FormAlert tone="warn">Pengajuan sebelumnya perlu diperbaiki: {rejectNote}</FormAlert> : null}
       {error ? <FormAlert>{error}</FormAlert> : null}
       {step === 1 ? (
-        <form ref={formRef} className="flex flex-col gap-4" onSubmit={toPickup} noValidate>
+        <form ref={formRef} className="flex flex-col gap-3 sm:gap-3.5" onSubmit={toPickup} noValidate>
           <div className="flex flex-col gap-2">
             <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); clearErr("businessName"); if (!slugEdited) { setSlug(slugify(v)); clearErr("slug") } }} error={fieldErrors.businessName} required maxLength={80} />
             {/* DEC-250: the live address pill; `Ubah` (or a server slug error) opens the editor. */}
@@ -364,7 +367,8 @@ export function DaftarPage() {
         </form>
       ) : null}
       {step === 2 ? (
-        <form ref={formRef} className="flex flex-col gap-3.5" onSubmit={toAccount} noValidate>
+        <form ref={formRef} className="flex flex-col gap-2 sm:gap-2.5" onSubmit={toAccount} noValidate>
+          <div className="flex flex-col [&>div]:gap-2">
           <PreciseAreaPicker
             label="Kecamatan"
             split
@@ -386,13 +390,14 @@ export function DaftarPage() {
             error={fieldErrors.areaId}
             postalError={fieldErrors.postalCode}
           />
+          </div>
           <Field data-invalid={fieldErrors.streetAddress ? true : undefined}>
             <FieldLabel htmlFor="daftar-street">Alamat lengkap titik jemput</FieldLabel>
             <Textarea
               id="daftar-street"
               name="street"
               rows={2}
-              className="min-h-14"
+              className="min-h-11 py-1.5 leading-snug"
               placeholder="Jl. Merdeka No. 12, RT 02/RW 05 (dekat patokan)"
               value={street}
               onChange={(e) => { setStreet(e.target.value); clearErr("streetAddress") }}
@@ -402,12 +407,12 @@ export function DaftarPage() {
             />
             {fieldErrors.streetAddress ? <FieldError>{fieldErrors.streetAddress}</FieldError> : null}
           </Field>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 items-end gap-3 sm:gap-4">
             <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={(v) => { setPicName(v); clearErr("picName") }} error={fieldErrors.picName} required maxLength={80} />
             <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); clearErr("picPhone"); setPicPhoneEdited(true); setConsent(false) }} error={fieldErrors.picPhone} required />
           </div>
-          <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={(v) => { setConsent(v); clearErr("consent") }} errorId={fieldErrors.consent ? `${consentId}-error` : undefined}>
-            <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong> dan nomor HP <strong className="font-semibold text-slate-900">{picPhone || "kontak jemput"}</strong>, dan menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun itu.</span>
+          <CheckboxField id={consentId} align="start" className="py-0.5" checked={consent} onCheckedChange={(v) => { setConsent(v); clearErr("consent") }} errorId={fieldErrors.consent ? `${consentId}-error` : undefined}>
+            <span className="text-[13px] leading-[1.35]">Saya setuju GeraiExpress membuatkan akun seller Mengantar dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong> dan nomor HP <strong className="font-semibold text-slate-900">{picPhone || "kontak jemput"}</strong>, dan menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun itu.</span>
           </CheckboxField>
           {fieldErrors.consent ? <FieldError id={`${consentId}-error`} className="-mt-2">{fieldErrors.consent}</FieldError> : null}
           <WizardActions onBack={() => setStep(1)} disabled={pending}>

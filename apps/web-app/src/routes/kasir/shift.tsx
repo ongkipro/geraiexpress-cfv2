@@ -9,6 +9,7 @@ import { api, ApiError } from "../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, refreshCounterStatus, useWorkspace } from "../../shell/workspace"
 import { rp } from "./quote-panel"
+import { newKey } from "./types"
 import { ChoiceGroup, SectionCard, StatusBadge } from "../../components/admin/page"
 
 // `/kasir/shift` (visual 07, spec 03 §4): opening float → live totals → closing count → variance with reason code.
@@ -41,7 +42,7 @@ export function ShiftPage() {
   return (
     <div className="pb-24 md:pb-0">
       <PageTitle title="Shift Loket" description={v.shift ? `Dibuka ${time(v.shift.opened_at)}` : "Buka shift sebelum menerima uang tunai."} />
-      {v.shift && v.totals ? <OpenShift shift={v.shift} totals={v.totals} onClosed={load} /> : <OpenForm onOpened={load} />}
+      {v.shift && v.totals ? <OpenShift key={v.shift.id} shift={v.shift} totals={v.totals} onClosed={load} /> : <OpenForm onOpened={load} />}
       <SectionCard
         id="riwayat"
         icon={HistoryIcon}
@@ -136,6 +137,8 @@ export function ShiftPage() {
 
 function OpenForm({ onOpened }: { onOpened: () => void }) {
   const [float, setFloat] = useState("")
+  // One key per form: pressing again after a lost answer returns the shift that was opened.
+  const [key] = useState(newKey)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   async function submit(e: FormEvent) {
@@ -144,7 +147,7 @@ function OpenForm({ onOpened }: { onOpened: () => void }) {
     setPending(true)
     setError(null)
     try {
-      await api("/shift/open", { body: { openingFloatIdr: digits(float) } })
+      await api("/shift/open", { body: { openingFloatIdr: digits(float) }, idempotencyKey: key })
       refreshCounterStatus()
       onOpened()
     } catch (err) {
@@ -169,6 +172,7 @@ function OpenForm({ onOpened }: { onOpened: () => void }) {
 
 function OpenShift({ shift, totals, onClosed }: { shift: Shift; totals: Totals; onClosed: () => void }) {
   const [counted, setCounted] = useState("")
+  const [key] = useState(newKey)
   const [reason, setReason] = useState("")
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -181,7 +185,7 @@ function OpenShift({ shift, totals, onClosed }: { shift: Shift; totals: Totals; 
     setError(null)
     try {
       const hasVar = variance !== null && variance !== 0
-      await api("/shift/close", { body: { countedCashIdr: digits(counted), reasonCode: hasVar ? reason || undefined : undefined, note: hasVar ? note || undefined : undefined } })
+      await api("/shift/close", { body: { countedCashIdr: digits(counted), reasonCode: hasVar ? reason || undefined : undefined, note: hasVar ? note || undefined : undefined }, idempotencyKey: key })
       refreshCounterStatus()
       onClosed()
     } catch (err) {

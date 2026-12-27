@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
+import { Link } from "@tanstack/react-router"
 import { AuthCard, FormAlert, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import type { DaftarScene } from "../../components/auth/auth-art"
 import { TextField } from "../../components/auth/text-field"
@@ -119,6 +120,7 @@ export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreate
     <AuthCard
       flow="daftar"
       corner={<SignInLink />}
+      footNote="Saldo dan dana COD tetap di akun Mengantar Anda."
       build={{ ...build, step: 3, account: code.length === 6 || pending }}
       title="Akun pemilik"
       progress={<WizardBar current={3} />}
@@ -128,7 +130,7 @@ export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreate
       {resent && !error && sub === "otp" ? <FormAlert tone="safe">Kode verifikasi baru telah dikirim ke {email}.</FormAlert> : null}
       {/* One form for both sub-states (DEC-250 Sol R1): field(s), the single Turnstile slot right above the action
           (never re-rendered between the two; `Kirim ulang` needs a fresh token), the OTP links, the security status. */}
-      <form ref={formRef} className="flex flex-col gap-4" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
+      <form ref={formRef} className="flex flex-col gap-3.5 sm:gap-3.5" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
         {sub === "akun" ? (
           <>
             {emailOpen ? (
@@ -166,6 +168,14 @@ export function AccountStep({ build, defaultEmail, defaultName, onBack, onCreate
               {wait > 0 ? `Kirim ulang (0:${String(wait).padStart(2, "0")})` : "Kirim ulang"}
             </button>
           </div>
+        ) : null}
+        {/* Always shown, so it says nothing about this email: a registered email is sent no code (anti-enumeration). */}
+        {sub === "otp" ? (
+          <p className="text-[13px] leading-snug text-slate-500">
+            Kode tidak datang? Jika email ini sudah terdaftar, silakan{" "}
+            <Link to="/masuk" className="font-medium text-primary underline underline-offset-2">Masuk</Link> atau pakai{" "}
+            <Link to="/lupa-sandi" className="font-medium text-primary underline underline-offset-2">Lupa kata sandi</Link>.
+          </p>
         ) : null}
         <SecurityStatus ts={ts} />
       </form>

@@ -319,6 +319,15 @@ describe("pickup pinpoint (Profil Gerai, /daftar)", () => {
     expect(validateApplication(ok).outlet).toMatchObject({ latitude: null, longitude: null })
     expect(() => validateApplication({ ...ok, outlet: { ...ok.outlet, latitude: "-6.9" } })).toThrow("INVALID_PINPOINT")
   })
+
+  it("application takes a postal code of five digits or none", async () => {
+    const { validateApplication } = await import("../../src/onboarding/service")
+    const ok = { slug: "kodeposdaftar", businessName: "Kode Pos Daftar", contactWhatsapp: "081234567890", sellerEmail: "a@contoh.test", consentMengantar: true, outlet: { picName: "Budi", picPhone: "081234567890", areaId: "5fc62f5df8f44b34aa4c0d8c", areaLabel: "Dago", streetAddress: "Jl. Dago 1" } }
+    expect(validateApplication({ ...ok, outlet: { ...ok.outlet, postalCode: "40135" } }).outlet.postalCode).toBe("40135")
+    expect(validateApplication({ ...ok, outlet: { ...ok.outlet, postalCode: "" } }).outlet.postalCode).toBeNull()
+    expect(validateApplication({ ...ok, outlet: { ...ok.outlet, postalCode: null } }).outlet.postalCode).toBeNull()
+    for (const bad of ["4013", "401355", "4013a", "<b>40135"]) expect(() => validateApplication({ ...ok, outlet: { ...ok.outlet, postalCode: bad } })).toThrow(expect.objectContaining({ status: 422, userMessage: "Kode pos harus 5 angka.", fieldErrors: { postalCode: "Kode pos 5 angka." } }))
+  })
 })
 
 describe("pickup address recovery", () => {

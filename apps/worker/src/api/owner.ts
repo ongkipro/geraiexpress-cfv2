@@ -76,10 +76,10 @@ async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
 }
 
 /** Audit row for platform-scope actions (D1 audit_logs). Reason is required for every Super Admin mutation. */
-export function auditStatement(env: Env, input: { actorId: string; actorType?: "super_admin" | "system" | "user"; action: string; targetType?: string; targetId?: string; tenantId?: string | null; reason: string; metadata?: unknown; now: number; /** In a batch: only when the statement right before it changed one row. */ onlyIfChanged?: true }) {
+export function auditStatement(env: Env, input: { actorId: string; actorType?: "super_admin" | "system" | "user"; action: string; targetType?: string; targetId?: string; tenantId?: string | null; reason: string; metadata?: unknown; now: number; /** In a batch: only when the statement right before it changed one row. */ onlyIfChanged?: true; /** Row id, for a later statement of the batch that must run only when this row was written. */ id?: string }) {
   return env.DB.prepare(
     `INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, reason, metadata_json) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${input.onlyIfChanged ? " WHERE changes() = 1" : ""}`,
-  ).bind(crypto.randomUUID(), input.now, input.actorType ?? "super_admin", input.actorId, input.tenantId ?? null, input.action, input.targetType ?? null, input.targetId ?? null, input.reason, input.metadata ? JSON.stringify(input.metadata) : null)
+  ).bind(input.id ?? crypto.randomUUID(), input.now, input.actorType ?? "super_admin", input.actorId, input.tenantId ?? null, input.action, input.targetType ?? null, input.targetId ?? null, input.reason, input.metadata ? JSON.stringify(input.metadata) : null)
 }
 
 export function requireReason(raw: unknown): string {
@@ -291,16 +291,28 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const user = await c.env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'").bind(email).first<{ id: string }>()
     if (!user) throw new AppError(404, "USER_NOT_FOUND", "Akun dengan email ini belum ada. Minta orang tersebut membuat akun terlebih dahulu.")
     if (user.id === actor.id) throw new AppError(409, "SELF_FORBIDDEN", "Tidak dapat mengubah akses Anda sendiri.")
+    const exists = () => new AppError(409, "ADMIN_EXISTS", "Akun ini sudah menjadi Super Admin aktif. Muat ulang daftar admin.")
+    if ((await adminOf(c.env, user.id))?.status === "active") throw exists()
     const t = now()
-    await c.env.DB.batch([
+    const auditId = crypto.randomUUID()
+    const res = await c.env.DB.batch([
+      // A disabled admin comes back as a new enrolment: the old secret, step and state never return.
       c.env.DB.prepare(
         `INSERT INTO super_admins (user_id, totp_state, enrolled_by, enrolled_at, status, created_at, updated_at) VALUES (?1, 'pending', ?2, ?3, 'active', ?3, ?3)
-         ON CONFLICT(user_id) DO UPDATE SET status = 'active', updated_at = ?3`,
+         ON CONFLICT(user_id) DO UPDATE SET status = 'active', totp_secret_encrypted = NULL, totp_state = 'pending', totp_last_step = NULL, enrolled_by = ?2, enrolled_at = ?3, updated_at = ?3
+         WHERE super_admins.status = 'disabled'`,
       ).bind(user.id, actor.id, t),
+      auditStatement(c.env, { actorId: actor.id, action: "super_admin.enrol", targetType: "user", targetId: user.id, reason, now: t, onlyIfChanged: true, id: auditId }),
       // A Super Admin never signs in with an email code (spec 05 §2).
       endLoginCodes(c.env.DB, user.id, t),
-      auditStatement(c.env, { actorId: actor.id, action: "super_admin.enrol", targetType: "user", targetId: user.id, reason, now: t }),
+      // The old backup codes belong to the old enrolment (DEC-246); an admin with a secret keeps theirs.
+      c.env.DB.prepare("DELETE FROM super_admin_recovery_codes WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM super_admins WHERE user_id = ?1 AND totp_secret_encrypted IS NULL)").bind(user.id),
+      // A console session from before this enrolment never carries over (a sign-in may have raced the disable). Only
+      // for the batch whose upsert won, which is the one that wrote its audit row: a batch that lost to a re-add at the
+      // same moment must not end the sign-in that followed the winner (TASK-1227-Y3).
+      c.env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM audit_logs WHERE id = ?3)").bind(t, user.id, auditId),
     ])
+    if ((res[0]?.meta.changes ?? 0) !== 1) throw exists()
     return ok({ userId: user.id, totp: "enrol" }, 201)
   })
 

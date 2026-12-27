@@ -1,6 +1,6 @@
 # Tasks — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-24
+Updated: 2026-12-27
 
 Open and in-progress tasks only, newest milestone first. Finished contracts move to `docs/archive/TASKS-*.md` and
 leave one index line. Hard limit 50 KB (`~/.config/ai/policies/planning-artifacts.md`).
@@ -155,6 +155,39 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-823 (visual round 7: Mengantar settings, Kiriman list, Detail Kontak, Kasir and the batch page in sections; polish of
   Paket Massal and `Pulihkan`, R2):** `5c6c729a`.
 - **TASK-824 (three P3 findings of the independent review of this wave, R3):** `b5aa4ad7` and the commit after TASK-823.
+- **TASK-829 (Masuk and Daftar after a benchmark of nine live sign-in and sign-up pages: brand panel, live site preview, fixed title
+  position, `Kembali` beside the action, missing answers named; `/panduan` pictures of Daftar retaken; DEC-326).**
+- **TASK-830 (`Buka loket`: the shutter follows the Masuk form, the gerai is built by the Daftar form; form sides swapped; `Beranda`
+  text link removed; DEC-327).**
+- **TASK-831 (`geraiexpress.com`: the visitor names the gerai on the first screen, four parts of the day, drawn wordmark, menus, footer with the
+  legal line, `/jenis-usaha`, `/tentang-kami`, complaints, structured data; three.js removed; DEC-328).**
+- **TASK-832 (answers to the independent review of `main` after the second wave, R3; DEC-329):** four read-only lanes over
+  `68d5f538..12d3db77` (vault steps, route split, visual round 7 with its fixes, Masuk and Daftar, the landing): three APPROVE,
+  one CHANGES_REQUIRED. Eight findings fixed, one not taken with its reason (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §12):
+  the name from the sign leaves the address and never resets a registration; invisible characters dropped and the name rule asked
+  at step 1; `noindex` in page and header outside production; the `/simulasi-kasir` zero-API check is back; a counter batch with a
+  masked preset commits through `/api/v1`; a batch is measured against masked parcels still waiting to be issued; another district
+  can be searched in a row that lists matches; sandbox tools open by a list of environments. **Verification of the answers:
+  APPROVE**, no P1 or P2 (§12.1). Of its five P3 four are fixed: unseen characters and the cut of the name, the name dropped when
+  an active member is redirected, the postal code of a searched district no longer kept by a listed match, and a queued parcel
+  with an expired price out of the masking count. One is not taken (a robots header on a 404); the older group is TASK-834.
+- **TASK-833 (Mode Demo leads to Daftar, R2; DEC-330):** the banner's `Daftar Gerai Gratis` was sent back to the demo workspace,
+  because the demo is a member of an active gerai. Daftar opened with the demo session now ends it and starts the wizard signed
+  out, with the name from the sign when there is one; `GET /auth/me` says `demo`; the banner link loads the page.
+- **TASK-834 (an environment without a known name is never sandbox, R3; DEC-331; finding V6 of §12.1):** the relay rule, the
+  environment a partner webhook is held to and the environment stamped on a connection (approval, registration, BYOK,
+  restriction, demo seed) read `GX_ENV === "production"` and treated every other value as sandbox. One reading now,
+  `providerEnv` (`lib/sandbox.ts`): sandbox for `local` and `staging` by name. Same behaviour for the three known values.
+- **Answers to the review of TASK-832 to TASK-834 (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §12.2, W1 to W7):** the
+  router's read-ahead of Daftar ends no demo session; the masking queue is counted only when a quota has room left; a
+  listed district match brings its own postal code; the name clean-up composes a letter and its accent after it drops
+  what nobody sees; the console shows an unknown `GX_ENV` as production (`envName`); the relay test reads the transport;
+  the demo seed stamps the same environment in the gerai's storage as in the control plane. Its verification (§12.3, X1
+  to X4): a byte-order mark is no word break in the name; a match of an area without a postal code saves none; the
+  browser test of the read-ahead waits for the page's own script; the console answer is tested under an unknown
+  `GX_ENV`. The pickup test that read the clock of the run (red from Saturday 16:00 to Sunday 16:00 WIB) has a fixed one.
+  The Paket Massal step test that could straddle a minute of the issue limit (red once on hosted CI, 35 parcels instead
+  of 20) starts its step with room left in the minute.
 
 ## Built after the staging release of 2026-12-25 (not on `main`; waits until that release is in production)
 
@@ -222,8 +255,17 @@ From three audits of the day (features, worker structure, supporting systems).
   `owner.`, one mini-site form and one custom-domain form with the real Turnstile key; (2) one export run until
   `complete` is true and `failed` is empty; (3) one restore drill per snapshot format
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
-  Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
-  export of 2026-12-26.
+  Done 2026-12-25: (4), and (3) for format 1. Done 2026-12-26: (2) and (3) for format 2 (the 02:00 WIB run wrote both
+  staging gerai in format 2 and both restored with equal checksums). Open: (1), needs a person.
+- **Next wave, built, not on `main`:** the local branch `next-1226` (not on `origin`) holds TASK-825 to TASK-828
+  (console pages, red fixtures in CI, the vault split, one discount rule per courier with cashback retired, DEC-325)
+  and **TASK-835** (one rule for the gerai name at registration and in Profil, DEC-332). Do not build these again.
+  Full gate green there on 2026-12-26; second-family review with one verification round each for TASK-828 and
+  TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
+  production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
+  (read only, owner approval).
+  Since 2026-12-27 the local branch `task-1227-recheck-r3` continues `next-1226`: it also holds TASK-836 and TASK-837
+  below and has `main` merged into it (`git merge --no-ff main`), so it is the one branch that joins `main`.
 - **TASK-836 (recheck of money and dispatch code against the Mengantar docs, R3; DEC-337) — BUILT, REVIEWED
   (CHANGES_REQUIRED), ANSWERED, VERIFICATION OPEN:** four findings of the read-only recheck of 2026-12-27 fixed on
   `task-1227-recheck-r3`, each with a test written first and one mutation check: a refused `/invoices` history cursor
@@ -261,6 +303,16 @@ From three audits of the day (features, worker structure, supporting systems).
   `NOT_UNPAID` before `DISPATCH_UNRESOLVED` for a paid INV; the Paket Massal payment note for a batch with an
   unsettled or later-issued INV; the test note; the three defensive checks of the first-create rule. The
   second-family read passed Z1 to Z5 (§16.6).
+- **Deploy probe warm-up (R1) — DONE 2026-12-27 (second-family read: APPROVE, §17.2):** the probe step of
+  `scripts/deploy/deploy.mjs` runs at once after the upload, and twice on 2026-12-27 one host answered `/healthz` in
+  over 1,000 ms on that first call, so the script ended red on a live release. Done when: a slow first answer is asked
+  once more before it counts as a failure, and a second slow answer still fails. Built in the CLI
+  (`runProbeWarm`, `scripts/probes/probes-lib.mjs`), per probe: only an answer over its latency limit or a run into the
+  time limit is asked again, with a `RETRY` line; a wrong status or body and a refused connection fail at once. The
+  external prober keeps its own two rounds and is unchanged. First real deploy with it: staging `bb891f81`, no slow answer, so no retry was seen live.
+- **Masuk on a tall phone (R1) — OPEN:** since DEC-335 the white sheet of `/masuk` and `/masuk/kode` is empty under the
+  buttons at 390x844 and taller; the owner accepted it for staging on 2026-12-27. Done when: the owner has a proposal for
+  that space (or says it stays), without moving the form from the top.
 - **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
   names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
   outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
@@ -355,6 +407,14 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).
 - **TASK-704** Shift & Laci Kasir UI (P2, DEC-241 — API, route, drawer math and tests kept; UI hidden until owner asks).
+- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §17.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family. DONE 2026-12-27 (second-family read: APPROVE, §17.2): the statement runs only when the audit row of its own batch exists (`apps/worker/src/api/owner.ts`; D1 only, no migration), and `test/auth/super-admin.test.ts` holds the losing batch until the re-added admin has signed in.
+- **TASK-1227-S2** Shift close and open without an `idempotency_key` (P3, R3, finding S2 of the 2026-12-27 re-check).
+  DONE 2026-12-27 (second-family read: APPROVE, DISPOSITION §17.3). No migration was needed: the audit row of `shift.open` and
+  `shift.close` already names the shift, so it now keeps the key too, and `priorShift`
+  (`do/gerai-vault/shift/actions.ts`) answers a repeated request with that shift. The route requires the
+  `Idempotency-Key` header; the shift page (hidden, DEC-241, TASK-704) sends one key per form. **Done when:** a second
+  close with the same key returns the first closed result and writes no second audit row or notification; a different key
+  on a closed shift still answers 409 (`test/shift/shift.test.ts`).
 
 ---
 

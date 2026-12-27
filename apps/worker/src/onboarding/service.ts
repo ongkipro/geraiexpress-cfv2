@@ -119,6 +119,9 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
   requireConsent(input.consentMengantar)
   const pin = validatePinpoint(o.latitude, o.longitude)
   if (!pin.ok) throw new AppError(422, "INVALID_PINPOINT", pin.message, pin.errors)
+  // The same rule as Pengaturan › Profil (`do/gerai-vault/settings`): empty or five digits.
+  const postalCode = o.postalCode === "" || o.postalCode == null ? null : String(o.postalCode)
+  if (postalCode !== null && !/^\d{5}$/.test(postalCode)) throw new AppError(422, "INVALID_FIELD", "Kode pos harus 5 angka.", { postalCode: "Kode pos 5 angka." })
   return {
     slug,
     businessName,
@@ -132,7 +135,7 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
       areaId,
       areaLabel: str(o.areaLabel, "areaLabel", 200, "Wilayah"),
       streetAddress: str(o.streetAddress, "streetAddress", 300, "Alamat lengkap"),
-      postalCode: typeof o.postalCode === "string" ? o.postalCode.slice(0, 10) : null,
+      postalCode,
       latitude: pin.latitude,
       longitude: pin.longitude,
     },

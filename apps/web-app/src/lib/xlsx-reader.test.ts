@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { parseCsv, rowsFromCsv } from "@gx/domain/bulk"
-import { columnIndex, decodeXml, formatNumber, readXlsxToCsv, toCsv } from "./xlsx-reader"
+import { columnIndex, decodeXml, formatNumber, readXlsxToCsv, toCsv, XlsxError } from "./xlsx-reader"
 
 // Real (minimal) `.xlsx` buffers: a tiny ZIP writer with CRC-32, deflated entries via CompressionStream and stored
 // entries as-is. Synthetic data only (AGENTS.md example-data policy).
@@ -141,6 +141,11 @@ describe("readXlsxToCsv", () => {
 
   it("rejects a file over 1 MB", async () => {
     await expect(readXlsxToCsv(new ArrayBuffer(1_048_577))).rejects.toThrow("Berkas lebih dari 1 MB.")
+  })
+
+  it("every failure is an XlsxError, the only error Paket Massal shows as it is", async () => {
+    await expect(readXlsxToCsv(new ArrayBuffer(1_048_577))).rejects.toBeInstanceOf(XlsxError)
+    await expect(readXlsxToCsv(new TextEncoder().encode("bukan zip").buffer)).rejects.toBeInstanceOf(XlsxError)
   })
 
   it("rejects more than 200 data rows but accepts exactly 200", async () => {

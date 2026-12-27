@@ -74,6 +74,100 @@ async function stage(page: Page, what: string, kind: "masuk" | "daftar" | "owner
 /** DEC-326: the title keeps its place between pages, steps and error states. */
 const titleTop = async (page: Page) => Math.round((await page.locator("[data-auth-card] h1").boundingBox())!.y)
 
+test("DEC-333, DEC-335: the form stands in the middle of the height that is left; on phones it starts at the top", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "the viewports are set inside this test")
+  // Space above the form and below it, between the last visible header part (bar, awning, or strip) and the footer band.
+  const gaps = () =>
+    page.evaluate(() => {
+      const card = document.querySelector("[data-auth-card]")!.getBoundingClientRect()
+      const col = document.querySelector("[data-auth-col]")!
+      const foot = document.querySelector("[data-auth-foot]")
+      const floor = foot && foot.getBoundingClientRect().height > 0 ? foot.getBoundingClientRect().top : innerHeight
+      const main = document.querySelector<HTMLElement>("[data-auth-main]")!
+      let roof = main.getBoundingClientRect().top
+      let sib = col.previousElementSibling
+      while (sib) {
+        const r = sib.getBoundingClientRect()
+        if (r.height > 0) {
+          roof = r.bottom
+          break
+        }
+        sib = sib.previousElementSibling
+      }
+      return { above: Math.round(card.top - roof), below: Math.round(floor - card.bottom), scroll: main.scrollHeight - main.clientHeight }
+    })
+  const seen: string[] = []
+  const sizes = [
+    { width: 1920, height: 1080 },
+    { width: 1440, height: 900 },
+    { width: 1366, height: 768 },
+    { width: 1280, height: 720 },
+    { width: 768, height: 1024 },
+    { width: 430, height: 932 },
+    { width: 390, height: 844 },
+    { width: 360, height: 640 },
+  ]
+  for (const [path, title] of [["/masuk", "Masuk ke Beranda Gerai"], ["/daftar", "Identitas gerai"], [`${OWNER}/masuk`, "Masuk Super Admin"]] as const) {
+    for (const size of sizes) {
+      await page.setViewportSize(size)
+      await page.goto(path.startsWith("http") ? path : `${APP}${path}`)
+      await expect(page.locator("[data-auth-card] h1")).toContainText(title)
+      const g = await gaps()
+      seen.push(`${path} ${size.width}x${size.height} ${JSON.stringify(g)}`)
+      // Never against the top while room is left below: the two gaps differ by at most an eighth of the height,
+      // for Masuk, Daftar, and the console across all non-360 sizes.
+      const phoneApp = size.width < 640 && !path.startsWith("http")
+      if (phoneApp) {
+        // DEC-335: on phones (< 640 px) the app forms start at the top of the white sheet, at most 40 px under the
+        // canopy, so the fields stay above the keyboard and the title does not move between steps.
+        expect.soft(g.above, seen.at(-1)).toBeLessThanOrEqual(40)
+      } else if (g.below > 24 && size.height >= 720) {
+        expect.soft(Math.abs(g.above - g.below), seen.at(-1)).toBeLessThanOrEqual(size.height / 8)
+      }
+      expect.soft(g.above, seen.at(-1)).toBeGreaterThanOrEqual(0)
+      // Where the page fitted before (and now also 1280x720), it fits with zero scroll.
+      if (size.height >= 720) expect.soft(g.scroll, seen.at(-1)).toBe(0)
+    }
+  }
+  // Daftar step 1 title stays steady when toggling `Ubah` or triggering a field error.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto(`${APP}/masuk`)
+  await page.evaluate(() => sessionStorage.clear())
+  await page.goto(`${APP}/daftar`)
+  await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
+  const s1Top = await titleTop(page)
+  await page.getByRole("button", { name: "Ubah" }).click()
+  await expect(page.getByLabel("Alamat situs gerai")).toBeVisible()
+  expect(await titleTop(page), "daftar step 1 h1 after opening Ubah").toBe(s1Top)
+  await page.getByRole("button", { name: "Ubah" }).click()
+  await page.getByLabel("Nama gerai").fill("Gerai Berkah")
+  await page.getByLabel("WhatsApp gerai").fill("081234560000")
+  await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
+  await expect(page.getByText("Masukkan alamat email yang valid.")).toBeVisible()
+  expect(await titleTop(page), "daftar step 1 h1 after field error").toBe(s1Top)
+  await fits(page, "Identitas gerai error 1280x720")
+
+  // All remaining Daftar steps fit across key sizes including 1280x720 (and Titik jemput with one field error).
+  for (const size of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 768, height: 1024 }, { width: 430, height: 932 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size)
+    await page.goto(`${APP}/masuk`)
+    await page.evaluate((d) => sessionStorage.setItem("gx-daftar-draft", d), DRAFT)
+    await page.goto(`${APP}/daftar`)
+    await expect(page.getByRole("heading", { name: "Titik jemput" })).toBeVisible()
+    await fits(page, `Titik jemput ${size.width}x${size.height}`)
+    if (size.height === 720 || size.height === 844) {
+      await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
+      await expect(page.getByText("Centang persetujuan ini untuk melanjutkan.")).toBeVisible()
+      await fits(page, `Titik jemput with error ${size.width}x${size.height}`)
+    }
+    await page.getByRole("checkbox").check()
+    await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
+    await expect(page.getByRole("heading", { name: "Akun pemilik" })).toBeVisible()
+    await fits(page, `Akun pemilik ${size.width}x${size.height}`)
+    await page.evaluate(() => sessionStorage.clear())
+  }
+})
+
 test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa panah di logo, tanpa footer, tanpa scroll di 1440, 1366 dan 390", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop-1280", "the three viewports are set inside this test")
   test.setTimeout(120_000)
@@ -85,7 +179,10 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   const expectedResourceError = (m: ConsoleMessage) =>
     (m.location().url.endsWith("/api/app/auth/me") && /^Failed to load resource: the server responded with a status of 401(?: \(|$)/.test(m.text())) ||
     (/\/api\/app\/onboarding\/areas\?q=dago$/.test(m.location().url) && /^Failed to load resource: the server responded with a status of 503(?: \(|$)/.test(m.text())) ||
-    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED")
+    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED") ||
+    // Home asks `/workspace` for an applicant without a gerai and is answered 403 `NO_MEMBERSHIP` on its way to Status
+    // Pendaftaran, as after any sign-in of such an account; the signed-in visit to /masuk below takes that way.
+    (m.location().url.endsWith("/api/app/workspace") && /^Failed to load resource: the server responded with a status of 403(?: \(|$)/.test(m.text()))
   page.on("console", (m) => m.type() === "error" && !expectedResourceError(m) && errors.push(`${m.text()} @ ${m.location().url}`))
 
   for (const size of SIZES) {
@@ -396,11 +493,14 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await expect(page.locator("[data-wizard]")).toContainText("Langkah 2 / 2")
   await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeVisible()
-  // Sol R1 (P1): /masuk → `Daftar Sekarang` lands back on /daftar with the draft, and a typed /daftar-akun does the same.
+  // Sol R1 (P1): from /masuk the applicant gets back to /daftar with the draft, and a typed /daftar-akun does the same.
   // A signed-in applicant sees no `Sudah punya akun? Masuk` (DEC-282).
   await expect(page.locator("[data-auth-help]")).toHaveCount(0)
+  // Signed in, /masuk no longer shows the form: it goes home, which is Status Pendaftaran for an applicant, and
+  // `Daftarkan gerai` there leads back to the draft.
   await page.goto(`${APP}/masuk`)
-  await page.locator("[data-auth-help]").getByRole("link", { name: "Daftar Sekarang" }).click()
+  await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
+  await page.getByRole("link", { name: "Daftarkan gerai" }).click()
   await expect(page).toHaveURL(/\/daftar$/)
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await page.goto(`${APP}/daftar-akun`)

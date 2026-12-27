@@ -63,14 +63,14 @@ infra/partner-relay/*
 | `apps/web-app/src/routes/kasir/*` | 18 |
 | `apps/web-app/src/routes/kiriman/*` | 11 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
-| `apps/web-app/src/components/*` | 9 |
+| `apps/web-app/src/components/*` | 10 |
 | `apps/web-app/src/print/*` | 3 |
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 31 |
+| `packages/*/src/*` | 32 |
 | `packages/db/migrations/*` | 2 |
-| `scripts/*` | 9 |
+| `scripts/*` | 10 |
 | `scripts/ci/*` | 7 |
 | `scripts/deploy/*` | 2 |
 | `infra/partner-relay/*` | 6 |
@@ -232,7 +232,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ### Helpers — `src/lib`
 
-- [apps/web-app/src/lib](apps/web-app/src/lib): same-origin `/api/app` client (`api.ts`, Indonesian server messages), input sanitisers, POS config, Turnstile, stale-chunk recovery; `link-token.ts` and `arriving-name.ts` take an emailed token and the gerai name of `/daftar?nama=` out of the address before the router starts.
+- [apps/web-app/src/lib](apps/web-app/src/lib): same-origin `/api/app` client (`api.ts`, Indonesian server messages), input sanitisers, POS config, Turnstile, stale-chunk recovery; `link-token.ts` and `arriving-name.ts` take an emailed token and the gerai name of `/daftar?nama=` out of the address before the router starts; `signed-in-home.ts` sends a signed-in operator from `/masuk` and `/masuk/kode` to the workspace.
 - [apps/web-app/src/lib/status.ts](apps/web-app/src/lib/status.ts): one Indonesian label and colour per shipment status, dispatch state and event; never show a raw identifier.
 - [apps/web-app/src/lib/share-proof.ts](apps/web-app/src/lib/share-proof.ts): `Kirim Bukti via WA`: the WhatsApp proof message (`shareProofUrl`); a masked INV never carries the true sender's number.
 - [apps/web-app/src/lib/xlsx-reader.ts](apps/web-app/src/lib/xlsx-reader.ts): `.xlsx` upload for Paket Massal: the first Excel sheet becomes CSV in the browser, no dependency (DEC-251).
@@ -251,6 +251,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/components/admin/shell.tsx](apps/web-app/src/components/admin/shell.tsx): frame of both consoles: sidebar, topbar, account menu with `Ukuran Teks`, and the command palette (⌘K / Ctrl K shortcut).
 - [apps/web-app/src/components/ui](apps/web-app/src/components/ui): shadcn primitives (Base UI); re-adding one overwrites local edits, so back it up first.
 - [apps/web-app/src/components/auth](apps/web-app/src/components/auth): auth card layout for sign-in, reset and invitation screens.
+- [apps/web-app/src/components/brand-wordmark.tsx](apps/web-app/src/components/brand-wordmark.tsx): the GeraiExpress wordmark as inline SVG for both apps, drawn from `packages/domain/src/brand` (DEC-336).
 - [apps/web-app/src/components/masking](apps/web-app/src/components/masking): masking preset chooser for the counter.
 - [apps/web-app/src/components/balance-advice.tsx](apps/web-app/src/components/balance-advice.tsx): advisory note about the Mengantar balance before an issue; it never blocks a button.
 - [apps/web-app/src/components/period-filter](apps/web-app/src/components/period-filter): `PeriodFilter` (WIB calendar days, DEC-221).
@@ -367,6 +368,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/pickup](packages/domain/src/pickup): same-day pickup cut-off per courier (WIB hour).
 - [packages/domain/src/slug](packages/domain/src/slug): 7-char INV slug alphabet without 0/O/1/I/L/U.
 - [packages/domain/src/geo.ts](packages/domain/src/geo.ts): Indonesia coordinate parsing and map-link extraction.
+- [packages/domain/src/brand](packages/domain/src/brand): the GeraiExpress wordmark and GE lettermark as outlined paths; the one source for the landing page, the apps, the email header and the icon files (DEC-336).
 
 ## Mengantar, telemetry and print packages
 
@@ -426,6 +428,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/ci/route-scan-lib.mjs](scripts/ci/route-scan-lib.mjs), [scripts/ci/route-scan-lib.d.mts](scripts/ci/route-scan-lib.d.mts): public-route allowlist, auth-level and API-scope rules, and the vault methods Super Admin code may call (enforced by `non-impersonation.test.mjs`).
 - [scripts/ci/red-fixtures.sh](scripts/ci/red-fixtures.sh): proves a broken test, a `.map`, a secret and an unprotected route each fail their gate.
 - [scripts/do-migrate](scripts/do-migrate): `pnpm do:migrate`: migrate every tenant object with stale-isolate retries; stops at the first failure.
+- [scripts/brand](scripts/brand): `sync-logo.mjs` writes the logo SVG, PNG and ICO files of both apps from `packages/domain/src/brand` (needs Chrome and ImageMagick).
 - [scripts/probes](scripts/probes): probes from OBSERVABILITY.md (`name|url|status|contains|latency`) and their owner alert.
 - [scripts/mengantar-sandbox](scripts/mengantar-sandbox): [resi-check.mjs](scripts/mengantar-sandbox/resi-check.mjs), by hand, sandbox host only: create, replay, delete and read back one order through the public client, with the read timings.
 - [scripts/email](scripts/email): read-only SPF, DKIM and DMARC deliverability gate (DoH).

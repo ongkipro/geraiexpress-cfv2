@@ -15,10 +15,10 @@ export function mountShift(r: Route): void {
   }
   r("GET", "/shift", "app_member", "role", (c) => shift(c, { op: "current" }))
   r("GET", "/shifts", "app_member", "role", (c) => shift(c, { op: "list" }))
-  r("POST", "/shift/open", "app_member", "role", async (c) => shift(c, { op: "open", floatIdr: (await body(c)).openingFloatIdr }))
+  r("POST", "/shift/open", "app_member", "role", async (c) => shift(c, { op: "open", floatIdr: (await body(c)).openingFloatIdr, idempotencyKey: idemKey(c) }))
   r("POST", "/shift/close", "app_member", "role", async (c) => {
     const b = await body(c)
-    return shift(c, { op: "close", countedCashIdr: b.countedCashIdr, reasonCode: b.reasonCode, note: b.note })
+    return shift(c, { op: "close", countedCashIdr: b.countedCashIdr, reasonCode: b.reasonCode, note: b.note, idempotencyKey: idemKey(c) })
   })
   r("POST", "/shipments/:slug/cod-payout", "app_member", "role", async (c) => {
     const m = c.get("membership")!

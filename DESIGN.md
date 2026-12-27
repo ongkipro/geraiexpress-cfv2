@@ -118,28 +118,19 @@ C1: SSR HTML + inline CSS < 35 KB; JavaScript only for the area search and the T
 C2: one column ≤ 640 px for forms on every width; header and tabs span the 960 px frame.
 C3: anonymous tracking shows initials + district/city only; the 4-digit gate is the only way to the recipient name.
 
-## Direction — brand site `geraiexpress.com` (DEC-245, supersedes TASK-502)
+## Direction — brand site `geraiexpress.com` (DEC-245; hero & couriers 2026-12-26)
 
-Picked-by: owner directive 2026-11-17 (DEC-245). Full tokens, page map, SEO contract and wireframes:
-`docs/visual/09-BRAND-MARKETING-DESIGN-SYSTEM-AND-SEO.md`; extends visual 03 §2.
-Surface/job: shop owners deciding "is this worth signing up for and does it fit my counter?" — twelve SSR pages, plus
-`/panduan` (visual 09 §7): the illustrated user guide for gerai owners and Kasir, a reading page inside the same
-tokens. Picked-by for `/panduan`: owner approval 2026-11-26 (built on owner request of 2026-11-25).
-Sections (home, DEC-328, owner 2026-12-25; replaces the 3D studio hero): frosted header (drawn wordmark + `by Mengantar`)
-→ first screen (`h1`, one field for the shop name, the visitor's gerai in SVG, four parts of the day) → rate check →
-partner strip (9 couriers) → street of six shop types → bento `01`–`06` → POS screenshot → pricing summary → FAQ →
-closing callout → navy footer, copyright and legal links on its last line. Surfaces stay the borderless white-gallery
-of DEC-247 (visual 09 §6): no dark band, no card borders, no eyebrow pills; header, menus and footer follow visual 09 §8.
+Picked-by: owner standing recommendation 2026-12-26 — **Etalase Gerai Hidup** (extends DEC-328). Full tokens, page map, SEO: `docs/visual/09-BRAND-MARKETING-DESIGN-SYSTEM-AND-SEO.md`.
+Surface/job: shop owners deciding "is this worth signing up for and does it fit my counter?" — thirteen SSR pages incl. `/panduan`.
+References: `design/refs/biteship.com` (elevated command widget + type hierarchy), `design/refs/majoo.id` (porcelain partner band + storefront depth), `design/refs/mengantar.com`, `design/refs/komship.id`, `design/refs/kasirpintar.co.id`, `design/refs/shipper.id` — never transfer fake counters, pop banners, floating WhatsApp, or clipped tickers.
+Sections (home): frosted header (drawn wordmark + `by Mengantar`) → living first screen (plain kicker dot, `h1`, elevated white shop-name card + quick-try presets, animated SVG gerai across 4 parts of day, dock with icons + rail) → rate check → static balanced 9-courier band (1 row ≥ 1024 px, 2 balanced rows 5+4 below) → street of six shop types → bento `01`–`06` → POS screenshot → pricing summary → FAQ → closing callout → navy footer.
+Dial: ENERGY 2 / RHYTHM 2 / MOTION 2 (transform & opacity only, zero blur > 8 px, static under reduced motion & no-JS).
 ### Composition contract
-C1: SSR, no client framework, no cookies on the apex, no script file: inline JS only for the first-screen scene, the home
-rate preview and `/simulasi-kasir`. The scene works without JS (a GET form) and moves only in answer to a press (DEC-328).
-C2: real courier logos only; no invented customers, metrics, testimonials or counts (nine couriers, never `10+`).
-C3: titles 55–70 with ` - GeraiExpress`, descriptions 120–155, single h1, breadcrumbs on sub-pages.
-C4 (`/panduan`): ≥ 1000 px a 232 px sticky table of contents beside one reading column; below it the contents sit
-on top in two columns. A guide = audience line, `h2`, one-sentence purpose, `Siapkan dulu`, then parts of numbered
-steps followed by one screenshot, then `Kalau ada kendala`.
-C5 (`/panduan`): step numbers run through a guide and equal the orange (`#C2410C`) markers drawn in its
-screenshots; screens ≤ 700 px get the same step captured in a 390 px window, never a scaled desktop screen.
+C1: SSR, no client framework, no cookies on apex, inline JS only for hero scene, home rate preview, and `/simulasi-kasir`. Hero form is a plain GET form (`app./daftar?nama=`) working without JS; `h1` and `.owner` paint immediately at full opacity.
+C2: Real courier logos only, never recoloured or clipped, no horizontal scroll across 320–1440 px (`ul.mq-list` on `/`, `ul.pgrid` on `/ekspedisi` share `.pband`); no invented customers, metrics, ratings, or counts (nine couriers, never `10+`).
+C3: Titles 55–70 with ` - GeraiExpress`, descriptions 120–155, single `h1`, breadcrumbs on sub-pages.
+C4 (`/panduan`): ≥ 1000 px sticky 232 px TOC beside reading column; below it 2-column contents on top.
+C5 (`/panduan`): step numbers match `#C2410C` screenshot markers; ≤ 700 px loads 390 px capture (`-hp.webp`).
 
 ## Workspace additions (DEC-247B, released after the brand site)
 
@@ -148,4 +139,35 @@ screenshots; screens ≤ 700 px get the same step captured in a 390 px window, n
   `/kasir/cek-resi`), initials monogram for an unknown code; decorative (`alt=""`) when the name is already text.
 - `installIndonesianValidation` at both SPA roots: constraint messages in Indonesian via `setCustomValidity`, so no
   English browser bubble can appear; forms with their own field errors keep `noValidate`.
+
+## Direction — auth stage `app.geraiexpress.com` (`/masuk`, `/daftar`, DEC-326, DEC-327, DEC-333)
+
+Picked-by: owner standing direction 2026-12-27 (extends DEC-326, DEC-327, DEC-333) — **Grounded 3-band auth column**.
+Surface/job: shop owners and counter staff signing in or registering a gerai on `app.geraiexpress.com`; they must reach
+and submit the form in one screen with clear orientation and zero empty-hole feeling under the fields.
+Sections (column order): top brand bar (`[data-auth-bar]`, 48 px) → optional under-awning drawn scene below 960 px
+(`<DoorStrip>` on Masuk when height ≥ 730 px, `<DaftarStrip>` on Daftar when height ≥ 890 px) → centred task form
+(`[data-auth-col]` / `[data-auth-card]`) → grounded column footer band (`[data-auth-foot]`, soft `#F4F6FA` shift with
+hairline top border, never `<footer>`, carrying `corner` navigation/help links, one verified step note on Daftar, and
+`LegalLine`).
+Type / color / shape: inherits Direction A tokens (`#2E47BA` primary, `#F4F6FA` footer band, `#E4E4E7` hairline, system
+UI stack, 16 px phone inputs, ≥ 44 px phone/tablet targets, AA contrast).
+Dial: ENERGY 1 / RHYTHM 2 / MOTION 1 (existing shutter/blueprint transitions only; zero motion under reduced motion).
+### Composition contract
+C1: `variant="owner"` stays a single quiet card centred with `m-auto`; Masuk keeps form right (`MasukArt` left) and
+Daftar keeps form left (`DaftarArt` right) at ≥ 960 px.
+C2: Form holds the active task only; secondary navigation (`Daftar Sekarang`, `Hubungi kami`, `Masuk`, `Kembali ke
+Masuk`, `Keluar`), Daftar's verified one-line reassurance (`Rp 0`, instant activation, Mengantar custody), and copyright
+legal links sit anchored in `[data-auth-foot]` across all breakpoints instead of leaving a hole beneath the fields or
+vanishing below 840 px.
+C3: Vertical centring uses per-flow/per-step `rem`-based CSS `pt` formulas so every non-360 size fits with zero page or
+inner scroll (including a 65 px Turnstile challenge and one field error), Masuk keeps its `h1` fixed to the pixel across
+pages and error states, and each Daftar step keeps its `h1` steady within the step while typing or toggling `Ubah`.
+C4: `<DaftarStrip>` is an inline SVG built from `DaftarArt` shapes (no external image, no duplicate `data-auth-preview`
+or `data-auth-slug` attributes, `aria-hidden`), shown only when height ≥ 890 px below 960 px.
+C5 (DEC-335, owner 2026-12-27): below 640 px the column is a canopy (`[data-auth-bar]`: navy on Masuk, tinted grid on
+Daftar) over a white sheet with a 24 px top radius; the form starts at the top of the sheet (C3 does not apply there),
+the strips and the awning edge show only from 640 to 959 px, the foot band is white, and `WizardBar` is a rail of three
+segments. Note: `docs/visual/concepts/mobile-auth-2026-12-27.md`.
+
 

@@ -425,6 +425,8 @@ describe("SEC-A11: only the request that used up the token has an effect", () =>
     for (const ctx of ["app", "owner"] as const) {
       const email = `keras-balap-${ctx}@contoh.test`
       const u = await appUser(email)
+      // The console opens a session only for an active Super Admin row (same statement as the password proof).
+      if (ctx === "owner") await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) VALUES (?, 'pending', 'active', 1, 1)").bind(u.id).run()
       const before = await live(u.id)
       const sign = (e: Env) => login(e, { email, password: PASSWORD, ctx, ipHash: ip(), device: device(), origin: APP, now: Date.now(), isSuperAdmin: async () => true })
       const change = (to: string) => env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(to, u.id).run()

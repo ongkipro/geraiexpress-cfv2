@@ -1,7 +1,8 @@
 // Ten transactional templates in Bahasa Indonesia (spec 12 §1, §4). Plain text always; one shared HTML layout
 // (`layout`): a single left-aligned white column, tables and inline styles only, no card and no ornament. The only
-// image is the logo (a PNG the brand Worker serves); its alt text `GE` fits the 48 px box when images are blocked. The PNG
-// carries a white outline around the mark, so it stays readable where a client turns the page dark.
+// image is the wordmark logo (a PNG the brand Worker serves, exported from `@gx/domain/brand`); its alt text
+// `GeraiExpress` fits when images are blocked. The PNG sits on a white rounded pill so it stays readable in forced-dark
+// mail clients.
 // Links only to geraiexpress.com hosts; no pixels or attachments. The footer reads only filled legal fields (DEC-218).
 
 export type TemplateId =
@@ -54,8 +55,8 @@ function assertLink(link: string): string {
 }
 
 const GUIDE_URL = "https://geraiexpress.com/panduan"
-// The GE mark alone on a transparent square, registered in BRAND_ASSETS (apps/worker/src/brand/index.ts). PNG: mail
-// clients do not render SVG.
+// The GeraiExpress wordmark on a white rounded pill, registered in BRAND_ASSETS (apps/worker/src/brand/index.ts).
+// PNG: mail clients do not render SVG.
 const LOGO_URL = "https://geraiexpress.com/logo-email.png"
 
 /** Legal lines shared by both parts: why the recipient got this, then the legal name when filled. */
@@ -121,7 +122,7 @@ function layout(l: Layout): string {
     ? `<p style="margin:0 0 24px;font-size:15px;line-height:24px;color:#475569"><span style="font-weight:600;color:#0F172A">${esc(l.gerai.name)}</span>${l.gerai.address ? ` · ${esc(l.gerai.address)}` : ""}</p>`
     : ""
   const help = `Butuh bantuan? ${l.legal.supportEmail ? `Tulis ke ${esc(l.legal.supportEmail)} atau baca` : "Baca"} <a href="${esc(assertLink(GUIDE_URL))}" style="color:#0B4FE3">Panduan GeraiExpress</a>.`
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(l.title)}</title></head><body style="margin:0;padding:0;background:#FFFFFF"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#FFFFFF">${esc(l.preheader)}</div><table ${WIDE} bgcolor="#FFFFFF" style="background:#FFFFFF"><tr><td align="center" style="padding:32px 24px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table ${WIDE} style="max-width:520px"><tr><td style="text-align:left;${FONT};font-size:16px;line-height:26px;color:#0F172A"><img src="${LOGO_URL}" width="48" height="48" alt="GE" style="display:block;width:48px;height:48px;border:0;outline:none;font-size:18px;line-height:48px;font-weight:700;color:#012676"><h1 style="margin:32px 0 ${gerai ? 4 : 24}px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.2px">${esc(l.title)}</h1>${gerai}${l.body}<div style="margin-top:16px;padding-top:24px;border-top:${RULE};font-size:13px;line-height:20px;color:#64748B">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</div></td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(l.title)}</title></head><body style="margin:0;padding:0;background:#FFFFFF"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#FFFFFF">${esc(l.preheader)}</div><table ${WIDE} bgcolor="#FFFFFF" style="background:#FFFFFF"><tr><td align="center" style="padding:32px 24px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table ${WIDE} style="max-width:520px"><tr><td style="text-align:left;${FONT};font-size:16px;line-height:26px;color:#0F172A"><img src="${LOGO_URL}" width="172" height="32" alt="GeraiExpress" style="display:block;width:172px;height:32px;border:0;outline:none;font-size:18px;line-height:32px;font-weight:700;color:#012676"><h1 style="margin:32px 0 ${gerai ? 4 : 24}px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.2px">${esc(l.title)}</h1>${gerai}${l.body}<div style="margin-top:16px;padding-top:24px;border-top:${RULE};font-size:13px;line-height:20px;color:#64748B">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</div></td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
 }
 
 export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T], legal: LegalFooter): Rendered {

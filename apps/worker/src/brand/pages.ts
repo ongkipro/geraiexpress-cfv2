@@ -11,16 +11,16 @@ import type { Legal } from "./seo"
 import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
 import { HERO_SCRIPT, renderHero } from "./street"
 
-/** The nine active Mengantar partner couriers (Ninja discontinued 2026-09-01). Width is the SVG width at 20 px tall. */
+/** The nine active Mengantar partner couriers (Ninja discontinued 2026-09-01). Ordered so a 5 + 4 wrap balances visually (sum 13.43 vs 12.28 at unit height). */
 export const COURIERS: Record<string, { name: string; w: number }> = {
   jne: { name: "JNE", w: 47 },
   jt: { name: "J&T Express", w: 93 },
-  sicepat: { name: "SiCepat", w: 71 },
   sap: { name: "SAP Express", w: 29 },
+  sicepat: { name: "SiCepat", w: 71 },
+  pos: { name: "Pos Indonesia", w: 29 },
   lion: { name: "Lion Parcel", w: 106 },
   anteraja: { name: "Anteraja", w: 67 },
   idexpress: { name: "iDexpress", w: 24 },
-  pos: { name: "Pos Indonesia", w: 29 },
   spx: { name: "SPX Express", w: 49 },
 }
 /** Courier logo `<img>`; `alt` empty when the name is printed beside it. */
@@ -119,14 +119,6 @@ export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
   if(!g||!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   new IntersectionObserver(function(es){es.forEach(function(x){g.classList.toggle("is-playing",x.isIntersecting)})},{threshold:.15}).observe(g);
 })();
-(function(){
-  // The courier marquee's pause button (WCAG 2.2.2): the paused state holds until pressed again, whatever has focus.
-  // Progressive enhancement: the marquee moves (data-ready) only once this handler exists, and never under reduced motion.
-  var b=document.querySelector(".mq-pause"),m=document.querySelector(".marquee");
-  if(!b||!m||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
-  b.addEventListener("click",function(){var on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on?"true":"false");if(on)m.setAttribute("data-paused","");else m.removeAttribute("data-paused")});
-  m.setAttribute("data-ready","");
-})();
 </script>`
 
 export function renderHome(app: string): string {
@@ -167,13 +159,10 @@ export function renderHome(app: string): string {
 
 <section class="sec tight partners" aria-labelledby="mitra-title"><div class="wrap">
 <div class="shead"><h2 id="mitra-title">Sembilan ekspedisi mitra dalam satu loket</h2><p class="sub">Terhubung resmi lewat jaringan Mengantar: satu akun gerai untuk semua kurir, Reguler maupun Kargo.</p></div>
-</div>
-<div class="marquee"><div class="mq-track">
+<div class="pband">
 <ul class="mq-list" aria-label="Sembilan ekspedisi mitra Mengantar">${Object.keys(COURIERS).map((k) => `<li class="pbadge">${courierImg(k, 28)}</li>`).join("")}</ul>
-<ul class="mq-list" aria-hidden="true">${Object.keys(COURIERS).map((k) => `<li class="pbadge">${courierImg(k, 28, true)}</li>`).join("")}</ul>
-</div></div>
-<div class="wrap mq-ctl"><button type="button" class="mq-pause" aria-pressed="false" aria-label="Jeda animasi daftar ekspedisi"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2" y="1.5" width="3" height="9" rx="1"/><rect x="7" y="1.5" width="3" height="9" rx="1"/></svg></button></div>
-</section>
+</div>
+</div></section>
 
 <section class="sec" aria-labelledby="toko-title"><div class="wrap">
 <div class="shead"><h2 id="toko-title">Cocok untuk toko yang sudah buka setiap hari</h2><p class="sub">Loket kirim paket tidak menggantikan usaha Anda. Pilih jenis toko untuk melihat apa yang perlu disiapkan.</p></div>
@@ -422,7 +411,7 @@ export function renderEkspedisi(app: string): string {
   return `${pageHead("Jaringan kurir", "Daftar ekspedisi reguler, kargo &amp; layanan COD", "Layani kiriman warga sekitar dan penjual online dari satu akun gerai, mulai dokumen 1 kg hingga karung kargo puluhan kilogram.")}
 
 <section class="sec tight" aria-labelledby="jaringan-title"><div class="wrap">
-<ul class="pgrid pgrid-gap" aria-label="Sembilan ekspedisi mitra Mengantar">${Object.keys(COURIERS).map((k) => `<li class="pbadge">${courierImg(k, 28)}</li>`).join("")}</ul>
+<div class="pband pgrid-gap"><ul class="pgrid" aria-label="Sembilan ekspedisi mitra Mengantar">${Object.keys(COURIERS).map((k) => `<li class="pbadge">${courierImg(k, 28)}</li>`).join("")}</ul></div>
 <div class="shead"><h2 id="jaringan-title">Jaringan kurir dalam satu layar perbandingan</h2><p class="sub">Pemilik gerai bebas mengaktifkan atau menonaktifkan ekspedisi sesuai jadwal kurir penjemput di kecamatannya.</p></div>
 <div class="tbl-wrap"><table class="tbl stack" role="table">
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Ekspedisi</th><th scope="col" role="columnheader">Reguler &amp; Ekonomi</th><th scope="col" role="columnheader">Kargo</th><th scope="col" role="columnheader">Pembayaran &amp; catatan</th></tr></thead>

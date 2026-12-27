@@ -175,8 +175,9 @@ describe("finance sync", () => {
   it("Laba Kas: counted only after reconciliation; Non-COD uses the reconciled total debit", async () => {
     const t = await checkoutGerai("financelaba")
     const { non, cod } = await issuedPair(t)
-    const before = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { cash_profit_idr: number; cashProfitPending: number } } } }).data.data.kpi
-    expect(before).toMatchObject({ cash_profit_idr: 0, cashProfitPending: 2 })
+    const before = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { cash_profit_idr: number | null; cashProfitPending: number } } } }).data.data.kpi
+    // Two paid INVs, none settled: Laba Kas is unknown (null), not Rp0.
+    expect(before).toMatchObject({ cash_profit_idr: null, cashProfitPending: 2 })
     mockInvoices.push(...fixtures(non, cod).slice(0, 3))
     await t.vault.financeSync(t.tenantId, "manual")
     const after = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { cash_profit_idr: number; cashProfitPending: number } } } }).data.data.kpi

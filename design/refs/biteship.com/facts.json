@@ -1,0 +1,815 @@
+{
+  "url": "https://biteship.com",
+  "capturedAt": "2026-12-26T11:40:57.210Z",
+  "viewports": {
+    "360": {
+      "height": 14672,
+      "viewportHeight": 800,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 81,
+          "cols": 1,
+          "bg": "rgba(255, 255, 255, 0.004)",
+          "media": 2,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 0,
+          "h": 800,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 96,
+          "h": 794,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 18,
+          "heading": "E-Commerce Logistics Platform Built for Growth"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1018,
+          "h": 384,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1546,
+          "h": 2264,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 17,
+          "heading": "Two Solutions, One Platform, Choose What Fits Your Business"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 3874,
+          "h": 1671,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 7,
+          "heading": "See Your Savings in Real Time"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5629,
+          "h": 1280,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Why 10,000+ Businesses Trust Biteship"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7036,
+          "h": 1416,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Real Businesses, Real Results"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8537,
+          "h": 541,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Ready to Be the Next Success Story?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 9117,
+          "h": 956,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Built for Every E-Commerce Vertical"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 10093,
+          "h": 246,
+          "cols": 1,
+          "bg": "rgb(249, 250, 251)",
+          "media": 1,
+          "heading": "Don't See Your Industry?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 10359,
+          "h": 1360,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Learn & Grow"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 11755,
+          "h": 700,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Frequently Asked Questions"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 12511,
+          "h": 496,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Ready to Scale?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 13007,
+          "h": 1665,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Complete E‑commerce Logistics Solutions from Biteship"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 328,
+          "h": 456,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 0,
+          "heading": "We value your privacy"
+        }
+      ],
+      "title": "Shipping Aggregator & Fulfillment Platform | Biteship",
+      "fonts": [
+        {
+          "v": "__Inter_7c7bf3",
+          "c": 6909
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 3866
+        },
+        {
+          "v": "16px",
+          "c": 1417
+        },
+        {
+          "v": "18px",
+          "c": 643
+        },
+        {
+          "v": "12px",
+          "c": 444
+        },
+        {
+          "v": "30px",
+          "c": 226
+        },
+        {
+          "v": "20px",
+          "c": 119
+        },
+        {
+          "v": "15px",
+          "c": 110
+        },
+        {
+          "v": "24px",
+          "c": 45
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 2208
+          },
+          {
+            "v": "rgb(75, 85, 99)",
+            "c": 974
+          },
+          {
+            "v": "rgb(55, 65, 81)",
+            "c": 814
+          },
+          {
+            "v": "rgb(156, 163, 175)",
+            "c": 554
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.7)",
+            "c": 473
+          },
+          {
+            "v": "rgb(17, 24, 39)",
+            "c": 461
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 8334318
+          },
+          {
+            "v": "rgb(11, 4, 19)",
+            "c": 599490
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.1)",
+            "c": 326606
+          },
+          {
+            "v": "rgb(243, 244, 246)",
+            "c": 194024
+          },
+          {
+            "v": "rgb(249, 250, 251)",
+            "c": 91169
+          },
+          {
+            "v": "rgb(246, 246, 246)",
+            "c": 53932
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 36,
+      "primaryButtons": 16,
+      "outboundLinks": 10,
+      "images": 37,
+      "h1": {
+        "el": "h1 \"E-Commerce Logistics Platform Built for \"",
+        "words": 6,
+        "lines": 3
+      }
+    },
+    "768": {
+      "height": 11717,
+      "viewportHeight": 1024,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 81,
+          "cols": 1,
+          "bg": "rgba(255, 255, 255, 0.004)",
+          "media": 2,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 0,
+          "h": 1024,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 96,
+          "h": 899,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 18,
+          "heading": "E-Commerce Logistics Platform Built for Growth"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1123,
+          "h": 176,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 1443,
+          "h": 2136,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 17,
+          "heading": "Two Solutions, One Platform, Choose What Fits Your Business"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 3643,
+          "h": 856,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 7,
+          "heading": "See Your Savings in Real Time"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4583,
+          "h": 649,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Why 10,000+ Businesses Trust Biteship"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 5359,
+          "h": 1064,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Real Businesses, Real Results"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6515,
+          "h": 428,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Ready to Be the Next Success Story?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7019,
+          "h": 816,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Built for Every E-Commerce Vertical"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7883,
+          "h": 222,
+          "cols": 1,
+          "bg": "rgb(249, 250, 251)",
+          "media": 1,
+          "heading": "Don't See Your Industry?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8161,
+          "h": 986,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Learn & Grow"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 9219,
+          "h": 478,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Frequently Asked Questions"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 9753,
+          "h": 480,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Ready to Scale?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 10233,
+          "h": 1484,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Complete E‑commerce Logistics Solutions from Biteship"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 552,
+          "h": 456,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 0,
+          "heading": "We value your privacy"
+        }
+      ],
+      "title": "Shipping Aggregator & Fulfillment Platform | Biteship",
+      "fonts": [
+        {
+          "v": "__Inter_7c7bf3",
+          "c": 6909
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 3033
+        },
+        {
+          "v": "16px",
+          "c": 2118
+        },
+        {
+          "v": "18px",
+          "c": 506
+        },
+        {
+          "v": "20px",
+          "c": 457
+        },
+        {
+          "v": "12px",
+          "c": 296
+        },
+        {
+          "v": "36px",
+          "c": 200
+        },
+        {
+          "v": "24px",
+          "c": 124
+        },
+        {
+          "v": "15px",
+          "c": 110
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 2208
+          },
+          {
+            "v": "rgb(75, 85, 99)",
+            "c": 974
+          },
+          {
+            "v": "rgb(55, 65, 81)",
+            "c": 814
+          },
+          {
+            "v": "rgb(156, 163, 175)",
+            "c": 554
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.7)",
+            "c": 473
+          },
+          {
+            "v": "rgb(17, 24, 39)",
+            "c": 461
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 14089698
+          },
+          {
+            "v": "rgb(11, 4, 19)",
+            "c": 1139520
+          },
+          {
+            "v": "rgb(243, 244, 246)",
+            "c": 391752
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.1)",
+            "c": 348348
+          },
+          {
+            "v": "rgb(249, 250, 251)",
+            "c": 159840
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.004)",
+            "c": 62208
+          }
+        ]
+      },
+      "navLabels": [],
+      "buttons": 36,
+      "primaryButtons": 16,
+      "outboundLinks": 10,
+      "images": 42,
+      "h1": {
+        "el": "h1 \"E-Commerce Logistics Platform Built for \"",
+        "words": 6,
+        "lines": 2
+      }
+    },
+    "1440": {
+      "height": 9287,
+      "viewportHeight": 900,
+      "outline": [
+        {
+          "kind": "header",
+          "tag": "header",
+          "y": 0,
+          "h": 81,
+          "cols": 1,
+          "bg": "rgba(255, 255, 255, 0.004)",
+          "media": 2,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 0,
+          "h": 812,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 22,
+          "heading": "E-Commerce Logistics Platform Built for Growth"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 908,
+          "h": 72,
+          "cols": 4,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": null
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 1076,
+          "h": 1578,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 18,
+          "heading": "Two Solutions, One Platform, Choose What Fits Your Business"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 2654,
+          "h": 779,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 7,
+          "heading": "See Your Savings in Real Time"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 3549,
+          "h": 563,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 4,
+          "heading": "Why 10,000+ Businesses Trust Biteship"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4272,
+          "h": 602,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 3,
+          "heading": "Real Businesses, Real Results"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 4966,
+          "h": 500,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 2,
+          "heading": "Ready to Be the Next Success Story?"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 5494,
+          "h": 952,
+          "cols": 2,
+          "bg": "rgb(255, 255, 255)",
+          "media": 5,
+          "heading": "Built for Every E-Commerce Vertical"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6446,
+          "h": 136,
+          "cols": 1,
+          "bg": "rgb(249, 250, 251)",
+          "media": 1,
+          "heading": "Don't See Your Industry?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 6638,
+          "h": 638,
+          "cols": 3,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 6,
+          "heading": "Learn & Grow"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 7348,
+          "h": 478,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 0,
+          "heading": "Frequently Asked Questions"
+        },
+        {
+          "kind": "section",
+          "tag": "section",
+          "y": 7882,
+          "h": 480,
+          "cols": 1,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Ready to Scale?"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 8362,
+          "h": 925,
+          "cols": 2,
+          "bg": "rgba(0, 0, 0, 0)",
+          "media": 1,
+          "heading": "Complete E‑commerce Logistics Solutions from Biteship"
+        },
+        {
+          "kind": "section",
+          "tag": "div",
+          "y": 428,
+          "h": 456,
+          "cols": 1,
+          "bg": "rgb(255, 255, 255)",
+          "media": 0,
+          "heading": "We value your privacy"
+        }
+      ],
+      "title": "Shipping Aggregator & Fulfillment Platform | Biteship",
+      "fonts": [
+        {
+          "v": "__Inter_7c7bf3",
+          "c": 7031
+        }
+      ],
+      "sizes": [
+        {
+          "v": "14px",
+          "c": 3112
+        },
+        {
+          "v": "16px",
+          "c": 1988
+        },
+        {
+          "v": "18px",
+          "c": 636
+        },
+        {
+          "v": "20px",
+          "c": 457
+        },
+        {
+          "v": "12px",
+          "c": 296
+        },
+        {
+          "v": "36px",
+          "c": 247
+        },
+        {
+          "v": "15px",
+          "c": 151
+        },
+        {
+          "v": "24px",
+          "c": 79
+        }
+      ],
+      "palette": {
+        "text": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 2266
+          },
+          {
+            "v": "rgb(75, 85, 99)",
+            "c": 974
+          },
+          {
+            "v": "rgb(55, 65, 81)",
+            "c": 814
+          },
+          {
+            "v": "rgb(156, 163, 175)",
+            "c": 554
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.7)",
+            "c": 473
+          },
+          {
+            "v": "rgb(17, 24, 39)",
+            "c": 461
+          }
+        ],
+        "background": [
+          {
+            "v": "rgb(255, 255, 255)",
+            "c": 20702239
+          },
+          {
+            "v": "rgb(11, 4, 19)",
+            "c": 1332000
+          },
+          {
+            "v": "rgb(243, 244, 246)",
+            "c": 789000
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.1)",
+            "c": 373464
+          },
+          {
+            "v": "rgb(249, 250, 251)",
+            "c": 165376
+          },
+          {
+            "v": "rgba(255, 255, 255, 0.004)",
+            "c": 116640
+          }
+        ]
+      },
+      "navLabels": [
+        7,
+        9,
+        7,
+        9,
+        9
+      ],
+      "buttons": 44,
+      "primaryButtons": 20,
+      "outboundLinks": 10,
+      "images": 43,
+      "h1": {
+        "el": "h1 \"E-Commerce Logistics Platform Built for \"",
+        "words": 6,
+        "lines": 3
+      }
+    }
+  }
+}

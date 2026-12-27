@@ -176,31 +176,17 @@ ul.rates li:last-child{border-bottom:0}
 .demo-foot{margin-top:12px;font-size:.875rem}
 @media(max-width:420px){ul.rates li{grid-template-columns:60px minmax(0,1fr) auto;gap:10px}.clogo{width:60px;height:34px;padding:5px}.clogo img{max-width:50px;max-height:20px}.rate-name{white-space:normal;line-height:1.3}}
 
-/* Partner couriers: borderless porcelain logo tiles */
-.pgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-@media(min-width:640px){.pgrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}}
-@media(min-width:1024px){.pgrid{grid-template-columns:repeat(9,minmax(0,1fr))}}
+/* Partner couriers: unified static balanced band (2 rows 5+4 below 1024px, 1 row of 9 at >= 1024px) */
+.pband{padding:6px 0}
 .pgrid-gap{margin-bottom:56px}
-/* DEC-249 home: courier marquee. Static (nine logos, no motion, no pause button) until the inline script has wired the
-   pause button and set data-ready; never animated under reduced motion. Paused on hover/focus or by the button. */
-.marquee{max-width:1476px;margin:0 auto;overflow:hidden;padding:6px 0 18px}
-.mq-track{display:block}
-.mq-list{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:0;padding:0 16px;list-style:none}
-.mq-list[aria-hidden]{display:none}
-.mq-list .pbadge{width:152px;flex-shrink:0}
-/* Motion lives only under no-preference: switching reduced motion on after load drops back to the static wrap. */
-@media(prefers-reduced-motion:no-preference){
-.marquee[data-ready]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.marquee[data-ready] .mq-track{display:flex;width:max-content;animation:gx-mq 42s linear infinite}
-.marquee[data-ready] .mq-list{flex-wrap:nowrap;padding:0 12px 0 0}.marquee[data-ready] .mq-list[aria-hidden]{display:flex}
-.marquee[data-ready]:hover .mq-track,.marquee[data-ready]:focus-within .mq-track,.marquee[data-paused] .mq-track{animation-play-state:paused}
-.marquee[data-ready]+.mq-ctl{display:flex}
-}
-@keyframes gx-mq{to{transform:translateX(-50%)}}
-.mq-ctl{display:none;justify-content:flex-end;margin-top:-18px}
-.mq-pause{display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:999px;background:var(--tile);color:var(--slate);cursor:pointer;transition:background-color .15s,color .15s}
-.mq-pause:hover{color:var(--ink);background:#EBEEF4}.mq-pause:active{color:var(--ink);background:#E2E7F0}.mq-pause[aria-pressed=true]{color:var(--action);background:var(--tint)}
-@media(prefers-reduced-motion:reduce){.mq-ctl{display:none!important}.mq-track{animation:none!important}}
+.mq-list,.pgrid{list-style:none;margin:0 auto;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;--logo-h:15px;gap:14px 12px;max-width:380px}
+.pbadge{display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:0;height:auto;background:none;border:0;border-radius:0}
+.pbadge img{display:block;height:var(--logo-h);width:auto;max-width:100%;max-height:none}
+@media(min-width:360px){.mq-list,.pgrid{--logo-h:17px;gap:16px 14px}}
+@media(min-width:390px){.mq-list,.pgrid{--logo-h:18px;gap:16px 16px}}
+@media(min-width:640px){.mq-list,.pgrid{--logo-h:25px;gap:18px 26px;max-width:580px}}
+@media(min-width:1024px){.mq-list,.pgrid{--logo-h:22px;gap:16px 22px;max-width:none;flex-wrap:nowrap}}
+@media(min-width:1200px){.mq-list,.pgrid{--logo-h:26px;gap:16px 26px}}
 /* DEC-249: a slimmer home (<= 6,200px at 1440): tighter rhythm, one-line section titles, compact pricing and FAQ */
 @media(min-width:900px){[data-home] main section.sec{padding-bottom:48px}[data-home] main .shead{margin-bottom:28px}[data-home] main .shead .sub{max-width:76ch}[data-home] main .shead h2{max-width:none}}
 [data-home] main .readout .incl{margin-top:14px;gap:6px;font-size:.9rem}
@@ -212,9 +198,6 @@ ul.rates li:last-child{border-bottom:0}
 [data-home] main .bento>.tile{gap:18px}
 [data-home] main .faq summary{min-height:48px;padding:12px 0}
 [data-home] main .partners .shead{text-align:center;margin-left:auto;margin-right:auto}[data-home] main .partners .shead h2,[data-home] main .partners .shead .sub{margin-left:auto;margin-right:auto}
-.pbadge{display:flex;align-items:center;justify-content:center;height:72px;padding:12px;background:var(--tile);border:0;border-radius:16px}
-.pbadge img{display:block;width:auto;height:auto;max-width:100%;max-height:30px}
-@media(max-width:420px){.pbadge{height:60px;padding:10px}.pbadge img{max-height:24px}}
 
 /* Asymmetric 12-col borderless bento */
 .bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}

@@ -250,8 +250,14 @@ export function registerSystem(app: Hono<any>): void {
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
     const actor = c.get("session").user.id
     const now = Date.now()
-    const out = b.mode === "resolve" ? await resolveKeyRotation(c.env, t.id, now) : await rotateSellerKey(c.env, { tenantId: t.id, actorId: actor, reason, now })
-    await auditStatement(c.env, { actorId: actor, action: b.mode === "resolve" ? "seller_key.resolve" : "seller_key.rotate", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, metadata: out, now }).run()
+    const audit = (metadata: unknown) => auditStatement(c.env, { actorId: actor, action: b.mode === "resolve" ? "seller_key.resolve" : "seller_key.rotate", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, metadata, now }).run()
+    // An attempt that throws is recorded too: a refusal with its code; anything else may have reached Mengantar, so its
+    // outcome is unknown. Only codes are stored, never the error text (it could name an upstream URL).
+    const out = await (b.mode === "resolve" ? resolveKeyRotation(c.env, t.id, now) : rotateSellerKey(c.env, { tenantId: t.id, actorId: actor, reason, now })).catch(async (err: unknown) => {
+      await audit(err instanceof AppError ? { state: "failed", code: err.code } : { state: "unknown", code: "EXCEPTION" })
+      throw err
+    })
+    await audit(out)
     return ok(out)
   })
 }

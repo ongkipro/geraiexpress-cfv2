@@ -16,7 +16,7 @@ import { Discrepancies, ReserveList } from "./discrepancies"
 import { Mutations } from "./mutations"
 import { OwedList } from "./owed-list"
 import { Profits } from "./profits"
-import { type Finance, TABS, JENIS, LIST_LIMIT, PERIOD_TABS, type Tab, when, ago, type Search, usePeriodData, Figure } from "./types"
+import { type Finance, TABS, JENIS, PERIOD_TABS, type Tab, when, ago, type Search, usePeriodData, Figure } from "./types"
 
 export function KeuanganPage() {
   const search = useSearch({ strict: false }) as Search
@@ -91,7 +91,7 @@ export function KeuanganPage() {
         <p className="text-xs text-muted-foreground">Angka di atas adalah posisi saat ini dan tidak mengikuti periode yang dipilih.</p>
         {s.unpaidHold.count ? (
           <CalloutAlert
-            title={`${s.unpaidHold.count} kiriman (${rp(s.unpaidHold.amount)}) menunggu saldo Mengantar`}
+            title={`${s.unpaidHold.count} kiriman${s.unpaidHold.amount === null ? "" : ` (${rp(s.unpaidHold.amount)})`} menunggu saldo Mengantar`}
             action={<LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "menunggu-saldo" } as never}>Lihat kiriman</LinkButton>}
           >
             Isi saldo di aplikasi Mengantar, lalu tekan Sinkronkan Sekarang — resinya diterbitkan otomatis.
@@ -105,7 +105,7 @@ export function KeuanganPage() {
           id: t.id,
           label: t.label,
           to: tabHref(t.id),
-          badge: t.id === "selisih" && d.discrepancies.length ? { count: d.discrepancies.length >= LIST_LIMIT ? `${LIST_LIMIT}+` : d.discrepancies.length, tone: "danger" as const } : null,
+          badge: t.id === "selisih" && d.discrepancyCount ? { count: d.discrepancyCount.toLocaleString("id-ID"), tone: "danger" as const } : null,
         }))}
       />
       {/* One instance on every period tab, so switching tabs never tears down an open period list. */}
@@ -122,9 +122,9 @@ export function KeuanganPage() {
       {tab === "ringkasan" ? (
         <SectionCard id="laba" icon={TrendingUpIcon} title="Ringkasan laba" description={`${rangeLabel(period, true)} · dua angka laba tidak pernah dijumlahkan`}>
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
-            <Figure label="Estimasi Laba" value={stale ? "…" : rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
+            <Figure label="Estimasi Laba" value={stale ? "…" : s.estimated_margin_idr === null ? "—" : rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
             <Separator orientation="vertical" className="hidden sm:block" />
-            <Figure label="Laba Kas" value={stale ? "…" : rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian" />
+            <Figure label="Laba Kas" value={stale ? "…" : s.cash_profit_idr === null ? "Menunggu" : rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian" />
             <Separator orientation="vertical" className="hidden sm:block" />
             <Figure label="Utang COD ke pengirim (saat ini)" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim, semua periode">
               <LinkButton variant="outline" size="sm" className="mt-2 w-fit" aria-expanded={owedOpen} replace to="/keuangan" search={{ ...search, daftar: owedOpen ? undefined : "utang", page: undefined } as never}>{owedOpen ? "Tutup daftar" : "Lihat daftar"}</LinkButton>

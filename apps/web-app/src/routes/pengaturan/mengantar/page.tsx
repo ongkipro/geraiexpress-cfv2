@@ -219,7 +219,7 @@ export function PengaturanMengantarPage() {
   useEffect(() => {
     if (!owner || !connected) return
     let live = true
-    api<{ summary?: { balance: number | null; safeBalance: number | null; reserve: number; unpaidHold: { count: number; amount: number }; lastSync: { at: number | null } } }>("/finance")
+    api<{ summary?: { balance: number | null; safeBalance: number | null; reserve: number; unpaidHold: { count: number; amount: number | null }; lastSync: { at: number | null } } }>("/finance")
       .then((d) => {
         if (!live || !d.summary) return
         const next: BalanceSummary = {
