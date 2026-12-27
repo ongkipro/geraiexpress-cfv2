@@ -143,8 +143,9 @@ async function dispatchOwned(
     try {
       const res = await publicClient(host.env, key.key, tenantId).createOrder(payload, idem)
       const item = res.data[0]
-      // A replay is a copy of an earlier answer, not proof of what exists now: no order id → read back, never retry blind.
-      if (res.idempotentReplayed && !item?.ORDER_ID) outcome = { kind: "ambiguous", reason: "replayed without order" }
+      // A replay is a copy of an earlier answer, not proof of what exists now (its order may be deleted since): read
+      // back, with or without an order id, never issue from it and never retry blind.
+      if (res.idempotentReplayed) outcome = { kind: "ambiguous", reason: item?.ORDER_ID ? "replayed answer" : "replayed without order" }
       else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(refusalText({ message: typeof res.message === "string" ? res.message : "", body: res }), { ...ship, closed: isClosedDestination(res) }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
       else outcome = outcomeOf(item, res.batch_id ?? null, res.batch ?? null, cod)
     } catch (err) {

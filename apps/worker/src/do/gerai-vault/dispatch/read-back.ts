@@ -45,13 +45,13 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
  * same key and the exact same body). The answer names the order (a replay, or the only create), refuses (nothing was
  * created, the key is released), or leaves it pending. A replayed failure, a replay without an order, or UNRESOLVED
  * defers to the read-back that just found nothing, so a new key may follow.
+ * A replay that names an order is a copy of the first answer (docs "Create order", idempotency key): an order deleted
+ * since still replays its old AWB. The order is read by its number: gone → refused, no answer → pending.
  */
 export async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "refused" | "pending"> {
+  let res: Awaited<ReturnType<typeof client.createOrder>>
   try {
-    const res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
-    const item = res.data[0]
-    if (res.success && item?.ORDER_ID) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
-    return "refused"
+    res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
   } catch (err) {
     const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null; idempotentReplayed?: boolean }
     if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED") return "pending"
@@ -61,6 +61,16 @@ export async function resendCreate(client: ReturnType<typeof publicClient>, idem
     if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
     return "pending"
   }
+  const item = res.data[0]
+  if (!res.success || !item?.ORDER_ID) return "refused"
+  if (!res.idempotentReplayed) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
+  let live: OrderItem | null
+  try {
+    live = await client.getOrder({ orderId: item.ORDER_ID })
+  } catch {
+    return "pending"
+  }
+  return live ? { item: live, batchId: live.batch_id ?? res.batch_id ?? null, batchCode: live.batch ?? res.batch ?? null } : "refused"
 }
 
 /**
