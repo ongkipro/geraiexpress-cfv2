@@ -213,7 +213,7 @@ From three audits of the day (features, worker structure, supporting systems).
   once more before it counts as a failure, and a second slow answer still fails. Built in the CLI
   (`runProbeWarm`, `scripts/probes/probes-lib.mjs`), per probe: only an answer over its latency limit or a run into the
   time limit is asked again, with a `RETRY` line; a wrong status or body and a refused connection fail at once. The
-  external prober keeps its own two rounds and is unchanged. Not seen on a real deploy yet.
+  external prober keeps its own two rounds and is unchanged. First real deploy with it: staging `bb891f81`, no slow answer, so no retry was seen live.
 - **Masuk on a tall phone (R1) — OPEN:** since DEC-335 the white sheet of `/masuk` and `/masuk/kode` is empty under the
   buttons at 390x844 and taller; the owner accepted it for staging on 2026-12-27. Done when: the owner has a proposal for
   that space (or says it stays), without moving the form from the top.
