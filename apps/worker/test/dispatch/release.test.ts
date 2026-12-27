@@ -326,3 +326,19 @@ describe("an INV that already keeps an order number is not settled by hand", () 
     expect(((await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: { release_opens_at: number | null } }).data.release_opens_at).toBeNull()
   })
 })
+
+describe("an order noted without a resi is read again", () => {
+  it("within a minute, also by a vault whose poll timer is gone", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("lepasbelumresitimer")
+    const slug = await stuck(t, true)
+    const order = orderOf(slug)
+    untap = await tapPublicApi(t.vault, (url, init, forward) => (url.pathname.endsWith("/order") && init?.method !== "POST" ? Response.json({ success: true, data: [{ _id: order._id, ORDER_ID: order.ORDER_ID, cnote_no: null, destinationMark: order.destinationMark, batch_id: order.batch_id, batch: order.batch, status: "active" }], nextCursor: null }) : forward()))
+    // Past 23 hours without an order number the vault stops polling: the timer is deleted.
+    await sql(t, "DELETE FROM vault_timers WHERE name = 'status_poll'")
+    const before = Date.now()
+    expect((await release(t, slug, { action: "order_exists", orderId: order.ORDER_ID })).data).toMatchObject({ outcome: "order_noted" })
+    const due = (await sql<{ due_at: number }>(t, "SELECT due_at FROM vault_timers WHERE name = 'status_poll'"))[0]?.due_at
+    expect(due).toBeGreaterThanOrEqual(before)
+    expect(due).toBeLessThanOrEqual(Date.now() + MIN)
+  })
+})

@@ -12,7 +12,7 @@ import { WIB_OFFSET_MS } from "@gx/domain/period"
 import { publicClient } from "../../../mengantar/factory"
 import { keyRefusal } from "../core/refusals"
 import type { VaultHost } from "../core/host"
-import { readShipment, setDispatchStatus, type ShipmentRow } from "../status"
+import { readShipment, setDispatchStatus, setTimer, type ShipmentRow } from "../status"
 import type { VaultRefusal } from "../types"
 import { latestQuote, ORDER_DELETED_COPY, outcomeOf, recordOutcome, RELEASED_COPY, type DispatchError } from "./index"
 import { findIssued, recordRefused, releaseIssueClaims, unknownCreate } from "./read-back"
@@ -159,6 +159,8 @@ export async function releaseUnknownIssue(host: VaultHost, tenantId: string, p: 
           // The order is this INV's, but it says neither resi, unpaid nor refused yet: its number is kept, so every
           // later read is by that number and the INV is never sent again.
           sql.exec("UPDATE shipments SET mengantar_order_code = ?, mengantar_order_item_id = ?, mengantar_batch_object_id = ?, mengantar_batch_code = ?, updated_at = ? WHERE slug = ?", live.ORDER_ID ?? null, live._id ?? null, live.batch_id ?? null, live.batch ?? null, at, slug)
+          // Past 23 hours the vault had stopped reading this INV (no timer left): with a number it is read again.
+          setTimer(sql, "status_poll", at + 60_000, "earliest")
           end = "order_noted"
           message = `${found} Resinya belum terbit di Mengantar; sistem memeriksanya lagi secara berkala.`
         } else {
