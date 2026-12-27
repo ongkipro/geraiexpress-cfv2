@@ -210,7 +210,7 @@ describe("dashboard", () => {
     ])
     const s = await readyInv(t)
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
-    await post("/shift/open", k.cookie, { openingFloatIdr: 100000 })
+    await post("/shift/open", k.cookie, { openingFloatIdr: 100000 }, crypto.randomUUID())
     const body = (await (await dash(k.cookie)).json()) as { data: { kind: string; data: Record<string, unknown> } }
     expect(body.data.kind).toBe("counter")
     expect(body.data.data).toMatchObject({ today: { shipments: 1, unpaid: 1 }, actions: { unpaid: 1 } })

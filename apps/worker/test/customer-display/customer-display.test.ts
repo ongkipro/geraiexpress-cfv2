@@ -198,11 +198,11 @@ describe("Layar Pelanggan pairing and view", () => {
   it("closing the bound shift unpairs the display at once (PR-22)", async () => {
     const t = await checkoutGerai("layarshift")
     const k = await cashier(t.tenantId, "kasir.layar@contoh.test")
-    expect((await post("/shift/open", k.cookie, { openingFloatIdr: 0 })).status).toBe(200)
+    expect((await post("/shift/open", k.cookie, { openingFloatIdr: 0 }, crypto.randomUUID())).status).toBe(200)
     const p = await pair(k.cookie)
     expect(p.shiftBound).toBe(true)
     expect((await view("layarshift", kodeOf(p))).status).toBe(200)
-    expect((await post("/shift/close", k.cookie, { countedCashIdr: 0 })).status).toBe(200)
+    expect((await post("/shift/close", k.cookie, { countedCashIdr: 0 }, crypto.randomUUID())).status).toBe(200)
     const after = await view("layarshift", kodeOf(p))
     expect(after.status).toBe(410)
     await runInDurableObject(vaultFor(env, t.tenantId), (_i, s) => {

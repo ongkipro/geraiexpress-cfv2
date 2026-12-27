@@ -242,3 +242,24 @@ and one set of rows.
   the batch that was just approved, so it waits for a change that is reviewed with it.
 - Not run by the reviewer: tests, typecheck, build, the browser.
 
+
+### 13.2 Probe retry and Y3 (`3dfd5217..46f49740`): APPROVE
+
+Same reviewer family, read only, 2026-12-27. Both commits meet their contract: a probe is asked again only for a slow
+answer or a run into its time limit, and the session statement of a re-add runs only for the batch that wrote its own
+audit row. The two statements a losing batch still runs were read and cannot harm the re-added admin.
+
+- **P3, taken in part:** no test had a wrong answer that is also slow; two such cases were added. Not taken: a test that
+  runs `probes.mjs` itself, so the `RETRY` line is covered by one local run against a stub only.
+- The scheduled production round uses the same CLI and gets the same single retry; the external prober does not.
+- Not run by the reviewer: tests, typecheck, build, the probes, D1.
+
+### 13.3 Idempotent shift open and close (`c6241d6d..0fa04250`, TASK-1227-S2): APPROVE
+
+Same reviewer family, read only, 2026-12-27. No P1 or P2: a replay cannot touch a newer open shift, cannot read the
+shift of another cashier, and answers the totals of the first close; nothing deletes tenant audit rows, and backup and
+restore copy them.
+
+- **P3, taken:** the close form kept its spent key when another tab had opened the next shift before the page reloaded.
+  The form is now bound to its shift, so a new shift starts with a new key. This one line was not read again.
+- Not run by the reviewer: tests, typecheck, build, the browser.

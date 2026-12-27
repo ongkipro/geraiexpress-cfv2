@@ -244,6 +244,52 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     expect(row).toEqual({ status: "active", totp_secret_encrypted: null, totp_state: "pending", totp_last_step: null, enrolled_by: enrols.results[0]!.actor_id })
   })
 
+  it("the losing re-add of two at the same moment leaves the sign-in that followed the winning one (TASK-1227-Y3)", async () => {
+    const ids = [await makeUser("f1@contoh.test"), await makeUser("f2@contoh.test"), await makeUser("f3@contoh.test")]
+    await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email IN ('f1@contoh.test','f2@contoh.test','f3@contoh.test')").run()
+    const a = await adminSession("f1@contoh.test")
+    const b = await adminSession("f2@contoh.test")
+    await env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(ids[2]).run()
+    // Both requests pass the "already active?" read; the first batch then runs alone and the second waits for `release`.
+    let prepared = false
+    let arrived = 0
+    let both = () => {}
+    let won = () => {}
+    let release = () => {}
+    const together = new Promise<void>((done) => (both = done))
+    const winnerDone = new Promise<void>((done) => (won = done))
+    const released = new Promise<void>((done) => (release = done))
+    const prepare = env.DB.prepare.bind(env.DB)
+    const batch = env.DB.batch.bind(env.DB)
+    const spies = [
+      vi.spyOn(env.DB, "prepare").mockImplementation((q: string) => {
+        if (q.includes("INSERT INTO super_admins")) prepared = true
+        return prepare(q)
+      }),
+      vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+        if (!prepared) return batch(statements) as never
+        prepared = false
+        if (++arrived === 1) {
+          await together
+          return (batch(statements) as Promise<never>).finally(won)
+        }
+        both()
+        await released
+        return batch(statements) as never
+      }),
+    ]
+    const adds = Promise.all([post("/admins", { email: "f3@contoh.test", reason: "bekerja kembali" }, a.cookie), post("/admins", { email: "f3@contoh.test", reason: "bekerja kembali" }, b.cookie)]).finally(() => spies.forEach((x) => x.mockRestore()))
+    await winnerDone
+    // The re-added admin signs in between the two batches and has not enrolled a TOTP yet.
+    const login = await post("/auth/login", { email: "f3@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }).finally(release)
+    const answers = await adds
+    expect(login.status).toBe(200)
+    const fresh = cookieOf(login)
+    expect(arrived).toBe(2)
+    expect(answers.map((r) => r.status).sort()).toEqual([201, 409])
+    expect((await post("/auth/totp/enrol", {}, fresh)).status).toBe(200)
+  })
+
   it("a session opened before the re-add is refused after it, even when the disable missed it", async () => {
     const ids = [await makeUser("d1@contoh.test"), await makeUser("d2@contoh.test")]
     await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email IN ('d1@contoh.test','d2@contoh.test')").run()

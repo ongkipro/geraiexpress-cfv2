@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // `pnpm probes --env <local|staging|production> [--port 8787] [--alert-dry-run] [--force-fail <probe>]`
-// Runs the OBSERVABILITY.md probes (liveness, no provider call) and exits 1 on any failure. A failure posts
+// Runs the OBSERVABILITY.md probes (liveness, no provider call) and exits 1 on any failure. A slow or timed-out
+// answer is asked once more first (a `RETRY` line; the first call after an upload can be cold). A failure posts
 // one alert to ALERT_WEBHOOK_URL (owner channel) when set; `--alert-dry-run` prints the payload instead.
 import { readFileSync } from "node:fs"
 import { parseArgs } from "node:util"
-import { alertPayload, ENVS, parseProbes, postAlert, probeUrlsFor, runProbe } from "./probes-lib.mjs"
+import { alertPayload, ENVS, parseProbes, postAlert, probeUrlsFor, runProbeWarm } from "./probes-lib.mjs"
 
 const { values } = parseArgs({
   options: {
@@ -30,7 +31,8 @@ if (values["force-fail"] && !targets.some((p) => p.name === values["force-fail"]
 }
 const failed = []
 for (const p of targets) {
-  const r = await runProbe(p, { forceFail: values["force-fail"] === p.name })
+  const r = await runProbeWarm(p, { forceFail: values["force-fail"] === p.name })
+  if (r.firstReason) console.log(`RETRY ${p.name} ${p.url} (${r.firstReason}), ditanya sekali lagi`)
   console.log(`${r.ok ? "PASS" : "FAIL"} ${p.name} ${p.url} ${r.status ?? "-"} ${r.ms} ms${r.reason ? ` (${r.reason})` : ""}`)
   if (!r.ok) failed.push({ probe: p, result: r })
 }

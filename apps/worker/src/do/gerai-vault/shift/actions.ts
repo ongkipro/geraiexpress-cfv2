@@ -4,6 +4,27 @@ import type { ShiftOp, ShiftView, PayoutOp, PayoutView } from "../types"
 import type { VaultHost } from "../core/host"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, VARIANCE_REASON_LABEL, type ShiftError, type ShiftRow } from "./index"
 
+/**
+ * The shift this request already opened or closed (AGENTS §3.3): a retry after a lost answer gets that shift and writes
+ * nothing. The audit row of the change is the record of its key, so no column is needed; a refused request leaves none
+ * and may be sent again with the same key.
+ * lazy: reads the audit rows of one action unindexed; give the key a column if a gerai ever has enough shifts to feel it.
+ */
+function priorShift(sql: SqlStorage, userId: string, op: "open" | "close", key: string, amount: unknown): { ok: true; value: ShiftRow } | { ok: false; error: ShiftError } | null {
+  const row = sql
+    .exec<ShiftRow & { audit_action: string }>(
+      `SELECT s.*, a.action AS audit_action FROM audit_logs a JOIN cashier_shifts s ON s.id = json_extract(a.metadata_json, '$.shiftId')
+       WHERE a.action IN ('shift.open', 'shift.close') AND a.actor_id = ? AND json_extract(a.metadata_json, '$.key') = ? LIMIT 1`,
+      userId,
+      key,
+    )
+    .toArray()[0]
+  if (!row) return null
+  const { audit_action, ...shift } = row
+  if (audit_action !== `shift.${op}` || Number(amount) !== (op === "open" ? shift.opening_float_idr : shift.counted_cash_idr)) return { ok: false, error: { status: 409, code: "IDEMPOTENCY_KEY_REUSED", message: "Shift ini sudah tercatat dengan jumlah lain. Muat ulang halaman untuk melihatnya." } }
+  return { ok: true, value: shift as ShiftRow }
+}
+
 export function shiftOp(host: VaultHost, tenantId: string, actor: { userId: string; role: "gerai_admin" | "cashier" }, op: ShiftOp): { ok: true; value: ShiftView } | { ok: false; error: ShiftError } {
   const sql = host.storage.sql
   const now = Date.now()
@@ -13,16 +34,20 @@ export function shiftOp(host: VaultHost, tenantId: string, actor: { userId: stri
       return { ok: true, value: { shift: sh, totals: sh ? shiftTotals(sql, sh) : null, shifts: [] } }
     }
     if (op.op === "open") {
+      const prior = priorShift(sql, actor.userId, "open", op.idempotencyKey, op.floatIdr)
+      if (prior) return prior.ok ? { ok: true, value: { shift: prior.value, totals: shiftTotals(sql, prior.value), shifts: [] } } : prior
       const r = openShift(sql, tenantId, actor.userId, op.floatIdr, now)
-      if (r.ok) host.audit(tenantId, now, "user", actor.userId, "shift.open", { shiftId: r.value.id, float: r.value.opening_float_idr })
+      if (r.ok) host.audit(tenantId, now, "user", actor.userId, "shift.open", { shiftId: r.value.id, float: r.value.opening_float_idr, key: op.idempotencyKey })
       return r.ok ? { ok: true, value: { shift: r.value, totals: shiftTotals(sql, r.value), shifts: [] } } : r
     }
     if (op.op === "close") {
-      const r0 = closeShift(sql, actor.userId, op, now)
+      const prior = priorShift(sql, actor.userId, "close", op.idempotencyKey, op.countedCashIdr)
+      const r0 = prior ? (prior.ok ? { ok: true as const, value: { ...prior.value, totals: shiftTotals(sql, prior.value) } } : prior) : closeShift(sql, actor.userId, op, now)
       const r: { ok: true; value: ShiftView & { variance_idr: number | null; id: string; variance_reason_code: string | null; variance_note: string | null } } | { ok: false; error: ShiftError } = r0.ok
         ? { ok: true, value: { shift: r0.value, totals: r0.value.totals, shifts: [], variance_idr: r0.value.variance_idr, id: r0.value.id, variance_reason_code: r0.value.variance_reason_code, variance_note: r0.value.variance_note } }
         : r0
-      if (r.ok) host.audit(tenantId, now, "user", actor.userId, "shift.close", { shiftId: r.value.id, variance: r.value.variance_idr, reason: r.value.variance_reason_code })
+      if (prior) return r
+      if (r.ok) host.audit(tenantId, now, "user", actor.userId, "shift.close", { shiftId: r.value.id, variance: r.value.variance_idr, reason: r.value.variance_reason_code, key: op.idempotencyKey })
       // PR-22: the customer displays paired inside this shift end with it (spec 03 §5.1).
       if (r.ok) revokeForShift(sql, r.value.id, now)
       // A non-zero variance is surfaced to the owner (Dashboard alert card + notification).

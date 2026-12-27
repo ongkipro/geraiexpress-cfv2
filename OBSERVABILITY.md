@@ -20,7 +20,9 @@ Probe: minisite-probe|https://probe.geraimitra.com/robots.txt|200|Disallow: /lac
 Probe: relay-health|https://relay.geraiexpress.com/healthz|200|"ok":true|1500
 ```
 
-Run: `pnpm probes --env <local|staging|production> [--port 8787]` (exit 1 on any failure). A failure posts one alert
+Run: `pnpm probes --env <local|staging|production> [--port 8787]` (exit 1 on any failure). A probe whose answer was
+right but over its latency limit, or that ran into the time limit, is asked once more and prints a `RETRY` line; the
+second answer counts, and a wrong status or body or a refused connection fails at once. A failure posts one alert
 to `ALERT_WEBHOOK_URL` (the owner's chat incoming webhook) or prints it with `--alert-dry-run`; `--force-fail <name>`
 is the synthetic-breach drill.
 
