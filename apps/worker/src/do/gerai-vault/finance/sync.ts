@@ -102,7 +102,9 @@ export async function financeRun(host: VaultHost, tenantId: string, trigger: str
       // History complete before this run: a catch-up interrupted now may later stop at the first fully known page
       // instead of reading the whole history again. The key names the saved cursor this holds for.
       const kv = host.storage.kv
-      const complete = st.c === null && st.ok !== null
+      // After a refused cursor (below) the whole history is walked again: no stop at known rows, no catch-up shortcut.
+      const restart = kv.get("finance_restart") === true
+      const complete = !restart && st.c === null && st.ok !== null
       for (;;) {
         // Only a page with unseen rows moves the saved place up; it then also covers any older unfinished backfill.
         const r = await readPage(cursor, (next, hasNew) => {
@@ -111,12 +113,14 @@ export async function financeRun(host: VaultHost, tenantId: string, trigger: str
           return next
         })
         cursor = r.next
-        if (!cursor || r.allKnownFinal) break
+        if (!cursor || (r.allKnownFinal && !restart)) break
         if (result.pages >= 5) {
           backfill = cursor
           break
         }
       }
+      // The walk now ends, or goes on from a cursor of this run (saved below).
+      if (restart) kv.delete("finance_restart")
       while (backfill && result.pages < 5) {
         const catchUp = kv.get("finance_catch_up") === backfill
         const r = await readPage(backfill, (next) => {
@@ -157,12 +161,27 @@ export async function financeRun(host: VaultHost, tenantId: string, trigger: str
     sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_error = ? WHERE id = 1", result.error)
     // A refused cursor must not wedge the daily pass: the next one restarts from the same mark.
     if (trigger === "pending_rescan" && err instanceof MengantarError && err.status === 400) sql.exec("UPDATE finance_sync_state SET rescan_cursor = NULL WHERE id = 1")
+    // Nor the regular one: a history cursor Mengantar no longer knows (docs "Get Invoices and Balance", error
+    // responses: 400 `Invalid cursor…`, no `code`; how long a cursor lives is not documented) is dropped, and the next
+    // run reads the history again from the newest row. `applyInvoice` sets amounts, so a second read adds nothing.
+    // Any other 400 keeps the saved place.
+    else if (trigger !== "pending_rescan" && isRefusedCursor(err)) {
+      host.storage.transactionSync(() => {
+        sql.exec("UPDATE finance_sync_state SET backfill_cursor = NULL WHERE id = 1")
+        sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, detail, created_at) VALUES (?, 'sync', 'balance_gap', '', 'Riwayat mutasi dibaca ulang dari awal; sisanya diperiksa pada sinkronisasi berikutnya.', ?) ON CONFLICT(invoice_id, kind, shipment_slug) DO UPDATE SET resolved_at = NULL, detail = excluded.detail", crypto.randomUUID(), now)
+        host.storage.kv.delete("finance_catch_up")
+        host.storage.kv.put("finance_restart", true)
+      })
+    }
     sql.exec("UPDATE mengantar_connections SET last_sync_status = 'error'")
   }
   if (!result.error) result.recovery = await recoverUnpaid(host, tenantId, Date.now())
   await host.armOutbox()
   return result
 }
+
+/** Mengantar's documented answer to a `cursor` it does not recognise: HTTP 400, no `code`, this message. */
+const isRefusedCursor = (err: unknown): boolean => err instanceof MengantarError && err.kind === "http" && err.status === 400 && /^invalid cursor\b/i.test(err.message)
 
 function tallyInvoice(r: FinanceRun, o: ReturnType<typeof applyInvoice>): void {
   if (!o) return
