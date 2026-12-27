@@ -176,6 +176,35 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     expect(await audits()).toHaveLength(2)
   })
 
+  it("re-adding a disabled admin starts a new TOTP enrolment; adding an active admin is refused without an audit row", async () => {
+    const ids = [await makeUser("c1@contoh.test"), await makeUser("c2@contoh.test")]
+    await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email IN ('c1@contoh.test','c2@contoh.test')").run()
+    const a = await adminSession("c1@contoh.test")
+    const b = await adminSession("c2@contoh.test")
+    await env.DB.prepare("INSERT INTO super_admin_recovery_codes (id, user_id, code_hash, created_at) VALUES ('rc-c2', ?, ?, 1)").bind(ids[1], "a".repeat(64)).run()
+    const row = () => env.DB.prepare("SELECT totp_secret_encrypted, totp_state, totp_last_step, status FROM super_admins WHERE user_id = ?").bind(ids[1]).first()
+    const enrols = () => env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'super_admin.enrol' AND target_id = ?").bind(ids[1]).first<{ n: number }>().then((r) => r?.n)
+    // Already active: refused, the second factor is untouched and nothing is recorded.
+    const before = await row()
+    const dup = await post("/admins", { email: "c2@contoh.test", reason: "salah pilih akun" }, a.cookie)
+    expect(dup.status).toBe(409)
+    expect(((await dup.json()) as { error: { code: string } }).error.code).toBe("ADMIN_EXISTS")
+    expect(await row()).toEqual(before)
+    expect(await enrols()).toBe(0)
+    expect(await env.DB.prepare("SELECT 1 FROM super_admin_recovery_codes WHERE user_id = ?").bind(ids[1]).first()).not.toBeNull()
+    // Disabled, then added again: the old secret, step and backup codes are gone.
+    expect((await post(`/admins/${ids[1]}/disable`, { reason: "sudah tidak bekerja" }, a.cookie)).status).toBe(200)
+    expect((await post("/admins", { email: "c2@contoh.test", reason: "bekerja kembali" }, a.cookie)).status).toBe(201)
+    expect(await row()).toEqual({ totp_secret_encrypted: null, totp_state: "pending", totp_last_step: null, status: "active" })
+    expect(await enrols()).toBe(1)
+    expect(await env.DB.prepare("SELECT 1 FROM super_admin_recovery_codes WHERE user_id = ?").bind(ids[1]).first()).toBeNull()
+    // The old authenticator no longer completes a sign-in; the old session stays ended.
+    expect((await get("/auth/me", b.cookie)).status).toBe(401)
+    const relog = cookieOf(await post("/auth/login", { email: "c2@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
+    expect((await post("/auth/totp/verify", { code: await hotp(b.secret, stepAt(Date.now()) + 1) }, relog)).status).not.toBe(200)
+    expect((await post("/auth/totp/enrol", {}, relog)).status).toBe(200)
+  })
+
   it("owner session is 12 h absolute and host-only; it is never accepted on app.", async () => {
     await makeUser("a7@contoh.test")
     await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email = 'a7@contoh.test'").run()
