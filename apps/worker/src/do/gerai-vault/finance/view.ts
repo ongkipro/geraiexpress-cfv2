@@ -20,6 +20,11 @@ export interface FinanceView {
     cash_profit_idr: number | null
     lastSync: { at: number | null; status: string | null; error: string | null }
   }
+  /**
+   * Internal, for the API v1 boundary only (its `unpaidHold.amount` stays the integer it always was): the held sum with
+   * an unknown net cost counted as 0. The app route removes it; Keuangan shows no amount while a cost is unknown.
+   */
+  unpaidHoldPartialIdr: number
   discrepancies: Array<{ id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }>
   /** Every open Selisih; `discrepancies` holds the newest 100 of them. */
   discrepancyCount: number
@@ -81,7 +86,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
       today.toMs,
     )
     .one()
-  const hold = sql.exec<{ c: number; k: number; s: number | null }>("SELECT COUNT(*) AS c, COUNT(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr)) AS k, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr) + COALESCE(s.insurance_fee_idr, 0)) AS s FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.dispatch_state = 'provider_unpaid_hold'").one()
+  const hold = sql.exec<{ c: number; k: number; s: number | null; p: number | null }>("SELECT COUNT(*) AS c, COUNT(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr)) AS k, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr) + COALESCE(s.insurance_fee_idr, 0)) AS s, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr, 0) + COALESCE(s.insurance_fee_idr, 0)) AS p FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.dispatch_state = 'provider_unpaid_hold'").one()
   const payable = n(sql.exec<{ s: number }>(`SELECT SUM(s.sender_cod_payable_idr - COALESCE(s.sender_cod_paid_idr, 0)) AS s FROM shipments s WHERE ${PAYABLE_WHERE}`).one().s)
   const profit = sql
     .exec<{ c: number; est: number | null; cash: number | null }>(
@@ -105,6 +110,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
       cash_profit_idr: known(profit.c, profit.cash),
       lastSync: { at: conn?.last_invoice_synced_at ?? null, status: conn?.last_sync_status ?? null, error: st?.last_error ?? null },
     },
+    unpaidHoldPartialIdr: n(hold.p),
     discrepancies: sql
       .exec<FinanceView["discrepancies"][number]>("SELECT id, kind, invoice_id, NULLIF(shipment_slug, '') AS shipment_slug, expected_idr, actual_idr, detail, created_at FROM finance_discrepancies WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 100")
       .toArray(),
