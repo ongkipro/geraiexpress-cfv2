@@ -104,8 +104,10 @@ async function payUnpaidFenced(
     const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
     // Only a 4xx answer proves nothing was paid — except "no unpaid orders in this batch" (lion, anteraja, pos, spx),
     // which says the batch is already paid: the read-back below records it. Read by `code` (docs "Pay unpaid", error
-    // responses); the message is the fallback for an answer without one.
-    const nothingToPay = e.code === "NO_UNPAID_ORDERS" || /no unpaid orders/i.test(e.message ?? "")
+    // responses); the message counts only on an answer without a code. Another code, or a 5xx, with the same words
+    // is not that answer: taken as paid, a batch still unpaid would wait for a resi that never comes.
+    const answered4xx = !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500
+    const nothingToPay = answered4xx && (e.code === "NO_UNPAID_ORDERS" || (!e.code && /no unpaid orders/i.test(e.message ?? "")))
     // The same key still running, or a first run that never finished (it may have paid part of the batch): unknown.
     const unknownRun = e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED"
     // The run ended with an error, but orders paid before it keep their AWB: the read-back below tells which.
@@ -120,7 +122,9 @@ async function payUnpaidFenced(
       // Live Mengantar production returns HTTP 400 `{"success":false,"message":"balance is not enough"}` with no `code` (TASK-604).
       const access = accessRefusal(err)
       if (access) return { ok: false, error: { status: 409, ...access } }
-      const lowBal = e.code === "INSUFFICIENT_BALANCE" || /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? "")
+      // `INSUFFICIENT_BALANCE` also came back for a batch with nothing unpaid (sandbox, 2026-12-27; the docs promise
+      // a 200 with `data: 0`): it stays a low balance, never "nothing to pay" (spec 09 §5.4).
+      const lowBal = e.code === "INSUFFICIENT_BALANCE" || (!e.code && /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? ""))
       if (lowBal) await host.shortBalance(tenantId, slug)
       return {
         ok: false,

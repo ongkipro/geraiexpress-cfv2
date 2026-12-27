@@ -38,3 +38,29 @@ describe("pay-unpaid: nothing left to pay", () => {
     })
   }
 })
+
+describe("pay-unpaid: an answer that only sounds like nothing to pay, or like a low balance", () => {
+  type Row = { state: string; refused: number | null; accepted: number | null }
+  for (const [name, status, answer, code, row] of [
+    ["another code with the nothing-to-pay text", 400, { success: false, code: "BATCH_NOT_FOUND", message: "no unpaid orders in this batch" }, "BATCH_NOT_FOUND", { state: "failed", refused: 1, accepted: null }],
+    ["the nothing-to-pay code on a 5xx", 500, { success: false, code: "NO_UNPAID_ORDERS", message: "Internal error" }, "STILL_UNPAID", { state: "unknown", refused: null, accepted: null }],
+    ["another code with the low-balance text", 400, { success: false, code: "BATCH_LOCKED", message: "balance is not enough" }, "BATCH_LOCKED", { state: "failed", refused: 1, accepted: null }],
+    // Sandbox, 2026-12-27: one courier answered this where the docs promise a 200 with `data: 0`. It stays a low balance.
+    ["INSUFFICIENT_BALANCE with nothing unpaid", 400, { success: false, code: "INSUFFICIENT_BALANCE", message: "balance is not enough" }, "INSUFFICIENT_BALANCE", { state: "failed", refused: 1, accepted: null }],
+  ] as Array<[string, number, Record<string, unknown>, string, Row]>) {
+    it(`${name}: the batch is not taken as paid and the INV stays held`, { timeout: 30_000 }, async () => {
+      const t = await checkoutGerai(`bukan${name.length}`)
+      const slug = await readyInv(t, { serviceCode: "lion" })
+      mockSeller.balanceIdr = 0
+      expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("provider_unpaid_hold")
+      untap = await tapPublicApi(t.vault, (url, _init, forward) => (url.pathname.endsWith("/order/pay-unpaid") ? new Response(JSON.stringify(answer), { status, headers: { "content-type": "application/json" } }) : forward()))
+      const r = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe(code)
+      const seen = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => ({
+        journal: s.storage.sql.exec<Row>("SELECT state, json_extract(request_json, '$.refused') AS refused, json_extract(result_json, '$.accepted') AS accepted FROM dispatch_journal WHERE slug = ? AND op = 'pay_unpaid'", slug).toArray(),
+        state: s.storage.sql.exec<{ s: string }>("SELECT dispatch_state AS s FROM shipments WHERE slug = ?", slug).one().s,
+      }))
+      expect(seen).toEqual({ journal: [row], state: "provider_unpaid_hold" })
+    })
+  }
+})
