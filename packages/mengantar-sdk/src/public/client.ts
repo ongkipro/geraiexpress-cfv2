@@ -81,6 +81,12 @@ export const OrderItemSchema = z
     batch: z.string().nullable().optional(),
     batch_id: z.string().nullable().optional(),
     isPaid: z.boolean().optional(),
+    /**
+     * Deleted at Mengantar. Only the literal `true` counts; anything else (absent, a string, a number) reads as not
+     * deleted, so a doubtful answer never frees an order. Read it through `readOrder`; `getOrder` never returns such
+     * an order.
+     */
+    isDeleted: z.unknown().optional().transform((v) => v === true),
     /** Current status. `GET /order` answers the status category here (`DELIVERED`, `RTS`, …), `active` before the courier has news, `error` when the courier refused the order. */
     status: z.string().nullable().optional(),
     /** Only on the create answer; `GET /order` does not send it (production, 2026-12-24). */
@@ -488,8 +494,20 @@ export class MengantarPublicClient {
     return out
   }
 
-  /** Read-back by ORDER_ID or AWB (history in Asia/Jakarta `DD-MM-YYYY HH:mm`). Null = not listed (e.g. deleted). */
+  /**
+   * The order as it is now, by ORDER_ID or AWB (history in Asia/Jakarta `DD-MM-YYYY HH:mm`). Null = not listed, or
+   * listed as deleted: an order Mengantar marks `isDeleted: true` is never returned as an order that exists.
+   */
   async getOrder(by: { orderId: string } | { trackingId: string }): Promise<OrderItem | null> {
+    const item = await this.readOrder(by)
+    return item?.isDeleted ? null : item
+  }
+
+  /**
+   * The same read with a deleted order included (`isDeleted: true`), for the caller that must tell "deleted" from
+   * "not listed". Null = not listed, which proves nothing about the order.
+   */
+  async readOrder(by: { orderId: string } | { trackingId: string }): Promise<OrderItem | null> {
     const raw = await request(this.opts, { method: "GET", path: "/order", query: "orderId" in by ? { order_id: by.orderId } : { tracking_id: by.trackingId } })
     const data = parse(OrderListSchema, raw, "/order").data
     const item = Array.isArray(data) ? data[0] : data

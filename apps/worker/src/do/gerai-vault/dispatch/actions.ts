@@ -242,10 +242,14 @@ async function dispatchOwned(
 }
 
 /**
- * `reconciliation_needed` → read back, then settle. Found → record. Absent → while Mengantar still remembers the
- * key (24 h), the same request goes out again under the same key, which settles it either way (a replay names the
- * order, a fresh create makes the only one, a refusal created nothing). Only a refusal, or an attempt older than the
- * key, goes back to draft (safe to retry with a new key).
+ * `reconciliation_needed` → read back, then settle. Found and not deleted → record. Otherwise, while Mengantar still
+ * remembers the key (24 h), the same request goes out again under the same key (a replay names the order, a fresh
+ * create makes the only one, a refusal created nothing).
+ *
+ * Fail-safe (DEC-337): the INV goes back to draft, where a new key may follow, only on Mengantar's own word that no
+ * order of it exists: the read by the order number lists it with `isDeleted: true`, or the resend was refused. An
+ * order that is merely not listed, a read without an answer, or an attempt older than the key proves nothing: the INV
+ * stays `reconciliation_needed` (Perlu Tindakan, the bell) and the poll reads it again.
  */
 export async function reconcileDispatch(host: VaultHost, tenantId: string, slug: string, now: number): Promise<IssueResult> {
   // Never while this object is still awaiting `POST /order` for the INV (the dispatch path reconciles itself).
@@ -257,6 +261,14 @@ export async function reconcileDispatch(host: VaultHost, tenantId: string, slug:
   } finally {
     host.dispatching.delete(slug)
   }
+}
+
+/** Why an INV is a draft again after its read-back (stored as `dispatch_error`, shown on the INV). */
+const NOT_ISSUED_COPY = {
+  deleted: "Kiriman ini sudah dihapus di Mengantar, jadi resinya tidak berlaku. Resi dapat diterbitkan lagi.",
+  refused: "Mengantar tidak membuat kiriman ini, jadi resi belum terbit. Resi dapat diterbitkan lagi.",
+  // Its order number stays on the INV, so it can only be cancelled (`REFUSED_ORDER_OPEN`), never issued again.
+  deletedOnRecord: "Kiriman ini sudah dihapus di Mengantar. Batalkan INV ini, lalu buat kiriman baru.",
 }
 
 export async function reconcileNow(host: VaultHost, tenantId: string, slug: string, now: number): Promise<IssueResult> {
@@ -274,15 +286,22 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
     .toArray()[0]
   const client = publicClient(host.env, key.key, tenantId)
   let found: Found | null = null
+  // Mengantar's own word that no order of this INV exists (see above). Without it the INV is never freed.
+  let gone: "deleted" | "refused" | null = null
   try {
     // An order number on record (a COD hold moved here) finds the order for certain; the search by name may not.
-    const known = cur.mengantar_order_code ? await client.getOrder({ orderId: cur.mengantar_order_code }) : null
-    const item = known ?? (await findIssued(client, slug, journal, cur.true_recipient_json, now))
-    if (item) found = { item, batchId: item.batch_id ?? null, batchCode: item.batch ?? null }
+    const known = cur.mengantar_order_code ? await client.readOrder({ orderId: cur.mengantar_order_code }) : null
+    if (known?.isDeleted === true) gone = "deleted"
+    else {
+      const item = known ?? (await findIssued(client, slug, journal, cur.true_recipient_json, now))
+      if (item) found = { item, batchId: item.batch_id ?? null, batchCode: item.batch ?? null }
+    }
   } catch {
     return pending
   }
-  if (!found && journal?.request_json && now - journal.created_at < 23 * 3600_000) {
+  if (!found && !gone) {
+    // Past the key's memory a resend would be a new create: nothing more can be asked, so nothing is concluded.
+    if (!journal?.request_json || now - journal.created_at >= 23 * 3600_000) return pending
     const release = await host.createTurn(cur.courier_code ?? "")
     try {
       // The resend may create the order: not for a suspended gerai (TASK-770) or a restricted
@@ -291,7 +310,8 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
       if ((await host.suspended(tenantId).catch(() => true)) || host.restricted() || !host.keyVersionCurrent(key.version)) return pending
       const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
       if (again === "pending") return pending
-      if (again !== "refused") found = again
+      if (again === "deleted" || again === "refused") gone = again
+      else found = again
     } finally {
       release()
     }
@@ -305,10 +325,10 @@ export async function reconcileNow(host: VaultHost, tenantId: string, slug: stri
     if (again?.dispatch_state !== "reconciliation_needed") return
     if (outcome?.kind === "rejected") recordRefused(host, slug, journal?.idempotency_key ?? "", outcome, now)
     else if (outcome) recordOutcome(sql, slug, journal?.idempotency_key ?? "", outcome, q?.cod_fee_idr ?? 0, now)
-    else {
-      setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "draft", dispatch_error: "Tidak ditemukan di Mengantar setelah diperiksa; aman untuk diterbitkan ulang." })
-      if (journal) sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'not found on read-back', updated_at = ? WHERE idempotency_key = ?", now, journal.idempotency_key)
-      // The issue never reached Mengantar: give back the masking slot claimed for it.
+    else if (gone) {
+      setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "draft", dispatch_error: gone === "refused" ? NOT_ISSUED_COPY.refused : cur.mengantar_order_code ? NOT_ISSUED_COPY.deletedOnRecord : NOT_ISSUED_COPY.deleted })
+      if (journal) sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", gone === "deleted" ? "order deleted at Mengantar" : "resend refused: no order", now, journal.idempotency_key)
+      // No parcel leaves under this attempt: give back the masking slot and the API cap claimed for it.
       releaseIssueClaims(host, slug, now)
     }
   })

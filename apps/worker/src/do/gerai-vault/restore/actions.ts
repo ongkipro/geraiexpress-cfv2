@@ -215,7 +215,8 @@ export async function readBackAfterRestore(host: VaultHost, client: ReturnType<t
   if (!item) {
     // Mengantar does not list a deleted order (DEC-284).
     if (["cancelled", "cancel_unknown"].includes(s.dispatch_state)) return null
-    // Mengantar has forgotten the key by now and shows no order: the normal read-back returns the INV to draft.
+    // Mengantar has forgotten the key by now and shows no order: nothing more can be asked. The restore does not wait
+    // for it; an INV still unknown stays unknown (Perlu Tindakan) and is never freed here.
     if (!s.mengantar_order_code && now - journal!.created_at >= 24 * HOUR) return null
     return "ORDER_NOT_FOUND"
   }

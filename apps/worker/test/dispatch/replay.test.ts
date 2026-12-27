@@ -40,7 +40,7 @@ describe("a replayed create answer is read back before it counts", () => {
   it("an order deleted at Mengantar is not issued from its replayed AWB; the next issue makes a new order", { timeout: 30_000 }, async () => {
     const { t, slug, order } = await lostAnswer("replayhapus")
     expect(order.cnote_no).toBeTruthy()
-    order.isDeleted = true // deleted in Seller Web: no longer listed, but the key still replays the first answer
+    order.isDeleted = true // deleted in Seller Web: the list drops it, the read by its number marks it deleted, the key still replays the first answer
     const r = await dispatch(t, slug)
     expect(await ship(t, slug)).toEqual({ dispatch_state: "draft", awb_number: null })
     expect(await creates(t, slug)).toEqual([{ state: "failed" }])
@@ -72,6 +72,98 @@ describe("a replayed create answer is read back before it counts", () => {
     expect((await dispatch(t, slug)).status).toBe(200)
     expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
     expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("a replayed order the read does not list is never freed: the INV waits, and is issued once the read lists it", { timeout: 30_000 }, async () => {
+    const { t, slug, order } = await lostAnswer("replaytelat")
+    let lag = true
+    untap = await tapPublicApi(t.vault, (url, init, forward) => (lag && url.pathname.endsWith("/order") && (init?.method ?? "GET") === "GET" ? Response.json({ success: true, data: [], nextCursor: "" }) : forward()))
+    const r = await dispatch(t, slug)
+    expect(r.status).toBe(503)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
+    lag = false
+    expect((await dispatch(t, slug)).status).toBe(200)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
+    expect(await creates(t, slug)).toEqual([{ state: "done" }])
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("only the literal isDeleted true frees it: any other value reads as the order that exists", { timeout: 30_000 }, async () => {
+    const { t, slug, order } = await lostAnswer("replaykata")
+    order.customerName = "Nama Lain"
+    untap = await tapPublicApi(t.vault, async (url, init, forward) => {
+      const res = await forward()
+      if (!url.searchParams.has("order_id") || (init?.method ?? "GET") !== "GET") return res
+      const body = (await res.json()) as { data: Array<Record<string, unknown>> }
+      return Response.json({ ...body, data: body.data.map((o) => ({ ...o, isDeleted: "true" })) })
+    })
+    expect((await dispatch(t, slug)).status).toBe(200)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "issued", awb_number: order.cnote_no })
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("an order the list still shows as deleted is not taken for the order of the INV", { timeout: 30_000 }, async () => {
+    const { t, slug, order } = await lostAnswer("replaydaftar")
+    order.isDeleted = true
+    await sql(t, "UPDATE dispatch_journal SET created_at = created_at - ? WHERE slug = ?", 25 * 3600_000, slug)
+    untap = await tapPublicApi(t.vault, (url, _init, forward) => (url.searchParams.has("keyword") ? Response.json({ success: true, data: [{ ORDER_ID: order.ORDER_ID, cnote_no: order.cnote_no, destinationMark: order.destinationMark, isPaid: true, status: "active", isDeleted: true }], nextCursor: null }) : forward()))
+    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+  })
+
+  it("an attempt older than the key's memory that no read lists stays unknown: never freed for a second order", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("replaytua")
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    await sql(t, "UPDATE dispatch_journal SET created_at = created_at - ? WHERE slug = ?", 25 * 3600_000, slug)
+    const calls = mockSeller.createCalls
+    const r = await dispatch(t, slug)
+    expect(r.status).toBe(503)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
+    expect(mockSeller.createCalls).toBe(calls)
+  })
+
+  it.each([
+    ["IDEMPOTENCY_REQUEST_UNRESOLVED", () => Response.json({ success: false, code: "IDEMPOTENCY_REQUEST_UNRESOLVED", message: "The first request never finished" }, { status: 409 })],
+    ["a replayed 5xx", () => Response.json({ success: false, message: "Internal error" }, { status: 500, headers: { "idempotent-replayed": "true" } })],
+  ])("a resend answered %s may hide an order: the INV stays unknown", { timeout: 30_000 }, async (_name, answer) => {
+    const t = await checkoutGerai(`replayragu${_name.length}`)
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, slug)).status).toBe(503)
+    untap = await tapPublicApi(t.vault, (url, init, forward) => (url.pathname.endsWith("/order") && init?.method === "POST" ? answer() : forward()))
+    expect((await dispatch(t, slug)).status).toBe(503)
+    expect(await ship(t, slug)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(await creates(t, slug)).toEqual([{ state: "unknown" }])
+  })
+
+  it("an order number on record that reads back deleted ends the wait; one that is not listed does not", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("replaycatat")
+    const waiting = async () => {
+      const slug = await readyInv(t)
+      expect((await dispatch(t, slug)).status).toBe(200)
+      await sql(t, "UPDATE shipments SET dispatch_state = 'reconciliation_needed', awb_number = NULL WHERE slug = ?", slug)
+      await sql(t, "UPDATE dispatch_journal SET created_at = created_at - ? WHERE slug = ?", 25 * 3600_000, slug)
+      return slug
+    }
+    const a = await waiting()
+    orderOf(a).isDeleted = true
+    await dispatch(t, a)
+    expect(await ship(t, a)).toEqual({ dispatch_state: "draft", awb_number: null })
+    // Its order number stays: the INV can be cancelled, never issued a second time.
+    expect(((await (await dispatch(t, a)).json()) as { error: { code: string } }).error.code).toBe("REFUSED_ORDER_OPEN")
+    const b = await waiting()
+    mockCreated.delete(orderOf(b).ORDER_ID)
+    expect((await dispatch(t, b)).status).toBe(503)
+    expect(await ship(t, b)).toEqual({ dispatch_state: "reconciliation_needed", awb_number: null })
+    expect(mockSeller.createCalls).toBe(2)
   })
 
   it("a first answer that is itself a replay goes through the same read-back", { timeout: 30_000 }, async () => {

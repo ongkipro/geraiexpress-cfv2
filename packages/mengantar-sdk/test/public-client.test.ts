@@ -98,6 +98,15 @@ describe("Mengantar Public API client (TASK-201)", () => {
     expect(e.ambiguous).toBe(true)
   })
 
+  it("a deleted order: only the literal isDeleted true counts; getOrder never returns it, readOrder does", async () => {
+    const one = (isDeleted?: unknown) => ({ json: { success: true, data: [{ ORDER_ID: "MGT-0002", cnote_no: "JT0001", status: "active", ...(isDeleted === undefined ? {} : { isDeleted }) }] } })
+    const { client } = fake([one(true), one(true), one("true"), one(1), one(), one(false), { json: { success: true, data: [] } }])
+    expect(await client.getOrder({ orderId: "MGT-0002" })).toBeNull()
+    expect(await client.readOrder({ orderId: "MGT-0002" })).toMatchObject({ ORDER_ID: "MGT-0002", isDeleted: true })
+    for (let i = 0; i < 4; i++) expect((await client.getOrder({ orderId: "MGT-0002" }))?.isDeleted).toBe(false)
+    expect(await client.readOrder({ orderId: "MGT-0002" })).toBeNull()
+  })
+
   it("4xx/5xx/timeout/network/parse errors never contain the key, even when Mengantar echoes it", async () => {
     const echo = { status: 500, json: { success: false, message: `Internal error at /api/public/${KEY}/order for key ${KEY}` } }
     const { client } = fake([echo, { status: 401, json: { message: `invalid key ${KEY}`, code: "X001" } }, "timeout", "network", { status: 200, text: `<html>${KEY}</html>` }, { status: 200, json: { success: true, data: "nope" } }])

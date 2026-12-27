@@ -32,7 +32,8 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
   // same-key resend below settles it while the key lives.
   for (let page = 0; page < 5; page++) {
     const list = await client.listOrders({ keyword: name.trim() || undefined, dateRange, size: 100, cursor })
-    const hit = list.items.find((o) => (o.destinationMark ?? "").toUpperCase() === slug.toUpperCase())
+    // An order listed as deleted is not the order of this INV any more (the list normally drops it).
+    const hit = list.items.find((o) => o.isDeleted !== true && (o.destinationMark ?? "").toUpperCase() === slug.toUpperCase())
     if (hit) return hit
     if (!list.nextCursor) return null
     cursor = list.nextCursor
@@ -42,35 +43,42 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
 
 /**
  * The journaled create request sent again under its own key and body (Mengantar docs: a timeout is retried with the
- * same key and the exact same body). The answer names the order (a replay, or the only create), refuses (nothing was
- * created, the key is released), or leaves it pending. A replayed failure, a replay without an order, or UNRESOLVED
- * defers to the read-back that just found nothing, so a new key may follow.
- * A replay that names an order is a copy of the first answer (docs "Create order", idempotency key): an order deleted
- * since still replays its old AWB. The order is read by its number: gone → refused, no answer → pending.
+ * same key and the exact same body). Four answers, and only two of them let the INV go back to draft:
+ * - an order that exists now (a first create, or the order a replay names, read by its number): recorded;
+ * - `deleted`: the read by the order number lists that order with `isDeleted: true`. A replay is a copy of the first
+ *   answer (docs "Create order", idempotency key), so an order deleted since still replays its old AWB;
+ * - `refused`: Mengantar answered this very request with a 400/422 or without any order, so no order exists under
+ *   the key;
+ * - `pending`: everything else. An order the read does not list (yet), a read without an answer, a first request
+ *   Mengantar cannot vouch for (`IDEMPOTENCY_REQUEST_UNRESOLVED`, a replayed 5xx: it may have created the order), or
+ *   any other error. Nothing here proves the order absent, so the INV stays unknown and is read again.
  */
-export async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "refused" | "pending"> {
+export async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "deleted" | "refused" | "pending"> {
   let res: Awaited<ReturnType<typeof client.createOrder>>
   try {
     res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
   } catch (err) {
-    const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null; idempotentReplayed?: boolean }
-    if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED") return "pending"
-    if (e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "refused"
+    const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null }
+    if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED" || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "pending"
     // Only a validation refusal says the request itself cannot create an order; 401/403/408/429 are answered before
     // Mengantar looks at the key and say nothing about the first attempt.
     if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
     return "pending"
   }
   const item = res.data[0]
-  if (!res.success || !item?.ORDER_ID) return "refused"
-  if (!res.idempotentReplayed) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
-  let live: OrderItem | null
+  if (!item) return "refused"
+  // An order without a number cannot be read back: never freed on it.
+  if (!item.ORDER_ID) return "pending"
+  if (res.success && !res.idempotentReplayed) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
+  let now: OrderItem | null
   try {
-    live = await client.getOrder({ orderId: item.ORDER_ID })
+    now = await client.readOrder({ orderId: item.ORDER_ID })
   } catch {
     return "pending"
   }
-  return live ? { item: live, batchId: live.batch_id ?? res.batch_id ?? null, batchCode: live.batch ?? res.batch ?? null } : "refused"
+  if (!now) return "pending"
+  if (now.isDeleted === true) return "deleted"
+  return { item: now, batchId: now.batch_id ?? res.batch_id ?? null, batchCode: now.batch ?? res.batch ?? null }
 }
 
 /**
