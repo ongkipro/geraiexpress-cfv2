@@ -2258,9 +2258,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const left = unknownIssues(sql, now)
       const dues = left.flatMap((u) => (u.dueAt === null ? [] : [u.dueAt]))
       const unknownWait = dues.length > 0 ? Math.max(Math.min(...dues) - now, paused ? 10 * 60_000 : 60_000) : null
-      // The other shipments: their own interval, counted from the oldest read when this run left some for later.
+      // The other shipments: their own interval, counted from the oldest read. A run that read them all leaves that
+      // at `now`; one skipped as not due, or one marked for a read at once (`last_polled_at` NULL), brings it closer.
       const oldest = pollCandidates(sql, 1)[0]
-      const othersWait = !oldest ? null : backlog ? 60_000 : left.length > 0 ? Math.min(interval, Math.max(60_000, Number(oldest.last_polled_at ?? now) + interval - now)) : interval
+      const othersWait = !oldest ? null : backlog ? 60_000 : Math.min(interval, Math.max(60_000, Number(oldest.last_polled_at ?? 0) + interval - now))
       const wait = fenced ? 10 * 60_000 : unknownWait === null ? othersWait : othersWait === null ? unknownWait : Math.min(unknownWait, othersWait)
       if (wait !== null) setTimer(sql, "status_poll", now + wait)
       else sql.exec("DELETE FROM vault_timers WHERE name = 'status_poll'")

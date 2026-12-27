@@ -157,3 +157,48 @@ describe("the alarm backs off an unknown issue", () => {
     expect((await sql<{ n: number }>(t, "SELECT COUNT(*) AS n FROM shipments WHERE last_polled_at < ?", now))[0]!.n).toBe(0)
   })
 })
+
+describe("the alarm keeps the other shipments on their own interval", () => {
+  const awbOf = async (t: T, slug: string) => (await sql<{ a: string }>(t, "SELECT awb_number AS a FROM shipments WHERE slug = ?", slug))[0]!.a
+  const issue = async (t: T) => {
+    const slug = await readyInv(t)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    return slug
+  }
+
+  it("a shipment skipped because of an unknown issue is read when its own interval ends, not an interval after that issue settled", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("mundurgeser")
+    const sent = await issue(t)
+    const t0 = Date.now()
+    await sql(t, "UPDATE shipments SET last_polled_at = ? WHERE slug = ?", t0, sent)
+    const lost = await unknown(t)
+    // 50 minutes later the shipment is not due yet; the unknown issue settles in this very tick (its resend creates the order).
+    const tick = t0 + 50 * MIN
+    await t.vault.pollStatus(t.tenantId, tick, true)
+    expect(await state(t, lost)).toBe("issued")
+    expect((await sql<{ p: number }>(t, "SELECT last_polled_at AS p FROM shipments WHERE slug = ?", sent))[0]!.p).toBe(t0)
+    expect(await timer(t)).toBeLessThanOrEqual(t0 + HOUR)
+    expect(await timer(t)).toBeGreaterThanOrEqual(tick + MIN)
+  })
+
+  it("a shipment that asks to be read at once while a poll runs is read a minute later, not an interval later", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("mundursegera")
+    const a = await issue(t)
+    const b = await issue(t)
+    const second = await awbOf(t, b)
+    await sql(t, "UPDATE shipments SET last_polled_at = 1 WHERE slug = ?", a)
+    await sql(t, "UPDATE shipments SET last_polled_at = 2 WHERE slug = ?", b)
+    // While the second one is read, the first (already read in this run) is marked for a read at once, as a moved
+    // unknown cancel is (`last_polled_at = NULL`).
+    let store: DurableObjectStorage | null = null
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void (store = s.storage))
+    untap = await tapPublicApi(t.vault, (url, _init, forward) => {
+      if (url.searchParams.get("tracking_id") === second) store!.sql.exec("UPDATE shipments SET last_polled_at = NULL WHERE slug = ?", a)
+      return forward()
+    })
+    const now = Date.now()
+    expect(await t.vault.pollStatus(t.tenantId, now, true)).toMatchObject({ ok: true, value: { polled: 2 } })
+    expect((await sql<{ p: number | null }>(t, "SELECT last_polled_at AS p FROM shipments WHERE slug = ?", a))[0]!.p).toBeNull()
+    expect(await timer(t)).toBe(now + MIN)
+  })
+})
