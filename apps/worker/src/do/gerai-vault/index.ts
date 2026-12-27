@@ -49,7 +49,7 @@ import { sandboxEnv } from "../../lib/sandbox"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { isKeyRejected } from "./core/refusals"
-import { cancelUnknown, fencePaidBatch } from "./dispatch/read-back"
+import { cancelUnknown, fencePaidBatch, unknownIssues } from "./dispatch/read-back"
 import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftOp, ShiftView, PayoutOp, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth, BulkView } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
@@ -2096,7 +2096,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         this.ctx.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'finance_sync'")
         await this.financeSync(tenantId, "mutation", now)
       }
-      if (name === "status_poll") await this.pollStatus(tenantId, now)
+      if (name === "status_poll") await this.pollStatus(tenantId, now, true)
       if (name === "inbox_sweep") await this.sweepInbox(tenantId, now)
       if (name === "claim_expiry")
         this.ctx.storage.transactionSync(() => {
@@ -2187,16 +2187,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Polling floor (PR-02b): reads `GET /order` for open shipments and records each history entry as a provider
    * observation. Hourly while the webhook is not `active`, daily otherwise.
    */
-  async pollStatus(tenantId: string, now: number = Date.now()): Promise<VaultResult<{ polled: number; changed: number; failed: number }>> {
+  async pollStatus(tenantId: string, now: number = Date.now(), byAlarm = false): Promise<VaultResult<{ polled: number; changed: number; failed: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     await this.adoptInterrupted(now)
     const conn = readConnection(sql)
-    const candidates = pollCandidates(sql, POLL_BATCH)
-    const unresolved = sql
-      .exec<{ slug: string }>("SELECT slug FROM shipments WHERE dispatch_state = 'reconciliation_needed' ORDER BY updated_at ASC LIMIT 5")
-      .toArray()
+    // The alarm reads an unknown issue only when it is due (`unknownIssueWait`), and its early ticks leave the other
+    // shipments to their own interval. A poll somebody asked for reads all of them, as before.
+    const unknown = unknownIssues(sql, now)
+    const ownInterval = conn?.webhook_state === "active" ? POLL_INTERVAL_ACTIVE_MS : POLL_INTERVAL_INACTIVE_MS
+    const candidates = byAlarm && unknown.length > 0 ? pollCandidates(sql, POLL_BATCH, now - ownInterval) : pollCandidates(sql, POLL_BATCH)
+    const unresolved = unknown.filter((u) => !byAlarm || (u.dueAt !== null && u.dueAt <= now)).slice(0, 5)
     let polled = 0
     let changed = 0
     let failed = 0
@@ -2215,11 +2217,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
             changed++
           } else {
             // Rotate unresolved row to the back of `ORDER BY updated_at ASC LIMIT 5` so it never starves newer shipments.
-            sql.exec("UPDATE shipments SET updated_at = ? WHERE slug = ? AND dispatch_state = 'reconciliation_needed'", now, u.slug)
+            sql.exec("UPDATE shipments SET updated_at = ?1, last_polled_at = ?1 WHERE slug = ?2 AND dispatch_state = 'reconciliation_needed'", now, u.slug)
           }
         } else {
           if (!paused) failed++
-          sql.exec("UPDATE shipments SET updated_at = ? WHERE slug = ? AND dispatch_state = 'reconciliation_needed'", now, u.slug)
+          sql.exec("UPDATE shipments SET updated_at = ?1, last_polled_at = ?1 WHERE slug = ?2 AND dispatch_state = 'reconciliation_needed'", now, u.slug)
         }
       }
     }
@@ -2251,8 +2253,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // pollCandidates orders by oldest poll first: if the next one is still overdue, the batch did not cover all.
       const next = candidates.length >= POLL_BATCH ? pollCandidates(sql, 1)[0] : undefined
       const backlog = !!next && Number((next as { last_polled_at?: number | null }).last_polled_at ?? 0) <= now - interval
-      const stillUnresolved = sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM shipments WHERE dispatch_state = 'reconciliation_needed'").one().c > 0
-      if (pollCandidates(sql, 1).length > 0 || stillUnresolved) setTimer(sql, "status_poll", now + (fenced ? 10 * 60_000 : backlog || (stillUnresolved && !paused) ? 60_000 : stillUnresolved ? 10 * 60_000 : interval))
+      // Unknown issues: the earliest one due, never sooner than a minute (ten while the gerai is paused). One the
+      // alarm reads no more arms nothing; it stays in `Perlu Tindakan` with its bell.
+      const left = unknownIssues(sql, now)
+      const dues = left.flatMap((u) => (u.dueAt === null ? [] : [u.dueAt]))
+      const unknownWait = dues.length > 0 ? Math.max(Math.min(...dues) - now, paused ? 10 * 60_000 : 60_000) : null
+      // The other shipments: their own interval, counted from the oldest read when this run left some for later.
+      const oldest = pollCandidates(sql, 1)[0]
+      const othersWait = !oldest ? null : backlog ? 60_000 : left.length > 0 ? Math.min(interval, Math.max(60_000, Number(oldest.last_polled_at ?? now) + interval - now)) : interval
+      const wait = fenced ? 10 * 60_000 : unknownWait === null ? othersWait : othersWait === null ? unknownWait : Math.min(unknownWait, othersWait)
+      if (wait !== null) setTimer(sql, "status_poll", now + wait)
       else sql.exec("DELETE FROM vault_timers WHERE name = 'status_poll'")
     })
     await this.armOutbox()

@@ -381,13 +381,16 @@ export function flagStuck(sql: SqlStorage, now: number): number {
 /** PR-02b polling floor while the webhook is not active. */
 export const POLL_INTERVAL_INACTIVE_MS = 3600_000
 
-/** Shipments the polling floor should read, least recently polled first; also one whose cancel is unknown in any
+/** Shipments the polling floor should read, least recently polled first (`polledBefore`: only those last read at or
+ * before that moment); also one whose cancel is unknown in any
  * state but the courier's `CANCELED`: held ones need their AWB, and a finished one was moved, so its cancel is settled. */
-export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
+export function pollCandidates(sql: SqlStorage, limit: number, polledBefore: number = Number.MAX_SAFE_INTEGER): ShipmentRow[] {
   return sql
     .exec<ShipmentRow>(
       `SELECT * FROM shipments WHERE (status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender','draft','issuing_in_flight','reconciliation_needed','provider_unpaid_hold') OR (dispatch_state = 'cancel_unknown' AND (awb_number IS NULL OR status != 'cancelled'))) AND (awb_number IS NOT NULL OR mengantar_order_code IS NOT NULL)
+         AND COALESCE(last_polled_at, 0) <= ?
        ORDER BY COALESCE(last_polled_at, 0) ASC LIMIT ?`,
+      polledBefore,
       limit,
     )
     .toArray()

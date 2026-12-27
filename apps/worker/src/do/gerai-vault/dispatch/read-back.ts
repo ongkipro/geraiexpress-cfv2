@@ -12,6 +12,33 @@ import type { VaultHost } from "../core/host"
 
 const HOUR = 3600_000
 
+/** The same-key resend stops here, an hour before Mengantar forgets the key (24 h). */
+export const RESEND_UNTIL_MS = 23 * HOUR
+
+/**
+ * How long the alarm waits before it reads an unknown issue again, by the age of its create: every minute in the
+ * first hour (the answer is usually only late), hourly after. `null` = the alarm reads it no more: without an order
+ * number and past the resend nothing more can be asked, and only a search by receiver name is left, which the
+ * operator can still start (`Periksa Status ke Mengantar`).
+ */
+export const unknownIssueWait = (ageMs: number, hasOrderNumber: boolean): number | null => (ageMs < HOUR ? 60_000 : hasOrderNumber || ageMs < RESEND_UNTIL_MS ? HOUR : null)
+
+/** One unknown issue as the alarm sees it: when it is read next (`null` = by the operator only). */
+export function unknownIssues(sql: SqlStorage, now: number): Array<{ slug: string; dueAt: number | null }> {
+  return sql
+    .exec<{ slug: string; code: string | null; polled: number | null; tried: number | null }>(
+      `SELECT s.slug, s.mengantar_order_code AS code, s.last_polled_at AS polled,
+              (SELECT MAX(j.created_at) FROM dispatch_journal j WHERE j.slug = s.slug AND j.op = 'create_order') AS tried
+       FROM shipments s WHERE s.dispatch_state = 'reconciliation_needed' ORDER BY COALESCE(s.last_polled_at, 0), s.updated_at`,
+    )
+    .toArray()
+    .map((r) => {
+      // Without a journal row there is nothing to send again: it counts as past the resend.
+      const wait = unknownIssueWait(r.tried === null ? RESEND_UNTIL_MS : now - r.tried, !!r.code)
+      return { slug: r.slug, dueAt: wait === null ? null : (r.polled ?? 0) + wait }
+    })
+}
+
 /** COD orders are not charged at creation, so their read-back never means "waiting for balance". */
 export const codOf = (sql: SqlStorage, slug: string) => (sql.exec<{ m: string | null }>("SELECT cod_fee_mode AS m FROM shipments WHERE slug = ?", slug).toArray()[0]?.m ?? "none") !== "none"
 
@@ -25,8 +52,10 @@ export async function findIssued(client: ReturnType<typeof publicClient>, slug: 
   const fromRequest = journal?.request_json ? (JSON.parse(journal.request_json) as { orders?: Array<{ customerName?: unknown }> }).orders?.[0]?.customerName : undefined
   const fromRow = recipientJson ? (JSON.parse(recipientJson) as { name?: unknown }).name : undefined
   const name = typeof fromRequest === "string" ? fromRequest : typeof fromRow === "string" ? fromRow : ""
-  // Mengantar counts `dateRange` in whole WIB days.
-  const dateRange = { startDate: wibDay(journal?.created_at ?? now - 2 * 86_400_000), endDate: wibDay(now) }
+  // Mengantar counts `dateRange` in whole WIB days. The order of an attempt is created within its key's 24 hours, so
+  // the search ends 48 h after the attempt however old the INV is.
+  const from = journal?.created_at ?? now - 2 * 86_400_000
+  const dateRange = { startDate: wibDay(from), endDate: wibDay(Math.min(now, from + 48 * HOUR)) }
   let cursor: string | null = null
   // lazy: five pages of 100 orders to one receiver since the attempt; past that the order reads as not found and the
   // same-key resend below settles it while the key lives.
