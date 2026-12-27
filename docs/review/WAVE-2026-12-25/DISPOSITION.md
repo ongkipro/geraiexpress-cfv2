@@ -322,3 +322,18 @@ Consequence, stated for the owner: the set of INVs that can stay `reconciliation
 create answered with an empty body, the JSON of a gateway, a 499 or an `IDEMPOTENCY_*` code, when no read settles it),
 and while an INV is there it now takes no counter payment either. A Paket Massal paid while one of its INVs is
 unsettled is marked paid without that INV; once it is issued it is paid on its own page.
+
+### 16.4 Fourth verification (`fc102962..5b042f53`): APPROVE
+
+Same reviewer family, read only, 2026-12-27. X1 to X4 closed; no interleaving found in which one INV ends with two live
+orders, or with a live charged order, no record and an INV free to issue again. The reviewer ran no test or build and
+could not check Mengantar's live error envelopes (spec 09 §5.4 item 14). Five P3, recorded and not taken, so that the
+reviewed head stays the head (`TASKS.md`, TASK-837):
+
+| # | Sev | Finding |
+|---|---|---|
+| Z1 | P3 | `recordRefused` and `releaseIssueClaims` still pick the journal row by `created_at`: under clock skew the error text lands on an older attempt's row, or the masking count of the wrong WIB day is lowered. Neither frees an INV |
+| Z2 | P3 | A second payment request with a new key on an INV that is paid and unsettled answers `DISPATCH_UNRESOLVED` ("pembayaran belum dicatat") where `NOT_UNPAID` is true |
+| Z3 | P3 | Paket Massal banner: a batch paid while one INV was unsettled says it is paid in full after that INV is issued; a batch whose non-COD INVs are all unsettled says "semua COD" |
+| Z4 | P3 | The equal-timestamp case of the journal test passes without its fix (SQLite breaks the tie by rowid); the skewed case is the guard |
+| Z5 | P3 | Defensive gaps of the first-create rule: a 4xx envelope that carries `data` counts as a refusal; the 2xx `success: false` branch does not look for an `IDEMPOTENCY_*` code; an empty `code` hides `errorCode` |

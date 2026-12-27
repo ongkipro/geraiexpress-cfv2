@@ -241,7 +241,8 @@ From three audits of the day (features, worker structure, supporting systems).
   more, answered: a first create fails the INV only on Mengantar's own envelope (an empty-body or gateway-JSON 4xx,
   a 499, an `IDEMPOTENCY_*` code and a 2xx `success: false` that carries an order are read back); the read-back takes
   the newest `unknown` attempt by insertion order; no counter payment while an issue runs or is unknown.
-  **Open:** (1) the fourth verification of those answers;
+  The fourth verification (§16.4) ended APPROVE with five P3, recorded as TASK-837.
+  **Open:** (1) TASK-837;
   (2) **not built, owner decision:** an INV that stays `reconciliation_needed` for good has no automatic way out
   except an order listed as deleted: it cannot be issued or cancelled, and after 23 hours without an order number
   only `Periksa Status ke Mengantar` reads it. This now includes every create whose resend Mengantar refused and
@@ -251,6 +252,10 @@ From three audits of the day (features, worker structure, supporting systems).
   (cancel only, or a new issue);
   (3) the Kasir panel for a not-issued answer has no browser proof yet; (4) the open questions of spec 09 §5.4 need
   an answer from Mengantar, items 9 and 10 first (sandbox evidence only).
+- **TASK-837 (five P3 of the fourth verification of TASK-836, R3) — OPEN:** Z1 to Z5 of DISPOSITION §16.4: journal
+  row choice in `recordRefused` and `releaseIssueClaims` by insertion order; `NOT_UNPAID` before `DISPATCH_UNRESOLVED`
+  for a paid INV; the Paket Massal banner for a batch with an unsettled or later-issued INV; the test note; the three
+  defensive checks of the first-create rule. Z1 and Z5 touch dispatch code and need a second-family read.
 - **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
   names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
   outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
