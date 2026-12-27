@@ -306,6 +306,7 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).
 - **TASK-704** Shift & Laci Kasir UI (P2, DEC-241 — API, route, drawer math and tests kept; UI hidden until owner asks).
+- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §13.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family.
 - **TASK-1227-S2** Shift close and open without an `idempotency_key` (P3, R3, finding S2 of the 2026-12-27 re-check; skipped,
   needs a tenant migration). AGENTS §3.3 routes shift close through `GeraiVaultDO` with an `idempotency_key`, but
   `POST /shift/close` and `/shift/open` (`apps/worker/src/api/app/shift.ts`, `shiftOp` in

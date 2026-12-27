@@ -227,3 +227,18 @@ After review, in the verification round (not part of the reviewed diff):
 - `aac0a3b2`, `2acd295c`: the answers to Y1 and Y2 above. `19f77914`: the password-race test of the console signed in
   with a stubbed admin check and no `super_admins` row, which Y1 no longer lets through; its fixture got the row, its
   assertions are unchanged.
+
+### 13.1 Verification of the answers and of the later commits (`d1c34e52..d1341ffa`): APPROVE
+
+Same reviewer, read only. Y1 and Y2 closed. The commits made after the first round were read too: the API v1 and MCP
+answers are what they were before `afcd0903` for an empty period, all unknown, a partly known hold and a fully known
+one; `unpaidHoldPartialIdr` leaves through no app route and reaches no Kasir; Beranda and Keuangan share one rule
+and one set of rows.
+
+- **Y3 (P3), not taken, recorded as TASK-1227-Y3:** two Super Admins re-add one disabled admin at the same moment;
+  the winner's target signs in before enrolling a new TOTP; the loser's batch then answers 409, but its session
+  statement still matches (no TOTP secret yet) and ends that fresh sign-in. The cost is one more sign-in; no access,
+  no audit row and no factor is wrong. The proposed answer (gate the statement on the audit row of this batch) changes
+  the batch that was just approved, so it waits for a change that is reviewed with it.
+- Not run by the reviewer: tests, typecheck, build, the browser.
+
