@@ -1,7 +1,7 @@
 // Counter payment record (DEC-220, spec 03 §1.1). The outlet collects the money itself; this only records it.
 // Every monetary event appends a `counter_receipts` row in the same transaction as the shipment projection; an
 // idempotency key makes a double tap return the first receipt.
-import { latestQuote } from "../dispatch"
+import { latestQuote, refusedOrderOpen } from "../dispatch"
 
 /** Counter payment methods the server accepts (spec 03 §1.1). */
 const PAY_METHODS = ["qris", "tunai", "transfer"] as const
@@ -54,13 +54,14 @@ export function markPaid(
     if (sql.exec("SELECT 1 FROM counter_receipts WHERE voids_receipt_id = ?", prior.id).toArray().length > 0) return err(409, "PAYMENT_VOIDED", "Pembayaran ini sudah dibatalkan. Muat ulang halaman, lalu catat pembayaran baru.")
     return { ok: true, value: prior, replayed: true }
   }
-  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code FROM shipments WHERE slug = ?", p.slug).toArray()[0]
+  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null; dispatch_error: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code, dispatch_error FROM shipments WHERE slug = ?", p.slug).toArray()[0]
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   if (s.dispatch_state === "cancelled") return err(409, "SHIPMENT_CANCELLED", "Kiriman sudah dibatalkan.")
   // The parcel may already be deleted at Mengantar: no money is taken until the cancel is settled one way or the other.
   if (s.dispatch_state === "cancel_in_flight" || s.dispatch_state === "cancel_unknown") return err(409, "CANCEL_UNRESOLVED", `Pembatalan INV ${p.slug.toUpperCase()} belum pasti, pembayaran belum dicatat. Buka halaman kiriman dan selesaikan pembatalannya dulu.`)
-  // The courier refused this INV for good (spec 01 §3): no money is taken for a parcel that cannot leave under it.
-  if (s.dispatch_state === "failed" && s.mengantar_order_code) return err(409, "REFUSED_ORDER_OPEN", "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.")
+  // The courier refused this INV for good (spec 01 §3), or its order was deleted at Mengantar: no money is taken for a
+  // parcel that cannot leave under it.
+  if (s.dispatch_state === "failed" && s.mengantar_order_code) return { ok: false, error: refusedOrderOpen(s.dispatch_error) }
   // Money is never recorded for an INV that cannot be issued as priced: an unissued INV whose quote expired is re-quoted
   // first (`requote`). Once the order exists at Mengantar the quote is settled and its age no longer matters.
   if (s.counter_payment_status === "unpaid" && ["draft", "failed"].includes(s.dispatch_state)) {

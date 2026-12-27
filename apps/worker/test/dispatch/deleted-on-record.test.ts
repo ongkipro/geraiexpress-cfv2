@@ -4,7 +4,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
-import { mockCreated, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "./helpers"
 
@@ -16,7 +16,8 @@ beforeEach(() => {
 type T = Awaited<ReturnType<typeof checkoutGerai>>
 const sql = <R extends Record<string, SqlStorageValue>>(t: T, q: string, ...b: SqlStorageValue[]) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<R>(q, ...b).toArray())
 const ship = async (t: T, slug: string) => (await sql<{ dispatch_state: string; status: string; counter_payment_status: string; mengantar_order_code: string | null; dispatch_error: string | null }>(t, "SELECT dispatch_state, status, counter_payment_status, mengantar_order_code, dispatch_error FROM shipments WHERE slug = ?", slug))[0]!
-const code = async (r: Promise<Response>) => ((await (await r).json()) as { error?: { code?: string } }).error?.code
+const refusal = async (r: Promise<Response>) => ((await (await r).json()) as { error?: { code?: string; message?: string } }).error
+const code = async (r: Promise<Response>) => (await refusal(r))?.code
 const COPY = "Kiriman ini sudah dihapus di Mengantar. Batalkan INV ini, lalu buat kiriman baru."
 
 /** Issued, then unknown again with its order number on record, and the order deleted at Mengantar meanwhile. */
@@ -40,9 +41,14 @@ describe("an order number on record that reads back deleted", () => {
     // The cause every surface shows is the stored reason, not "the courier refused".
     const shown = (await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: { cause: string; cause_message: string } }
     expect(shown.data).toMatchObject({ cause: "courier", cause_message: COPY })
-    expect(await code(post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar2-${slug}`))).toBe("REFUSED_ORDER_OPEN")
-    expect(await code(post(`/shipments/${slug}/requote`, t.cookie, {}))).toBe("REFUSED_ORDER_OPEN")
-    expect(await code(post(`/shipments/${slug}/dispatch`, t.cookie, {}))).toBe("REFUSED_ORDER_OPEN")
+    // Each refusal says what happened to this INV: deleted at Mengantar, not refused by the courier.
+    const refused = { code: "REFUSED_ORDER_OPEN", message: COPY }
+    expect(await refusal(post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar2-${slug}`))).toMatchObject(refused)
+    expect(await refusal(post(`/shipments/${slug}/requote`, t.cookie, {}))).toMatchObject(refused)
+    expect(await refusal(post(`/shipments/${slug}/dispatch`, t.cookie, {}))).toMatchObject(refused)
+    // Its parties and contents are those of the order that existed: not changed any more.
+    expect(await refusal(post(`/shipments/${slug}/parties`, t.cookie, { content: "Sepatu anak" }))).toMatchObject(refused)
+    expect((await sql<{ c: string }>(t, "SELECT content_declaration_text AS c FROM shipments WHERE slug = ?", slug))[0]!.c).toBe("Pakaian")
     expect(mockSeller.createCalls).toBe(1)
     // Nothing is owed for it, and it waits in Perlu Tindakan.
     const list = async (tab: string) => ((await (await appGet(`/shipments?tab=${tab}`, t.cookie)).json()) as { data: { items: Array<{ slug: string }> } }).data.items.map((r) => r.slug)
@@ -65,5 +71,21 @@ describe("an order number on record that reads back deleted", () => {
     expect(await ship(t, slug)).toMatchObject({ dispatch_state: "cancelled", counter_payment_status: "voided" })
     const receipts = await sql<{ event: string }>(t, "SELECT event FROM counter_receipts WHERE shipment_slug = ? ORDER BY created_at, rowid", slug)
     expect(receipts.map((r) => r.event)).toEqual(["mark_paid", "void_payment"])
+  })
+
+  it("an INV the courier refused keeps its own text, and its parties are not changed either", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("tolakkurirpihak")
+    const slug = await readyInv(t)
+    mockFaults.order = "courier_refused"
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(422)
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "failed" })
+    const said = await refusal(post(`/shipments/${slug}/parties`, t.cookie, { content: "Sepatu anak" }))
+    expect(said).toMatchObject({ code: "REFUSED_ORDER_OPEN", message: expect.stringContaining("Kurir sudah menolak INV ini") })
+    expect((await sql<{ c: string }>(t, "SELECT content_declaration_text AS c FROM shipments WHERE slug = ?", slug))[0]!.c).toBe("Pakaian")
+    // A failed INV without an order at Mengantar still takes new parties.
+    const plain = await readyInv(t)
+    mockFaults.order = "validation_error"
+    expect((await post(`/shipments/${plain}/dispatch`, t.cookie, {})).status).toBe(422)
+    expect((await post(`/shipments/${plain}/parties`, t.cookie, { content: "Sepatu anak" })).status).toBe(200)
   })
 })

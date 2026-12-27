@@ -158,6 +158,8 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
   const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
   if (!s) return { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." }
   if (s.dispatch_state !== "draft" && s.dispatch_state !== "failed") return { status: 409, code: "ALREADY_ISSUED", message: "Kiriman sudah diproses; data tidak bisa diubah." }
+  // An order exists (or existed) at Mengantar under this INV with these parties: it can only be cancelled.
+  if ((s as ShipmentRow & { mengantar_order_code?: string | null }).mengantar_order_code) return refusedOrderOpen((s as ShipmentRow & { dispatch_error?: string | null }).dispatch_error)
   const fields: Record<string, string> = {}
   const sender = typeof p.senderId === "string" ? usableSender(sql, p.senderId) : null
   if (p.senderId !== undefined && !sender) fields.senderId = "Pilih pengirim dari Kontak."
@@ -200,6 +202,10 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
 }
 
 export const REFUSED_ORDER_OPEN: DispatchError = { status: 409, code: "REFUSED_ORDER_OPEN", message: "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain." }
+/** Stored as `dispatch_error` on an INV whose recorded order was deleted at Mengantar (DEC-337); its refusals say the same. */
+export const ORDER_DELETED_COPY = "Kiriman ini sudah dihapus di Mengantar. Batalkan INV ini, lalu buat kiriman baru."
+/** Why an INV that keeps an order number takes no issue, payment, quote or parties: by the reason stored on it. */
+export const refusedOrderOpen = (dispatchError: unknown): DispatchError => (dispatchError === ORDER_DELETED_COPY ? { ...REFUSED_ORDER_OPEN, message: ORDER_DELETED_COPY } : REFUSED_ORDER_OPEN)
 
 export const NO_BRAND = "Dropship Toko butuh nama toko di data pengirim."
 
@@ -210,7 +216,7 @@ export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { o
   // The order may still exist at Mengantar, and a refused cancel puts the INV back to `failed`: settled first.
   if (s.dispatch_state === "cancel_in_flight" || s.dispatch_state === "cancel_unknown") return { ok: false, error: { status: 409, code: "CANCEL_UNRESOLVED", message: "Pembatalan INV ini belum pasti, jadi resinya tidak diterbitkan. Buka halaman kiriman dan selesaikan pembatalannya dulu." } }
   // The refused order still exists at Mengantar under this INV: a second one would make every read-back ambiguous.
-  if (s.mengantar_order_code) return { ok: false, error: REFUSED_ORDER_OPEN }
+  if (s.mengantar_order_code) return { ok: false, error: refusedOrderOpen(s.dispatch_error) }
   const q = latestQuote(sql, slug)
   if (!q) return { ok: false, error: { status: 409, code: "NO_QUOTE", message: "Ongkir belum dihitung." } }
   if (q.expires_at < now) return { ok: false, error: QUOTE_EXPIRED }

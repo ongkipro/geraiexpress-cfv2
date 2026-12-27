@@ -4,6 +4,7 @@ import { projectFor } from "../../dto/projection"
 import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, chosenCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../../pricing/quote/service"
 import { vaultFor } from "../../do/gerai-vault/stub"
+import { refusedOrderOpen } from "../../do/gerai-vault/dispatch"
 import { type AppCtx, type Route, now, body, slugParam, vaultErr, voidedByOwner, detail } from "./context"
 
 export function mountQuotes(r: Route): void {
@@ -80,7 +81,10 @@ export function mountQuotes(r: Route): void {
     const { shipment: s, quote: old, recipient } = d.value
     const locked = () => new AppError(409, "SHIPMENT_LOCKED", "Kiriman ini sudah diterbitkan atau sedang diproses, jadi ongkirnya tidak bisa diubah. Muat ulang halaman ini.")
     if (!["draft", "failed"].includes(String(s.dispatch_state))) throw locked()
-    if (s.dispatch_state === "failed" && s.mengantar_order_code) throw new AppError(409, "REFUSED_ORDER_OPEN", "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.")
+    if (s.dispatch_state === "failed" && s.mengantar_order_code) {
+      const refused = refusedOrderOpen(s.dispatch_error)
+      throw new AppError(refused.status, refused.code, refused.message)
+    }
     const input = parseQuoteInput(
       {
         destinationAreaId: recipient?.mengantar_area_id ?? old.destination_area_id,
