@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { alertPayload, parseProbes, postAlert, probeUrlsFor, runProbe } from "../probes-lib.mjs"
+import { alertPayload, parseProbes, postAlert, probeUrlsFor, runProbe, runProbeWarm } from "../probes-lib.mjs"
 
 const PROBES = parseProbes(readFileSync(new URL("../../../OBSERVABILITY.md", import.meta.url), "utf8"))
 
@@ -40,6 +40,54 @@ describe("probes (OBSERVABILITY.md)", () => {
     expect((await runProbe({ ...p, maxMs: -1 }, { fetchImpl: ok })).reason).toMatch(/^latensi/)
     expect((await runProbe(p, { fetchImpl: async () => { throw new Error("ECONNREFUSED") } })).ok).toBe(false)
     expect(await runProbe(p, { fetchImpl: ok, forceFail: true })).toMatchObject({ ok: false, reason: "kegagalan uji (--force-fail)" })
+  })
+  it("asks a slow or timed-out probe once more; a second slow answer, a wrong status or body and a refused connection fail", async () => {
+    const p = { name: "x", url: "http://x/healthz", status: 200, contains: '"ok":true', maxMs: 500 }
+    // `answers` are served in order; "slow" answers correctly but after the latency limit.
+    const serve = (...answers) => {
+      const fetchImpl = async () => {
+        const a = answers[fetchImpl.calls++]
+        if (a === "slow") await new Promise((r) => setTimeout(r, 600))
+        if (a instanceof Error) throw a
+        return a === "slow" || a === "ok" ? new Response('{"ok":true}', { status: 200 }) : a
+      }
+      fetchImpl.calls = 0
+      return fetchImpl
+    }
+    const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError")
+
+    const warmed = serve("slow", "ok")
+    const r = await runProbeWarm(p, { fetchImpl: warmed })
+    expect(r).toMatchObject({ ok: true, status: 200 })
+    expect(r.firstReason).toMatch(/^latensi \d+ ms > 500 ms$/)
+    expect(warmed.calls).toBe(2)
+
+    const afterTimeout = serve(timeout, "ok")
+    expect(await runProbeWarm(p, { fetchImpl: afterTimeout })).toMatchObject({ ok: true, firstReason: expect.stringMatching(/^tidak terjangkau/) })
+    expect(afterTimeout.calls).toBe(2)
+
+    const stillSlow = serve("slow", "slow", "ok")
+    const twice = await runProbeWarm(p, { fetchImpl: stillSlow })
+    expect(twice.ok).toBe(false)
+    expect(twice.reason).toMatch(/^latensi/)
+    expect(twice.firstReason).toMatch(/^latensi/)
+    expect(stillSlow.calls).toBe(2)
+
+    // Never asked again: the answer itself is wrong, the host refuses, or it is the drill.
+    for (const first of [new Response("x", { status: 503 }), new Response("{}", { status: 200 }), new Error("ECONNREFUSED")]) {
+      const once = serve(first, "ok")
+      const res = await runProbeWarm(p, { fetchImpl: once })
+      expect(res.ok).toBe(false)
+      expect(res.firstReason).toBeUndefined()
+      expect(once.calls).toBe(1)
+    }
+    const drill = serve("ok")
+    expect(await runProbeWarm(p, { fetchImpl: drill, forceFail: true })).toMatchObject({ ok: false, reason: "kegagalan uji (--force-fail)" })
+    expect(drill.calls).toBe(0)
+    // A fast first answer is not asked twice.
+    const fast = serve("ok", "ok")
+    expect((await runProbeWarm(p, { fetchImpl: fast })).firstReason).toBeUndefined()
+    expect(fast.calls).toBe(1)
   })
   it("alert payload is Indonesian; delivery failures are reported without the URL", async () => {
     const a = alertPayload("staging", [{ probe: { name: "app-health", url: "u" }, result: { reason: "status 503, seharusnya 200" } }])

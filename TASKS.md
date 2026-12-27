@@ -207,10 +207,13 @@ From three audits of the day (features, worker structure, supporting systems).
   TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
   production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
   (read only, owner approval).
-- **Deploy probe warm-up (R1) — OPEN:** the probe step of `scripts/deploy/deploy.mjs` runs at once after the upload, and
-  twice on 2026-12-27 one host answered `/healthz` in over 1,000 ms on that first call, so the script ended red on a
-  live release. Done when: a slow first answer is asked once more before it counts as a failure, and a second slow
-  answer still fails.
+- **Deploy probe warm-up (R1) — BUILT 2026-12-27, awaits the second-family read:** the probe step of
+  `scripts/deploy/deploy.mjs` runs at once after the upload, and twice on 2026-12-27 one host answered `/healthz` in
+  over 1,000 ms on that first call, so the script ended red on a live release. Done when: a slow first answer is asked
+  once more before it counts as a failure, and a second slow answer still fails. Built in the CLI
+  (`runProbeWarm`, `scripts/probes/probes-lib.mjs`), per probe: only an answer over its latency limit or a run into the
+  time limit is asked again, with a `RETRY` line; a wrong status or body and a refused connection fail at once. The
+  external prober keeps its own two rounds and is unchanged. Not seen on a real deploy yet.
 - **Masuk on a tall phone (R1) — OPEN:** since DEC-335 the white sheet of `/masuk` and `/masuk/kode` is empty under the
   buttons at 390x844 and taller; the owner accepted it for staging on 2026-12-27. Done when: the owner has a proposal for
   that space (or says it stays), without moving the form from the top.
