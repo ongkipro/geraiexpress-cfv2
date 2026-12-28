@@ -218,10 +218,10 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — OPEN:** the review of 2026-12-28 did not check them.
-  Suspects, not measured: `truncate` on rupiah in `FigureRail`; `KasirProgress` adds a fixed 64 px while the topbar grows
-  with the text. Done when: no page scroll and no cut amount at 360 to 1280 px for Pemilik, Kasir and Super Admin, with a
-  browser test at 125% / 390 px.
+- **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — BUILT 2026-12-28:** measured at 360, 390, 768,
+  820 and 1280 px for Pemilik, Kasir and Super Admin. No page scrolled sideways; cut were a rupiah amount in `Ringkasan
+  periode`, the period, the third queue chip, the Kasir counts, console card titles and one COD choice of Paket Massal,
+  and a Kasir step landed 5 px under its bar. All wrap or clear now (`e2e/beranda.spec.ts`, 125% at 390 and 360 px).
 - **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — DONE 2026-12-28, on staging:**
   the review of 2026-12-28 found three P1 and five P2, all answered
   (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). CI green with WebKit, staging probes 5 of 5.
