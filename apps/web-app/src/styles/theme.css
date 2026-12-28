@@ -183,8 +183,13 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   &:hover::-webkit-scrollbar-thumb { background: rgb(226 232 240 / 0.8); }
 }
 
-/* DEC-280: sticky topbar (56 px) + optional inner sticky bar (--sticky-offset) never cover focused content. */
+/* DEC-280: a sticky bar inside the page (Kasir progress) sets --sticky-offset; focused or scrolled-to content (also
+   headings and sections, the targets of `scrollIntoView`) keeps clear of it. Focusable elements always clear the
+   56 px topbar. */
 @layer base {
+  main * {
+    scroll-margin-top: var(--sticky-offset, 0px);
+  }
   [data-admin-shell] main :is(a[href], button, summary, input, select, textarea, [tabindex="0"]) {
     scroll-margin-top: max(72px, var(--sticky-offset, 0px));
   }

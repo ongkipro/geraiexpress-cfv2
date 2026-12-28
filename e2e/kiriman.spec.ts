@@ -2,14 +2,14 @@ import { expect, test } from "./fixtures"
 import { APP, lastMail, PORT, stubWorkspace, uniqueEmail } from "./helpers"
 import type { Page } from "@playwright/test"
 
-// DEC-265 (TASK-737): the movement filter is the shadcn Select on every width (inside the mobile Filter sheet on < 768 px).
+// DEC-265 (TASK-737): the movement filter is the shadcn Select on every width (inside the Filter panel that unfolds in place on < 768 px).
 async function stuck3(page: Page) {
   const mobile = (page.viewportSize()?.width ?? 1280) < 768
   if (mobile) await page.getByRole("button", { name: /^Filter/ }).click()
   const f = page.getByRole("combobox", { name: "Pergerakan paket" })
   await f.click()
   await page.getByRole("option", { name: "Macet ≥ 3 hari" }).click()
-  if (mobile) await page.getByRole("button", { name: "Terapkan" }).click()
+  if (mobile) await page.getByRole("button", { name: "Selesai" }).click()
 }
 
 // TASK-311: Kiriman list — tabs with counts, Belum Dibayar + Tandai Lunas, search, owner CSV link.
@@ -70,7 +70,7 @@ test("Kiriman: tab Belum Dibayar, Tandai Lunas, cari", async ({ page, context, r
   await page.getByLabel("Cari INV, resi, nama, atau HP").fill("tidak-ada-xyz")
   await page.getByLabel("Cari INV, resi, nama, atau HP").press("Enter")
   await expect(page.getByText("Tidak ada yang cocok")).toBeVisible()
-  await page.getByRole("button", { name: "Hapus Filter" }).click()
+  await page.getByRole("button", { name: "Hapus Filter", exact: true }).click()
   await expect(page.getByRole("link", { name: `INV ${slug.toUpperCase()}` }).first()).toBeVisible()
 
   // DEC-260 (TASK-725). Phones: a tap anywhere on the card opens the shipment, and `Cetak Label` is the bottom commit
@@ -144,7 +144,7 @@ test("Kiriman: tab Belum Dibayar, Tandai Lunas, cari", async ({ page, context, r
   await listed
   await expect(page).toHaveURL(/macet=3/)
   await expect(page.getByText("Tidak ada yang cocok")).toBeVisible()
-  await page.getByRole("button", { name: "Hapus Filter" }).click()
+  await page.getByRole("button", { name: "Hapus Filter", exact: true }).click()
   await expect(page).not.toHaveURL(/macet=/)
   await expect(page.getByRole("link", { name: `INV ${slug.toUpperCase()}` }).first()).toBeVisible()
 

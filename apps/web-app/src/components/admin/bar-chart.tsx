@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, type MouseEvent } from "react"
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 import { XIcon } from "lucide-react"
 import { cn } from "cn"
@@ -23,6 +23,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
   caption,
   stacked,
   height = 240,
+  unit = "hari",
 }: {
   data: T[]
   xKey: keyof T & string
@@ -33,9 +34,12 @@ export function AdminBarChart<T extends Record<string, string | number>>({
   caption: string
   stacked?: boolean
   height?: number
+  /** What one bar stands for. */
+  unit?: "jam" | "hari" | "minggu"
 }) {
   const [hidden, setHidden] = useState<string[]>([])
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  // The bucket itself, not its position: after a period change the same position is another date.
+  const [selectedKey, setSelectedKey] = useState<string | number | null>(null)
   const activeSeries = useMemo(() => {
     const visible = series.filter((s) => !hidden.includes(s.key))
     return visible.length > 0 ? visible : series
@@ -50,7 +54,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
   }
   const summary = useMemo(() => {
     let total = 0
-    let activeDays = 0
+    let activeBuckets = 0
     let peakVal = 0
     let peakLabel = ""
     const perSeries: Record<string, number> = {}
@@ -63,16 +67,26 @@ export function AdminBarChart<T extends Record<string, string | number>>({
         if (activeSeries.some((a) => a.key === s.key)) daySum += v
       }
       total += daySum
-      if (daySum > 0) activeDays++
+      if (daySum > 0) activeBuckets++
       if (daySum > peakVal) {
         peakVal = daySum
         peakLabel = xLabel(row[xKey] as string | number)
       }
     }
-    return { total, activeDays, peakVal, peakLabel, perSeries }
+    return { total, activeBuckets, peakVal, peakLabel, perSeries }
   }, [data, series, activeSeries, xKey, xLabel])
 
-  const selectedRow = selectedIdx !== null && selectedIdx >= 0 && selectedIdx < data.length ? data[selectedIdx] : null
+  const foundIdx = selectedKey === null ? -1 : data.findIndex((row) => row[xKey] === selectedKey)
+  const selectedIdx = foundIdx < 0 ? null : foundIdx
+  const selectedRow = selectedIdx === null ? null : data[selectedIdx]
+  // The tapped column, from its place on the x axis. Not Recharts' `activeTooltipIndex` (one event behind on touch) and
+  // not the index of a bar (Recharts drops bars of 0 from the list, so later ones shift).
+  const onChartClick = (e: MouseEvent<HTMLDivElement>) => {
+    const axis = e.currentTarget.querySelector(".recharts-xAxis .recharts-cartesian-axis-line")?.getBoundingClientRect()
+    if (!axis || axis.width === 0) return
+    const key = data[Math.floor(((e.clientX - axis.left) / axis.width) * data.length)]?.[xKey]
+    if (key !== undefined) setSelectedKey((cur) => (cur === key ? null : (key as string | number)))
+  }
   const config = Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) satisfies ChartConfig
   // The tooltip's own `label` is the series name; the x value lives on the hovered row (payload[0].payload).
   const tooltipLabel = (payload: ReadonlyArray<{ payload?: Record<string, unknown> }> | undefined) => {
@@ -113,7 +127,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
           <span>Total <strong className="font-semibold text-slate-900">{nf.format(summary.total)}</strong></span>
           <span aria-hidden>·</span>
-          <span>Aktif <strong className="font-semibold text-slate-900">{summary.activeDays}/{data.length}</strong> hari</span>
+          <span>Aktif <strong className="font-semibold text-slate-900">{summary.activeBuckets}/{data.length}</strong> {unit}</span>
           {summary.peakVal > 0 ? (
             <>
               <span aria-hidden>·</span>
@@ -145,7 +159,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
           </span>
           <button
             type="button"
-            onClick={() => setSelectedIdx(null)}
+            onClick={() => setSelectedKey(null)}
             aria-label="Tutup rincian grafik"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-white hover:text-slate-950 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:h-11 max-md:w-11"
           >
@@ -153,17 +167,13 @@ export function AdminBarChart<T extends Record<string, string | number>>({
           </button>
         </div>
       ) : null}
-      <ChartContainer config={config} className="aspect-auto w-full" style={{ height }} role="img" aria-label={caption}>
+      <ChartContainer config={config} className="aspect-auto w-full" style={{ height }} role="img" aria-label={caption} onClick={onChartClick}>
         <BarChart
           data={data}
           margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
-          accessibilityLayer
+          // The table below carries the data; without this the hidden SVG would be an unnamed keyboard stop.
+          accessibilityLayer={false}
           aria-hidden="true"
-          onClick={(state) => {
-            const raw = state?.activeTooltipIndex
-            const idx = typeof raw === "number" ? raw : typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : null
-            if (idx !== null) setSelectedIdx((cur) => (cur === idx ? null : idx))
-          }}
         >
           <CartesianGrid vertical={false} stroke="#e4e4e7" strokeDasharray="3 3" />
           <XAxis dataKey={xKey as string} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} tickMargin={8} minTickGap={16} tickFormatter={xLabel} tick={{ fontSize: 12, fill: "#68686f" }} />
@@ -192,7 +202,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
           ))}
         </BarChart>
       </ChartContainer>
-      <p className="text-xs text-muted-foreground">Arahkan kursor atau ketuk batang untuk melihat rincian per tanggal.</p>
+      <p className="text-xs text-muted-foreground">Arahkan kursor atau ketuk batang untuk melihat rincian per {unit}.</p>
       <div className="sr-only">
       <table>
         <caption>{caption}</caption>

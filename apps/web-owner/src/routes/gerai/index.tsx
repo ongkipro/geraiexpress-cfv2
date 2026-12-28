@@ -190,7 +190,7 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
   const hasFilter = Boolean(debouncedQ || status)
   return (
     <SectionCard icon={StoreIcon} title="Semua gerai" flush>
-      <div className="flex flex-col gap-3 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-xs md:sticky md:top-14 md:z-20 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+      <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
         <div className="relative w-full lg:max-w-xs">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Cari gerai" placeholder="Cari nama atau slug gerai…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />

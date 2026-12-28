@@ -141,3 +141,23 @@ Merged `origin/main` (`46b70d5a`) cleanly into `task-1227-admin-uiux` (`26b599a8
 - **33-combo rendered walker (`390`, `820`, `1440` across Pemilik, Kasir, Super Admin):** `overflowX: 0`, `headerHeight: 56`, `tinyText: 0`, `gradients: 0`, `badRadius: 0`, `svgNoAria: 0`; on `pemilik-beranda-390`: `workBeforeFig: true`, `figAboveBottomBar: true`, `chipsFitWithoutScroll: true` (`chipsScrollDelta: 0`), `chartVisibleDirectly: true`, `estLabelValueSizes: [12, 18]`.
 - **Full 9-spec Playwright E2E (`heavy-run`, `phone-390`, `tablet-768`, `desktop-1280`):** **99 passed, 39 skipped, 0 failed** (4.9m).
 - **Screenshots:** `/tmp/admin-uiux-r3/before/` and `/tmp/admin-uiux-r3/after/`.
+
+## 8. Round 4 — Answers to the Review of 2026-12-28 (merged with `main` `ff16b0b2`)
+
+This round replaces what sections 6 and 7 say about the sticky toolbars, the phone filter sheet and the count pills.
+
+- **Chart selection:** the tapped column comes from its place on the x axis, and the choice is kept as the bucket itself.
+  Recharts' `activeTooltipIndex` is one event behind on touch, and its bar index skips bars of 0. The summary names the
+  real unit (`jam`, `hari`, `minggu`). The chart SVG is no longer a keyboard stop; the hidden table carries the data.
+- **Kasir steps:** `main *` has its `--sticky-offset` scroll margin back, so a step heading lands below the sticky bars.
+- **Kiriman filters:** on phones they unfold in place under `Filter` (DEC-260), each choice applies at once and `Selesai`
+  folds the panel. All active filters are visible chips. `Reset` keeps the search text. The desktop and tablet toolbar,
+  and the one of Direktori Gerai, are not sticky: they covered the focused row.
+- **Perlu dikerjakan:** no sum per column or in the header, because one INV can stand in two queues.
+- **Side panel:** courier, resi, amount and payment state are shown once, at the top.
+- **Tests:** `beranda.spec.ts` (tap and period change), `admin-shell.spec.ts` (step heading, also at 768),
+  `kiriman-peek.spec.ts` (phone filters, toolbar). The chart, step and toolbar tests fail on `38036f48`, the merge
+  before this round.
+
+**Open, owner:** the phone and tablet Beranda without the blue hero and with the queue first reverses DEC-278 §3 and
+DEC-279 §1. It needs a new decision, with visual 10 and 11 updated, before this branch joins `main`.

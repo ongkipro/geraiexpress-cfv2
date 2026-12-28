@@ -87,6 +87,7 @@ export function OwnerDashboard() {
           xLabel={(b) => bucketLabel(period, String(b))}
           caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
           height={phone ? 196 : 240}
+          unit={period.granularity === "hour" ? "jam" : period.granularity === "day" ? "hari" : "minggu"}
         />}
       </ChartCard>
       <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">

@@ -730,7 +730,6 @@ test("DEC-276: phone bottom bar, + sheet, hidden on deep routes", async ({ page 
 // DEC-280: the Kasir progress bar — five steps, the next one marked `step`, a finished step reads "selesai", a tap
 // scrolls to its section; sticky under the topbar on phones, and never wider than the screen.
 test("DEC-280: Kasir progress bar", async ({ page }, info) => {
-  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
   await seeded(page, "e2e-kasir-prog")
   await page.goto(`${APP}/kasir`)
   const bar = page.getByRole("navigation", { name: "Langkah kiriman" })
@@ -741,6 +740,21 @@ test("DEC-280: Kasir progress bar", async ({ page }, info) => {
   await page.getByLabel("Isi paket").fill("Pakaian")
   await expect(steps.nth(2)).toContainText("(selesai)")
   await expect(page.getByRole("heading", { name: "Detail Paket" }).locator("svg")).toHaveCount(1)
+  // The step's heading lands below the sticky topbar and progress bar, not under them (the scroll is smooth).
+  if (info.project.name !== "desktop-1280") {
+    await steps.nth(2).click()
+    const paket = page.getByRole("heading", { name: "Detail Paket" })
+    let last = NaN
+    await expect.poll(async () => {
+      const y = (await paket.boundingBox())!.y
+      const still = y === last
+      last = y
+      return still
+    }).toBe(true)
+    const under = (await bar.boundingBox())!
+    expect(under.y).toBeCloseTo(56, 0)
+    expect(last).toBeGreaterThanOrEqual(under.y + under.height)
+  }
   await steps.nth(3).click()
   await expect(page.getByRole("heading", { name: "Pilihan Ekspedisi" })).toBeInViewport()
   if (isPhone(info)) {

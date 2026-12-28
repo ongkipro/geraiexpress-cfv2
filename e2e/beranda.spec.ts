@@ -116,6 +116,59 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
 })
 
+test("Beranda: ketukan pada grafik membuka batang itu, juga setelah periode diganti", async ({ page, context, request }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  const phone = isPhone(info)
+  await signupOwner(context.request, request)
+  await seedUnpaid(context.request)
+  await page.goto(`${APP}/`)
+  const chart = page.locator("figure").filter({ has: page.getByRole("group", { name: "Tampilkan seri grafik" }) })
+  // The screen-reader table has one row per bar, also for days without a parcel.
+  const days = chart.getByRole("table").locator("tbody tr")
+  await expect(days).toHaveCount(7)
+  const axis = chart.locator(".recharts-xAxis .recharts-cartesian-axis-line")
+  await expect(axis).toHaveCount(1)
+  // Touch without any hover before it: the chart library's own index is one event behind there.
+  const tap = async (i: number) => {
+    await chart.getByRole("img").scrollIntoViewIfNeeded()
+    const [plot, line] = [(await chart.getByRole("img").boundingBox())!, await axis.evaluate((l) => l.getBoundingClientRect().toJSON() as { x: number; width: number })]
+    const [x, y] = [line.x + (line.width * (i + 0.5)) / 7, plot.y + plot.height / 2]
+    if (phone) await page.touchscreen.tap(x, y)
+    else await page.mouse.click(x, y)
+  }
+  const read = chart.locator("[data-chart-selected]")
+  await tap(6)
+  await expect(read).toContainText("Total 1")
+  const today = await read.locator("strong").first().innerText()
+  await tap(2)
+  await expect(read).toContainText("Total 0")
+  await expect(read.locator("strong").first()).not.toHaveText(today)
+  await tap(6)
+  await expect(read.locator("strong").first()).toHaveText(today)
+  await expect(chart).toContainText("Aktif 1/7 hari")
+  await expect(chart.locator("svg[tabindex='0']")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("grafik.png") })
+
+  // The choice is that date, not the seventh bar: 30 days still shows it, `Hari ini` (hours) has no such bar.
+  const choose = async (name: RegExp) => {
+    if (phone) {
+      await page.getByRole("combobox", { name: /^Periode:/ }).click()
+      await page.getByRole("option", { name }).click()
+    } else {
+      await page.getByRole("button", { name: /^Periode:/ }).click()
+      // The preset list comes before the calendar, which has a day named "Hari ini" too.
+      await page.getByRole("button", { name }).first().click()
+    }
+  }
+  await choose(/^30 hari terakhir/)
+  await expect(days).toHaveCount(30)
+  await expect(read).toContainText("Total 1")
+  await expect(read.locator("strong").first()).toHaveText(today)
+  await choose(/^Hari ini/)
+  await expect(chart).toContainText("Aktif 1/24 jam")
+  await expect(read).toHaveCount(0)
+})
+
 test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi menyebut jumlah terkirim", async ({ page, context, request }, info) => {
   test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
   const phone = isPhone(info)

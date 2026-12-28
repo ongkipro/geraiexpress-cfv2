@@ -20,28 +20,12 @@ export function PaymentBadge({ payment, method }: { payment: string; method: str
 export function WorkCard({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
   const total = open.reduce((a, g) => a + g.items.length, 0)
-  const counts = open.map((g) => ({ title: g.title, tone: g.tone, n: g.items.reduce((a, x) => a + x.n, 0) }))
   return (
     <SectionCard
       id="kerja"
       icon={ListChecksIcon}
       title="Perlu dikerjakan"
       description={total ? `${nf.format(total)} antrean terbuka · urut dari yang mendesak` : undefined}
-      action={
-        total > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5" aria-hidden="true">
-            {counts.filter((c) => c.n > 0).map((c) => (
-              <span
-                key={c.title}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${GROUP_TILE[c.tone]}`}
-              >
-                <span className={`size-1.5 rounded-full ${GROUP_DOT[c.tone]}`} />
-                {nf.format(c.n)} {c.title === "Menunggu orang lain" ? "menunggu" : c.title.toLowerCase()}
-              </span>
-            ))}
-          </div>
-        ) : undefined
-      }
     >
       {total === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-safe/20 bg-safe-bg/60 px-4 py-3.5">
@@ -53,23 +37,18 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
       ) : (
         <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
           {open.map((g, i) => {
-            const groupTotal = g.items.reduce((a, x) => a + x.n, 0)
-            const urgentActive = g.tone === "danger" && groupTotal > 0
+            // No sum per column: one INV can stand in two queues (unpaid and ready for pickup).
+            const urgentActive = g.tone === "danger" && g.items.length > 0
             return (
               <section
                 key={g.title}
                 aria-labelledby={`kerja-${i}`}
                 className={`flex flex-col gap-2 rounded-xl border p-3 ${urgentActive ? "border-danger/25 bg-danger-bg/35" : "border-slate-200/80 bg-slate-50/50"}`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 id={`kerja-${i}`} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
-                    <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${GROUP_TILE[g.tone]}`}><g.icon className="size-4" /></span>
-                    <span className="truncate">{g.title}</span>
-                  </h3>
-                  {groupTotal > 0 ? (
-                    <span aria-hidden className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${GROUP_TILE[g.tone]}`}>{nf.format(groupTotal)}</span>
-                  ) : null}
-                </div>
+                <h3 id={`kerja-${i}`} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
+                  <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${GROUP_TILE[g.tone]}`}><g.icon className="size-4" /></span>
+                  <span className="truncate">{g.title}</span>
+                </h3>
                 {g.items.length === 0 ? (
                   <p className="flex min-h-11 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-white/70 px-3 text-sm text-muted-foreground md:min-h-10">Tidak ada</p>
                 ) : (
@@ -289,7 +268,7 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
   const [pick, setPick] = useState<number | null>(null)
   const sel = pick ?? firstOpen
   const total = open.reduce((a, g) => a + g.items.length, 0)
-  const urgentCount = open[0]?.tone === "danger" ? open[0].items.reduce((a, it) => a + it.n, 0) : 0
+  const urgent = open[0]?.tone === "danger" && open[0].items.length > 0
   const g = open[sel]!
   return (
     <section aria-labelledby="kerja-m" className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
@@ -301,9 +280,9 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
         {total > 0 ? (
           <span
             aria-hidden
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${urgentCount > 0 ? "bg-danger-bg text-danger" : "bg-brand-tint text-primary"}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${urgent ? "bg-danger-bg text-danger" : "bg-brand-tint text-primary"}`}
           >
-            {urgentCount > 0 ? `${nf.format(urgentCount)} mendesak` : `${nf.format(total)} antrean`}
+            {nf.format(total)} antrean
           </span>
         ) : null}
       </div>
