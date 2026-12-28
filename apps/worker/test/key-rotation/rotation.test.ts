@@ -174,12 +174,11 @@ describe("rotation fence (ADR-0004 §5)", () => {
     await expect.poll(alerts, { timeout: 5000 }).toBe(1)
     // If that D1 write was lost, the heal levels it without asking Mengantar and never calls the gerai BYOK.
     await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', last_error_code = NULL WHERE tenant_id = ?").bind(t.tenantId).run()
-    // Counted for this seller only: a timer of another test's gerai may read its own key meanwhile.
-    const read = vi.spyOn(PartnerClient.prototype, "apiKey")
     expect(await healRejectedKey(env, t.tenantId, Date.now() + 31 * 60_000)).toEqual({ state: "restricted", code: "SEE_TENANT" })
     expect(await alerts()).toBe(2)
-    expect(read.mock.calls.filter(([seller]) => seller === t.sellerId)).toEqual([])
-    read.mockRestore()
+    // Asking Mengantar first takes a slot of the heal window, so no slot means it was not asked. Not a spy on `apiKey`:
+    // the object's own alarm can fire beside the forced one and still be reading this seller's key (red once on CI).
+    expect((await env.DB.prepare("SELECT key FROM auth_throttle WHERE key IN (?1, ?2)").bind(`key-heal-gap:${t.tenantId}`, `key-heal:${t.tenantId}`).all()).results).toEqual([])
     expect(await ob()).toEqual({ onboarding_state: "provider_restricted", last_error_code: "SEE_TENANT" })
   })
 
