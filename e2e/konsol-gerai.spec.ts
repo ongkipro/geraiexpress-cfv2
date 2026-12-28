@@ -382,7 +382,7 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   await expect(pages.getByText("Menampilkan 21–40 dari 45 gerai · Halaman 2 dari 3")).toBeVisible()
   expect(asked.at(-1)).toMatch(/page=2&.*status=dibatasi.*sort=volume/)
   await page.screenshot({ path: info.outputPath("direktori-halaman.png"), fullPage: true })
-  await page.getByRole("link", { name: "Gerai Contoh A" }).filter({ visible: true }).click()
+  await page.getByRole("link", { name: "Gerai Contoh A", exact: true }).filter({ visible: true }).click()
   await expect(page).toHaveURL(/\/gerai\/contoh-a/)
   await page.goBack()
   await expect(page).toHaveURL(/halaman=2/)
