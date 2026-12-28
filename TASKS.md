@@ -218,6 +218,9 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — BUILT 2026-12-28:** branch `task-1227-admin-uiux`;
+  the review of 2026-12-28 found three P1 and five P2, all answered
+  (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). Done when: CI green with WebKit, staging probes pass.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.

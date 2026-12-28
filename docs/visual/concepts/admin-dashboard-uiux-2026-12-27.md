@@ -159,5 +159,4 @@ This round replaces what sections 6 and 7 say about the sticky toolbars, the pho
   `kiriman-peek.spec.ts` (phone filters, toolbar). The chart, step and toolbar tests fail on `38036f48`, the merge
   before this round.
 
-**Open, owner:** the phone and tablet Beranda without the blue hero and with the queue first reverses DEC-278 §3 and
-DEC-279 §1. It needs a new decision, with visual 10 and 11 updated, before this branch joins `main`.
+**Owner:** accepted on 2026-12-28 as DEC-340; visual 10 and 11 follow it.

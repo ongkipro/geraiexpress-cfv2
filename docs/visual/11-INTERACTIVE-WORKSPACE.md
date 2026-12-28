@@ -106,8 +106,7 @@ Beranda                                                Hari ini · WIB · Diperb
   one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
   stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
 - Figures: one row, not tiles. Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
-- Phone: the three columns stack in that order, each row 44 px; figures wrap 2 per line; the chart sits behind
-  `Tampilkan grafik`.
+- Phone: the three columns stack in that order, each row 44 px; the phone and tablet layout is in §8.
 - Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, perlu tindakan, claims to file, failed delivery, tiket) and the 3 day figures.
 
 ## 4. Lists (Kiriman first, then Tiket, Kontak, Keuangan)
@@ -173,33 +172,27 @@ colour the work, Mekari/Stripe/Shopify keep one brand action colour).
 
 Every pair meets 4.5:1 for text (3:1 for icons); status is never colour alone.
 
-## 8. Mobile web-app dashboard (< 768 px)
-
-Phones get their own composition, not the desktop stacked (Talenta Mobile, MyPertamina, banking apps):
+## 8. Beranda below 1024 px (DEC-340, replaces the blue hero of DEC-278 §3 and DEC-279 §1)
 
 ```
 ┌──────────────────────────────────────┐
-│▓▓ Brand-blue hero ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│  gradient #2E47BA → #24399A, white text
-│ Halo, Bu Lihat · Gerai Lihat          │
-│ Kiriman hari ini          12 paket    │
-│ Dibayar Rp 3.450.000 · Belum Rp 420rb │  (Kasir: counts only)
-│ [7 hari terakhir ▾]   Diperbarui 14.05│
-└──────────────────────────────────────┘
- ┌────┐ ┌────┐ ┌────┐ ┌────┐
- │ 📦 │ │ ▤▤ │ │ 🧮 │ │ 🔍 │   shortcut grid, 4 per row, blue-tint tiles, 44 px+
- │Satu│ │Mass│ │Ongk│ │Resi│   Kiriman Satuan · Paket Massal · Cek Ongkir · Cek Resi
- └────┘ └────┘ └────┘ └────┘   Buat Tiket · Pindai QR · Kontak · Keuangan (owner)
- Perlu dikerjakan
- [● Mendesak 2] [● Hari ini 3] [● Menunggu 1]   segmented chips, one list below
- ┌──────────────────────────────────────┐
- │ ● INV belum dibayar              5 › │  64 px tappable rows, coloured count
- │ ● Siap dijemput kurir           12 › │
- └──────────────────────────────────────┘
- Ringkasan ◂ swipe ▸  [Kiriman][Belum dibayar][Laba Kas]…  snap cards, 150 px wide
- Kiriman terakhir  (cards, status chips)            Semua ›
- ═ bottom bar: Beranda · Kiriman · ( + ) · Tiket · Menu ═
+│ Halo, Bu Lihat · Diperbarui 14.05    │
+│ Beranda                              │
+│ [7 hari terakhir ▾]                  │  (Kasir: three counts, no money)
+│ ┌ Perlu dikerjakan ───── 4 antrean ┐ │
+│ │ [● Mendesak 3][Hari ini 2][Menu…]│ │  chips switch one list in place
+│ │ ⚠ Klaim belum diajukan  1 [Buka›]│ │  56 px tappable rows
+│ └──────────────────────────────────┘ │
+│ Ringkasan periode                    │
+│ ┌ Kiriman ───────┬ Tercatat dibayar ┐│
+│ └────────────────┴──────────────────┘│
+│ [Belum dibayar][Saldo aman][Estim…]▸ │  swipeable rail
+│ [Kiriman Satuan][Paket Massal][Cek…]▸│  shortcuts, one row, 44 px
+│ Grafik pengiriman · Kiriman terakhir │
+└ Beranda · Kiriman · ( + ) · Tiket · Menu
 ```
 
-- One overlay layer at most (DEC-260): the chips switch the list in place; the period filter keeps its sheet.
-- The chart stays behind `Tampilkan grafik`.
-- The hero never shows money to a Kasir (server projection unchanged).
+- One overlay layer at most (DEC-260): the chips switch the list in place.
+- The chart is drawn directly; a tap opens the figures of that hour, day or week under the legend.
+- Tablets (768–1023 px) use the desktop page header, without shortcuts; the three queues are stacked.
+- A Kasir never sees money here (server projection unchanged).
