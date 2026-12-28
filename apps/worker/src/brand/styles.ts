@@ -559,11 +559,14 @@ html:not(.js) .gtools,html:not(.js) .gfab,html:not(.js) .glight{display:none!imp
 @media(min-width:960px){.h-wt button{min-height:36px}}
 .e-meta{margin:0 0 6px;font-size:.8125rem;font-weight:600;color:var(--slate);font-variant-numeric:tabular-nums}
 #h-list li{display:block;padding:2px 0;border-bottom:var(--hairline)}#h-list li:last-child{border-bottom:0}
-#h-list .h-rate{width:100%;display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:58px;padding:8px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;white-space:normal;transition:background-color .15s,box-shadow .15s}
+#h-list .h-rate{width:100%;display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:58px;padding:8px 6px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;white-space:normal;transition:background-color .15s,box-shadow .15s}
+#h-list .clogo{width:64px;height:34px;padding:4px}#h-list .clogo img{max-width:54px;max-height:22px}
+#h-list .rate-meta{gap:3px 6px}
 #h-list .h-rate.h-rate-s{cursor:default}
 #h-list button.h-rate:hover{background:var(--tile);color:var(--ink)}
 #h-list button.h-rate:active{background:#e2e8f0;color:var(--ink)}
 #h-list button.h-rate[aria-pressed=true],#h-list button.h-rate[aria-pressed=true]:hover{background:var(--tint);color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(11,79,227,.5)}
+#h-list button.h-rate[aria-pressed=true] .chip.on{background:#fff;box-shadow:inset 0 0 0 1px rgba(11,79,227,.18)}
 #h-list .h-rate .num{color:var(--ink);font-size:.9375rem}
 .h-pick-tag{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;background:var(--action);color:#fff;font-size:.75rem;font-weight:700;line-height:1.4;white-space:nowrap}
 .e-pick{margin-top:10px;padding:12px;border-radius:12px;background:var(--tile);display:grid;gap:6px}
@@ -574,6 +577,6 @@ html:not(.js) .gtools,html:not(.js) .gfab,html:not(.js) .glight{display:none!imp
 .rates-pop{animation:e-pop .2s var(--ease)}@keyframes e-pop{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
 html:not(.js) .h-wt{display:none}
 html:not(.js) .e-pick{display:none}
-@media(max-width:420px){#h-list .h-rate{grid-template-columns:56px minmax(0,1fr) auto;gap:8px;padding:8px 4px}#h-list .rate-name{white-space:normal;line-height:1.25}}
+@media(max-width:420px){#h-list .h-rate{grid-template-columns:56px minmax(0,1fr) auto;gap:8px;padding:8px 4px}#h-list .clogo{width:56px;height:32px;padding:4px}#h-list .clogo img{max-width:48px;max-height:20px}#h-list .rate-name{white-space:normal;line-height:1.25}}
 @media(prefers-reduced-motion:reduce){.rates-pop{animation:none!important}}
 `

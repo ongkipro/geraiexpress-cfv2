@@ -310,10 +310,10 @@ html:not(.js) .hd-act{display:none}
 .h-days{position:relative;z-index:1;background:var(--ground);transition:background-color .7s ease}
 .h-days .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:10px;padding-bottom:14px}
 .hd{display:contents}
-.hd>button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 4px;border:1px solid var(--dock-bd);border-radius:12px;background:var(--dock-bg);color:var(--dock-tx);font:inherit;font-size:.9rem;cursor:pointer;transition:background-color .18s,color .18s,box-shadow .18s,border-color .18s}
+.hd>button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:0 2px;border:1px solid var(--dock-bd);border-radius:12px;background:var(--dock-bg);color:var(--dock-tx);font:inherit;font-size:.8125rem;cursor:pointer;transition:background-color .18s,color .18s,box-shadow .18s,border-color .18s;min-width:0}
 .hd>button svg{flex-shrink:0;opacity:.8}.hd>button b{font-weight:700}.hd>button span,.hd-tick{display:none}
 .hd>button:hover{background:var(--dock-hv)}.hd>button[aria-pressed=true]{background:#fff;border-color:#fff;color:var(--action);box-shadow:0 8px 18px -10px rgba(1,38,118,.32)}.hd>button[aria-pressed=true] svg{opacity:1}
-.hd>button[data-done="1"] .hd-tick{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:999px;background:#15803d;color:#fff;font-style:normal;font-size:.6875rem;font-weight:800;margin-left:2px;flex-shrink:0}
+.hd>button[data-done="1"] .hd-tick{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:999px;background:#15803d;color:#fff;font-style:normal;font-size:.625rem;font-weight:800;flex-shrink:0}
 .hd-body{order:1;grid-column:1/-1;display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.95);color:#1e293b;box-shadow:0 10px 24px -16px rgba(1,38,118,.3)}
 .hd>button[aria-pressed=true]+.hd-body{display:flex}
 .hd-body p{margin:0;font-size:.9rem;line-height:1.42}
@@ -322,8 +322,8 @@ html:not(.js) .hd-act{display:none}
 .ha-btn,.ha-go{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 12px;border-radius:10px;font:650 .875rem/1.1 inherit;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s}
 .ha-btn{border:1px solid #94a3b8;background:#fff;color:#0f172a}.ha-btn:hover{border-color:var(--action);color:var(--action);background:var(--tint)}
 .ha-btn.ha-pri,.ha-btn[aria-pressed=true]{border-color:var(--action);background:var(--action);color:#fff}.ha-btn.ha-pri:hover,.ha-btn[aria-pressed=true]:hover{background:var(--action-h)}
-.ha-go{border:0;background:var(--tint);color:var(--action)}.ha-go:hover{background:#dbeafe}
-.ha-st{font-size:.875rem;font-weight:650;color:#334155;line-height:1.35}.ha-st.ok{color:#15803d}.ha-st.err{color:#b91c1c}.ha-st.warn{color:#9a5b00}.ha-st:empty{display:none}
+.ha-go{border:0;background:var(--tint);color:var(--action);margin-left:auto}.ha-go:hover{background:#dbeafe}
+.ha-st{order:3;flex-basis:100%;font-size:.875rem;font-weight:650;color:#334155;line-height:1.35}.ha-st.ok{color:#15803d}.ha-st.err{color:#b91c1c}.ha-st.warn{color:#9a5b00}.ha-st:empty{display:none}
 html:not(.js) .h-days .wrap{grid-template-columns:1fr}
 html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;order:0}
 @media(min-width:560px) and (max-width:959px){.h-field{grid-template-columns:minmax(0,1fr) auto}}
@@ -341,9 +341,11 @@ html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;orde
 .h-presets{margin-top:8px;padding-top:8px;font-size:.8125rem;gap:4px 8px}.h-presets button{min-height:32px;padding:0 11px;font-size:.8125rem}
 .h-days .wrap{gap:8px 10px;padding-top:4px;padding-bottom:18px}
 .hd>button{justify-content:flex-start;gap:8px;min-height:48px;padding:0 14px;border-radius:14px;font-size:.9375rem}
+.hd>button[data-done="1"] .hd-tick{width:16px;height:16px;font-size:.6875rem;margin-left:2px}
 .hd>button span{display:inline;font-weight:600;font-size:.875rem;opacity:.85}.hd>button[aria-pressed=true] span{color:#334155;opacity:1}
 .hd-body{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:11px 16px}
 .ha-btn,.ha-go{min-height:36px;padding:0 12px;font-size:.8125rem}
+.ha-st{order:0;flex-basis:auto}
 .ha-go{margin-left:auto}
 html:not(.js) .h-days .wrap{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
