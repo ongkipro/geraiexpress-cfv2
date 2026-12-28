@@ -1,6 +1,6 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
 State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `bd35a53b` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2 and the framed sheet of Masuk, DEC-339), Worker `a75584f8-2bdf-4e48-b72d-816969fa2998`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
@@ -10,7 +10,7 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
-- **Next wave:** local branch `task-1227-recheck-r3`, not on `origin`. It continues `next-1226` (TASK-825 to TASK-828,
+- **Next wave:** branch `task-1227-recheck-r3`, on `origin` since 2026-12-28 at `57d230f7`. It continues `next-1226` (TASK-825 to TASK-828,
   TASK-835) and adds TASK-836 and TASK-837 (Mengantar dispatch, the owner's release of an unknown INV); built, reviewed,
   `main` merged into it. It joins `main` after this release. `TASKS.md` › `Agent-ready`.
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
