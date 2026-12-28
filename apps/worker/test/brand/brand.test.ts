@@ -437,6 +437,22 @@ describe("brand site DEC-247", () => {
     expect(css).toContain("[data-home] main .readout .incl{margin-top:14px;gap:6px;font-size:.9rem}")
   })
 
+  it("homepage interactive parcel flow and selectable estimate: controls, SSR fallback rows, live regions, no-JS rules", async () => {
+    const h = await html("/")
+    for (const id of ['id="h-open-btn"', 'data-h-k="lion"', 'data-h-k="jne"', 'data-h-k="sicepat"', 'id="h-scan-ok"', 'id="h-scan-bad"', 'id="h-match-ok"', 'id="h-match-miss"', 'id="h-live"', 'id="e-host"', 'id="h-wt"', 'id="h-qmeta"', 'id="h-picked"', 'id="e-live"']) {
+      expect(h, id).toContain(id)
+    }
+    expect(h).toContain('data-open="1"')
+    expect(h).not.toContain('<ul class="rates rates-logo" id="h-list" aria-live="polite">')
+    const estList = h.slice(h.indexOf('<ul class="rates rates-logo" id="h-list">'), h.indexOf("</ul>", h.indexOf('id="h-list"')))
+    expect(estList.match(/<li>/g)).toHaveLength(4)
+    for (const name of ["Lion Parcel · REGPACK", "J&amp;T Express · EZ", "SiCepat · REG", "JNE · REG"]) expect(estList, name).toContain(name)
+    const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!
+    for (const rule of ["html:not(.js) .hd-act{display:none}", "html:not(.js) .h-wt{display:none}", "html:not(.js) .e-pick{display:none}"]) {
+      expect(css, rule).toContain(rule)
+    }
+  })
+
   it("DEC-328 /tentang-kami, complaints and structured data: who holds the money, the ministry line, a zero-price offer", async () => {
     const t = await html("/tentang-kami")
     expect(t).toContain("Tidak menyimpan uang pelanggan maupun saldo gerai; hanya mencatat dan mencocokkan")
