@@ -24,6 +24,37 @@ async function makeUser(email: string, password = "admin-kuat-123") {
   return id
 }
 
+/**
+ * Two re-adds of one disabled admin at the same moment, in a fixed order: the losing request has passed the "already
+ * active?" read and is about to write when the winning one runs whole, then `between`, then the losing batch.
+ * All of it runs inside the losing request. Two requests that wait for each other's promise can hang the runtime for
+ * good: a promise settled by another request does not reliably resume the one that waits (seen 2026-12-27).
+ */
+async function racingReAdd<T>(email: string, winner: string, loser: string, between: () => Promise<T>) {
+  const add = (cookie: string) => post("/admins", { email, reason: "bekerja kembali" }, cookie)
+  let enrolling = false
+  let won: { answer: Response; after: T } | null = null
+  const prepare = env.DB.prepare.bind(env.DB)
+  const batch = env.DB.batch.bind(env.DB)
+  const restore = () => spies.forEach((x) => x.mockRestore())
+  const spies = [
+    vi.spyOn(env.DB, "prepare").mockImplementation((q: string) => {
+      if (q.includes("INSERT INTO super_admins")) enrolling = true
+      return prepare(q)
+    }),
+    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+      if (enrolling) {
+        restore()
+        won = { answer: await add(winner), after: await between() }
+      }
+      return batch(statements) as never
+    }),
+  ]
+  const lost = await add(loser).finally(restore)
+  if (!won) throw new Error("the losing request never reached its batch")
+  return { ...(won as { answer: Response; after: T }), lost }
+}
+
 /** Logs in on owner., enrols TOTP and returns an aal2 cookie plus the secret. */
 async function adminSession(email: string) {
   const login = await post("/auth/login", { email, password: "admin-kuat-123", turnstileToken: "ok" })
@@ -212,31 +243,9 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     const a = await adminSession("e1@contoh.test")
     const b = await adminSession("e2@contoh.test")
     await env.DB.prepare("UPDATE super_admins SET status = 'disabled', totp_secret_encrypted = 'lama', totp_state = 'active', totp_last_step = 7 WHERE user_id = ?").bind(ids[2]).run()
-    // Both requests pass the "already active?" read before either writes: each enrol batch waits for the other to arrive.
-    let prepared = false
-    let arrived = 0
-    let both = () => {}
-    const together = new Promise<void>((done) => (both = done))
-    const prepare = env.DB.prepare.bind(env.DB)
-    const batch = env.DB.batch.bind(env.DB)
-    const spies = [
-      vi.spyOn(env.DB, "prepare").mockImplementation((q: string) => {
-        if (q.includes("INSERT INTO super_admins")) prepared = true
-        return prepare(q)
-      }),
-      vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
-        if (prepared) {
-          prepared = false
-          if (++arrived === 2) both()
-          await together
-        }
-        return batch(statements) as never
-      }),
-    ]
-    const answers = await Promise.all([post("/admins", { email: "e3@contoh.test", reason: "bekerja kembali" }, a.cookie), post("/admins", { email: "e3@contoh.test", reason: "bekerja kembali" }, b.cookie)]).finally(() => spies.forEach((x) => x.mockRestore()))
-    expect(arrived).toBe(2)
-    expect(answers.map((r) => r.status).sort()).toEqual([201, 409])
-    expect(((await answers.find((r) => r.status === 409)!.json()) as { error: { code: string } }).error.code).toBe("ADMIN_EXISTS")
+    const race = await racingReAdd("e3@contoh.test", a.cookie, b.cookie, async () => {})
+    expect([race.answer.status, race.lost.status]).toEqual([201, 409])
+    expect(((await race.lost.json()) as { error: { code: string } }).error.code).toBe("ADMIN_EXISTS")
     const enrols = await env.DB.prepare("SELECT actor_id FROM audit_logs WHERE action = 'super_admin.enrol' AND target_id = ?").bind(ids[2]).all<{ actor_id: string }>()
     expect(enrols.results).toHaveLength(1)
     // The audit row and `enrolled_by` name the admin whose request won.
@@ -250,43 +259,10 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     const a = await adminSession("f1@contoh.test")
     const b = await adminSession("f2@contoh.test")
     await env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(ids[2]).run()
-    // Both requests pass the "already active?" read; the first batch then runs alone and the second waits for `release`.
-    let prepared = false
-    let arrived = 0
-    let both = () => {}
-    let won = () => {}
-    let release = () => {}
-    const together = new Promise<void>((done) => (both = done))
-    const winnerDone = new Promise<void>((done) => (won = done))
-    const released = new Promise<void>((done) => (release = done))
-    const prepare = env.DB.prepare.bind(env.DB)
-    const batch = env.DB.batch.bind(env.DB)
-    const spies = [
-      vi.spyOn(env.DB, "prepare").mockImplementation((q: string) => {
-        if (q.includes("INSERT INTO super_admins")) prepared = true
-        return prepare(q)
-      }),
-      vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
-        if (!prepared) return batch(statements) as never
-        prepared = false
-        if (++arrived === 1) {
-          await together
-          return (batch(statements) as Promise<never>).finally(won)
-        }
-        both()
-        await released
-        return batch(statements) as never
-      }),
-    ]
-    const adds = Promise.all([post("/admins", { email: "f3@contoh.test", reason: "bekerja kembali" }, a.cookie), post("/admins", { email: "f3@contoh.test", reason: "bekerja kembali" }, b.cookie)]).finally(() => spies.forEach((x) => x.mockRestore()))
-    await winnerDone
     // The re-added admin signs in between the two batches and has not enrolled a TOTP yet.
-    const login = await post("/auth/login", { email: "f3@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }).finally(release)
-    const answers = await adds
-    expect(login.status).toBe(200)
-    const fresh = cookieOf(login)
-    expect(arrived).toBe(2)
-    expect(answers.map((r) => r.status).sort()).toEqual([201, 409])
+    const race = await racingReAdd("f3@contoh.test", a.cookie, b.cookie, () => post("/auth/login", { email: "f3@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
+    expect([race.answer.status, race.lost.status, race.after.status]).toEqual([201, 409, 200])
+    const fresh = cookieOf(race.after)
     expect((await post("/auth/totp/enrol", {}, fresh)).status).toBe(200)
   })
 
