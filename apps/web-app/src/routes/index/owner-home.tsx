@@ -9,7 +9,7 @@ import { LinkButton } from "../../components/admin/link-button"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge } from "../../components/admin/page"
 import { readTime } from "../../components/balance-advice"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
-import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
+import { useIsMobile } from "../../hooks/use-mobile"
 import { courierLabel, statusLabel } from "../../lib/status"
 import { pct } from "../../lib/trend"
 import { wibClock } from "../../lib/utils"
@@ -26,7 +26,6 @@ export function OwnerDashboard() {
   const period = useMemo(() => periodFromParams(search, mountedAt), [search, mountedAt])
   const { data, error, loading, load, loadedAt } = useDashboard(paramsOf(period))
   const phone = useIsMobile()
-  const tablet = useIsTablet()
   const w = useWorkspace()
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
@@ -35,20 +34,18 @@ export function OwnerDashboard() {
       <PeriodFilter value={period} onChange={setPeriod} />
     </PageHeader>
   )
-  // Phones and tablets: the hero (with the period control) is the first child in the loading and the loaded tree alike,
+  // Phones: the compact header (with the period control) is the first child in the loading and the loaded tree alike,
   // so React keeps the same PeriodFilter instance — an open period list is not torn down when the data arrives.
-  const hero = (stats?: Array<{ label: string; value: string }>) => (
+  const hero = () => (
     <MobileHero
       greeting={`Halo, ${w.user.name}`}
       tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
-      stats={stats ?? [{ label: "Kiriman", value: "…" }, { label: "Dibayar", value: "…" }, { label: "Belum dibayar", value: "…" }]}
       footer={<PeriodFilter value={period} onChange={setPeriod} />}
     />
   )
   if (error) return <div>{header}<ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "owner") {
-    if (phone) return <div className="flex flex-col gap-5">{hero()}<Shortcuts items={OWNER_SHORTCUTS} /><LoadingState label="Memuat beranda" rows={4} /></div>
-    if (tablet) return <div className="flex flex-col gap-4 md:gap-5"><>{hero()}<Shortcuts items={OWNER_SHORTCUTS} /></><LoadingState label="Memuat beranda" rows={4} /></div>
+    if (phone) return <div className="flex flex-col gap-4">{hero()}<LoadingState label="Memuat beranda" rows={4} /></div>
     return <div>{header}<LoadingState label="Memuat beranda" rows={4} /></div>
   }
   const d = data.data
@@ -56,11 +53,6 @@ export function OwnerDashboard() {
   // Same wording as Keuangan: a sum that is not known yet is never shown as Rp0.
   const estLaba = k.estimated_margin_idr === null ? "—" : short(k.estimated_margin_idr)
   const labaKas = k.cash_profit_idr === null ? "Menunggu" : short(k.cash_profit_idr)
-  const heroStats = [
-    { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
-    { label: "Dibayar", value: short(k.paidIdr) },
-    { label: "Belum dibayar", value: short(k.unpaidIdr) },
-  ]
   // Until the first resi an empty queue is not shown ("Semua beres" would mislead); the checklist takes its place. While
   // a Mengantar setup callout is up (shell), that callout is the one next step and the checklist waits.
   const first = w.hints.mengantarSetup ? null : data.firstShipment
@@ -94,6 +86,8 @@ export function OwnerDashboard() {
           ]}
           xLabel={(b) => bucketLabel(period, String(b))}
           caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
+          height={phone ? 196 : 240}
+          unit={period.granularity === "hour" ? "jam" : period.granularity === "day" ? "hari" : "minggu"}
         />}
       </ChartCard>
       <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
@@ -208,47 +202,61 @@ export function OwnerDashboard() {
     </>
   )
   if (phone) {
+    const mobilePaidFooter = [
+      k.paidByMethod.tunai ? "Tunai" : "",
+      k.paidByMethod.qris ? "QRIS" : "",
+      k.paidByMethod.transfer ? "Transfer" : "",
+      k.paidByMethod.deposit ? "Deposit" : "",
+    ].filter(Boolean).join(" / ") || "Belum ada pembayaran"
     return (
-      <div className={`flex flex-col gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
-        {hero(heroStats)}
-        <Shortcuts items={OWNER_SHORTCUTS} />
+      <div className={`flex flex-col gap-4 ${loading ? "opacity-75 transition-opacity" : ""}`}>
+        {hero()}
         {showWork ? <MobileWork groups={work} /> : null}
         {first ? <FirstShipmentCard data={first} /> : null}
-        <FigureRail label="Ringkasan periode" items={[
-          { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: inPeriod("/kiriman?terbit=1") },
-          { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined, warn: k.unpaidCount > 0 },
-          { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan" },
-          { icon: ChartColumnIcon, label: "Estimasi Laba", value: estLaba, to: inPeriod("/keuangan?tab=laba") },
-          { icon: CircleCheckIcon, label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba") },
-        ]} />
+        <FigureRail
+          label="Ringkasan periode"
+          primary={[
+            { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, trend: shipTrend === null ? null : { value: shipTrend, label: vs }, footer: `Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`, to: inPeriod("/kiriman?terbit=1") },
+            { icon: BanknoteIcon, label: "Tercatat dibayar", value: short(k.paidIdr), trend: paidTrend === null ? null : { value: paidTrend, label: vs }, footer: mobilePaidFooter, to: inPeriod("/keuangan?tab=aktivitas") },
+          ]}
+          items={[
+            { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined, warn: k.unpaidCount > 0 },
+            { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan", unavailable: k.balance.safe_balance_idr === null },
+            { icon: ChartColumnIcon, label: "Estimasi Laba", value: estLaba, to: inPeriod("/keuangan?tab=laba") },
+            { icon: CircleCheckIcon, label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba"), unavailable: k.cash_profit_idr === null },
+          ]}
+        />
+        <Shortcuts items={OWNER_SHORTCUTS} />
         {rest}
       </div>
     )
   }
   return (
     <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
-      {tablet ? (
-        <>
-          {hero(heroStats)}
-          <Shortcuts items={OWNER_SHORTCUTS} />
-        </>
-      ) : header}
+      {header}
       {showWork ? <WorkCard groups={work} /> : null}
       {first ? <FirstShipmentCard data={first} /> : null}
       {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
           separate figures, never summed. */}
-      <Figures label="Ringkasan periode">
-        <Figure icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to={inPeriod("/kiriman?terbit=1")} />
-        <Figure icon={BanknoteIcon} label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to={inPeriod("/keuangan?tab=aktivitas")} />
+      <Figures
+        label="Ringkasan periode"
+        primary={
+          <>
+            <Figure tier="primary" icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to={inPeriod("/kiriman?terbit=1")} />
+            <Figure tier="primary" icon={BanknoteIcon} label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to={inPeriod("/keuangan?tab=aktivitas")} />
+          </>
+        }
+      >
         <Figure icon={ReceiptIcon} label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined} warn={k.unpaidCount > 0} />
         <Figure
           icon={WalletIcon} label="Saldo Mengantar aman"
           value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
+          unavailable={k.balance.safe_balance_idr === null}
           footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}${k.balance.syncedAt ? ` · dicek ${readTime(k.balance.syncedAt)}` : ""}`}
           to="/keuangan"
         />
         <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={estLaba} footer="Selisih tarif saat resi terbit" to={inPeriod("/keuangan?tab=laba")} />
-        <Figure icon={CircleCheckIcon} label="Laba Kas" value={labaKas} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
+        <Figure icon={CircleCheckIcon} label="Laba Kas" value={labaKas} unavailable={k.cash_profit_idr === null} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
       </Figures>
       {rest}
     </div>

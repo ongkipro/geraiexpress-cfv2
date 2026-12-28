@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
+import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, ChevronRightIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert"
 import { Badge } from "../ui/badge"
@@ -23,13 +23,13 @@ import { Switch } from "../ui/switch"
  */
 export function PageHeader({ title, description, children, inlineActions, className }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string }) {
   return (
-    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-3 [.flex-col>&]:mb-0", className)}>
-      <div className="flex min-w-0 flex-col gap-1">
+    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 [.flex-col>&]:mb-0", inlineActions && "max-md:items-center", className)}>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
-        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="max-w-[65ch] text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {/* Phones: full-row actions by default (e.g. PeriodFilter); `inlineActions` keeps compact buttons beside `h1`. */}
-      {children ? <div className={cn("flex flex-wrap items-center gap-2", !inlineActions && "max-md:w-full")}>{children}</div> : null}
+      {children ? <div className={cn("flex shrink-0 flex-wrap items-center gap-2", !inlineActions && "max-md:w-full")}>{children}</div> : null}
     </div>
   )
 }
@@ -65,7 +65,7 @@ export function SectionCard({
   const headingId = id ? `${id}-judul` : undefined
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("border-b border-slate-100 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("border-b border-slate-200/70 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
@@ -88,20 +88,62 @@ export type Trend = { value: number; label: string; goodWhen?: "up" | "down" }
  * tabular figure; one 12px caption. Padding 16/20px, 12px between groups, 4px inside a group. No icon tile, no
  * gradient; the delta pill pairs a glyph with a word (never colour alone). `to` makes the whole tile a link.
  */
-export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }: { label: string; value: ReactNode; trend?: Trend | null; footer?: ReactNode; to?: string; tone?: "warn"; icon?: typeof ArrowUpRightIcon }) {
+export function MetricCard({
+  label,
+  value,
+  trend,
+  footer,
+  to,
+  tone,
+  icon: Icon,
+  priority,
+  unavailable,
+}: {
+  label: string
+  value: ReactNode
+  trend?: Trend | null
+  footer?: ReactNode
+  to?: string
+  tone?: "warn"
+  icon?: typeof ArrowUpRightIcon
+  priority?: "primary" | "secondary"
+  unavailable?: boolean
+}) {
+  const isPrimary = priority === "primary"
+  const isSecondary = priority === "secondary"
   const body = (
-    <Card data-metric className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60 group-active/metric:bg-slate-100/70")}>
+    <Card
+      data-metric
+      className={cn(
+        "h-full gap-0 p-4 md:p-5",
+        isSecondary && "bg-slate-50/70",
+        to && "transition-colors duration-150 group-hover/metric:border-slate-300 group-hover/metric:bg-brand-tint/30 group-active/metric:bg-brand-tint/50 group-active/metric:duration-0",
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
+        <span className={cn("flex min-w-0 items-center gap-2 text-xs font-medium", isPrimary ? "text-slate-700" : "text-muted-foreground")}>
           {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}
           {/* DEC-281: on a linked card the tile answers hover (CSS only, no motion under reduced-motion). */}
-          {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg transition motion-safe:duration-200", tone === "warn" ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary", to && (tone === "warn" ? "group-hover/metric:bg-warn group-hover/metric:text-white" : "group-hover/metric:bg-primary group-hover/metric:text-white"), to && "motion-safe:group-hover/metric:scale-110")}><Icon className="size-4" /></span> : null}
+          {Icon ? <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-lg transition motion-safe:duration-200", isPrimary ? "size-8" : "size-7", tone === "warn" ? "bg-warn-bg text-warn" : unavailable ? "bg-slate-200/70 text-slate-500" : "bg-brand-tint text-primary", to && (tone === "warn" ? "group-hover/metric:bg-warn group-hover/metric:text-white" : "group-hover/metric:bg-primary group-hover/metric:text-white"), to && "motion-safe:group-hover/metric:scale-105")}><Icon className="size-4" /></span> : null}
           {/* Phones: two narrow tiles per row, so a label or a word value wraps instead of ending in "…" (DEC-260). */}
           <span className="line-clamp-2 md:truncate">{label}</span>
         </span>
-        {trend ? <TrendBadge trend={trend} /> : null}
+        {trend ? <TrendBadge trend={trend} /> : to ? <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-slate-400 transition-[color,transform] duration-150 group-hover/metric:text-primary motion-safe:group-hover/metric:translate-x-0.5" /> : null}
       </div>
-      <div className={cn("mt-3 text-xl leading-tight font-bold break-words md:truncate md:leading-none tracking-[-0.02em] text-slate-950 tabular-nums sm:text-2xl", tone === "warn" && "text-warn")}>{value}</div>
+      <div
+        className={cn(
+          "mt-3 tracking-[-0.02em] break-words tabular-nums md:truncate",
+          unavailable
+            ? "inline-flex items-center gap-1.5 text-sm leading-8 font-semibold text-muted-foreground"
+            : isPrimary
+              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px] md:leading-none"
+              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl md:leading-none",
+          tone === "warn" && !unavailable && "text-warn",
+        )}
+      >
+        {unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
+        {value}
+      </div>
       {footer ? <div className="mt-1.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</div> : null}
     </Card>
   )

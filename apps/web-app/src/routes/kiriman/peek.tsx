@@ -110,7 +110,21 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                 <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
                 <TabsTrigger value="riwayat">Riwayat</TabsTrigger>
               </TabsList>
-              <TabsContent value="ringkasan" className="pt-2">
+              <TabsContent value="ringkasan" className="flex flex-col gap-3 pt-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CourierLogo code={s.courier_code} name={courierLabel(s.courier_code)} decorative className="size-9 shrink-0 p-1" />
+                    <div className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-slate-900">{courierLabel(s.courier_code)}{ready.quote?.service_code && ready.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${ready.quote.service_code}` : ""}</span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                    <span className="block text-xs text-muted-foreground">Bayar di loket</span>
+                    <strong className="block text-base font-bold text-slate-950 tabular-nums">{rp(s.counter_due_idr)}</strong>
+                    <Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} />
+                  </div>
+                </div>
                 <KeyValueList className="flex flex-col divide-y text-sm">
                   <KeyValueRow label="Penerima">
                     {ready.recipient ? (
@@ -121,23 +135,12 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                       </>
                     ) : "Belum tercatat"}
                   </KeyValueRow>
-                  <KeyValueRow label="Kurir & resi">
-                    <span className="inline-flex items-center justify-end gap-2">
-                      <CourierLogo code={s.courier_code} name={courierLabel(s.courier_code)} decorative className="size-7 shrink-0 p-0.5" />
-                      <span>
-                        {courierLabel(s.courier_code)}{ready.quote?.service_code && ready.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${ready.quote.service_code}` : ""}
-                        <span className="block font-mono text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
-                      </span>
-                    </span>
-                  </KeyValueRow>
                   {ready.quote ? <KeyValueRow label="Berat ditagih"><span className="tabular-nums">{(billedGram(ready.quote) / 1000).toLocaleString("id-ID")} kg</span></KeyValueRow> : null}
-                  <KeyValueRow label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></KeyValueRow>
                   <KeyValueRow label="Ongkir"><span className="tabular-nums">{rp(s.publish_shipping_idr)}</span></KeyValueRow>
                   {s.packing_addon_idr ? <KeyValueRow label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></KeyValueRow> : null}
                   {s.counter_service_fee_idr ? <KeyValueRow label="Biaya layanan loket"><span className="tabular-nums">{rp(s.counter_service_fee_idr)}</span></KeyValueRow> : null}
                   {s.promo_discount_idr ? <KeyValueRow label="Promo"><span className="tabular-nums">−{rp(s.promo_discount_idr)}</span></KeyValueRow> : null}
                   {s.cod_fee_mode !== "none" ? <KeyValueRow label="Ditagih kurir ke penerima"><span className="tabular-nums">{rp(s.cod_collection_total_idr)}</span></KeyValueRow> : null}
-                  <KeyValueRow label="Bayar di loket"><strong className="tabular-nums">{rp(s.counter_due_idr)}</strong></KeyValueRow>
                   {s.created_at ? <KeyValueRow label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></KeyValueRow> : null}
                 </KeyValueList>
               </TabsContent>

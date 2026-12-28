@@ -3,10 +3,10 @@ import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
 import type { APIRequestContext, Page } from "@playwright/test"
 
 // TASK-750 (DEC-276, visual 11 §3): Beranda leads with `Perlu dikerjakan` in three columns (Mendesak · Hari ini ·
-// Menunggu orang lain), stacked in that order on phones; an empty gerai shows one all-clear line; every row links to
-// the list holding exactly those rows; then one row of figures; on phones the chart waits behind `Tampilkan grafik`.
-// Kasir gets the same card and no money text. DEC-278 (visual 11 §8): phones get their own composition — a brand-blue
-// hero, shortcuts, the three queues as chips switching one list in place, and a swipeable figure rail.
+// Menunggu orang lain), switched via chips on phones; an empty gerai shows one all-clear line; every row links to
+// the list holding exactly those rows; then linked figures; the chart shows directly on desktop and phone alike.
+// Kasir gets the same card and no money text. Phones show a compact header, `Perlu dikerjakan` first, two-tier
+// `Ringkasan periode` cards (primary 2-col + swipeable secondary rail), compact single-row shortcuts, and the chart.
 const COLUMNS = ["Mendesak", "Hari ini", "Menunggu orang lain"]
 const h = { origin: APP, "content-type": "application/json" }
 
@@ -106,20 +106,67 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
     await expect(nav.getByRole("link", { name: "Keuangan" })).toBeVisible()
   }
 
-  // Chart: on phones behind an inline `Tampilkan grafik` (no overlay); on desktop shown at once.
+  // Chart: shown directly on desktop and phone alike (no extra tap, no overlay).
   const chart = page.getByRole("heading", { name: "Grafik pengiriman" })
-  if (phone) {
-    await expect(chart).toHaveCount(0)
-    const show = page.getByRole("button", { name: "Tampilkan grafik" })
-    expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await show.click()
-    await expect(chart).toBeVisible()
-    await expect(page.getByRole("dialog")).toHaveCount(0)
-  } else await expect(chart).toBeVisible()
+  await expect(chart).toBeVisible()
+  if (phone) await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Riwayat pengiriman" })).toBeVisible()
 
   await row.click()
   await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
+})
+
+test("Beranda: ketukan pada grafik membuka batang itu, juga setelah periode diganti", async ({ page, context, request }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  const phone = isPhone(info)
+  await signupOwner(context.request, request)
+  await seedUnpaid(context.request)
+  await page.goto(`${APP}/`)
+  const chart = page.locator("figure").filter({ has: page.getByRole("group", { name: "Tampilkan seri grafik" }) })
+  // The screen-reader table has one row per bar, also for days without a parcel.
+  const days = chart.getByRole("table").locator("tbody tr")
+  await expect(days).toHaveCount(7)
+  const axis = chart.locator(".recharts-xAxis .recharts-cartesian-axis-line")
+  await expect(axis).toHaveCount(1)
+  // Touch without any hover before it: the chart library's own index is one event behind there.
+  const tap = async (i: number) => {
+    await chart.getByRole("img").scrollIntoViewIfNeeded()
+    const [plot, line] = [(await chart.getByRole("img").boundingBox())!, await axis.evaluate((l) => l.getBoundingClientRect().toJSON() as { x: number; width: number })]
+    const [x, y] = [line.x + (line.width * (i + 0.5)) / 7, plot.y + plot.height / 2]
+    if (phone) await page.touchscreen.tap(x, y)
+    else await page.mouse.click(x, y)
+  }
+  const read = chart.locator("[data-chart-selected]")
+  await tap(6)
+  await expect(read).toContainText("Total 1")
+  const today = await read.locator("strong").first().innerText()
+  await tap(2)
+  await expect(read).toContainText("Total 0")
+  await expect(read.locator("strong").first()).not.toHaveText(today)
+  await tap(6)
+  await expect(read.locator("strong").first()).toHaveText(today)
+  await expect(chart).toContainText("Aktif 1/7 hari")
+  await expect(chart.locator("svg[tabindex='0']")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("grafik.png") })
+
+  // The choice is that date, not the seventh bar: 30 days still shows it, `Hari ini` (hours) has no such bar.
+  const choose = async (name: RegExp) => {
+    if (phone) {
+      await page.getByRole("combobox", { name: /^Periode:/ }).click()
+      await page.getByRole("option", { name }).click()
+    } else {
+      await page.getByRole("button", { name: /^Periode:/ }).click()
+      // The preset list comes before the calendar, which has a day named "Hari ini" too.
+      await page.getByRole("button", { name }).first().click()
+    }
+  }
+  await choose(/^30 hari terakhir/)
+  await expect(days).toHaveCount(30)
+  await expect(read).toContainText("Total 1")
+  await expect(read.locator("strong").first()).toHaveText(today)
+  await choose(/^Hari ini/)
+  await expect(chart).toContainText("Aktif 1/24 jam")
+  await expect(read).toHaveCount(0)
 })
 
 test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi menyebut jumlah terkirim", async ({ page, context, request }, info) => {

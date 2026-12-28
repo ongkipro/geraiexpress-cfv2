@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { DownloadIcon, PlusIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react"
+import { ChevronDownIcon, DownloadIcon, PlusIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
+import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
@@ -349,7 +349,27 @@ export function PaketMassalPage() {
             </ol>
           )}
           {!file ? <div><Button variant="outline" disabled={rows.length >= 200} onClick={() => setRows((rs) => [...rs, makeRow()])}><PlusIcon aria-hidden /> Tambah Baris</Button></div> : null}
-          {errors.rows ? <FieldError>{errors.rows}</FieldError> : <FieldDescription>Kolom template: Nama Penerima, No HP, Alamat, Kecamatan/Kota, Kode Pos, Isi Paket, Berat (gram), Panjang, Lebar, Tinggi, COD (Rp), Nilai Barang (Rp), Catatan. Untuk baris Non-COD, isi Nilai Barang sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp1.000–Rp10 jt).</FieldDescription>}
+          {errors.rows ? <FieldError>{errors.rows}</FieldError> : (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-medium text-warn">
+                Wajib isi Nilai Barang (Rp1.000–Rp10 jt) untuk baris Non-COD Anteraja, Pos, dan SPX sebagai dasar penggantian bila paket hilang atau rusak.
+              </p>
+              <details className="group rounded-lg border border-slate-200 bg-slate-50/60">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 select-none hover:text-slate-950 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9 [&::-webkit-details-marker]:hidden">
+                  <span>Panduan berkas &amp; 13 kolom template</span>
+                  <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-slate-400 transition-transform duration-150 group-open:rotate-180" />
+                </summary>
+                <div className="flex flex-col gap-2.5 border-t border-slate-200/80 px-3 py-3 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap gap-1.5">
+                    {["Nama Penerima", "No HP", "Alamat", "Kecamatan/Kota", "Kode Pos", "Isi Paket", "Berat (gram)", "Panjang", "Lebar", "Tinggi", "COD (Rp)", "Nilai Barang (Rp)", "Catatan"].map((col) => (
+                      <span key={col} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">{col}</span>
+                    ))}
+                  </div>
+                  <p>Untuk baris Non-COD, isi Nilai Barang sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp1.000–Rp10 jt).</p>
+                </div>
+              </details>
+            </div>
+          )}
         </div>
         </SectionCard>
 

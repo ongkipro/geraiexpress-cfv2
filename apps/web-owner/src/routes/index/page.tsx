@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { ActivityIcon, ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, InboxIcon, PackageIcon, ShieldCheckIcon, StoreIcon, TriangleAlertIcon } from "lucide-react"
 import { LazyBarChart } from "@shared/components/admin/lazy-bar-chart"
-import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge, type StatusTone } from "@shared/components/admin/page"
+import { EmptyState, ErrorState, LoadingState, MetricCard, PageHeader, SectionCard, StatusBadge, type StatusTone } from "@shared/components/admin/page"
 import { formatDate } from "../../components/page"
 import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import { useApi } from "../../lib/use-api"
@@ -47,7 +47,7 @@ export function RingkasanPage() {
     if (data?.icon) rememberOpsStatus(OWNER_OPS_KEY, data.icon)
   }, [data])
   const header = (
-    <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB">
+    <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB" inlineActions>
       <ReloadButton onClick={reload} loading={loading} />
     </PageHeader>
   )
@@ -90,12 +90,15 @@ export function RingkasanPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       {header}
-      <div className="@container">
-        <MetricGrid>
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai aktif di seluruh platform" to="/gerai?tab=direktori&status=aktif" />
-          <MetricCard icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Semua gerai, sejak 00.00 WIB" to="/pengawasan" />
-          <MetricCard icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai" tone={k.pending_applications ? "warn" : undefined} />
+      <div className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="grid grid-cols-1 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-2 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
+          <MetricCard priority="primary" icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai aktif di seluruh platform" to="/gerai?tab=direktori&status=aktif" />
+          <MetricCard priority="primary" icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Semua gerai, sejak 00.00 WIB" to="/pengawasan" />
+        </div>
+        <div className="grid grid-cols-2 gap-px bg-slate-200/80 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
+          <MetricCard priority="secondary" icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai" tone={k.pending_applications ? "warn" : undefined} />
           <MetricCard
+            priority="secondary"
             icon={ActivityIcon}
             label="Kesehatan sinkron & relay"
             value={k.health === "ok" ? "Baik" : "Perlu dicek"}
@@ -103,7 +106,7 @@ export function RingkasanPage() {
             to="/sistem"
             tone={k.health === "ok" ? undefined : "warn"}
           />
-        </MetricGrid>
+        </div>
       </div>
       <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
         <SectionCard id="volume" icon={ChartColumnIcon} title="Kiriman 14 hari terakhir" description={`${nf.format(total14)} paket · per hari · semua gerai`}>
@@ -115,14 +118,18 @@ export function RingkasanPage() {
               xLabel={dayLabel}
               caption="Jumlah kiriman per hari, 14 hari terakhir"
             />
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
-              {([["mengirim", "gerai mengirim minggu ini"], ["sepi", "sepi"], ["belum_mulai", "belum mulai"]] as const).map(([id, label], i) => (
-                <span key={id} className="inline-flex items-center gap-x-2 whitespace-nowrap">
-                  {i > 0 ? <span aria-hidden>·</span> : null}
-                  <Link to="/gerai" search={{ tab: "direktori", status: id }} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline md:min-h-0">{nf.format(data.volume[id])} {label}</Link>
-                </span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              {([["mengirim", "gerai mengirim minggu ini"], ["sepi", "sepi"], ["belum_mulai", "belum mulai"]] as const).map(([id, label]) => (
+                <Link
+                  key={id}
+                  to="/gerai"
+                  search={{ tab: "direktori", status: id }}
+                  className="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-slate-50/70 px-3 font-medium whitespace-nowrap text-slate-700 transition-colors hover:border-primary/40 hover:bg-brand-tint/40 hover:text-primary md:min-h-7 md:px-2.5"
+                >
+                  {nf.format(data.volume[id])} {label}
+                </Link>
               ))}
-            </p>
+            </div>
           </div>
         </SectionCard>
         <div className="order-first min-w-0 xl:order-none">
@@ -146,7 +153,13 @@ export function RingkasanPage() {
               <ul className="flex flex-col divide-y divide-slate-100">
                 {rows.slice(0, 6).map((r) => (
                   <li key={r.key}>
-                    <Link to={r.to} search={r.search as never} hash={r.hash} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
+                    <Link
+                      to={r.to}
+                      search={r.search as never}
+                      hash={r.hash}
+                      aria-label={`${r.label} — ${r.action}`}
+                      className={`group flex min-h-14 items-center gap-3 border-l-2 px-4 py-2.5 transition-colors duration-150 hover:bg-brand-tint/30 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none md:px-5 ${r.tone === "danger" ? "border-l-danger" : r.tone === "warn" ? "border-l-warn" : "border-l-transparent"}`}
+                    >
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className={`line-clamp-2 text-sm font-medium ${r.tone === "muted" ? "text-muted-foreground" : "text-slate-900"}`}>{r.label}</span>
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
@@ -154,7 +167,14 @@ export function RingkasanPage() {
                           {r.detail ? <span className="min-w-0 truncate">{r.detail}</span> : null}
                         </span>
                       </span>
-                      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
+                      {r.action ? (
+                        <span aria-hidden className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 transition-colors duration-150 group-hover:bg-primary group-hover:text-white">
+                          {r.action.replace(/^Buka\s+/i, "")}
+                          <ChevronRightIcon className="size-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5" />
+                        </span>
+                      ) : (
+                        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
+                      )}
                     </Link>
                   </li>
                 ))}

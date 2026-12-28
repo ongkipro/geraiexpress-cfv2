@@ -121,4 +121,40 @@ test("Kiriman 390: kartu membuka halaman penuh, tanpa panel samping", async ({ p
   await card.getByRole("link", { name: INV }).tap()
   await expect(page).toHaveURL(new RegExp(`/kiriman/${slug}$`))
   await expect(page.locator("[data-kiriman-peek]")).toHaveCount(0)
+
+  // DEC-260: the filters unfold in place, no dialog; each choice applies at once and `Reset` keeps the search text.
+  await page.goto(`${APP}/kiriman?q=Rina`)
+  const filter = page.getByRole("button", { name: /^Filter/ })
+  await filter.tap()
+  await expect(filter).toHaveAttribute("aria-expanded", "true")
+  const panel = page.getByRole("group", { name: "Filter kiriman" })
+  await expect(panel).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await panel.getByRole("button", { name: "Belum Cetak" }).tap()
+  await expect(page).toHaveURL(/cetak=belum/)
+  await panel.getByRole("combobox", { name: "Pergerakan paket" }).tap()
+  await page.getByRole("option", { name: "Macet ≥ 3 hari" }).tap()
+  await expect(page).toHaveURL(/macet=3/)
+  await expect(filter).toHaveText(/2/)
+  // Every active filter is on screen, in days, and wide enough to tap.
+  for (const name of ["Hapus filter: Belum Cetak", "Hapus filter: Macet ≥ 3 hari"]) await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath("filter-390.png") })
+  await panel.getByRole("button", { name: "Reset" }).tap()
+  await expect(page).not.toHaveURL(/cetak=|macet=/)
+  await expect(page).toHaveURL(/q=Rina/)
+  await panel.getByRole("button", { name: "Selesai" }).tap()
+  await expect(panel).toHaveCount(0)
+})
+
+test("Kiriman: bilah filter tidak menutupi baris yang sedang difokus", async ({ page, context, request }, info) => {
+  test.skip(info.project.name === "phone-390", "the toolbar exists from 768 px")
+  await issued(context, request, "e2e-fokus")
+  await page.goto(`${APP}/kiriman`)
+  await expect(page.getByRole("table", { name: "Daftar kiriman" })).toBeVisible()
+  const search = page.getByRole("search")
+  // Pinned under the topbar it hid the focused row (13 of 23 stops at 820 px).
+  expect(await search.evaluate((el) => {
+    for (let n: Element | null = el; n && n.tagName !== "MAIN"; n = n.parentElement) if (getComputedStyle(n).position === "sticky") return n.className
+    return null
+  })).toBeNull()
 })

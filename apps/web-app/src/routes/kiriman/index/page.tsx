@@ -1,7 +1,7 @@
 import { MAX_SPAN_DAYS, paramsOf, periodFromParams, rangeLabel, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { COD_MODE_LABEL as MODE, PAYMENT_METHOD_LABEL as METHOD } from "@gx/domain/status"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, LayersIcon, PackageIcon, PrinterIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
+import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, ExternalLinkIcon, LayersIcon, PackageIcon, PrinterIcon, RotateCcwIcon, SearchIcon, SearchXIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { CourierFilter } from "../../../components/admin/courier-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
@@ -64,6 +64,7 @@ export function KirimanPage() {
   const [paying, setPaying] = useState(false)
   const [payErr, setPayErr] = useState<string | null>(null)
   const [payKey, setPayKey] = useState(newKey)
+  const [filterOpen, setFilterOpen] = useState(false)
   const station = STATION[tab]
   const wide = useWide()
   const router = useRouter()
@@ -232,7 +233,7 @@ export function KirimanPage() {
   }
   return (
     <div className={`flex flex-col gap-4 md:gap-5 min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""} ${sel.length ? "pb-24" : ""}`}>
-      <PageTitle title="Kiriman">
+      <PageTitle title="Kiriman" inlineActions={phone}>
         {phone ? (
           // DEC-260 (TASK-725): the bulk actions sit under one `⋯` on phones instead of two rows of buttons.
           <DropdownMenu>
@@ -267,38 +268,148 @@ export function KirimanPage() {
           }
         })}
       />
-      <div className="flex flex-wrap items-end gap-2">
-        <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-64" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
-          <div className="relative min-w-0 flex-1">
-            <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
-            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id="cari-kiriman" type="search" className="pl-9" placeholder="Cari INV, resi, nama, atau HP" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <Button type="submit" variant="outline">Cari</Button>
-        </form>
-        <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
-        <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
-        <div className="flex flex-wrap items-center gap-2">
-          <span aria-hidden className="text-base text-muted-foreground md:text-sm">Cetak:</span>
-          <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-            {(["semua", "belum", "sudah"] as const).map((c) => (
-              <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-          <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full sm:w-44 ${macet ? "border-warn/60 text-warn" : ""}`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {STUCK.map((o) => (
-                <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
+      {(() => {
+        const secondaryFilterCount = [search.kurir, search.cetak, macet, terbit, asked].filter(Boolean).length
+        const hasSecondary = secondaryFilterCount > 0
+        // The search text stays: it has its own field and clear button.
+        const resetFilters = () => {
+          go({ cetak: undefined, macet: undefined, terbit: undefined, kurir: undefined, periode: undefined, dari: undefined, sampai: undefined })
+        }
+        const searchForm = (
+          <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-48 lg:min-w-72" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
+              <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input id="cari-kiriman" type="search" className="pl-9" placeholder="Cari INV, resi, nama, atau HP" value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            <Button type="submit" variant="outline">Cari</Button>
+          </form>
+        )
+        return (
+          <>
+            {/* Phones: one search row + one Filter button that unfolds in place (DEC-260: no overlay), so rows start in the first viewport. */}
+            <div className="flex flex-col gap-2 md:hidden">
+              {phone ? searchForm : null}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant={secondaryFilterCount > 0 ? "secondary" : "outline"}
+                  data-mobile-filter-trigger
+                  aria-expanded={filterOpen}
+                  aria-controls={filterOpen ? "filter-kiriman" : undefined}
+                  onClick={() => setFilterOpen(!filterOpen)}
+                  className={secondaryFilterCount > 0 ? "shrink-0 border-primary/40 bg-brand-tint text-primary hover:bg-brand-tint-strong/70" : "shrink-0"}
+                >
+                  <SlidersHorizontalIcon aria-hidden data-icon="inline-start" />
+                  Filter
+                  {secondaryFilterCount > 0 ? (
+                    <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs leading-none font-semibold text-white tabular-nums">
+                      {secondaryFilterCount}
+                    </span>
+                  ) : null}
+                </Button>
+                <span className="inline-flex h-11 shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-medium whitespace-nowrap text-slate-700">
+                  {allTime ? "Semua waktu" : rangeLabel(period, true)}
+                </span>
+                {search.kurir ? (
+                  <button type="button" aria-label={`Hapus filter: ${courierLabel(search.kurir)}`} onClick={() => go({ kurir: undefined })} className="inline-flex h-11 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-brand-tint px-3 text-xs font-medium whitespace-nowrap text-primary">
+                    {courierLabel(search.kurir)} <XIcon aria-hidden className="size-3.5" />
+                  </button>
+                ) : null}
+                {search.cetak ? (
+                  <button type="button" aria-label={`Hapus filter: ${search.cetak === "belum" ? "Belum Cetak" : "Sudah Cetak"}`} onClick={() => go({ cetak: undefined })} className="inline-flex h-11 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-brand-tint px-3 text-xs font-medium whitespace-nowrap text-primary">
+                    {search.cetak === "belum" ? "Belum Cetak" : "Sudah Cetak"} <XIcon aria-hidden className="size-3.5" />
+                  </button>
+                ) : null}
+                {macet ? (
+                  <button type="button" aria-label={`Hapus filter: Macet ≥ ${macet} hari`} onClick={() => go({ macet: undefined })} className="inline-flex h-11 shrink-0 items-center gap-1 rounded-full border border-warn/40 bg-warn-bg px-3 text-xs font-medium whitespace-nowrap text-warn">
+                    Macet ≥ {macet} hari <XIcon aria-hidden className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+              {filterOpen ? (
+                <div id="filter-kiriman" role="group" aria-label="Filter kiriman" data-mobile-filter className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">Periode</span>
+                    <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">Kurir</span>
+                    <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">Status cetak</span>
+                    <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                      {(["semua", "belum", "sudah"] as const).map((c) => (
+                        <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">Pergerakan paket</span>
+                    <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full ${macet ? "border-warn/60 text-warn" : ""}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {STUCK.map((o) => (
+                            <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button type="button" variant="outline" disabled={!hasSecondary} onClick={resetFilters}>
+                      <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset
+                    </Button>
+                    {/* Each choice applies at once; this only folds the panel. */}
+                    <Button type="button" onClick={() => setFilterOpen(false)}>Selesai</Button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            {/* Desktop/tablet: not sticky; a pinned toolbar covered the row in focus and took three rows of a tablet. */}
+            <div className="hidden flex-col gap-2.5 rounded-xl border border-slate-200/80 bg-white p-3 md:flex">
+              <div className="flex flex-wrap items-center gap-2">
+                {!phone ? searchForm : null}
+                <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
+                <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
+                  <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                    {(["semua", "belum", "sudah"] as const).map((c) => (
+                      <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+                <div className="flex items-center gap-2">
+                  {hasSecondary ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                      <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
+                    </Button>
+                  ) : null}
+                  <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                    <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {STUCK.map((o) => (
+                          <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+          </>
+        )
+      })()}
       {terbit ? (
         <Button variant="outline" className="w-fit" aria-label="Hapus filter: Resi terbit pada periode ini" onClick={() => go({ terbit: undefined })}>
           Resi terbit pada periode ini <XIcon aria-hidden data-icon="inline-end" />
@@ -333,6 +444,7 @@ export function KirimanPage() {
             caption="Daftar kiriman"
             rows={rows}
             rowKey={(r) => r.slug}
+            rowClassName={(r) => (lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : undefined)}
             footer={
               <PageNav
                 page={data.page ?? page}
@@ -357,12 +469,32 @@ export function KirimanPage() {
                 </span>
               ) },
               { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-w-44 whitespace-normal", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
-              // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-1 [tr:hover_&]:bg-slate-50", cell: (r) => isBooking(r) ? null : (
-                // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
-                <Button variant="ghost" size="icon-sm" data-peek={r.slug} aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`} onClick={() => openPeek(r.slug)}>
-                  <ArrowUpRightIcon aria-hidden />
-                </Button>
+              // Pinned to the card's right edge, so quick actions stay in view when the table is wider than the card.
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-2 [tr:hover_&]:bg-slate-50", cell: (r) => isBooking(r) ? null : (
+                <span className="inline-flex items-center justify-end gap-1">
+                  {/* ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes. */}
+                  <Button
+                    variant={lihat === r.slug ? "secondary" : "ghost"}
+                    size="sm"
+                    data-peek={r.slug}
+                    aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`}
+                    onClick={() => openPeek(r.slug)}
+                    className={lihat === r.slug ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70" : "text-slate-600 hover:text-primary"}
+                  >
+                    <ArrowUpRightIcon aria-hidden />
+                    <span className="hidden xl:inline">Lihat</span>
+                  </Button>
+                  <Link
+                    to="/kiriman/$slug"
+                    params={{ slug: r.slug }}
+                    state={FROM_LIST}
+                    aria-label={`Buka halaman penuh ${r.slug.toUpperCase()}`}
+                    title="Buka halaman penuh"
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <ExternalLinkIcon aria-hidden className="size-3.5" />
+                  </Link>
+                </span>
               ) },
             ]}
             mobile={(r) => isBooking(r) ? (

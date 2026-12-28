@@ -117,22 +117,20 @@ function EmailCheck() {
   return (
     <section aria-labelledby="cek-email" className="flex flex-col gap-3 border-t border-slate-100 p-4 md:p-5">
       <h3 id="cek-email" className="text-sm font-semibold text-slate-950">Cek email seseorang</h3>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" noValidate>
+      <form onSubmit={submit} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] md:items-end" noValidate>
         <Field data-invalid={error?.field ? true : undefined}>
           <FieldLabel htmlFor="cek-email-alamat">Alamat email</FieldLabel>
-          <Input id="cek-email-alamat" type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} aria-invalid={error?.field ? true : undefined} />
-          {error?.field ? <FieldError>{error.field}</FieldError> : null}
+          <Input id="cek-email-alamat" type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} aria-invalid={error?.field ? true : undefined} aria-describedby={error?.field ? "cek-email-alamat-err" : undefined} />
         </Field>
         <Field>
           <FieldLabel htmlFor="cek-email-alasan">Alasan (wajib, dicatat di log audit)</FieldLabel>
-          <Input id="cek-email-alasan" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoComplete="off" />
-          <FieldDescription>Misalnya: pemilik gerai tidak menerima kode. Jangan tulis alamat emailnya.</FieldDescription>
+          <Input id="cek-email-alasan" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoComplete="off" aria-describedby="cek-email-alasan-hint" />
         </Field>
-        <div className="sm:col-span-2">
-          <Button type="submit" variant="outline" disabled={pending !== null || !email.trim() || !reasonOk}>
-            {pending === "cari" ? "Memeriksa…" : "Cek Email"}
-          </Button>
-        </div>
+        <Button type="submit" variant="outline" disabled={pending !== null || !email.trim() || !reasonOk}>
+          {pending === "cari" ? "Memeriksa…" : "Cek Email"}
+        </Button>
+        {error?.field ? <FieldError id="cek-email-alamat-err" className="md:col-span-3">{error.field}</FieldError> : null}
+        <FieldDescription id="cek-email-alasan-hint" className="md:col-span-3">Misalnya: pemilik gerai tidak menerima kode. Jangan tulis alamat emailnya.</FieldDescription>
       </form>
       {error && !error.field ? <FormAlert tone="danger">{error.text}</FormAlert> : null}
       {released ? <FormAlert tone="safe">Blokir dibuka. Minta orangnya meminta email baru.</FormAlert> : null}

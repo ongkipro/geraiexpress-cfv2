@@ -63,6 +63,7 @@ export function DataTableShell<T>({
   className,
   bare,
   expanded,
+  rowClassName,
 }: {
   columns: Array<Column<T>>
   rows: T[]
@@ -79,6 +80,8 @@ export function DataTableShell<T>({
   bare?: boolean
   /** Content opened in place under one row; null for a closed row. */
   expanded?: (row: T) => ReactNode
+  /** Optional class override for a highlighted/selected row (e.g. open side preview). */
+  rowClassName?: (row: T) => string | undefined
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
@@ -91,7 +94,7 @@ export function DataTableShell<T>({
             <Table>
               <caption className="sr-only">{caption}</caption>
               <TableHeader>
-                <TableRow className="hover:bg-transparent">
+                <TableRow className="border-slate-200/80 hover:bg-transparent">
                   {columns.map((c, i) => (
                     <TableHead key={c.key} className={cn(c.align === "right" && "text-right", c.wide && "hidden lg:table-cell", bare && bareEdgePadding(i, columns), c.className)}>
                       {c.header}
@@ -104,7 +107,7 @@ export function DataTableShell<T>({
                   const more = expanded?.(r)
                   return (
                   <Fragment key={rowKey(r)}>
-                  <TableRow className="hover:bg-slate-50/80">
+                  <TableRow className={cn("hover:bg-slate-50/80", rowClassName?.(r))}>
                     {columns.map((c, i) => (
                       <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden lg:table-cell", c.wrap && "max-w-72 min-w-36 break-words whitespace-normal", bare && bareEdgePadding(i, columns), c.className)}>
                         {c.cell(r)}

@@ -287,6 +287,9 @@ From three audits of the day (features, worker structure, supporting systems).
   names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
   outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
   their next change of the name. Staging: 0 of 2 gerai (2026-12-26).
+- **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — BUILT 2026-12-28:** branch `task-1227-admin-uiux`;
+  the review of 2026-12-28 found three P1 and five P2, all answered
+  (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). Done when: CI green with WebKit, staging probes pass.
 - **Structure backlog, no user effect:** tenant-side retention.
 
 ### Owner decisions (do not build before an answer)

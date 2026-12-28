@@ -26,7 +26,7 @@ export function PengawasanPage() {
   const current: Tab = tab ?? "kiriman"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Pengawasan" description="Pantauan kiriman lintas gerai (hanya baca) dan radar risiko COD." />
+      <PageHeader title="Pengawasan" description="Hanya baca · lintas gerai." />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian pengawasan" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">

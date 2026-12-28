@@ -669,7 +669,7 @@ function SidebarMenuSubButton({
     props: mergeProps<"a">(
       {
         className: cn(
-          "flex h-11 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-xs px-2 text-slate-600 md:h-8 ring-sidebar-ring outline-hidden transition-colors group-data-[collapsible=icon]:hidden hover:text-slate-950 focus-visible:ring-2 active:text-primary disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-base md:data-[size=md]:text-sm data-[size=sm]:text-sm data-active:font-medium data-active:text-primary [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-current",
+          "flex h-11 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-slate-600 md:h-8 ring-sidebar-ring outline-hidden transition-colors group-data-[collapsible=icon]:hidden hover:text-slate-950 focus-visible:ring-2 active:text-primary disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-base md:data-[size=md]:text-sm data-[size=sm]:text-sm data-active:font-medium data-active:text-primary [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-current",
           className
         ),
       },
