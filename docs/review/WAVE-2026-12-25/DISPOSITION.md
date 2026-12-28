@@ -497,3 +497,15 @@ Every change of `main` and of this branch was found again at `8f79a722`; no cont
 - **P3, taken:** the merge had kept a second, identical copy of TASK-829 to TASK-834 in `TASKS.md`; removed.
 - **P3, taken:** `STATUS.md` named `next-1226` as the branch that joins `main`; it names this branch now.
 - Not run by the reviewer: tests, typecheck, build, the browser.
+
+## 19. The band of a gerai discount at the commit of its save (`158954bd`, second small item of TASK-828): APPROVE
+
+Same reviewer family, read only, 2026-12-28. The `UPDATE` of `updateRule` holds the value to the stored band, and only a
+save that wrote has an audit row. No P1 or P2, three P3:
+
+- **Taken:** two saves in one millisecond kept the same `updated_at`, so the second could overwrite the first unseen.
+  Every admin write of a rule now moves the version forward, as the verifier already did.
+- **Taken:** the test did not refuse a value above the platform band for a courier without a band of its own.
+- **Not taken:** a rule deleted during the save answers 409 and not 404. No code deletes a rule.
+
+The two taken points were not read again by the reviewer; the test fails without the first.
