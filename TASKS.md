@@ -200,7 +200,7 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Done 2026-12-26: (2) and (3) for format 2 (the 02:00 WIB run wrote both
   staging gerai in format 2 and both restored with equal checksums). Open: (1), needs a person.
-- **Next wave, built, not on `main`:** the local branch `next-1226` (not on `origin`) holds TASK-825 to TASK-828
+- **Next wave, built, not on `main`:** the branch `task-1227-recheck-r3` (on `origin`, it contains the local `next-1226`) holds TASK-825 to TASK-828
   (console pages, red fixtures in CI, the vault split, one discount rule per courier with cashback retired, DEC-325)
   and **TASK-835** (one rule for the gerai name at registration and in Profil, DEC-332). Do not build these again.
   Full gate green there on 2026-12-26; second-family review with one verification round each for TASK-828 and
@@ -214,9 +214,10 @@ From three audits of the day (features, worker structure, supporting systems).
   (`runProbeWarm`, `scripts/probes/probes-lib.mjs`), per probe: only an answer over its latency limit or a run into the
   time limit is asked again, with a `RETRY` line; a wrong status or body and a refused connection fail at once. The
   external prober keeps its own two rounds and is unchanged. First real deploy with it: staging `bb891f81`, no slow answer, so no retry was seen live.
-- **Masuk on a tall phone (R1) — OPEN:** since DEC-335 the white sheet of `/masuk` and `/masuk/kode` is empty under the
-  buttons at 390x844 and taller; the owner accepted it for staging on 2026-12-27. Done when: the owner has a proposal for
-  that space (or says it stays), without moving the form from the top.
+- **Masuk on a tall phone (R1) — DONE 2026-12-27 (DEC-339):** Option A ("Lembar Selesai") implemented via CSS-only
+  `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
+  open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
+  the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.

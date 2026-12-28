@@ -216,3 +216,44 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   }
 }
 
+/* DEC-339 ("Lembar Selesai"): on tall phones (< 640 px, >= 700 px / 43.75em), /masuk and /masuk/kode close the
+   white sheet snugly under their last button over the calm gx-tile canvas, keeping the foot band anchored at the
+   bottom. Falls back to the DEC-335 flush full-height sheet on short screens, open keyboard, or 125% text. */
+@media (max-width: 639.98px) and (min-height: 43.75em) {
+  html:not([data-text="sangat-besar"]):not([data-keyboard]) [data-auth-stage][data-auth-sheet="framed"] [data-auth-main] {
+    background-color: var(--color-gx-tile);
+  }
+  html:not([data-text="sangat-besar"]):not([data-keyboard]) [data-auth-stage][data-auth-sheet="framed"] [data-auth-bar] {
+    position: relative;
+  }
+  html:not([data-text="sangat-besar"]):not([data-keyboard]) [data-auth-stage][data-auth-sheet="framed"] [data-auth-bar]::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset-inline: 0;
+    bottom: -24px;
+    height: 24px;
+    background-color: var(--color-gx-navy);
+    z-index: 0;
+  }
+  html:not([data-text="sangat-besar"]):not([data-keyboard]) [data-auth-stage][data-auth-sheet="framed"] [data-auth-col] {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    width: auto;
+    /* 6 + 1 + 13 = the 20 px of the full-width sheet: the fields stay put when the keyboard ends the frame. */
+    margin-inline: 6px;
+    border-radius: 24px 24px 20px 20px;
+    border: 1px solid var(--border);
+    border-top: 0;
+    padding-inline: 13px;
+    padding-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  html:not([data-text="sangat-besar"]):not([data-keyboard]) [data-auth-stage][data-auth-sheet="framed"] [data-auth-foot] {
+    margin-top: auto;
+    background-color: var(--color-gx-tile);
+    border-top: 1px solid var(--border);
+  }
+}
+
