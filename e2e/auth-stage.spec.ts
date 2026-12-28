@@ -129,6 +129,35 @@ test("DEC-333, DEC-335: the form stands in the middle of the height that is left
       if (size.height >= 720) expect.soft(g.scroll, seen.at(-1)).toBe(0)
     }
   }
+  // DEC-339 ("Lembar Selesai"): at 390x844, /masuk and /masuk/kode close the white sheet within 40 px under the last
+  // visible button and keep [data-auth-foot] anchored at the bottom of the viewport.
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [path, title] of [["/masuk", "Masuk ke Beranda Gerai"], ["/masuk/kode", "Masuk dengan Kode Email"]] as const) {
+    await page.goto(`${APP}${path}`)
+    await expect(page.locator("[data-auth-card] h1")).toContainText(title)
+    const sheet = await page.evaluate(() => {
+      const col = document.querySelector("[data-auth-col]")!.getBoundingClientRect()
+      const foot = document.querySelector("[data-auth-foot]")!.getBoundingClientRect()
+      const actions = [...document.querySelectorAll<HTMLElement>("[data-auth-card] button, [data-auth-card] a")].filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.height > 0
+      })
+      const lastActionBottom = Math.max(...actions.map((el) => el.getBoundingClientRect().bottom))
+      return {
+        belowLastButton: Math.round(col.bottom - lastActionBottom),
+        footBottomGap: Math.round(innerHeight - foot.bottom),
+      }
+    })
+    expect.soft(sheet.belowLastButton, `${path} 390x844 sheet below last button`).toBeGreaterThanOrEqual(0)
+    expect.soft(sheet.belowLastButton, `${path} 390x844 sheet below last button`).toBeLessThanOrEqual(40)
+    expect.soft(sheet.footBottomGap, `${path} 390x844 foot bottom gap`).toBeLessThanOrEqual(1)
+    // The open keyboard ends the frame; the field under the finger must not move with it.
+    const field = () => page.getByLabel("Email").evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width].map(Math.round) })
+    const framed = await field()
+    await page.evaluate(() => document.documentElement.setAttribute("data-keyboard", ""))
+    expect.soft(await field(), `${path} 390x844 email field with the keyboard open`).toEqual(framed)
+    await page.evaluate(() => document.documentElement.removeAttribute("data-keyboard"))
+  }
   // Daftar step 1 title stays steady when toggling `Ubah` or triggering a field error.
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(`${APP}/masuk`)

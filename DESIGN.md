@@ -168,6 +168,6 @@ or `data-auth-slug` attributes, `aria-hidden`), shown only when height ≥ 890 p
 C5 (DEC-335, owner 2026-12-27): below 640 px the column is a canopy (`[data-auth-bar]`: navy on Masuk, tinted grid on
 Daftar) over a white sheet with a 24 px top radius; the form starts at the top of the sheet (C3 does not apply there),
 the strips and the awning edge show only from 640 to 959 px, the foot band is white, and `WizardBar` is a rail of three
-segments. Note: `docs/visual/concepts/mobile-auth-2026-12-27.md`.
+segments. Note: `docs/visual/concepts/mobile-auth-2026-12-27.md`. On tall phones (≥ 700 px / 43.75 em height, default text, no open keyboard), `/masuk` and `/masuk/kode` close that sheet snugly under their last button (20 px bottom radius, hairline) over `gx-tile` with the foot band anchored at the bottom, and fall back to the flush full-height sheet when space tightens (DEC-339).
 
 

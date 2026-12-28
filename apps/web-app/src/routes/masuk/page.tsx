@@ -53,6 +53,7 @@ export function MasukPage() {
   return (
     <AuthCard
       flow="masuk"
+      framedSheet
       open={pending ? 3 : !looksLikeEmail(email) ? 0 : password ? 2 : 1}
       refused={Boolean(error)}
       title="Masuk ke Beranda Gerai"

@@ -214,9 +214,10 @@ From three audits of the day (features, worker structure, supporting systems).
   (`runProbeWarm`, `scripts/probes/probes-lib.mjs`), per probe: only an answer over its latency limit or a run into the
   time limit is asked again, with a `RETRY` line; a wrong status or body and a refused connection fail at once. The
   external prober keeps its own two rounds and is unchanged. First real deploy with it: staging `bb891f81`, no slow answer, so no retry was seen live.
-- **Masuk on a tall phone (R1) — OPEN:** since DEC-335 the white sheet of `/masuk` and `/masuk/kode` is empty under the
-  buttons at 390x844 and taller; the owner accepted it for staging on 2026-12-27. Done when: the owner has a proposal for
-  that space (or says it stays), without moving the form from the top.
+- **Masuk on a tall phone (R1) — DONE 2026-12-27 (DEC-339):** Option A ("Lembar Selesai") implemented via CSS-only
+  `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
+  open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
+  the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.

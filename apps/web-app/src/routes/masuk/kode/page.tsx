@@ -137,6 +137,7 @@ export function MasukKodePage() {
   return (
     <AuthCard
       flow="masuk"
+      framedSheet
       open={codeId === null ? (looksLikeEmail(email) ? 1 : 0) : code.length !== DIGITS ? 1 : pending ? 3 : 2}
       refused={Boolean(error)}
       title="Masuk dengan Kode Email"

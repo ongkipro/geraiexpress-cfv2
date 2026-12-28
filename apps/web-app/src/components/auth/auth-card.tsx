@@ -78,6 +78,7 @@ export function AuthCard({
   open = 0,
   refused,
   build,
+  framedSheet = false,
 }: {
   title: string
   description?: ReactNode
@@ -97,10 +98,13 @@ export function AuthCard({
   refused?: boolean
   /** Register pages: which parts of the gerai in the picture are built. */
   build?: DaftarScene
+  /** DEC-339 ("Lembar Selesai"): closes the white sheet snugly under the last button on tall phones (< 640 px, ≥ 700 px). */
+  framedSheet?: boolean
 }) {
   const home = variant === "owner" ? null : brandHome()
   const isOwner = variant === "owner"
   const isRegister = flow === "daftar" && !isOwner
+  const isFramedSheet = Boolean(framedSheet && !isRegister && !isOwner)
   const regStep = isRegister ? (build?.step ?? 1) : null
   const year = new Date().getFullYear()
   const part = dayPart(new Date().getHours())
@@ -181,6 +185,7 @@ export function AuthCard({
     <div
       data-auth-stage
       data-auth-mode={isRegister ? "daftar" : "masuk"}
+      data-auth-sheet={isFramedSheet ? "framed" : undefined}
       className={`grid h-dvh w-full overflow-hidden bg-white text-slate-900 ${isRegister ? "min-[960px]:grid-cols-[minmax(460px,5fr)_minmax(0,6fr)]" : "min-[960px]:grid-cols-[minmax(0,6fr)_minmax(440px,5fr)]"}`}
     >
       <main data-auth-main className={`flex min-h-0 flex-col overflow-y-auto ${mobileMainCls} ${isRegister ? "" : "min-[960px]:order-2"}`}>
