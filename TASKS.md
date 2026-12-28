@@ -218,10 +218,10 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-840 (`geraiexpress.com`: hero and rate check that answer the visitor, R2; DEC-341) — BUILT 2026-12-28:** built by the
+- **TASK-840 (`geraiexpress.com`: hero and rate check that answer the visitor, R2; DEC-341) — DONE 2026-12-28, on staging:** built by the
   second family, read and corrected here (focus after a weight, one destination in both places, 360 px card). Open:
   Safari is not covered by `e2e/brand.spec.ts`; a look on a real phone.
-- **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — BUILT 2026-12-28:** measured at 360, 390, 768,
+- **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — DONE 2026-12-28, on staging:** measured at 360, 390, 768,
   820 and 1280 px for Pemilik, Kasir and Super Admin. No page scrolled sideways; cut were a rupiah amount in `Ringkasan
   periode`, the period, the third queue chip, the Kasir counts, console card titles and one COD choice of Paket Massal,
   and a Kasir step landed 5 px under its bar. All wrap or clear now (`e2e/beranda.spec.ts`, 125% at 390 and 360 px).
