@@ -399,6 +399,26 @@ test("Paket Massal: berkas pengganti selalu menang; tab Cargo kosong tanpa pilih
   expect(((await sent).postDataJSON() as { csv?: string }).csv).toBeUndefined()
 })
 
+// Hosted CI 2026-12-28: the pickup address arrived between aim and click, the description took a third line and the
+// form moved 16 px, so a tap on the Cargo tab landed beside it.
+test("Paket Massal: alamat titik jemput yang datang belakangan tidak menggeser formulir", async ({ page, context, request }, info) => {
+  test.skip(info.project.name === "phone-390", "a phone wraps the whole address on purpose")
+  await seedMassal(context, request)
+  let release!: () => void
+  const held = new Promise<void>((r) => (release = r))
+  await page.route("**/api/app/pos-config", async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`${APP}/kasir/multi`)
+  const tab = page.getByRole("button", { name: "Kargo ≥ 5 kg (Non-COD)" })
+  await expect(page.locator("[data-pickup-chip][data-loading]")).toBeVisible()
+  const before = (await tab.boundingBox())!.y
+  release()
+  await expect(page.locator("[data-pickup-chip]:not([data-loading])")).toBeVisible()
+  expect((await tab.boundingBox())!.y).toBe(before)
+})
+
 // Sol R2-3 / R2-4: a rejected file picked while another is still being read ends `Membaca berkas…`; services that
 // load after the Cargo tab was opened default to a cargo service (never a hidden Reguler one).
 test("Paket Massal: berkas ditolak saat yang lain masih dibaca; layanan terlambat mengikuti tab Cargo", async ({ page, context, request }) => {

@@ -198,7 +198,8 @@ export function PaketMassalPage() {
   }
   return (
     <div className="pb-24 md:pb-0">
-      <PageTitle title="Paket Massal" description="Satu pengirim, banyak paket, satu kali bayar di loket. Maksimal 200 baris.">
+      {/* The pickup chip has its own row: beside the title a loaded address re-wrapped the description and moved the form. */}
+      <PageTitle className="[&>div:last-child]:w-full" title="Paket Massal" description="Satu pengirim, banyak paket, satu kali bayar di loket. Maksimal 200 baris.">
         <PickupChip outlet={cfg?.outlet} owner={isOwner(w)} loaded={cfg !== null} />
       </PageTitle>
       <div className="flex flex-col gap-4 md:gap-5">
