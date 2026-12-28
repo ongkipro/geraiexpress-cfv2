@@ -236,9 +236,7 @@ ${Array.from({ length: 8 }, (_, i) => `<path d="M${12 + i * 23} 44h23v18a11.5 9 
 ${box(18, 14, 172, 32, "#1f2a44", 6)}<text x="104" y="36" text-anchor="middle" fill="#fff" font-size="17" font-weight="750" letter-spacing="1">${s.sign}</text>
 <path d="M190 84h14" stroke="#5b6788" stroke-width="3"/>${box(184, 88, 34, 40, BLUE, 5)}<path d="M192 100h18v18h-18z" fill="#fff"/><path d="M199 100h4v7h-4z" fill="${BLUE}"/></svg>`
 
-export const STREET_CSS = `
-/* Etalase Gerai Hidup (DEC-328, DEC-334; interactive workbench 2026-12-28): transform/opacity/stroke-dashoffset only */
-.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
+export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}
 .hero[data-day=sore]{--ground:#d9b9b4;--hill:#f2b49c;--hill-far:#f6cbba;--sun:#ff8a5c;--sun-h:#ffc99e;--h-text:#3a2b45;--cloud:#ffe7d6;--cloud-o:.68;--dock-bd:rgba(58,43,69,.12)}
 .hero[data-day=malam]{--h-ink:#fff;--h-text:#dbe4ff;--ground:#101f63;--hill:#1a2c80;--hill-far:#13236b;--sun:#f4e8c8;--sun-h:#b7c9ff;--cloud-o:0;--dock-bg:rgba(255,255,255,.14);--dock-hv:rgba(255,255,255,.24);--dock-tx:#fff;--dock-bd:rgba(255,255,255,.16)}
@@ -351,7 +349,6 @@ html:not(.js) .h-days .wrap{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(min-width:960px) and (max-width:1139px){.h-field{grid-template-columns:1fr}.hd>button span{display:none}}
 @media(prefers-reduced-motion:reduce){.hero .shut,.led,.plate,.hero.sheen-go .sign-sheen,.sb-ok,.sb-bad,.rk,.at,.sun,.cloud,.wheel{animation:none!important;transition:none!important}.wheel{transform:none!important}}
-/* The street of shops */
 .street{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
 @media(min-width:700px){.street{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1040px){.street{grid-template-columns:repeat(6,minmax(0,1fr));gap:0}}
 .street a{display:grid;gap:8px;color:var(--ink);text-decoration:none;text-align:center;font-weight:650;font-size:1rem;line-height:1.3}
