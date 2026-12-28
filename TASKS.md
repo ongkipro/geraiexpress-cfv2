@@ -1,6 +1,6 @@
 # Tasks — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 Open and in-progress tasks only, newest milestone first. Finished contracts move to `docs/archive/TASKS-*.md` and
 leave one index line. Hard limit 50 KB (`~/.config/ai/policies/planning-artifacts.md`).
@@ -218,9 +218,13 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — BUILT 2026-12-28:** branch `task-1227-admin-uiux`;
+- **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — OPEN:** the review of 2026-12-28 did not check them.
+  Suspects, not measured: `truncate` on rupiah in `FigureRail`; `KasirProgress` adds a fixed 64 px while the topbar grows
+  with the text. Done when: no page scroll and no cut amount at 360 to 1280 px for Pemilik, Kasir and Super Admin, with a
+  browser test at 125% / 390 px.
+- **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — DONE 2026-12-28, on staging:**
   the review of 2026-12-28 found three P1 and five P2, all answered
-  (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). Done when: CI green with WebKit, staging probes pass.
+  (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). CI green with WebKit, staging probes 5 of 5.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
 - **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.
