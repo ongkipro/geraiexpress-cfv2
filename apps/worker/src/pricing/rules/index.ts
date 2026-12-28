@@ -152,7 +152,7 @@ export async function updateRule(env: Env, input: { tenantId: string; serviceCod
   const changedDiscount = assigned !== cur.assigned_bps
   const res = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE tenant_discount_rules SET assigned_bps = ?1, effective_from = ?2, updated_at = ?2, updated_by = ?3,
+      `UPDATE tenant_discount_rules SET assigned_bps = ?1, effective_from = ?2, updated_at = MAX(updated_at + 1, ?2), updated_by = ?3,
          requested_at = CASE WHEN ?4 THEN ?2 ELSE requested_at END,
          request_sent_at = CASE WHEN ?4 THEN NULL ELSE request_sent_at END,
          applied_at = CASE WHEN ?4 THEN NULL ELSE applied_at END,
@@ -494,7 +494,7 @@ export async function applyDefaultBandToTenant(
     stmts.push(
       env.DB.prepare(
         `UPDATE tenant_discount_rules
-         SET assigned_bps = ?1, effective_from = ?2, updated_at = ?2, updated_by = ?3,
+         SET assigned_bps = ?1, effective_from = ?2, updated_at = MAX(updated_at + 1, ?2), updated_by = ?3,
              requested_at = ?2, request_sent_at = NULL, applied_at = NULL, verified_at = NULL,
              verification_state = 'belum_diterapkan', next_check_at = ?4, check_step = 0, alerted_at = NULL
          WHERE tenant_id = ?5 AND service_code = ?6`,
@@ -853,7 +853,7 @@ export async function syncDiscountsFromMengantar(
          SET assigned_bps = ?1, observed_bps = ?1, observed_at = ?2, verified_at = ?2,
              applied_at = COALESCE(applied_at, ?2), verification_state = 'sesuai',
              effective_from = CASE WHEN assigned_bps != ?1 THEN ?2 ELSE effective_from END,
-             next_check_at = ?3, check_step = MAX(check_step, 3), alerted_at = NULL, request_sent_at = NULL, updated_at = ?2, updated_by = ?4
+             next_check_at = ?3, check_step = MAX(check_step, 3), alerted_at = NULL, request_sent_at = NULL, updated_at = MAX(updated_at + 1, ?2), updated_by = ?4
          WHERE tenant_id = ?5 AND service_code = ?6`,
       ).bind(observedBps, input.now, nextDaily, input.actorId, input.tenantId, rule.service_code),
     )

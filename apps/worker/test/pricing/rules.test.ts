@@ -555,7 +555,7 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
   it("a gerai discount is held to the ceiling stored at its commit, and a refused save writes no audit row", async () => {
     const g = await approved("aturanbataskomit")
     const ceiling = async (maxBps: number) => expect((await ownerPost("/tarif/kebijakan/kurir/JNE", g.admin, { band: { defaultBps: Math.min(maxBps, 2300), minBps: 2000, maxBps }, reason: "batas khusus JNE" })).status).toBe(200)
-    const save = (assignedBps: number, other: () => Promise<unknown> = async () => {}) => {
+    const save = (assignedBps: number, other: () => Promise<unknown> = async () => {}, now = Date.now()) => {
       const DB = new Proxy(env.DB, {
         get(target, prop) {
           if (prop === "batch") return async (stmts: D1PreparedStatement[]) => (await other(), target.batch(stmts))
@@ -563,7 +563,7 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
           return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v
         },
       })
-      return updateRule({ ...env, DB } as Env, { tenantId: g.tenantId, serviceCode: "JNE", assignedBps, actorId: "admin-uji", reason: "simpan bersamaan", now: Date.now() })
+      return updateRule({ ...env, DB } as Env, { tenantId: g.tenantId, serviceCode: "JNE", assignedBps, actorId: "admin-uji", reason: "simpan bersamaan", now })
     }
     const audits = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'pricing.rule_update' AND tenant_id = ?").bind(g.tenantId).first<{ n: number }>())!.n
     await ceiling(2800)
@@ -572,11 +572,16 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
     // The ceiling drops after this save read it: refused with the new limits, nothing written.
     await expect(save(2700, () => ceiling(2400))).rejects.toMatchObject({ status: 422, code: "DISCOUNT_OUT_OF_BAND", userMessage: "Diskon harus antara 20% dan 24%." })
     expect([(await ruleOf(g.tenantId, "JNE"))!.assigned_bps, await audits()]).toEqual([2600, 1])
-    // The rule itself changed in between: the other save stays, and only its audit row exists.
-    await expect(save(2100, async () => { await scheduler.wait(2); await save(2200) })).rejects.toMatchObject({ status: 409, code: "RULE_CHANGED" })
+    // The rule itself changed in between, in the same millisecond as the version this save read: the other save stays,
+    // and only its audit row exists.
+    const at = (await env.DB.prepare("SELECT updated_at AS at FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId).first<{ at: number }>())!.at
+    await expect(save(2100, () => save(2200, undefined, at), at)).rejects.toMatchObject({ status: 409, code: "RULE_CHANGED" })
     expect([(await ruleOf(g.tenantId, "JNE"))!.assigned_bps, await audits()]).toEqual([2200, 2])
     // Without a band of its own the courier is held to the platform band.
-    await env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'JNE'").run()
+    await ceiling(2800)
+    const dropBand = () => env.DB.prepare("DELETE FROM courier_discount_policy WHERE courier_code = 'JNE'").run()
+    await expect(save(2600, dropBand)).rejects.toMatchObject({ status: 422, code: "DISCOUNT_OUT_OF_BAND", userMessage: "Diskon harus antara 20% dan 25%." })
+    expect([(await ruleOf(g.tenantId, "JNE"))!.assigned_bps, await audits()]).toEqual([2200, 2])
     expect(await save(2500)).toMatchObject({ assigned_bps: 2500 })
     expect((await ownerPost("/tarif/kebijakan/kurir/JNE", g.admin, { band: null, reason: "kembali ke aturan" })).status).toBe(200)
   })
