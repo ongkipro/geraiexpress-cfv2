@@ -127,18 +127,28 @@ export async function listRules(env: Env, tenantId: string) {
   }
 }
 
-/** Super Admin edit (route requires recent TOTP + reason). Resets verification to `belum_diterapkan`. */
+function outOfBand(band: DiscountBand): AppError {
+  // Indonesian copy: a comma decimal (12,5%).
+  const pct = (bps: number) => (bps / 100).toLocaleString("id-ID")
+  return new AppError(422, "DISCOUNT_OUT_OF_BAND", `Diskon harus antara ${pct(band.minBps)}% dan ${pct(band.maxBps)}%.`, { assignedBps: `Isi ${pct(band.minBps)}–${pct(band.maxBps)}%.` })
+}
+
+/** Super Admin edit (route requires recent TOTP + reason). Resets verification to `belum_diterapkan`. The band is checked
+ *  again inside the `UPDATE`, so a ceiling lowered after the read holds, and only a save that wrote has an audit row. */
 export async function updateRule(env: Env, input: { tenantId: string; serviceCode: string; assignedBps: unknown; actorId: string; reason: string; now: number }) {
-  const [policy, bands] = await Promise.all([platformPolicy(env.DB), courierBands(env.DB)])
-  const cur = await env.DB.prepare(`SELECT ${ruleCols()} FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?`).bind(input.tenantId, input.serviceCode).first<RuleRow>()
-  if (!cur) throw new AppError(404, "RULE_NOT_FOUND", "Aturan tarif tidak ditemukan.")
-  const band = bandForCourier(bands.get(cur.courier_code), policy)
-  const assigned = input.assignedBps
-  if (typeof assigned !== "number" || !isAssignedBpsAllowed(assigned, band)) {
-    // Indonesian copy: a comma decimal (12,5%).
-    const pct = (bps: number) => (bps / 100).toLocaleString("id-ID")
-    throw new AppError(422, "DISCOUNT_OUT_OF_BAND", `Diskon harus antara ${pct(band.minBps)}% dan ${pct(band.maxBps)}%.`, { assignedBps: `Isi ${pct(band.minBps)}–${pct(band.maxBps)}%.` })
+  const read = async () => {
+    const [policy, bands, rule] = await Promise.all([
+      platformPolicy(env.DB),
+      courierBands(env.DB),
+      env.DB.prepare(`SELECT ${ruleCols()} FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?`).bind(input.tenantId, input.serviceCode).first<RuleRow>(),
+    ])
+    return rule && { rule, band: bandForCourier(bands.get(rule.courier_code), policy) }
   }
+  const before = await read()
+  if (!before) throw new AppError(404, "RULE_NOT_FOUND", "Aturan tarif tidak ditemukan.")
+  const cur = before.rule
+  const assigned = input.assignedBps
+  if (typeof assigned !== "number" || !isAssignedBpsAllowed(assigned, before.band)) throw outOfBand(before.band)
   const changedDiscount = assigned !== cur.assigned_bps
   const res = await env.DB.batch([
     env.DB.prepare(
@@ -151,7 +161,9 @@ export async function updateRule(env: Env, input: { tenantId: string; serviceCod
          next_check_at = CASE WHEN ?4 THEN ?5 ELSE next_check_at END,
          check_step = CASE WHEN ?4 THEN 0 ELSE check_step END,
          alerted_at = CASE WHEN ?4 THEN NULL ELSE alerted_at END
-       WHERE tenant_id = ?6 AND service_code = ?7 AND updated_at = ?8`,
+       WHERE tenant_id = ?6 AND service_code = ?7 AND updated_at = ?8
+         AND EXISTS (SELECT 1 FROM platform_pricing_policy p LEFT JOIN courier_discount_policy c ON c.courier_code = tenant_discount_rules.courier_code
+           WHERE p.id = 1 AND ?1 BETWEEN COALESCE(c.min_discount_bps, p.min_discount_bps) AND COALESCE(c.max_discount_bps, p.max_discount_bps))`,
     ).bind(assigned, input.now, input.actorId, changedDiscount ? 1 : 0, verificationCheckAt(input.now, 0), input.tenantId, input.serviceCode, cur.updated_at),
     auditStatement(env, {
       actorId: input.actorId,
@@ -162,9 +174,14 @@ export async function updateRule(env: Env, input: { tenantId: string; serviceCod
       reason: input.reason,
       metadata: { from: { assignedBps: cur.assigned_bps }, to: { assignedBps: assigned } },
       now: input.now,
+      onlyIfChanged: true,
     }),
   ])
-  if ((res[0]?.meta.changes ?? 0) !== 1) throw new AppError(409, "RULE_CHANGED", "Aturan baru saja diubah orang lain. Muat ulang lalu coba lagi.")
+  if ((res[0]?.meta.changes ?? 0) !== 1) {
+    const now = await read()
+    if (now && now.rule.updated_at === cur.updated_at && !isAssignedBpsAllowed(assigned, now.band)) throw outOfBand(now.band)
+    throw new AppError(409, "RULE_CHANGED", "Aturan baru saja diubah orang lain. Muat ulang lalu coba lagi.")
+  }
   return env.DB.prepare(`SELECT ${ruleCols()} FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?`).bind(input.tenantId, input.serviceCode).first<RuleRow>()
 }
 

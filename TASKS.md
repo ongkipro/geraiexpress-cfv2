@@ -198,9 +198,9 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-828 (`Diskon Ongkir`: one rule per courier, the ceiling follows in the same save, `Margin kurang`, cashback retired; DEC-325,
   R3).** Independent review 2026-12-26: CHANGES_REQUIRED, two P2 and three P3, answered
   (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §15): the audit row and the answer of a rule save come from the stored
-  rows inside the batch; the retired cashback column is in no answer. Open, both small: a marker column so that a
-  `Batas Khusus` that changes only the minimum never moves with the platform minimum; the ceiling check of `updateRule`
-  inside its `UPDATE`.
+  rows inside the batch; the retired cashback column is in no answer. Open, small: a marker column so that a
+  `Batas Khusus` that changes only the minimum never moves with the platform minimum (needs a migration). Built
+  2026-12-28: `updateRule` checks the band again inside its `UPDATE`, and a refused save writes no audit row.
 - **TASK-835 (one rule for the gerai name, R3; DEC-332):** registration held the gerai name to letters, digits, space
   and `' - _ . @ &`, its outlet name to no list, and Pengaturan › Profil took any text of 3 to 80 characters without
   markup or a link, so Profil saved names registration refuses. One function now reads all three (`geraiName`,
@@ -231,7 +231,7 @@ From three audits of the day (features, worker structure, supporting systems).
   TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
   production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
   (read only, owner approval).
-  Since 2026-12-27 the local branch `task-1227-recheck-r3` continues `next-1226`: it also holds TASK-836 and TASK-837
+  Since 2026-12-27 the branch `task-1227-recheck-r3` continues `next-1226`: it also holds TASK-836 and TASK-837
   below and has `main` merged into it (`git merge --no-ff main`), so it is the one branch that joins `main`.
 - **TASK-836 (recheck of money and dispatch code against the Mengantar docs, R3; DEC-337) — BUILT, REVIEWED
   (last verdict APPROVE, §16.7):** four findings of the read-only recheck of 2026-12-27 fixed on

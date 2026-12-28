@@ -158,7 +158,8 @@ it off the debit at once, so nothing is paid back later and the console never sa
   state `Sesuai`; services without one are skipped and keep their rule. Because Mengantar discounts are dynamic and
   differ per expedition, adopted values (0–10000 bps) are stored as-is — including values outside the locked
   courier/platform band (covered by `apps/worker/test/pricing/rules.test.ts`). A later manual edit of such a rule remains
-  validated against the courier/platform band (`422 DISCOUNT_OUT_OF_BAND`).
+  validated against the courier/platform band (`422 DISCOUNT_OUT_OF_BAND`), at the commit of the save, so a
+  ceiling lowered in the meantime holds; a refused save writes no audit row.
 
 ### 2.2 Partner Master Discount Schedule & 500 bps Margin Split (`ongkirich`, DEC-256)
 
