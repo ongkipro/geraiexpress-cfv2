@@ -161,7 +161,7 @@ export function RingkasanPage() {
                       className={`group flex min-h-14 items-center gap-3 border-l-2 px-4 py-2.5 transition-colors duration-150 hover:bg-brand-tint/30 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none md:px-5 ${r.tone === "danger" ? "border-l-danger" : r.tone === "warn" ? "border-l-warn" : "border-l-transparent"}`}
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className={`line-clamp-2 text-sm font-medium ${r.tone === "muted" ? "text-muted-foreground" : "text-slate-900"}`}>{r.label}</span>
+                        <span className={`text-sm font-medium break-words ${r.tone === "muted" ? "text-muted-foreground" : "text-slate-900"}`}>{r.label}</span>
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
                           <StatusBadge tone={r.tone}>{r.tone === "danger" ? "Kritis" : r.tone === "warn" ? "Perlu dicek" : r.state}</StatusBadge>
                           {r.detail ? <span className="min-w-0 truncate">{r.detail}</span> : null}

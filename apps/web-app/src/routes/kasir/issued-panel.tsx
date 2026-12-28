@@ -114,7 +114,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
     const root = document.documentElement
     const sync = () => {
       const h = nav.getBoundingClientRect().height
-      if (getComputedStyle(nav).position === "sticky" && h > 0) root.style.setProperty("--sticky-offset", `${Math.ceil(h) + 64}px`)
+      if (getComputedStyle(nav).position === "sticky" && h > 0) root.style.setProperty("--sticky-offset", `calc(${Math.ceil(h)}px + 4rem)`)
       else root.style.removeProperty("--sticky-offset")
     }
     sync()

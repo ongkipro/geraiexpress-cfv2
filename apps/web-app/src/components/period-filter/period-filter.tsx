@@ -137,9 +137,9 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
         }}
       >
         {/* While a draft is open over a preset the field shows `Tanggal tertentu…`: its name says the same. */}
-        <SelectTrigger ref={fieldRef} aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
+        <SelectTrigger ref={fieldRef} aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium whitespace-normal tabular-nums data-[size=default]:h-auto data-[size=default]:min-h-11 *:data-[slot=select-value]:line-clamp-none">
           <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <SelectValue className="block min-w-0 truncate">
+          <SelectValue className="min-w-0 text-left">
             {(v: string) => {
               const p = PRESETS.find((x) => x.id === v)
               return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : v === "all" ? ALL_TIME : rangeLabel(value)

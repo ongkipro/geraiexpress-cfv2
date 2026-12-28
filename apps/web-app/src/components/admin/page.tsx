@@ -121,12 +121,12 @@ export function MetricCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className={cn("flex min-w-0 items-center gap-2 text-xs font-medium", isPrimary ? "text-slate-700" : "text-muted-foreground")}>
+        <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs font-medium", isPrimary ? "text-slate-700" : "text-muted-foreground")}>
           {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}
           {/* DEC-281: on a linked card the tile answers hover (CSS only, no motion under reduced-motion). */}
           {Icon ? <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-lg transition motion-safe:duration-200", isPrimary ? "size-8" : "size-7", tone === "warn" ? "bg-warn-bg text-warn" : unavailable ? "bg-slate-200/70 text-slate-500" : "bg-brand-tint text-primary", to && (tone === "warn" ? "group-hover/metric:bg-warn group-hover/metric:text-white" : "group-hover/metric:bg-primary group-hover/metric:text-white"), to && "motion-safe:group-hover/metric:scale-105")}><Icon className="size-4" /></span> : null}
-          {/* Phones: two narrow tiles per row, so a label or a word value wraps instead of ending in "…" (DEC-260). */}
-          <span className="line-clamp-2 md:truncate">{label}</span>
+          {/* A label wraps instead of ending in "…" (DEC-260); it drops under the icon only when its longest word does not fit. */}
+          <span className="min-w-0 flex-1 basis-[min-content]">{label}</span>
         </span>
         {trend ? <TrendBadge trend={trend} /> : to ? <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-slate-400 transition-[color,transform] duration-150 group-hover/metric:text-primary motion-safe:group-hover/metric:translate-x-0.5" /> : null}
       </div>

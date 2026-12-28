@@ -226,15 +226,15 @@ export function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" 
   return (
     <section aria-labelledby="hero-title" className="flex flex-col gap-2.5">
       <div>
-        <p className="truncate text-xs text-muted-foreground">{greeting} · {tenant}</p>
+        <p className="text-xs break-words text-muted-foreground">{greeting} · {tenant}</p>
         <h1 id="hero-title" className="mt-0.5 text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950">{title}</h1>
       </div>
       {stats?.length ? (
         <dl className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {stats.map((x, i) => (
-            <div key={x.label} className="min-w-0 px-2.5 py-2.5">
-              <dt className="truncate text-xs text-muted-foreground">{x.label}</dt>
-              <dd className={`mt-0.5 truncate tabular-nums ${i === 0 ? "text-base font-bold text-slate-950" : "text-sm font-semibold text-slate-900"}`}>{x.value}</dd>
+            <div key={x.label} className="flex min-w-0 flex-col justify-between px-2.5 py-2.5">
+              <dt className="text-xs text-muted-foreground">{x.label}</dt>
+              <dd className={`mt-0.5 break-words tabular-nums ${i === 0 ? "text-base font-bold text-slate-950" : "text-sm font-semibold text-slate-900"}`}>{x.value}</dd>
             </div>
           ))}
         </dl>
@@ -295,12 +295,12 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
         </div>
       ) : (
         <>
-          <div role="group" aria-label="Jenis antrean" className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          <div role="group" aria-label="Jenis antrean" className="flex flex-wrap gap-1">
             {open.map((x, i) => {
               const n = x.items.reduce((a, it) => a + it.n, 0)
               const on = i === sel
               return (
-                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
+                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap max-[374px]:px-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
                   <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on ? "bg-white" : GROUP_DOT[x.tone]}`} />
                   {x.title === "Menunggu orang lain" ? (
                     <>
@@ -357,11 +357,11 @@ export function FigureRail({ label, primary, items }: { label: string; primary?:
                   {x.to ? <ChevronRightIcon className="size-3.5 text-slate-400" /> : null}
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-1 text-xs font-medium text-slate-700">
-                  <span className="truncate">{x.label}</span>
+                  <span className="min-w-0 break-words">{x.label}</span>
                   {x.trend ? <TrendBadge trend={x.trend} /> : null}
                 </span>
-                <span className={`mt-0.5 block truncate text-xl leading-tight font-bold tracking-[-0.02em] tabular-nums ${x.warn ? "text-warn" : "text-slate-950"}`}>{x.value}</span>
-                {x.footer ? <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
+                <span className={`mt-0.5 block text-xl break-words leading-tight font-bold tracking-[-0.02em] tabular-nums ${x.warn ? "text-warn" : "text-slate-950"}`}>{x.value}</span>
+                {x.footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
               </>
             )
             const cls = "block h-full min-h-[104px] min-w-0 bg-white p-3"
@@ -384,7 +384,7 @@ export function FigureRail({ label, primary, items }: { label: string; primary?:
                 {x.to ? <ChevronRightIcon className="size-3.5 text-slate-400" /> : null}
               </span>
               <span className="mt-2 block text-xs text-muted-foreground">{x.label}</span>
-              <span className={`mt-0.5 block leading-tight tabular-nums ${x.unavailable ? "inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground" : `truncate text-lg font-bold ${x.warn ? "text-warn" : "text-slate-950"}`}`}>
+              <span className={`mt-0.5 block leading-tight tabular-nums ${x.unavailable ? "inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground" : `text-lg font-bold break-words ${x.warn ? "text-warn" : "text-slate-950"}`}`}>
                 {x.unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
                 {x.value}
               </span>

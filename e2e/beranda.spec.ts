@@ -305,3 +305,46 @@ test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, reques
   await expect(kp.getByRole("main")).not.toContainText(/Rp\s?\d|Laba/)
   await k.close()
 })
+
+// TASK-839: `Ukuran Teks` 125% on a phone. Figures of a busy gerai, the period and the three queues are read in full;
+// nothing ends in "…" and the page never scrolls sideways.
+test("Ukuran Teks 125% di ponsel: nominal, periode, dan antrean Beranda serta filter Kiriman terbaca utuh", async ({ page, context, request }, info) => {
+  test.skip(!isPhone(info), "phone layout")
+  await signupOwner(context.request, request)
+  await seedUnpaid(context.request)
+  await page.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  await page.route("**/api/app/dashboard*", async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const kpi = json?.data?.data?.kpi
+    if (kpi) Object.assign(kpi, { shipments: 1248, nonCod: 910, cod: 338, paidIdr: 128_450_000, unpaidCount: 14, unpaidIdr: 12_875_000 })
+    await route.fulfill({ response, json })
+  })
+  /** Texts wider than their own clipping box, or a page that scrolls sideways. */
+  const cut = () => page.evaluate(() => {
+    const out = document.documentElement.scrollWidth > innerWidth ? [`page ${document.documentElement.scrollWidth}`] : []
+    for (const el of document.querySelectorAll("main *")) {
+      const st = getComputedStyle(el)
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
+      if (own && !el.closest(".sr-only") && el.clientWidth > 1 && ["hidden", "clip"].includes(st.overflowX) && el.scrollWidth > el.clientWidth + 1) out.push(el.textContent!.trim().slice(0, 60))
+    }
+    return out
+  })
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`${APP}/`)
+    const work = page.getByRole("region", { name: "Perlu dikerjakan" })
+    await expect(work).toBeVisible()
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("20px")
+    await expect(page.getByText("Rp 128,45 jt")).toBeVisible()
+    for (const chip of await work.getByRole("group", { name: "Jenis antrean" }).getByRole("button").all()) {
+      const b = (await chip.boundingBox())!
+      expect(b.x + b.width, `queue chip off screen at ${width}`).toBeLessThanOrEqual(width)
+    }
+    expect(await cut(), `Beranda at ${width}`).toEqual([])
+    await page.goto(`${APP}/kiriman`)
+    await page.getByRole("button", { name: /^Filter/ }).click()
+    await expect(page.getByRole("group", { name: "Filter kiriman" }).getByRole("combobox", { name: /^Periode/ })).toBeVisible()
+    expect(await cut(), `Kiriman at ${width}`).toEqual([])
+  }
+})
