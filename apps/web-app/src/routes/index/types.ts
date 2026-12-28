@@ -1,7 +1,7 @@
 import type { Period } from "@gx/domain/period"
 import { CalculatorIcon, CalendarClockIcon, ContactIcon, HourglassIcon, LayersIcon, PackageIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { StatusTone } from "../../components/admin/page"
+import type { StatusTone, Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
 import { api, ApiError } from "../../lib/api"
 import { KYC_LABEL, statusColour } from "../../lib/status"
@@ -195,3 +195,4 @@ export const OWNER_SHORTCUTS: Shortcut[] = [
 export const COUNTER_SHORTCUTS: Shortcut[] = [...OWNER_SHORTCUTS.slice(0, 7), { label: "Kendala", to: "/kiriman?tab=kendala", icon: TriangleAlertIcon }]
 
 export type RailItem = { icon: LucideIcon; label: string; value: string; to?: string; warn?: boolean; primary?: boolean; unavailable?: boolean }
+export type MobilePrimaryItem = { icon: LucideIcon; label: string; value: string; footer?: string; trend?: Trend | null; to?: string; warn?: boolean }

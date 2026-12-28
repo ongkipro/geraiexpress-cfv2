@@ -277,7 +277,7 @@ export function KirimanPage() {
           go({ q: undefined, cetak: undefined, macet: undefined, terbit: undefined, kurir: undefined, periode: undefined, dari: undefined, sampai: undefined })
         }
         const searchForm = (
-          <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-72" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
+          <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-48 lg:min-w-72" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
             <div className="relative min-w-0 flex-1">
               <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
               <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

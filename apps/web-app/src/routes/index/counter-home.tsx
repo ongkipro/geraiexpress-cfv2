@@ -3,7 +3,7 @@ import { FileClockIcon, PackageIcon, ReceiptIcon, TruckIcon } from "lucide-react
 import { DataTableShell } from "../../components/admin/data-table"
 import { LinkButton } from "../../components/admin/link-button"
 import { ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "../../components/admin/page"
-import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
+import { useIsMobile } from "../../hooks/use-mobile"
 import { wibClock } from "../../lib/utils"
 import { COUNTER_SHORTCUTS, counterWork, nf, useDashboard } from "./types"
 import { WorkCard, Figures, Figure, MobileHero, Shortcuts, MobileWork } from "./work-cards"
@@ -11,7 +11,6 @@ import { WorkCard, Figures, Figure, MobileHero, Shortcuts, MobileWork } from "./
 export function CounterHome({ name, tenant }: { name: string; tenant: string }) {
   const { data, error, load, loadedAt } = useDashboard({})
   const phone = useIsMobile()
-  const tablet = useIsTablet()
   const counterHero = (stats: Array<{ label: string; value: string }>) => (
     <MobileHero
       title="Tugas Loket Hari Ini"
@@ -28,8 +27,7 @@ export function CounterHome({ name, tenant }: { name: string; tenant: string }) 
   ]
   if (error) return <div><PageHeader title="Tugas Loket Hari Ini" /><ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "counter") {
-    if (phone) return <div className="flex flex-col gap-5">{counterHero(loadingStats)}<Shortcuts items={COUNTER_SHORTCUTS} /><LoadingState label="Memuat tugas loket" /></div>
-    if (tablet) return <div className="flex flex-col gap-4 md:gap-5">{counterHero(loadingStats)}<Shortcuts items={COUNTER_SHORTCUTS} /><LoadingState label="Memuat tugas loket" /></div>
+    if (phone) return <div className="flex flex-col gap-4">{counterHero(loadingStats)}<LoadingState label="Memuat tugas loket" /></div>
     return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
   }
   const d = data.data
@@ -65,26 +63,19 @@ export function CounterHome({ name, tenant }: { name: string; tenant: string }) 
   ) : null
   if (phone) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {counterHero(stats)}
-        <Shortcuts items={COUNTER_SHORTCUTS} />
         <MobileWork groups={counterWork(d.actions)} />
+        <Shortcuts items={COUNTER_SHORTCUTS} />
         {draftsCard}
       </div>
     )
   }
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      {tablet ? (
-        <>
-          {counterHero(stats)}
-          <Shortcuts items={COUNTER_SHORTCUTS} />
-        </>
-      ) : (
-        <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
-          <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
-        </PageHeader>
-      )}
+      <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
+        <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
+      </PageHeader>
       <WorkCard groups={counterWork(d.actions)} />
       {/* Counts only: the cashier projection carries no money (AGENTS §3.4). */}
       <Figures

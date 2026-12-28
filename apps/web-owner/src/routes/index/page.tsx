@@ -47,7 +47,7 @@ export function RingkasanPage() {
     if (data?.icon) rememberOpsStatus(OWNER_OPS_KEY, data.icon)
   }, [data])
   const header = (
-    <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB">
+    <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB" inlineActions>
       <ReloadButton onClick={reload} loading={loading} />
     </PageHeader>
   )
@@ -118,14 +118,18 @@ export function RingkasanPage() {
               xLabel={dayLabel}
               caption="Jumlah kiriman per hari, 14 hari terakhir"
             />
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
-              {([["mengirim", "gerai mengirim minggu ini"], ["sepi", "sepi"], ["belum_mulai", "belum mulai"]] as const).map(([id, label], i) => (
-                <span key={id} className="inline-flex items-center gap-x-2 whitespace-nowrap">
-                  {i > 0 ? <span aria-hidden>·</span> : null}
-                  <Link to="/gerai" search={{ tab: "direktori", status: id }} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline md:min-h-0">{nf.format(data.volume[id])} {label}</Link>
-                </span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              {([["mengirim", "gerai mengirim minggu ini"], ["sepi", "sepi"], ["belum_mulai", "belum mulai"]] as const).map(([id, label]) => (
+                <Link
+                  key={id}
+                  to="/gerai"
+                  search={{ tab: "direktori", status: id }}
+                  className="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-slate-50/70 px-3 font-medium whitespace-nowrap text-slate-700 transition-colors hover:border-primary/40 hover:bg-brand-tint/40 hover:text-primary md:min-h-7 md:px-2.5"
+                >
+                  {nf.format(data.volume[id])} {label}
+                </Link>
               ))}
-            </p>
+            </div>
           </div>
         </SectionCard>
         <div className="order-first min-w-0 xl:order-none">

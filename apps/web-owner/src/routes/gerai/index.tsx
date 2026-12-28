@@ -34,7 +34,7 @@ export function GeraiPage() {
   const s = summary.data
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Gerai">
+      <PageHeader title="Gerai" inlineActions>
         <ReloadButton loading={summary.loading} onClick={() => { summary.reload(); setRefreshTick((t) => t + 1); void router.invalidate() }} />
       </PageHeader>
       {/* DEC-244: platform-wide summary strip from /gerai/summary. */}

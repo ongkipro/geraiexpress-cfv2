@@ -115,3 +115,29 @@ Rebased onto `origin/main` (`3dfd5217`) on branch `task-1227-admin-uiux`.
   - First pass (`beranda`, `dashboard`, `kiriman`, `kiriman-peek`, `bulk`, `admin-shell`, `konsol-gerai`, `konsol-sistem` on `phone-390` + `desktop-1280`, plus `admin-shell` on `tablet-768`): **65 passed, 17 skipped, 4 failed** (all 4 were tiny selector/a11y regressions fixed cleanly: `aria-hidden` on `FigureRail` icon+chevron row, count badge moved sibling to `<h3>` in `WorkCard`, external link `aria-label="Buka halaman penuh"` in `kiriman/index/page.tsx`).
   - Re-run after fixes (`beranda.spec.ts`, `kiriman-peek.spec.ts` on `phone-390` + `desktop-1280`): **11 passed, 3 skipped, 0 failed**.
 - **Screenshots:** `/tmp/admin-uiux-r2/before/` and `/tmp/admin-uiux-r2/after/` (plus 4 interactive state captures: `interactive-chart-tooltip-1440.png`, `interactive-kiriman-peek-1440.png`, `interactive-kiriman-filter-sheet-390.png`, `interactive-kasir-multi-rules-1440.png`).
+
+## 7. Round 3 — Staging Readiness (`origin/main` `46b70d5a`, Mobile Beranda 390, Tablet 820 & Full E2E)
+
+Merged `origin/main` (`46b70d5a`) cleanly into `task-1227-admin-uiux` (`26b599a8`, zero conflicts, zero `/masuk` changes).
+
+### Visible Changes
+1. **Mobile Beranda (`390px`) redesigned (`work-cards.tsx`, `owner-home.tsx`, `counter-home.tsx`, `types.ts`):**
+   - Replaced the tall blue duplicate-KPI `MobileHero` on Owner with a compact light header (`greeting · tenant · Diperbarui`, `h1`, full-width `PeriodFilter`); Kasir keeps a compact bordered 3-column count strip (zero money, zero gradient).
+   - **`Perlu dikerjakan` moved FIRST** inside a framed white card with live count badge and compact unclipped `44px` chips (`Mendesak`, `Hari ini`, `Menunggu` — `chipsScrollDelta: 0` at `390px`).
+   - **`Ringkasan periode` moved directly below `Perlu dikerjakan`**, fully visible above the fixed bottom nav bar (`figBottom: 707 <= navTop: 779`): 2-column primary hero strip (`Kiriman`, `Tercatat dibayar`) above a horizontal snap-scroll secondary rail (`Belum dibayar`, `Saldo aman`, `Estimasi Laba`, `Laba Kas`; preserves `[12, 18]` label/value sizes on `Estimasi Laba`).
+   - **`Pintasan`** tightened into a single horizontally scrollable `44px` chip row instead of a tall 2-row grid.
+   - **`Grafik pengiriman`** renders directly on phones (`height={196}`) with zero extra `Tampilkan grafik` tap.
+2. **Tablet (`820px`) & Super Admin / Kiriman polish:**
+   - Removed duplicate `MobileHero` + `Shortcuts` on tablet `>= 768px` (clean `PageHeader` instead), switched `WorkCard` grid to `lg:grid-cols-3` (stacks cleanly at `820px` without truncating headings), and balanced `Figures` secondary strip into a 2×2 grid at `820px`.
+   - `kiriman/index/page.tsx`: `md:min-w-48 lg:min-w-72` on search input so `820px` filter bar packs cleanly.
+   - `web-owner/src/routes/index/page.tsx` & `gerai/index.tsx`: `inlineActions` on `PageHeader` (`Muat Ulang` beside `h1` at `390px`) and clean bordered volume link pills on `Ringkasan` (no dangling middot on wrap).
+3. **E2E contract update (`e2e/beranda.spec.ts`):** updated the mobile chart assertion to expect `Grafik pengiriman` visible directly without clicking `Tampilkan grafik`; all other assertions kept intact.
+
+### Round 3 Verification
+- `pnpm typecheck`: **exit 0**
+- `pnpm lint`: **exit 0**
+- `heavy-run ... pnpm build`: **exit 0**
+- `heavy-run ... pnpm security:bundle-audit`: **PASS** (`315 file(s), 0 source maps, 0 secret literals`)
+- **33-combo rendered walker (`390`, `820`, `1440` across Pemilik, Kasir, Super Admin):** `overflowX: 0`, `headerHeight: 56`, `tinyText: 0`, `gradients: 0`, `badRadius: 0`, `svgNoAria: 0`; on `pemilik-beranda-390`: `workBeforeFig: true`, `figAboveBottomBar: true`, `chipsFitWithoutScroll: true` (`chipsScrollDelta: 0`), `chartVisibleDirectly: true`, `estLabelValueSizes: [12, 18]`.
+- **Full 9-spec Playwright E2E (`heavy-run`, `phone-390`, `tablet-768`, `desktop-1280`):** **99 passed, 39 skipped, 0 failed** (4.9m).
+- **Screenshots:** `/tmp/admin-uiux-r3/before/` and `/tmp/admin-uiux-r3/after/`.
