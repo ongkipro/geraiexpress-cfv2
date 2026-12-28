@@ -220,7 +220,8 @@ From three audits of the day (features, worker structure, supporting systems).
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
 - **TASK-840 (`geraiexpress.com`: hero and rate check that answer the visitor, R2; DEC-341) — DONE 2026-12-28, on staging:** built by the
   second family, read and corrected here (focus after a weight, one destination in both places, 360 px card). Open:
-  Safari is not covered by `e2e/brand.spec.ts`; a look on a real phone.
+  Safari is not covered by `e2e/brand.spec.ts`; a look on a real phone. Follow-up built the same day: below 960 px the
+  steps sit under the picture and the name card follows.
 - **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — DONE 2026-12-28, on staging:** measured at 360, 390, 768,
   820 and 1280 px for Pemilik, Kasir and Super Admin. No page scrolled sideways; cut were a rupiah amount in `Ringkasan
   periode`, the period, the third queue chip, the Kasir counts, console card titles and one COD choice of Paket Massal,

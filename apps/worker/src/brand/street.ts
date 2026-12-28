@@ -144,6 +144,9 @@ export const HERO_SCRIPT = `<script>
 (function(){
   var h=document.querySelector(".hero"),i=document.getElementById("h-name"),s=document.getElementById("h-sign"),a=document.getElementById("h-addr"),u=document.getElementById("h-url"),eh=document.getElementById("e-host"),live=document.getElementById("h-live");
   if(!h||!i||!s||!a)return;
+  // Below 960 px the steps sit under the picture (CSS); the node moves too, so Tab follows what is seen.
+  var hd=h.querySelector(".h-days"),nw=matchMedia("(max-width:959px)"),put=function(){nw.matches?i.form.before(hd):i.form.parentNode.after(hd)};
+  put();nw.addEventListener("change",put);
   var lamps=h.querySelectorAll(".lamp"),days=[].slice.call(h.querySelectorAll("[data-d]")),presets=h.querySelectorAll("[data-preset]");
   var C={lion:{n:"Lion Parcel",k:"LION",p:"Rp 11.000"},jne:{n:"JNE",k:"JNE",p:"Rp 12.000"},sicepat:{n:"SiCepat",k:"SICEPAT",p:"Rp 13.000"}};
   var cur="jne",wasNamed=false,rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -326,6 +329,8 @@ html:not(.js) .hd-act{display:none}
 .ha-st{order:3;flex-basis:100%;font-size:.875rem;font-weight:650;color:#334155;line-height:1.35}.ha-st.ok{color:#15803d}.ha-st.err{color:#b91c1c}.ha-st.warn{color:#9a5b00}.ha-st:empty{display:none}
 html:not(.js) .h-days .wrap{grid-template-columns:1fr}
 html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;order:0}
+@media(max-width:959px){.h-grid{display:contents}.h-copy,.h-form{margin-left:16px;margin-right:16px}.js .h-form{order:1;margin:0 16px 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
+@media(min-width:768px) and (max-width:959px){.h-copy,.js .h-form,.h-form{margin-left:32px;margin-right:32px}}
 @media(min-width:560px) and (max-width:959px){.h-field{grid-template-columns:minmax(0,1fr) auto}}
 @media(min-width:960px){
 .hero{min-height:max(620px,min(100svh,790px))}

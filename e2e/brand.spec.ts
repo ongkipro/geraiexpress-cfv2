@@ -135,12 +135,21 @@ test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir s
   await page.goto(`${apex}/`)
   const hero = page.locator(".hero")
   const live = page.locator("#h-live")
-  // First screen fit on phone-390: name field and main submit button sit inside 844 px.
-  if (info.project.name === "phone-390") {
-    const inp = (await page.locator("#h-name").boundingBox())!
-    const cta = (await page.locator(".h-form .cta").boundingBox())!
-    expect(inp.y + inp.height).toBeLessThanOrEqual(844)
-    expect(cta.y + cta.height).toBeLessThanOrEqual(844)
+  // Phone and tablet: the steps sit right under the picture and the name card follows; desktop keeps the card beside it.
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!
+  const [sign, scene, tabs, form] = [await box(".gerai"), await box(".h-scene"), await box('.hd>button[data-d="pagi"]'), await box(".h-form")]
+  const work = await box(".hd>button[aria-pressed=true]+.hd-body")
+  const stepsFirst = await page.evaluate(() => Boolean(document.querySelector(".h-days")!.compareDocumentPosition(document.querySelector(".h-form")!) & Node.DOCUMENT_POSITION_FOLLOWING))
+  if (info.project.name === "desktop-1280") {
+    expect(form.y + form.height).toBeLessThanOrEqual(tabs.y)
+    expect(stepsFirst).toBe(false)
+  } else {
+    expect(tabs.y - (scene.y + scene.height)).toBeLessThanOrEqual(24)
+    expect(form.y).toBeGreaterThanOrEqual(work.y + work.height)
+    expect(stepsFirst).toBe(true)
+    // The whole picture and the step being worked fit in one view.
+    expect(work.y + work.height - sign.y).toBeLessThanOrEqual(600)
+    if (info.project.name === "phone-390") expect(work.y + work.height).toBeLessThanOrEqual(844)
   }
   // Pagi: starts partly closed with JS + normal motion; clicking Buka loket rolls shutter up and flips plate.
   await expect(hero).toHaveAttribute("data-open", "0")
