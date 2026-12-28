@@ -60,9 +60,20 @@ const pageHead = (eyebrow: string, h1: string, lead: string, extra = "") => `<se
 <p class="lead">${lead}</p>${extra}
 </div></section>`
 
+const HOME_SSR_ROWS = [
+  ["lion", "REGPACK", "2–3 hari", 10500, '<span class="chip on">Termurah</span>'],
+  ["jt", "EZ", "2–3 hari", 11500, ""],
+  ["sicepat", "REG", "1–2 hari", 12000, '<span class="chip">Tercepat</span>'],
+  ["jne", "REG", "2–3 hari", 12500, ""],
+].map(([k, svc, eta, p, tag]) => {
+  const c = COURIERS[k as string]!
+  return `<li><div class="h-rate h-rate-s"><span class="clogo">${courierImg(k as string, 26)}</span><span class="rate-main"><span class="rate-name">${e(c.name)} · ${e(svc as string)}</span><span class="rate-meta">Estimasi ${e(eta as string)}${tag}</span></span><span class="num">Rp ${(p as number).toLocaleString("id-ID")}</span></div></li>`
+}).join("")
+
 export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
 (function(){
   var L={jne:["JNE",47],jt:["J&T Express",93],sicepat:["SiCepat",71],sap:["SAP Express",29],lion:["Lion Parcel",106],anteraja:["Anteraja",67],idexpress:["iDexpress",24],pos:["Pos Indonesia",29],spx:["SPX Express",49]};
+  var C=["Coblong","Tebet","Gubeng","Medan Kota","Panakkukang"];
   var D=[
     {reg:[["lion","REGPACK","2–3 hari",10500],["jt","EZ","2–3 hari",11500],["sicepat","REG","1–2 hari",12000],["jne","REG","2–3 hari",12500]],cargo:[["sap","SAP Cargo","3–5 hari",42000],["jne","JNE Cargo","3–4 hari",46000],["sicepat","SiCepat Cargo","2–4 hari",48000]]},
     {reg:[["lion","REGPACK","2–3 hari",11000],["jne","REG","2–3 hari",12000],["sicepat","REG","1–2 hari",13000],["anteraja","Reguler","2–3 hari",13500]],cargo:[["sap","SAP Cargo","3–5 hari",45000],["idexpress","iDexpress Cargo","3–4 hari",49000],["jne","JNE Cargo","3–4 hari",51000]]},
@@ -70,32 +81,56 @@ export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
     {reg:[["pos","Pos Reguler","2–4 hari",17000],["jt","EZ","2–3 hari",18000],["spx","Standard","2–4 hari",18500],["sicepat","REG","1–2 hari",19500]],cargo:[["sap","SAP Cargo","4–6 hari",71000],["jne","JNE Cargo","4–6 hari",74000],["sicepat","SiCepat Cargo","3–5 hari",77000]]},
     {reg:[["jne","REG","3–5 hari",27000],["jt","EZ","3–5 hari",28500],["lion","REGPACK","3–4 hari",29000],["pos","Pos Reguler","4–6 hari",30500]],cargo:[["jne","JNE Cargo","5–8 hari",132000],["idexpress","iDexpress Cargo","5–7 hari",139000],["sicepat","SiCepat Cargo","6–9 hari",146000]]}
   ];
-  var mode="reg",city=0;
+  var mode="reg",city=0,wt=1,picked=null,hl=0;
   var btn=document.getElementById("h-city"),box=document.getElementById("h-city-list"),val=document.getElementById("h-city-val");
-  var bReg=document.getElementById("h-reg"),bCar=document.getElementById("h-car"),ul=document.getElementById("h-list");
+  var bReg=document.getElementById("h-reg"),bCar=document.getElementById("h-car"),wtBox=document.getElementById("h-wt"),ul=document.getElementById("h-list"),qmeta=document.getElementById("h-qmeta"),pBox=document.getElementById("h-picked"),live=document.getElementById("e-live");
   if(!btn||!box||!val||!ul)return;
-  var opts=[].slice.call(box.querySelectorAll("[role=option]")),hl=0;
+  var opts=[].slice.call(box.querySelectorAll("[role=option]"));
   function rp(n){return"Rp "+n.toLocaleString("id-ID")}
   function days(t){return parseInt(t,10)}
-  function render(){
-    var rows=(mode==="cargo"?D[city].cargo:D[city].reg).slice().sort(function(a,b){return a[3]-b[3]});
+  function say(t){if(live)live.textContent=t}
+  function priceOf(r){var p=mode==="cargo"?r[3]*(wt/12):r[3]*wt;return Math.round(p/500)*500}
+  function drawWt(){
+    if(!wtBox)return;
+    var ws=mode==="cargo"?[12,20]:[1,2,3];
+    wtBox.innerHTML=ws.map(function(w){return'<button type="button" data-hw="'+w+'" aria-pressed="'+(w===wt)+'">'+w+' kg</button>'}).join("");
+    wtBox.querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){wt=+b.getAttribute("data-hw");drawWt();wtBox.querySelector("[aria-pressed=true]").focus();render(true,false);say(C[city]+" "+wt+" kg diperbarui.")})});
+  }
+  function render(pop,keepFocus){
+    var rows=(mode==="cargo"?D[city].cargo:D[city].reg).map(function(r){return[r[0],r[1],r[2],priceOf(r)]}).sort(function(a,b){return a[3]-b[3]});
     var fast=rows.reduce(function(m,r,i){return days(r[2])<days(rows[m][2])?i:m},0);
+    if(picked&&!rows.some(function(r){return r[0]===picked}))picked=null;
     bReg.setAttribute("aria-pressed",mode==="reg"?"true":"false");
     bCar.setAttribute("aria-pressed",mode==="cargo"?"true":"false");
+    if(qmeta)qmeta.textContent=C[city]+" · "+(mode==="cargo"?"Kargo ":"Reguler ")+wt+" kg · "+rows.length+" layanan contoh";
     ul.innerHTML="";
     rows.forEach(function(r,i){
-      var c=L[r[0]],li=document.createElement("li");
-      var tags=(i===0?'<span class="chip on">Termurah</span>':"")+(i===fast&&i!==0?'<span class="chip">Tercepat</span>':"");
-      li.innerHTML='<span class="clogo"><img src="/couriers/'+r[0]+'.svg" alt="'+c[0]+'" width="'+Math.round(c[1]*1.3)+'" height="26" decoding="async"></span>'+
+      var c=L[r[0]],on=r[0]===picked,li=document.createElement("li"),bt=document.createElement("button");
+      bt.type="button";bt.className="h-rate";bt.setAttribute("data-c",r[0]);bt.setAttribute("aria-pressed",on?"true":"false");
+      var tags=(i===0?'<span class="chip on">Termurah</span>':"")+(i===fast&&i!==0?'<span class="chip">Tercepat</span>':"")+(on?'<span class="h-pick-tag">✓ Dipilih</span>':"");
+      bt.innerHTML='<span class="clogo"><img src="/couriers/'+r[0]+'.svg" alt="'+c[0]+'" width="'+Math.round(c[1]*1.3)+'" height="26" decoding="async"></span>'+
         '<span class="rate-main"><span class="rate-name">'+c[0]+' · '+r[1]+'</span><span class="rate-meta">Estimasi '+r[2]+tags+'</span></span>'+
         '<span class="num">'+rp(r[3])+'</span>';
-      ul.appendChild(li);
+      bt.addEventListener("click",function(){
+        picked=r[0];render(false,true);
+        say("Dipilih "+c[0]+" "+r[1]+", "+rp(r[3])+" contoh untuk "+C[city]+" "+wt+" kg.");
+        if(mode==="reg"&&(r[0]==="lion"||r[0]==="jne"||r[0]==="sicepat"))document.dispatchEvent(new CustomEvent("gx:parcel",{detail:{src:"est",courier:r[0]}}));
+      });
+      li.appendChild(bt);ul.appendChild(li);
     });
+    if(keepFocus&&picked){var f=ul.querySelector('[data-c="'+picked+'"]');if(f)f.focus()}
+    if(pBox){
+      var pr=picked?rows.filter(function(r){return r[0]===picked})[0]:null;
+      if(!pr)pBox.innerHTML='<p class="ep-step">Pilih satu ekspedisi di atas untuk melihat total loket dan langkah kasir.</p>';
+      else{var cn=L[pr[0]][0];pBox.innerHTML='<div class="ep-top"><strong>'+cn+' · '+pr[1]+'</strong><span class="num">'+rp(pr[3])+'</span></div><p class="ep-step">'+C[city]+' · '+(mode==="cargo"?"Kargo ":"Reguler ")+wt+' kg (data contoh). Langkah kasir: terima '+rp(pr[3])+' (Tunai/QRIS) → cetak label 100 mm / struk 58 mm → pindai saat pickup '+cn+'.</p><a class="ep-go" href="/simulasi-kasir">Lanjut ke Simulasi Kasir →</a>'}
+    }
+    if(pop&&!matchMedia("(prefers-reduced-motion: reduce)").matches){ul.classList.remove("rates-pop");void ul.offsetWidth;ul.classList.add("rates-pop")}
   }
   function setHl(i){hl=(i+opts.length)%opts.length;opts.forEach(function(o,k){o.classList.toggle("hl",k===hl)});box.setAttribute("aria-activedescendant",opts[hl].id);opts[hl].scrollIntoView({block:"nearest"})}
   function open(){box.hidden=false;btn.setAttribute("aria-expanded","true");setHl(city);box.focus()}
   function close(refocus){box.hidden=true;btn.setAttribute("aria-expanded","false");if(refocus)btn.focus()}
-  function pick(i){city=i;opts.forEach(function(o,k){o.setAttribute("aria-selected",k===i?"true":"false")});val.innerHTML=opts[i].querySelector(".opt-text").innerHTML;close(true);render()}
+  function setCity(i){city=i;opts.forEach(function(o,k){o.setAttribute("aria-selected",k===i?"true":"false")});val.innerHTML=opts[i].querySelector(".opt-text").innerHTML}
+  function pick(i){setCity(i);close(true);render(true,false);say("Tujuan diubah ke "+C[i]+".")}
   btn.addEventListener("click",function(){box.hidden?open():close(true)});
   btn.addEventListener("keydown",function(e){if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();open()}});
   box.addEventListener("keydown",function(e){
@@ -109,9 +144,10 @@ export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
   });
   opts.forEach(function(o,i){o.addEventListener("mousemove",function(){if(hl!==i)setHl(i)});o.addEventListener("click",function(){pick(i)})});
   document.addEventListener("pointerdown",function(e){if(!box.hidden&&!e.target.closest(".sel"))close(false)});
-  bReg.addEventListener("click",function(){mode="reg";render()});
-  bCar.addEventListener("click",function(){mode="cargo";render()});
-  render();
+  document.addEventListener("gx:parcel",function(ev){if(ev.detail&&ev.detail.src==="hero"){setCity(1);mode="reg";wt=1;picked=ev.detail.courier;drawWt();render(false,false)}});
+  bReg.addEventListener("click",function(){mode="reg";wt=1;drawWt();render(true,false);say("Mode Reguler 1 kg.")});
+  bCar.addEventListener("click",function(){mode="cargo";wt=12;drawWt();render(true,false);say("Mode Kargo 12 kg.")});
+  drawWt();render(false,false);
 })();
 (function(){
   // Bento artifacts float in only while the grid is on screen; static under reduced motion or without IntersectionObserver.
@@ -127,10 +163,10 @@ export function renderHome(app: string): string {
 <section class="sec" id="ringkasan" aria-labelledby="coba-title"><div class="wrap intro-grid">
 <div>
 <h2 id="coba-title">Coba hitung satu kiriman seperti di loket</h2>
-<p class="sub">Pilih tujuan dan jenis kiriman. Kasir melihat daftar yang sama: semua ekspedisi berdampingan, yang termurah paling atas.</p>
+<p class="sub">Pilih tujuan, berat, lalu satu ekspedisi untuk melihat total bayar di loket dan langkah kasirnya.</p>
 <ul class="trust">
 <li>${IC.check}<span>Tanpa sewa mesin khusus</span></li>
-<li>${IC.check}<span>Situs <strong>namatoko.geraimitra.com</strong> gratis</span></li>
+<li>${IC.check}<span>Situs <strong id="e-host">namatoko.geraimitra.com</strong> gratis</span></li>
 <li>${IC.check}<span>Akun kasir &amp; pemilik terpisah</span></li>
 </ul>
 <div class="row"><a class="cta ghost" href="/simulasi-kasir">Coba Simulasi Kasir</a></div>
@@ -149,11 +185,15 @@ export function renderHome(app: string): string {
 </ul>
 </div>
 <div class="seg" role="group" aria-label="Jenis kiriman contoh">
-<button type="button" id="h-reg" aria-pressed="true">Reguler · 1 kg</button>
-<button type="button" id="h-car" aria-pressed="false">Kargo · 12 kg</button>
+<button type="button" id="h-reg" aria-pressed="true">Reguler</button>
+<button type="button" id="h-car" aria-pressed="false">Kargo</button>
 </div>
-<ul class="rates rates-logo" id="h-list" aria-live="polite"></ul>
-<p class="note demo-foot">Tarif publik contoh, bukan harga resmi. <a href="/simulasi-kasir">Coba sampai cetak struk</a></p>
+<div class="h-wt" id="h-wt" role="group" aria-label="Berat paket contoh"><button type="button" data-hw="1" aria-pressed="true">1 kg</button><button type="button" data-hw="2" aria-pressed="false">2 kg</button><button type="button" data-hw="3" aria-pressed="false">3 kg</button></div>
+<p id="h-qmeta" class="e-meta">Coblong · Reguler 1 kg · 4 layanan contoh</p>
+<ul class="rates rates-logo" id="h-list">${HOME_SSR_ROWS}</ul>
+<div id="h-picked" class="e-pick"><p class="ep-step">Pilih satu ekspedisi di atas untuk melihat total loket dan langkah kasir.</p></div>
+<p id="e-live" class="sr" aria-live="polite" aria-atomic="true"></p>
+<p class="note demo-foot">Tarif publik contoh, bukan harga resmi.</p>
 </aside></div>
 </div></section>
 

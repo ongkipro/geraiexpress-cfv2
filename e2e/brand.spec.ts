@@ -107,6 +107,14 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   const nojs = await browser.newContext({ javaScriptEnabled: false })
   const np = await nojs.newPage()
   await np.goto(`${APP.replace("app.", "")}/`)
+  // All four day summaries and the four SSR estimate rows stay readable without JS; JS-only controls stay hidden.
+  for (const words of ["Loket siap", "Struk pelanggan memakai tarif publik", "Surat Jalan", "mutasi akun Mengantar"]) {
+    await expect(np.locator(".hd p").filter({ hasText: words })).toBeVisible()
+  }
+  await expect(np.locator("#h-list li")).toHaveCount(4)
+  await expect(np.locator(".hd-act").first()).toBeHidden()
+  await expect(np.locator("#h-wt")).toBeHidden()
+  await expect(np.locator("#h-picked")).toBeHidden()
   await np.locator("#h-name").fill("Warung Sari")
   await np.getByRole("button", { name: "Daftarkan gerai ini" }).click()
   await expect(np).toHaveURL(/\/daftar\?nama=Warung(\+|%20)Sari$/)
@@ -115,7 +123,143 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   const sp = await still.newPage()
   await sp.goto(`${APP.replace("app.", "")}/`)
   expect(await sp.locator(".shut").evaluate((el) => [getComputedStyle(el).animationName, new DOMMatrix(getComputedStyle(el).transform).m42])).toEqual(["none", -410])
+  await sp.locator("#h-open-btn").click()
+  expect(await sp.locator(".shut").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42)).toBe(-135)
+  await sp.locator("#h-open-btn").click()
+  expect(await sp.locator(".shut").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42)).toBe(-410)
   await still.close()
+})
+
+test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir salah ditolak, cocokkan kas malam", async ({ page }, info) => {
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/`)
+  const hero = page.locator(".hero")
+  const live = page.locator("#h-live")
+  // First screen fit on phone-390: name field and main submit button sit inside 844 px.
+  if (info.project.name === "phone-390") {
+    const inp = (await page.locator("#h-name").boundingBox())!
+    const cta = (await page.locator(".h-form .cta").boundingBox())!
+    expect(inp.y + inp.height).toBeLessThanOrEqual(844)
+    expect(cta.y + cta.height).toBeLessThanOrEqual(844)
+  }
+  // Pagi: starts partly closed with JS + normal motion; clicking Buka loket rolls shutter up and flips plate.
+  await expect(hero).toHaveAttribute("data-open", "0")
+  const openBtn = page.locator("#h-open-btn")
+  if (info.project.name === "phone-390") expect((await openBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await openBtn.click()
+  await expect(hero).toHaveAttribute("data-open", "1")
+  await expect(openBtn).toHaveText("Tutup loket")
+  await expect(live).toContainText("Loket dibuka")
+  await expect.poll(() => page.locator(".shut").evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42))).toBe(-410)
+  await expect(page.locator('[data-d="pagi"]')).toHaveAttribute("data-done", "1")
+
+  // Siang: keyboard step move + pick Lion Parcel -> label prints with LION and carries over to Sore & Malam.
+  await page.locator('[data-go="siang"]').focus()
+  await page.keyboard.press("Enter")
+  await expect(hero).toHaveAttribute("data-day", "siang")
+  const lionBtn = page.locator('[data-h-k="lion"]')
+  if (info.project.name === "phone-390") expect((await lionBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await lionBtn.click()
+  await expect(hero).toHaveAttribute("data-printed", "1")
+  await expect(page.locator("#h-lbl-kurir")).toHaveText("LION")
+  await expect(page.locator("#h-siang-st")).toContainText("Lion Parcel")
+  await expect(live).toContainText("Lion Parcel")
+
+  // Sore: matching parcel follows Siang's courier; wrong courier (SPX) is refused.
+  await page.locator('[data-go="sore"]').click()
+  await expect(hero).toHaveAttribute("data-day", "sore")
+  const scanOk = page.locator("#h-scan-ok")
+  const scanBad = page.locator("#h-scan-bad")
+  await expect(scanOk).toContainText("Lion Parcel")
+  await scanOk.click()
+  await expect(hero).toHaveAttribute("data-sore-ok", "1")
+  await expect(page.locator("#h-sore-st")).toContainText("Surat Jalan Lion Parcel")
+  await scanBad.click()
+  await expect(hero).toHaveAttribute("data-sore-bad", "1")
+  await expect(page.locator("#h-sore-st")).toContainText("ditolak")
+
+  // Malam: Row 1 matches; Row 2 (COD) stays marked as waiting for Mengantar mutation.
+  await page.locator('[data-go="malam"]').click()
+  await expect(hero).toHaveAttribute("data-day", "malam")
+  await expect(page.locator("#h-rk1-t")).toContainText("Lion Parcel")
+  await page.locator("#h-match-ok").click()
+  await expect(hero).toHaveAttribute("data-m-ok", "1")
+  await expect(page.locator("#h-malam-st")).toContainText("cocok 1:1")
+  await page.locator("#h-match-miss").click()
+  await expect(hero).toHaveAttribute("data-m-miss", "1")
+  await expect(page.locator("#h-malam-st")).toContainText("belum cocok")
+  await expect(page.locator("#h-malam-st")).toContainText("Mengantar")
+  await expect(page.locator("#h-rk-sum")).toHaveText("1 cocok · 1 ditandai")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+
+  // Any order / skip: jump directly to Sore without opening Pagi -> shutter still opens automatically.
+  await page.goto(`${apex}/`)
+  await expect(hero).toHaveAttribute("data-open", "0")
+  await page.getByRole("button", { name: /^Sore/ }).click()
+  await expect(hero).toHaveAttribute("data-day", "sore")
+  await expect.poll(() => page.locator(".shut").evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42))).toBe(-410)
+  await page.locator("#h-scan-ok").click()
+  await expect(page.locator("#h-sore-st")).toContainText("JNE")
+})
+
+test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan sinkron dengan hero", async ({ page }, info) => {
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/`)
+  await page.locator("#h-name").fill("Melati Express")
+  await expect(page.locator("#e-host")).toHaveText("melatiexpress.geraimitra.com")
+
+  const est = page.locator("#ringkasan")
+  await est.scrollIntoViewIfNeeded()
+  const w2 = page.locator('[data-hw="2"]')
+  if (info.project.name === "phone-390") expect((await w2.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await w2.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#h-qmeta")).toContainText("Coblong · Reguler 2 kg")
+  await expect(w2).toBeFocused()
+  await expect(page.locator('#h-list [data-c="lion"]')).toContainText("Rp 21.000")
+
+  // Change destination to Tebet -> query caption & rates update.
+  await page.click("#h-city")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Reguler 2 kg")
+  await expect(page.locator('#h-list [data-c="jne"]')).toContainText("Rp 24.000")
+
+  // Select courier row via keyboard -> total + cashier next step + link to /simulasi-kasir, synced to hero.
+  const jneRow = page.locator('#h-list [data-c="jne"]')
+  await jneRow.focus()
+  await page.keyboard.press("Enter")
+  await expect(jneRow).toHaveAttribute("aria-pressed", "true")
+  await expect(jneRow).toContainText("✓ Dipilih")
+  const picked = page.locator("#h-picked")
+  await expect(picked).toContainText("JNE · REG")
+  await expect(picked).toContainText("Rp 24.000")
+  await expect(picked).toContainText("Langkah kasir")
+  await expect(picked.getByRole("link", { name: /Lanjut ke Simulasi Kasir/ })).toHaveAttribute("href", "/simulasi-kasir")
+  await expect(page.locator("#h-lbl-kurir")).toHaveText("JNE")
+
+  // Switch to Kargo -> 12 kg & 20 kg chips appear and update total.
+  await page.locator("#h-car").click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 12 kg")
+  await page.locator('[data-hw="20"]').click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 20 kg")
+
+  // A courier picked in the hero (Tebet, 1 kg) shows the same destination, weight and price here.
+  await page.click('#h-city')
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Enter")
+  await page.locator('.hd>button[data-d="siang"]').click()
+  await page.locator('[data-h-k="sicepat"]').click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Reguler 1 kg")
+  await expect(page.locator("#h-city-val")).toContainText("Tebet")
+  await expect(page.locator("#h-picked")).toContainText("Rp 13.000")
+
+  // At 360 px the name card keeps its margin on both sides.
+  await page.setViewportSize({ width: 360, height: 740 })
+  const card = (await page.locator(".h-form").boundingBox())!
+  expect(card.x).toBeGreaterThanOrEqual(12)
+  expect(card.x + card.width).toBeLessThanOrEqual(348)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 })
 
 // DEC-247 Borderless White-Gallery: every page with zero console/page/CSP errors and zero horizontal overflow on every
