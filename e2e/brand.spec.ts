@@ -212,8 +212,10 @@ test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan 
   await est.scrollIntoViewIfNeeded()
   const w2 = page.locator('[data-hw="2"]')
   if (info.project.name === "phone-390") expect((await w2.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await w2.click()
+  await w2.focus()
+  await page.keyboard.press("Enter")
   await expect(page.locator("#h-qmeta")).toContainText("Coblong · Reguler 2 kg")
+  await expect(w2).toBeFocused()
   await expect(page.locator('#h-list [data-c="lion"]')).toContainText("Rp 21.000")
 
   // Change destination to Tebet -> query caption & rates update.
@@ -241,6 +243,22 @@ test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan 
   await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 12 kg")
   await page.locator('[data-hw="20"]').click()
   await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 20 kg")
+
+  // A courier picked in the hero (Tebet, 1 kg) shows the same destination, weight and price here.
+  await page.click('#h-city')
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Enter")
+  await page.locator('.hd>button[data-d="siang"]').click()
+  await page.locator('[data-h-k="sicepat"]').click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Reguler 1 kg")
+  await expect(page.locator("#h-city-val")).toContainText("Tebet")
+  await expect(page.locator("#h-picked")).toContainText("Rp 13.000")
+
+  // At 360 px the name card keeps its margin on both sides.
+  await page.setViewportSize({ width: 360, height: 740 })
+  const card = (await page.locator(".h-form").boundingBox())!
+  expect(card.x).toBeGreaterThanOrEqual(12)
+  expect(card.x + card.width).toBeLessThanOrEqual(348)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 })
 

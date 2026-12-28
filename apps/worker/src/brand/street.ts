@@ -245,7 +245,7 @@ export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6
 [data-day=pagi] .s-pagi,[data-day=siang] .s-siang,[data-day=sore] .s-sore,[data-day=malam] .s-malam{opacity:1}
 .h-dots{background-image:radial-gradient(rgba(1,38,118,.08) 1px,transparent 1.3px);background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse 68% 64% at 32% 28%,#000 0%,transparent 76%);mask-image:radial-gradient(ellipse 68% 64% at 32% 28%,#000 0%,transparent 76%);transition:opacity .7s}
 [data-day=malam] .h-dots{opacity:.25}
-.h-grid{display:grid;width:100%}
+.h-grid{display:grid;width:100%;grid-template-columns:minmax(0,1fr)}
 .h-copy{padding-top:8px;position:relative;z-index:1}
 .h-kicker{display:inline-flex;align-items:center;gap:7px;margin:0 0 4px;font-size:.8125rem;font-weight:650;color:var(--h-ink);transition:color .7s}
 .h-kdot{width:7px;height:7px;border-radius:999px;background:var(--action);flex-shrink:0}
