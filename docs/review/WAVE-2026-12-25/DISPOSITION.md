@@ -488,3 +488,12 @@ restore copy them.
 - **P3, taken:** the close form kept its spent key when another tab had opened the next shift before the page reloaded.
   The form is now bound to its shift, so a new shift starts with a new key. This one line was not read again.
 - Not run by the reviewer: tests, typecheck, build, the browser.
+
+## 18. The merges of `main` into this branch (`f41f9366`, `8f79a722`): APPROVE
+
+Same reviewer family, read only, 2026-12-28. Both sides had been read on their own; this read covers the combination.
+Every change of `main` and of this branch was found again at `8f79a722`; no contradiction between two kept rules.
+
+- **P3, taken:** the merge had kept a second, identical copy of TASK-829 to TASK-834 in `TASKS.md`; removed.
+- **P3, taken:** `STATUS.md` named `next-1226` as the branch that joins `main`; it names this branch now.
+- Not run by the reviewer: tests, typecheck, build, the browser.
