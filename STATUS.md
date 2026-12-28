@@ -10,8 +10,9 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
-- **Next wave:** local branch `next-1226`, not on `origin` (TASK-825 to TASK-828, TASK-835); built and reviewed, joins
-  `main` after this release. `TASKS.md` › `Agent-ready`.
+- **Next wave:** local branch `task-1227-recheck-r3`, not on `origin`. It continues `next-1226` (TASK-825 to TASK-828,
+  TASK-835) and adds TASK-836 and TASK-837 (Mengantar dispatch, the owner's release of an unknown INV); built, reviewed,
+  `main` merged into it. It joins `main` after this release. `TASKS.md` › `Agent-ready`.
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
 - **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
