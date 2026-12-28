@@ -351,8 +351,9 @@ Each is **open**: the docs do not answer it, and the code keeps the behaviour na
 9. **A deleted order on the read by order number.** The docs say a deleted order is not listed and that `isDeleted`
    on this read is always `false` (docs "Get orders"). Sandbox: after
    `DELETE /order`, `GET /order?order_id=` still listed the order, with `status: "active"`, its old AWB and
-   `isDeleted: true`; the list by receiver name and the read by AWB dropped it at once. Is that the same in production,
-   and will it stay? Today: both answers are handled. `isDeleted: true` on that read is the only
+   `isDeleted: true`; the list by receiver name and the read by AWB dropped it at once. Production, one observation
+   only (2026-12-28): an order cancelled in Seller Web was still listed by its number with `isDeleted: true`, its AWB
+   and an unchanged `status` (`PENDING PICKUP`), so `status` never tells a delete. Will it stay, against the docs? Today: both answers are handled. `isDeleted: true` on that read is the only
    proof of a delete that frees an unknown issue; an unlisted order frees nothing there, and still ends a cancel whose
    `DELETE` was not refused (DEC-284).
 10. **`pay-unpaid` with nothing unpaid.** The docs promise a 200 with `data: 0`. Sandbox: one courier answered 400
