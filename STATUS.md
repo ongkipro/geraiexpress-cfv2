@@ -13,7 +13,6 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 - **Next wave:** branch `task-1227-recheck-r3`, on `origin` with the new Beranda merged in (full browser run green on 2026-12-28). It continues `next-1226` (TASK-825 to TASK-828,
   TASK-835) and adds TASK-836 and TASK-837 (Mengantar dispatch, the owner's release of an unknown INV); built, reviewed,
   `main` merged into it. It joins `main` after this release. `TASKS.md` › `Agent-ready`.
-- **In work:** TASK-840 (`geraiexpress.com`: hero and estimate that answer the visitor), branch `task-1228-landing-hero`, local.
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
 - **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
