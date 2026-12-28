@@ -322,6 +322,8 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   // The demo gerai is real data here: badge, note, dash for tickets never read, readiness without an address.
   await page.goto(`${OWNER}/gerai?tab=direktori`)
   const visible = (text: string) => page.getByText(text).filter({ visible: true }).first()
+  // Direktori shows pages of 20, newest first: in a run that made more gerai, the demo one is found by its slug.
+  await page.getByRole("textbox", { name: "Cari gerai" }).fill("demo")
   await expect(visible("Data contoh, tidak dihitung di Ringkasan.")).toBeVisible()
   await expect(visible("Paket yang sudah terbit resi; diperbarui dalam beberapa menit.")).toBeVisible()
   await noSideScroll(page)
