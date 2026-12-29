@@ -822,7 +822,7 @@ export function PreciseAreaPicker({
               ) : null}
             </FieldError>
           ) : district ? (
-            <FieldDescription id={`${id}-help`}>{district.province ? `Provinsi ${district.province}` : "Pilih kelurahan di bawah."}</FieldDescription>
+            <FieldDescription id={`${id}-help`}>{district.province ? `Provinsi ${district.province}` : value ? null : "Pilih kelurahan di bawah."}</FieldDescription>
           ) : (
             <FieldDescription id={`${id}-help`}>
               {kecLoading ? "Mencari kecamatan…" : kecSearched && kecHits.length === 0 ? "Kecamatan tidak ditemukan. Coba ejaan lain." : "Ketik minimal 3 huruf nama kecamatan, lalu pilih dari daftar."}
