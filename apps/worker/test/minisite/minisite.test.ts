@@ -172,6 +172,12 @@ describe("mini-site", () => {
     expect(await page()).toContain("Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.")
     expect((await postForm(`${t.base}/kirim`, DRAFT)).status).toBe(303)
     expect(await stored()).toEqual([null, "Toko Hijab Nisa"])
+    // A name with a link is refused at its field: dropped silently, the label would show the sender's own name. Blank stays fine.
+    const link = await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "https://tokohijab.contoh.id" })
+    expect(link.status).toBe(422)
+    expect(await link.text()).toContain('<p class="err" id="senderStore-err">Nama toko maksimal 60 huruf, tanpa tautan.</p>')
+    expect((await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "  " })).status).toBe(303)
+    expect(await stored()).toEqual([null, "Toko Hijab Nisa", null])
     // Either switch off hides it again.
     await env.DB.prepare("UPDATE tenants SET masking_enabled = 0 WHERE id = ?").bind(t.tenantId).run()
     expect(await page()).not.toContain("senderStore")

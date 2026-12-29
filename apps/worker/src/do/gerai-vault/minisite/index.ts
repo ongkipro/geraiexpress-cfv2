@@ -88,7 +88,8 @@ export function parseDraft(b: DraftInput): { ok: true; value: Omit<DraftRow, "sl
   if (!senderName || senderName.length < 2) e.senderName = "Nama pengirim wajib diisi."
   const senderPhone = normalizePhone08(b.senderPhone)
   if (!senderPhone) e.senderPhone = "Nomor WhatsApp pengirim tidak valid."
-  const store = b.senderStore === "" || b.senderStore == null ? null : cleanText(b.senderStore, 60)
+  const store = cleanText(b.senderStore, 60)
+  if (!store && typeof b.senderStore === "string" && b.senderStore.trim()) e.senderStore = "Nama toko maksimal 60 huruf, tanpa tautan."
   const recipientName = cleanText(b.recipientName, 80)
   if (!recipientName || recipientName.length < 2) e.recipientName = "Nama penerima wajib diisi."
   const recipientPhone = normalizePhone08(b.recipientPhone)

@@ -265,7 +265,7 @@ ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.key
 <div class="grid2"><div><h3>Pengirim</h3>
 ${field("senderName", "Nama pengirim", { value: v.senderName, error: errors.senderName, attrs: ' autocomplete="name" required minlength="2" maxlength="80"' })}
 ${field("senderPhone", "No. WhatsApp pengirim", { value: v.senderPhone, error: errors.senderPhone, type: "tel", attrs: ' inputmode="tel" autocomplete="tel" required maxlength="20" pattern="[0-9+\\s\\-().]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0812-3456-7890."' })}
-${s.outlet.dropship ? field("senderStore", "Nama toko (opsional)", { value: v.senderStore, hint: "Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.", attrs: ' maxlength="60"' }) : ""}</div>
+${s.outlet.dropship ? field("senderStore", "Nama toko (opsional)", { value: v.senderStore, error: errors.senderStore, hint: "Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.", attrs: ' maxlength="60"' }) : ""}</div>
 <div><h3>Penerima</h3>
 ${field("recipientName", "Nama penerima", { value: v.recipientName, error: errors.recipientName, attrs: ' required minlength="2" maxlength="80"' })}
 ${field("recipientPhone", "No. HP penerima", { value: v.recipientPhone, error: errors.recipientPhone, type: "tel", attrs: ' inputmode="tel" required maxlength="20" pattern="[0-9+\\s\\-().]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0857-1234-5678."' })}
