@@ -4,16 +4,18 @@ import { useState } from "react"
 import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
 import { eventLabel } from "../../../lib/status"
+import { bookedPickupText } from "../../../lib/utils"
 import { Fact } from "./summary"
-import { type ShipmentEvent, fmtWib } from "./types"
+import { type Detail, type ShipmentEvent, fmtWib } from "./types"
 
-export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere }: { returnElsewhere?: boolean; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
+export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere, pickup }: { returnElsewhere?: boolean; pickup?: Detail["pickup"]; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
   const isRts = status.startsWith("rts_") || status === "provider_returned"
   const isHold = status === "undelivery_hold" || status === "lost"
+  const booked = bookedPickupText(pickup)
   const steps = [
     { key: "created", label: "Dibuat & Resi", icon: PackageIcon, note: "INV dibuat di gerai dan resi diterbitkan lewat Mengantar." },
-    { key: "pickup", label: "Pickup Kurir", icon: TruckIcon, note: `Paket menunggu dijemput atau diserahkan ke kurir${courier ? ` ${courier}` : ""}.`, doneNote: `Paket sudah diterima kurir${courier ? ` ${courier}` : ""}.` },
+    { key: "pickup", label: "Pickup Kurir", icon: TruckIcon, note: booked ? `${booked.text}.` : `Paket menunggu dijemput atau diserahkan ke kurir${courier ? ` ${courier}` : ""}.`, doneNote: `Paket sudah diterima kurir${courier ? ` ${courier}` : ""}.` },
     { key: "transit", label: "Dalam Perjalanan", icon: ClockIcon, note: "Paket bergerak di jaringan kurir menuju alamat penerima.", doneNote: "Paket sudah melewati jaringan kurir." },
     {
       key: "final",

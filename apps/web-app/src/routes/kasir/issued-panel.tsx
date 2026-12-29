@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, CheckIcon, CircleDashedIcon, CopyIcon, MessageCircleIcon, RotateCcwIcon, UserPlusIcon } from "lucide-react"
+import { CheckCircle2Icon, CheckIcon, CircleDashedIcon, ClockIcon, CopyIcon, MessageCircleIcon, RotateCcwIcon, UserPlusIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
@@ -6,6 +6,7 @@ import { KeyValueList, KeyValueRow, Panel, StatusBadge } from "../../components/
 import { Button } from "../../components/ui/button"
 import { shareProofUrl } from "../../lib/share-proof"
 import { PrintDrawer } from "../../print/drawer"
+import { bookedPickupText } from "../../lib/utils"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "./quote-panel"
@@ -24,6 +25,7 @@ export function SummaryCheck({ done, label, value }: { done: boolean; label: str
 export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Issued; prints: number; onPrinted: () => void; onNew: (senderId?: string) => void; actions?: ReactNode }) {
   const w = useWorkspace()
   const ok = issued.state === "issued"
+  const pickup = bookedPickupText(issued.pickup)
   const [copied, setCopied] = useState(false)
   function copyAwb() {
     if (!issued.awb) return
@@ -72,6 +74,8 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
                 ) : null}
               </div>
             </div>
+            {/* The slot is chosen at the issue, so it can be later than the card said before the sale. */}
+            {pickup ? <p className={`flex items-start gap-2 text-base tabular-nums md:text-sm ${pickup.warn ? "font-medium text-warn" : ""}`}><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> {pickup.text}</p> : null}
             {/* The pressed button says `& Cetak`: the print sheet is already open, with the change still in sight. */}
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} defaultOpen={prints === 0} notice={issued.cash && issued.cash.changeIdr > 0 ? `Kembalian ${rp(issued.cash.changeIdr)}` : undefined} /></div>
           </>

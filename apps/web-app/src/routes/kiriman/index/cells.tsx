@@ -7,6 +7,7 @@ import { Button } from "../../../components/ui/button"
 import { Checkbox } from "../../../components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../../../components/ui/dialog"
 import { shipmentColour, statusLabel } from "../../../lib/status"
+import { pickupTime } from "../../../lib/utils"
 import { type Row, time, ARTI_STATUS } from "./types"
 
 /** The list's status pill (also the side panel header): issued INVs show their delivery status, others their dispatch state. */
@@ -27,7 +28,7 @@ export const ProcessBooking = ({ r, size }: { r: Row; size?: "sm" }) => (
   <LinkButton variant="outline" size={size} className="w-fit" to="/kasir" search={{ qr: r.slug } as never} aria-label={`Proses di Loket INV ${r.slug.toUpperCase()}`}>Proses di Loket</LinkButton>
 )
 
-export const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Penjemputan gagal · {time(at)}</StatusBadge> : null)
+export const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Penjemputan gagal · {pickupTime(at)}</StatusBadge> : null)
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
 export function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: boolean; onChange: (slug: string, v: boolean) => void; shiftRef: RefObject<boolean> }) {

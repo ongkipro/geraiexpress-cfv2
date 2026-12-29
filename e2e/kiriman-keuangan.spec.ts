@@ -159,7 +159,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await g.event(b, "PICKUP FAILED")
   const main = page.getByRole("main")
   await page.goto(`${APP}/kiriman`)
-  await expect(main.getByText(/^Penjemputan gagal · \d/).filter({ visible: true })).toHaveCount(2)
+  await expect(main.getByText(/^Penjemputan gagal · .+ WIB$/).filter({ visible: true })).toHaveCount(2)
   await noSideScroll(page)
   await shot(page, info, "daftar-penjemputan-gagal")
 
@@ -169,7 +169,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await expect(main.getByRole("button", { name: /gagal dijemput/ })).toHaveCount(1)
   if (isPhone(info)) expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await line.click()
-  await expect(main.getByText(/^Penjemputan gagal · \d/)).toHaveCount(2)
+  await expect(main.getByText(/^Penjemputan gagal · .+ WIB$/)).toHaveCount(2)
   await noSideScroll(page)
   await shot(page, info, "pickup-gagal")
   await main.getByRole("link", { name: INV(b) }).click()

@@ -4,6 +4,7 @@ import type { Area } from "../../components/area-picker"
 import type { BalanceInfo } from "../../components/balance-advice"
 import { api, ApiError } from "../../lib/api"
 import { usePosConfig, type PosConfig } from "../../lib/pos-config"
+import { pickupTime } from "../../lib/utils"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 
 export type Mode = "none" | "buyer_bears_fee" | "sender_bears_fee" | "cod_all_in" | "dfod"
@@ -61,12 +62,10 @@ export type Kind = "non_cod" | "cod_goods" | "cod_shipping"
 /** `Rp 12.500`; negatives as `-Rp 2.500`; never `Rp -0`. */
 export const rp = (n: number) => (n < 0 ? `-Rp ${(-n).toLocaleString("id-ID")}` : `Rp ${(n === 0 ? 0 : n).toLocaleString("id-ID")}`)
 const WIB_MS = 7 * 3_600_000
-const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
-/** `jemput Sen 10.00` when the next pickup is not today (WIB); nothing for today or for a parcel without a pickup. */
+/** `jemput Sen, 7 Des 10.00 WIB` when the next pickup is not today (WIB); nothing for today or for a parcel without a pickup. */
 export function pickupNote(at: number | null | undefined, now = Date.now()): string | null {
   if (!at || Math.floor((at + WIB_MS) / 86_400_000) === Math.floor((now + WIB_MS) / 86_400_000)) return null
-  const d = new Date(at + WIB_MS)
-  return `jemput ${HARI[d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`
+  return `jemput ${pickupTime(at)}`
 }
 export const KINDS: Array<{ id: Kind; label: string; hint: string }> = [
   { id: "non_cod", label: "Non-COD", hint: "Ongkir dibayar di loket." },

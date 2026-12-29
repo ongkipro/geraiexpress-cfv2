@@ -126,9 +126,9 @@ describe("billed weight (PRICE-03)", () => {
 describe("next pickup on the info line", () => {
   const wib = (day: number, hour: number) => Date.UTC(2026, 11, day, hour - 7)
   it("names the day and hour only when it is not today in WIB", () => {
-    expect(pickupNote(wib(7, 10), wib(5, 17))).toBe("jemput Sen 10.00")
+    expect(pickupNote(wib(7, 10), wib(5, 17))).toBe("jemput Sen, 7 Des 10.00 WIB")
     // 23:30 WIB on Saturday and 10:00 WIB on Sunday are the same UTC day.
-    expect(pickupNote(wib(6, 10), wib(5, 23) + 30 * 60_000)).toBe("jemput Min 10.00")
+    expect(pickupNote(wib(6, 10), wib(5, 23) + 30 * 60_000)).toBe("jemput Min, 6 Des 10.00 WIB")
     expect(pickupNote(wib(5, 18), wib(5, 0))).toBeNull()
     expect(pickupNote(null)).toBeNull()
   })
