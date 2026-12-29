@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState, MetricCard, PageHeader, SectionCa
 import { formatDate } from "../../components/page"
 import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import { useApi } from "../../lib/use-api"
-import { ReloadButton } from "../../components/page"
+import { ReloadButton, ReloadFailed } from "../../components/page"
 import { OWNER_OPS_KEY } from "../../lib/ops-status"
 import { LinkButton } from "@shared/components/admin/link-button"
 
@@ -54,7 +54,7 @@ export function RingkasanPage() {
     </PageHeader>
   )
   if (loading) return <div>{header}<LoadingState label="Memuat ringkasan" rows={4} /></div>
-  if (error || !data) return <div>{header}<ErrorState message={error ?? "Gagal memuat ringkasan."} onRetry={reload} /></div>
+  if (!data) return <div>{header}<ErrorState message={error ?? "Gagal memuat ringkasan."} onRetry={reload} /></div>
   const k = data.kpi
   // The other signals (diskon, onboarding, email) are the counted rows below, each with its own destination.
   const signalRows = data.signals.flatMap((s): Attention[] =>
@@ -91,6 +91,7 @@ export function RingkasanPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       {header}
+      <ReloadFailed error={error} onRetry={reload} />
       <div className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="grid grid-cols-1 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-2 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
           <MetricCard priority="primary" icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} to="/gerai?tab=direktori&status=aktif" />

@@ -268,6 +268,44 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   expect(errors).toEqual([])
 })
 
+test("Detail Gerai: a failed reload after an action keeps the page, says so and can be tried again", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: {} })).status()).toBe(201)
+  let down = false
+  await page.route("**/api/owner/gerai/demo", (r) =>
+    down ? r.fulfill({ status: 503, json: { ok: false, error: { code: "UNAVAILABLE", message: "Server sedang sibuk.", field_errors: {} } } }) : r.fallback(),
+  )
+  await page.route("**/api/owner/gerai/demo/custom-domain", (r) => {
+    down = true
+    return r.fulfill({ json: { ok: true, data: { customDomainEnabled: false } } })
+  })
+  await page.goto(`${OWNER}/gerai/demo`)
+  // `Kontrol` is far down the page on a phone: the line has to be seen from there.
+  const action = page.getByRole("button", { name: "Cabut izin domain sendiri" })
+  await action.click()
+  const dialog = page.getByRole("dialog", { name: "Cabut izin domain sendiri" })
+  await dialog.getByLabel(/Alasan/).fill("permintaan pemilik gerai")
+  await dialog.getByRole("button", { name: "Simpan" }).click()
+  await expect(page.getByText("Berhasil: Cabut izin domain sendiri.")).toBeVisible()
+  const notice = page.getByRole("alert").filter({ hasText: "Gagal memuat data terbaru. Server sedang sibuk." })
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  await expect(action).toBeInViewport()
+  // Each masking action sends the other masking value along, and that one may be old now.
+  const quota = page.getByRole("button", { name: "Ubah kuota" })
+  await expect(quota).toBeDisabled()
+  const again = notice.getByRole("button", { name: "Coba lagi" })
+  if (isPhone(info)) expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("detail-gagal-muat.png") })
+  down = false
+  await again.click()
+  await expect(notice).toHaveCount(0)
+  await expect(quota).toBeEnabled()
+  expect(errors).toEqual([])
+})
+
 test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badge, ticket sync and readiness", async ({ page, request }, info) => {
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))

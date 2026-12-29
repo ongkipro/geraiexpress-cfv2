@@ -6,7 +6,7 @@ import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { CheckIcon, ClockIcon, PercentIcon, SearchIcon, StoreIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
 import { useMemo, useState } from "react"
-import { CauseBadges } from "../../components/page"
+import { CauseBadges, ReloadFailed } from "../../components/page"
 import { CAUSE_TILE, type CauseCounts } from "../../lib/discount"
 import { geraiHost } from "../../lib/gerai-host"
 import { useApi } from "../../lib/use-api"
@@ -34,7 +34,7 @@ export function GeraiList() {
   const hasFilter = Boolean(q.trim() || filter !== "semua")
 
   if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
 
   const cols: Array<Column<GeraiRow>> = [
     {
@@ -88,6 +88,7 @@ export function GeraiList() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
+      <ReloadFailed error={error} onRetry={reload} />
       <MetricStrip items={metrics} />
       <div className="@container hidden md:block">
         <MetricGrid>

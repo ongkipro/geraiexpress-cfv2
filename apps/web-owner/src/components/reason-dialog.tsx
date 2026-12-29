@@ -31,6 +31,8 @@ export function ReasonAction(props: {
   done?: (data: unknown) => string
   /** `sm` beside other small buttons, as in a card header. */
   size?: "default" | "sm"
+  /** For an action that sends an unseen value along (`extra`) while the page could not reload: that value may be old. */
+  disabled?: boolean
   /** The caller reports the outcome itself in `onDone` (no generic success toast). */
   silent?: boolean
   /** Refused by the API: lets the caller react to a code (e.g. refresh a page whose state went stale). */
@@ -115,7 +117,7 @@ export function ReasonAction(props: {
         }
       }}
     >
-      <DialogTrigger ref={trigger} render={<Button variant={props.variant ?? "default"} size={props.size} className={cn("h-auto min-h-11 py-2 text-center whitespace-normal md:py-0", props.size === "sm" ? "md:h-8 md:min-h-8" : "md:h-9 md:min-h-9")} />}>{props.label}</DialogTrigger>
+      <DialogTrigger ref={trigger} disabled={props.disabled} render={<Button variant={props.variant ?? "default"} size={props.size} className={cn("h-auto min-h-11 py-2 text-center whitespace-normal md:py-0", props.size === "sm" ? "md:h-8 md:min-h-8" : "md:h-9 md:min-h-9")} />}>{props.label}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <form ref={formRef} onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>
