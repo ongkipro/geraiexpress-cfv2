@@ -488,7 +488,10 @@ export class MengantarPublicClient {
     return out
   }
 
-  /** Read-back by ORDER_ID or AWB (history in Asia/Jakarta `DD-MM-YYYY HH:mm`). Null = not listed (e.g. deleted). */
+  /**
+   * Read-back by ORDER_ID or AWB (history in Asia/Jakarta `DD-MM-YYYY HH:mm`). Null = not listed (e.g. deleted). By
+   * ORDER_ID a deleted order is still listed, with `isDeleted: true`, its AWB and an unchanged status.
+   */
   async getOrder(by: { orderId: string } | { trackingId: string }): Promise<OrderItem | null> {
     const raw = await request(this.opts, { method: "GET", path: "/order", query: "orderId" in by ? { order_id: by.orderId } : { tracking_id: by.trackingId } })
     const data = parse(OrderListSchema, raw, "/order").data

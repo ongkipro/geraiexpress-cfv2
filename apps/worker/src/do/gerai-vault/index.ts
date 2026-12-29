@@ -1407,8 +1407,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Cancel before pickup (spec 03 §1.1): a paid INV needs its payment voided first; issued orders go through
-   * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back. Mengantar no longer lists a
-   * deleted order, so an empty read-back after an attempted delete is the proof (unknown → `cancel_unknown`).
+   * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back by order number, which answers a
+   * deleted order with `isDeleted: true` or not at all: after an attempted delete that is the proof (unknown →
+   * `cancel_unknown`).
    */
   async cancelShipment(tenantId: string, slug: string, actorId: string, reason: string, now: number = Date.now()): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
@@ -1537,6 +1538,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let unlisted = false
     try {
       item = await client.getOrder({ orderId: String(s.mengantar_order_code) })
+      // A deleted order still answers this read, with its old status and AWB: it is gone all the same.
+      if (item?.isDeleted === true) item = null
       unlisted = item === null
     } catch {
       item = null
@@ -3956,8 +3959,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch {
       return "READ_FAILED"
     }
-    if (!item) {
-      // Mengantar does not list a deleted order (DEC-284).
+    if (!item || item.isDeleted === true) {
+      // A deleted order is not listed (DEC-284), or answers only this read by its number, marked as deleted.
       if (["cancelled", "cancel_unknown"].includes(s.dispatch_state)) return null
       // Mengantar has forgotten the key by now and shows no order: the normal read-back returns the INV to draft.
       if (!s.mengantar_order_code && now - journal!.created_at >= 24 * HOUR) return null
