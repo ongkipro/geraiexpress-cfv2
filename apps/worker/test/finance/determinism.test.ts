@@ -20,7 +20,10 @@ async function world(name: string) {
     const s = await readyInv(t, q)
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `d-${s}`)
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
-    return runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ slug: string; awb_number: string }>("SELECT slug, awb_number FROM shipments WHERE slug = ?", s).one())
+    return runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE dispatch_journal SET created_at = 1") // an order is never younger than its own money
+      return st.storage.sql.exec<{ slug: string; awb_number: string }>("SELECT slug, awb_number FROM shipments WHERE slug = ?", s).one()
+    })
   }
   return { t, non: await issue(), cod: await issue({ mode: "sender_bears_fee", codGoodsIdr: 150000 }) }
 }
