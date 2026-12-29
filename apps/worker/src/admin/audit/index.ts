@@ -128,7 +128,7 @@ export async function platformHealth(env: Env, now: number) {
     recentRotations: rotations.results,
     signals,
     overall: { tone, title, checkedAt: now },
-    icon: { tone, label: faults ? `Status operasional: ${faults} sinyal perlu ditangani` : "Status operasional: Semua sinyal sehat", count: faults },
+    icon: { tone, label: faults ? `Status operasional: ${faults} sinyal perlu ditangani` : "Status operasional: Tidak ada gangguan", count: faults },
   }
 }
 

@@ -250,21 +250,30 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("tarif-gerai.png"), fullPage: true })
 
+  let signal = { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." }
+  let title = "1 hal perlu ditindaklanjuti"
   await page.route("**/api/owner/sistem/kesehatan", async (r) => {
     const res = await r.fetch()
     const b = (await res.json()) as { data: { signals: Array<Record<string, unknown>>; overall: Record<string, unknown> } }
-    for (const x of b.data.signals) Object.assign(x, x.id === "diskon" ? { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." } : { state: "healthy" })
-    Object.assign(b.data.overall, { tone: "healthy", title: "1 hal perlu ditindaklanjuti" })
+    for (const x of b.data.signals) Object.assign(x, x.id === "diskon" ? signal : { state: "healthy" })
+    Object.assign(b.data.overall, { tone: "healthy", title })
     await r.fulfill({ response: res, json: b })
   })
   await page.goto(`${OWNER}/sistem`)
-  await expect(page.getByRole("heading", { name: "1 hal perlu ditindaklanjuti" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "1 hal perlu ditindaklanjuti" })).toHaveClass(/border-warn/)
   const card = page.getByRole("article", { name: "Diskon di Mengantar" })
   await expect(card.getByText("Perlu ditindaklanjuti", { exact: true })).toBeVisible()
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("sistem.png"), fullPage: true })
   await card.getByRole("link", { name: "Buka Tarif › Permintaan" }).click()
   await expect(page).toHaveURL(/\/tarif\?tab=permintaan/)
+
+  // Nothing wrong and nothing to do, but one signal without data: the banner is not green.
+  signal = { state: "unknown", detail: "Belum pernah dibaca." }
+  title = "Tidak ada gangguan · 1 belum ada data"
+  await page.goto(`${OWNER}/sistem`)
+  await expect(page.getByRole("region", { name: title })).toHaveClass(/border-slate-200/)
+  await page.screenshot({ path: info.outputPath("sistem-belum-ada-data.png"), fullPage: true })
   expect(errors).toEqual([])
 })
 
