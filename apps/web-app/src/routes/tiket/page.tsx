@@ -161,7 +161,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       <Tabs value={tab} onValueChange={(v) => go({ tab: v as TicketTab, page: undefined })}>
         <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start lg:flex-wrap lg:group-data-horizontal/tabs:h-auto">
           {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:min-h-7 lg:gap-1 lg:px-1.5 lg:text-xs xl:text-sm">
+            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:h-auto lg:min-h-7 lg:flex-none lg:gap-1 lg:px-1.5 lg:text-xs xl:text-sm">
               {t.label}
               {/* DEC-278: the reply queue's count is amber while it holds tickets. */}
               {data ? <span className={cn("rounded-full px-1.5 text-xs font-medium tabular-nums", t.id === "perlu_dibalas" && data.counts[t.id] > 0 ? "bg-warn-bg text-warn" : "text-muted-foreground")}>{data.counts[t.id].toLocaleString("id-ID")}</span> : null}

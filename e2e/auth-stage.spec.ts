@@ -769,9 +769,9 @@ test("DEC-327: pintu loket naik mengikuti isian dan turun saat ditolak; gerai Da
   await page.getByRole("button", { name: "Masuk", exact: true }).click()
   await expect(page.getByRole("alert")).toBeVisible()
   expect(await door()).toBeLessThan(seen[1]!)
-  // Reduced motion: the picture changes, nothing travels.
+  // Reduced motion: the picture changes, nothing travels (DEC-364: only colour and opacity may still ease).
   await page.emulateMedia({ reducedMotion: "reduce" })
-  expect(await page.locator("[data-auth-visual] [data-shutter]").evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none")
+  expect(await page.locator("[data-auth-visual] [data-shutter]").evaluate((el) => getComputedStyle(el).transitionProperty)).not.toMatch(/all|transform|translate|scale|height/)
 
   await page.goto(`${APP}/daftar`)
   const part = (name: string) => page.locator(`[data-auth-preview] [data-part="${name}"]`)
