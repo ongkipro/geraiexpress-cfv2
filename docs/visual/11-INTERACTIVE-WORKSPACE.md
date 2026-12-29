@@ -153,7 +153,7 @@ Kiriman                                                                        [
 | Inline edit | Local metadata only (contact name/phone, internal note). Enter saves, Esc cancels, failure rolls back with a message. |
 | Freshness | `Diperbarui HH.mm` on Beranda and list headers, only for the data on screen; re-read on tab return when older than 5 min. When that fails on Beranda or Kontak the data stays, with its time and `Coba lagi`; another period, search, filter or page that fails shows its error alone. |
 | Keyboard | ⌘K, Esc, Enter, ↑↓ everywhere; `?` cheat sheet. No single letters. |
-| Motion | Opacity, translate and a small scale only, with the tokens of `styles/theme.css`. Dialogs and sheets 200 ms in, 140 ms out; menus and pop-overs 150 and 120 ms; sidebar groups open by height in 200 ms. A closing overlay never takes a click. On pages three classes: `gx-appear` (a message that just arrived, 150 ms), `gx-mark` (a row whose value just changed, a tint that fades in 1.2 s), `gx-swap` (what a tab shows, 120 ms). Nothing for typing, paging, ⌘K, money or charts. Under `prefers-reduced-motion` only colour and opacity change. |
+| Motion | Opacity, translate and a small scale only, with the tokens of `styles/theme.css`. Dialogs and sheets 200 ms in, 140 ms out; menus and pop-overs 150 and 120 ms; sidebar groups open by height in 200 ms. A closing overlay never takes a click. On pages: `gx-appear` (a message that just arrived, 150 ms), `gx-mark` (a row whose value just changed, a tint that fades in 1.2 s), `gx-swap` (what a tab shows, 120 ms). The marker is drawn once when it appears (420 ms). Nothing for typing, paging, ⌘K, money or charts. Under `prefers-reduced-motion` only colour and opacity change. |
 | Messages | One look for what an action answered (`FormAlert`): icon and words in the tone's colour, beside the button that caused it. `filled`, dark words on the tint, for a notice that stands on its own. No coloured bar. |
 | Targets | Phones ≥ 44 px; desktop 36 px controls (DEC-239). |
 
@@ -163,18 +163,28 @@ Kanban drag to change status (status comes from Mengantar), calendar/Gantt/timel
 builders, user-customised navigation or home, real-time sync, spreadsheet cell editing of money, a second notification
 surface, English UI labels.
 
-## 7. Brand-blue colour layer (DEC-278, on the DEC-277 neutral surfaces)
+## 7. Colour layer (DEC-278, widened by DEC-365)
 
 Owner 2026-12-19: "Warna visual isi interaktif … pewarnaan dengan warna brand, biru." Surfaces stay neutral
 (volum-admin); everything the operator acts on carries colour, led by Mengantar blue `#2E47BA` (monday.com and ClickUp
 colour the work, Mekari/Stripe/Shopify keep one brand action colour).
 
+Owner 2026-12-30 (DEC-365): not plain white, colour that answers, always clear. "Surfaces stay neutral" no longer holds: the
+page area is `canvas`, the greys lean blue, and a card head or figure card has a pale tint. One meaning per colour, in
+`Tone` (`components/admin/page.tsx`): blue work, green money in hand or done, amber waiting, red urgent, violet returns or
+another party's turn.
+
 | Element | Colour |
 |---|---|
 | Primary buttons, links, focus ring | Blue `#2E47BA` (hover `#24399A`) |
-| Active sidebar entry, active tab, selected chip | Blue tint `#EEF1FB` fill + blue text and icon |
+| Active sidebar entry | Solid blue, white words |
+| Active tab, selected chip | White tab with blue words on a grey track; chip in blue tint `#EEF1FB` |
 | Tab counts | Blue tint badge; warn/danger tint when the tab needs action (Belum Dibayar, Menunggu Saldo, Kendala) |
-| Figure icons (stat strip) | Blue-tint tile with a blue icon; a figure that needs action is amber |
+| Figure cards | Pale tint of their tone (`TINT`), solid tile with a white icon (`TILE`); a figure that needs action is amber, an unknown one grey |
+| Marker (`gx-stabilo`) | Behind the one figure a view is about, at most one per view; never a status or warning. The thin form (`gx-stabilo-thin`) marks `Pengirim Baru` and `Penerima Baru` while that step is empty and turns full under the pointer |
+| Contact lists | A dot starts every row; for a sender green or amber as the WhatsApp status its line also says |
+| `SplitBar` | One amount in coloured parts (courier results, safe balance, scanned parcels); every part is also written, with the same dot |
+| Hover | Blue tint on rows, buttons and chips |
 | `Perlu dikerjakan` columns | Mendesak red tile, Hari ini blue tile, Menunggu orang lain violet tile; the count takes the column colour |
 | Status chips | Tinted fill + coloured text + dot: delivered/paid green, in transit / ready blue, unpaid / waiting amber, failed / problem red, return violet, draft/cancelled grey |
 | Charts | Blue series first (Non-COD), orange second (COD) |

@@ -61,6 +61,7 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 ## Tokens
 
 ### Colour
+DEC-365 (visual 11 §7) widens this: tinted canvas, card heads and figure cards, one meaning per colour, one marker stroke per view.
 Mengantar blue, light only (DEC-222) on the DEC-277 volum-admin surfaces: canvas `#FAFAFA` shared by the sidebar;
 page panel, topbar (`white/95` + blur) and cards white with `#E4E4E7` hairlines, no shadow, radius 10 px; zinc ink
 `#18181B`, muted `#68686F`, inputs `#8E8E98` (`slate-*` utilities remapped to zinc in `styles/theme.css`). DEC-278
