@@ -209,6 +209,8 @@ describe("COD fee quote passes (spec 02 §3.3)", () => {
     expect(isQuoteDrift(5_560, "5560")).toBe(false)
     expect(isQuoteDrift(5_560, " 5560.0 ")).toBe(false)
     expect(isQuoteDrift(5_560, "5560.99")).toBe(false)
+    // Recorded order of COD 150.000: the estimate is the whole-rupiah part of the order's own decimal fee.
+    expect(isQuoteDrift(4_994, "4994.999999999999")).toBe(false)
     expect(isQuoteDrift(5_560, "5561.0")).toBe(true)
     expect(isQuoteDrift(5_560, "5559.00")).toBe(true)
     expect(isQuoteDrift(5_560, null)).toBe(false)

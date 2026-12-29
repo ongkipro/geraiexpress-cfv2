@@ -7,7 +7,7 @@ import { AppError, fail, fromError, ok } from "../http/envelope"
 import { clientIp, ipGroup } from "../http/request"
 import { searchAreas } from "../couriers/areas"
 import { PROVIDER_UNAVAILABLE_MESSAGE } from "../pricing/quote/messages"
-import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { cashierCard, frozenFrom, MAX_GOODS_VALUE_IDR, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { TEMPLATE_HEADERS } from "@gx/domain/bulk"
 import { cleanText } from "@gx/domain/contacts"
 import { normalizeSlug } from "@gx/domain/slug"
@@ -112,7 +112,7 @@ export const QuoteBody = z.object({
   height_cm: z.number().int().min(1).max(300).optional(),
   cod_fee_mode: z.enum(["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in", "dfod"]).default("none"),
   cod_goods_amount_idr: z.number().int().min(0).optional(),
-  declared_value_idr: z.number().int().min(0).max(10_000_000).optional().describe("Goods value of a Non-COD parcel, sent to Mengantar as goodsValue: the basis of Mengantar's compensation, at no extra charge. Some couriers need at least 1000"),
+  declared_value_idr: z.number().int().min(0).max(MAX_GOODS_VALUE_IDR).optional().describe("Goods value of a Non-COD parcel, sent to Mengantar as goodsValue: the basis of Mengantar's compensation, at no extra charge. Anteraja, Pos and SPX accept 1000 to 10000000 only"),
   dangerous_goods: z.boolean().optional().describe("Dangerous goods (SiCepat HALU / iDexpress only)"),
 })
 const toQuoteInput = (b: z.infer<typeof QuoteBody>) => ({ destinationAreaId: b.destination_area_id, weightGram: b.weight_gram, lengthCm: b.length_cm, widthCm: b.width_cm, heightCm: b.height_cm, mode: b.cod_fee_mode, codGoodsIdr: b.cod_goods_amount_idr, declaredValueIdr: b.declared_value_idr, dangerousGoods: b.dangerous_goods })
