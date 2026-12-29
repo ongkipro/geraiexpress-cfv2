@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { CheckIcon, CopyIcon, DownloadIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
 import { Button } from "@shared/components/ui/button"
 
 // DEC-246: the one-time view of 8 recovery codes (`/totp` after the first enrolment, `/akun` after a new set). The codes
@@ -65,9 +66,7 @@ export function RecoveryCodesBox({ codes, email }: { codes: string[]; email?: st
         </Button>
       </div>
       {copyError ? (
-        <p role="alert" className="border-l-4 border-warn py-1 pl-3 text-sm font-medium text-warn">
-          {COPY_FAILED}
-        </p>
+        <FormAlert tone="warn">{COPY_FAILED}</FormAlert>
       ) : null}
       <p className="text-xs text-muted-foreground">Setiap kode hanya berlaku sekali. Kode ini tidak akan ditampilkan lagi.</p>
     </div>

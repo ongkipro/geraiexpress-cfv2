@@ -8,6 +8,7 @@ import { DataTableShell } from "../../../components/admin/data-table"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { CalloutAlert, SectionCard, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { Button } from "../../../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
@@ -422,7 +423,7 @@ export function KirimanPage() {
       {canExport && data && (data.total ?? 0) > CSV_MAX_ROWS ? (
         <CalloutAlert title="CSV akan terpotong">Daftar ini berisi {data.total.toLocaleString("id-ID")} kiriman, sedangkan satu CSV memuat {CSV_MAX_ROWS.toLocaleString("id-ID")} kiriman terbaru. Pilih periode yang lebih pendek agar semua kiriman ikut.</CalloutAlert>
       ) : null}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
           <EmptyState
@@ -537,7 +538,7 @@ export function KirimanPage() {
               <Button variant="ghost" size="icon" className="size-11 md:size-9" aria-label="Batal pilih" onClick={clearSel}><XIcon aria-hidden /></Button>
             </span>
           </div>
-          {selMsg ? <p role="alert" className="text-sm text-warn">{selMsg}</p> : null}
+          {selMsg ? <FormAlert tone="warn">{selMsg}</FormAlert> : null}
         </div>
       ) : null}
       {peekMounted ? (

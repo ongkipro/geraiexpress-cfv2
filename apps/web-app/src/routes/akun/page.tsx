@@ -265,7 +265,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
                 : "Perangkat ini langsung keluar dan harus masuk ulang memakai email dan kata sandi."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {confirmErr ? <p role="alert" className="text-sm font-medium text-danger">{confirmErr}</p> : null}
+          {confirmErr ? <FormAlert>{confirmErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction

@@ -9,6 +9,7 @@ import { DataTableShell } from "../../components/admin/data-table"
 import { AnchorButton } from "../../components/admin/link-button"
 import { SectionCard, StatusBadge, TabStrip, ToggleRow } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
+import { FormAlert } from "../../components/auth/auth-card"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
@@ -427,7 +428,7 @@ export function SenderForm({
             <PlusIcon aria-hidden /> Tambah alamat (opsional)
           </Button>
         )}
-        {banner ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{banner}</p> : null}
+        {banner ? <FormAlert ref={bannerRef} filled>{banner}</FormAlert> : null}
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">

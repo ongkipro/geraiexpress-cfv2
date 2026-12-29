@@ -7,6 +7,7 @@ import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { CheckboxField, KeyValueList, KeyValueRow, Panel } from "../../components/admin/page"
 import { CourierLogo } from "../../components/admin/courier-logo"
+import { FormAlert } from "../../components/auth/auth-card"
 import { BalanceAdvice, type BalanceInfo } from "../../components/balance-advice"
 import type { Contact } from "../kiriman/detail"
 import { StepTitle, money, rp, type QuoteCard, type QuoteRequest } from "./quote-panel"
@@ -147,7 +148,7 @@ export function SummaryPanel({
 
             <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-3.5 border-t border-slate-100 p-0 pt-3.5">
               {alreadyPaid ? (
-                <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</p>
+                <FormAlert tone="safe" filled>Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</FormAlert>
               ) : due > 0 ? (
                 <div className="flex flex-col gap-2.5">
                   <span className="text-xs font-medium text-slate-700">Cara bayar</span>
@@ -182,7 +183,7 @@ export function SummaryPanel({
               </CheckboxField>
               {errors.prohibitedAck ? <p role="alert" className="text-xs text-danger">{errors.prohibitedAck}</p> : null}
               {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : frozen.sent ? " · diproses" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
-              {locked ? <p role="alert" className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</p> : null}
+              {locked ? <FormAlert tone="warn" filled>Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</FormAlert> : null}
               {bar ? null : message}
               <Button className="hidden w-full lg:inline-flex" size="lg" onClick={submit} disabled={disabled}>
                 <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}

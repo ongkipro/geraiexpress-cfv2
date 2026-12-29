@@ -5,6 +5,7 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LockIcon, Message
 import { cn } from "cn"
 import { toast } from "sonner"
 import { CalloutAlert, StatusBadge } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button, buttonVariants } from "../../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../../components/ui/dropdown-menu"
 import { Skeleton } from "../../components/ui/skeleton"
@@ -348,9 +349,9 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
       style={page ? { bottom: lift } : undefined}
       className={cn("flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 md:px-5", page && "fixed inset-x-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))]")}
     >
-      {notice ? <p className={cn("border-l-4 py-0.5 pl-3 text-sm", notice === "banding" ? "border-warn font-medium text-foreground" : "border-slate-200 text-muted-foreground")}>{NOTICE[notice]}</p> : null}
-      {uncertain ? <p role="alert" className="text-sm font-medium text-warn">{UNCERTAIN}</p> : null}
-      {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+      {notice === "banding" ? <FormAlert tone="warn" role="status">{NOTICE.banding}</FormAlert> : notice ? <p className="text-sm text-muted-foreground">{NOTICE[notice]}</p> : null}
+      {uncertain ? <FormAlert tone="warn">{UNCERTAIN}</FormAlert> : null}
+      {error ? <FormAlert>{error}</FormAlert> : null}
       <AttachmentList a={a} />
       <div className={cn("flex gap-2", page ? "items-end" : "flex-col")}>
         {page ? <AttachButton a={a} id={`${fieldId}-file`} compact disabled={pending} /> : null}

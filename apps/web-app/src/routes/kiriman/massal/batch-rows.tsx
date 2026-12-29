@@ -101,7 +101,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
       {inline ? null : <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>}
       {inline ? null : <RowNote r={r} />}
       <ul className="flex flex-col gap-1">
-        {r.errors.map((e) => <li key={e} className="border-l-4 border-danger pl-3 text-base md:text-sm font-medium text-danger">{e}</li>)}
+        {r.errors.map((e) => <li key={e} className="text-base font-medium text-danger md:text-sm">{e}</li>)}
       </ul>
       {r.candidates.length ? (
         <>

@@ -4,6 +4,7 @@ import { BanknoteIcon, RefreshCwIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon
 import { Fragment, useMemo, useState } from "react"
 import { LinkButton } from "../../components/admin/link-button"
 import { CalloutAlert, MetricCard, MetricGrid, SectionCard, TabStrip } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { Button } from "../../components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
@@ -76,7 +77,7 @@ export function KeuanganPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4 md:gap-5">
       {header}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`-mt-2 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone} className="-mt-2">{msg.text}</FormAlert> : null}
       {refreshFailed ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : null}
       {syncFailed ? (
         <CalloutAlert title="Sinkron terakhir gagal">

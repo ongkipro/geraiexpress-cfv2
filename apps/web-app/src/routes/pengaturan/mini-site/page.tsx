@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CalloutAlert, ChoiceGroup, CopyField, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 
 // Pengaturan › Situs Gerai (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
 // `Periksa Lagi`, and the remedy for the current state. Cloudflare work happens server-side; this page only shows it.
@@ -288,7 +289,7 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
             <Input id="cd-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" spellCheck={false} />
             {typed && typed !== primary.hostname ? <FieldError>Nama domain belum sama.</FieldError> : null}
           </Field>
-          {removeErr ? <p role="alert" className="text-sm font-medium text-danger">{removeErr}</p> : null}
+          {removeErr ? <FormAlert>{removeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={typed !== primary.hostname || pending} onClick={async () => setRemoveErr(await onRemove(typed))}>Ya, Hapus Domain</AlertDialogAction>

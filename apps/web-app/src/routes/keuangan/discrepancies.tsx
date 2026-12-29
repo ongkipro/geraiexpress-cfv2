@@ -5,6 +5,7 @@ import { DataTableShell } from "../../components/admin/data-table"
 import { CheckboxField, SectionCard } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
 import { ReasonForm } from "../../components/admin/reason-form"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button } from "../../components/ui/button"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -23,7 +24,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [closed, setClosed] = useState<number | null>(null)
   const open = rows.filter((x) => !done.has(x.id))
-  const note = closed === null ? null : <p role="status" className="px-4 py-3 text-base font-medium text-safe md:px-6 md:text-sm">{closed} Selisih diselesaikan.</p>
+  const note = closed === null ? null : <FormAlert tone="safe" className="px-4 py-3 md:px-6">{closed} Selisih diselesaikan.</FormAlert>
   if (!open.length) {
     return (
       <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" flush>
@@ -96,7 +97,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
               ) : (
                 <div><Button variant="outline" onClick={() => { setClosing(x.id); setReason(""); setError(null) }}>Tandai Selesai</Button></div>
               )}
-              {closing === x.id && error ? <p role="alert" className="text-danger">{error}</p> : null}
+              {closing === x.id && error ? <FormAlert>{error}</FormAlert> : null}
             </div>
           </li>
         ))}

@@ -3,6 +3,7 @@ import { MapPinnedIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Panel, StickyActionBar } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { AreaPicker } from "../../components/area-picker"
 import { PresetPicker, type MaskPreset } from "../../components/masking/preset-picker"
 import { Button } from "../../components/ui/button"
@@ -422,7 +423,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   if (issued) return <IssuedPanel issued={issued} prints={prints} onPrinted={() => setPrints((n) => n + 1)} onNew={onReset} actions={displayButton} />
 
   // One message, where the pressed button is: in the fixed bar below 1024 px, in the summary column above it.
-  const message = msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null
+  const message = msg ? <FormAlert filled>{msg}</FormAlert> : null
 
   // The quoted card, not the frozen one: only a quote answers whether the balance covers it.
   const offer = card ? f.data?.cards.find((c) => c.serviceCode === card.serviceCode) : undefined
@@ -444,9 +445,9 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         </div>
       </PageTitle>
       {claim ? (
-        <p role="status" className="rounded-lg border border-primary/20 bg-brand-tint px-3 py-2 text-sm text-slate-800">Kiriman dari rumah <span className="font-semibold tabular-nums">INV {claim.slug.toUpperCase()}</span>: tujuan, berat, pengirim dan penerima sudah terisi. Timbang ulang paket, lalu pilih ekspedisi.</p>
+        <FormAlert tone="info" filled>Kiriman dari rumah <span className="font-semibold tabular-nums">INV {claim.slug.toUpperCase()}</span>: tujuan, berat, pengirim dan penerima sudah terisi. Timbang ulang paket, lalu pilih ekspedisi.</FormAlert>
       ) : null}
-      {claimLoadError ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{claimLoadError}</p> : null}
+      {claimLoadError ? <FormAlert filled>{claimLoadError}</FormAlert> : null}
       <KasirProgress
         steps={[
           { label: "Pengirim", target: "pihak-senders", done: !!sender },

@@ -11,6 +11,7 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { readSettingsCache, SaveBar, saveOk, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
 import { ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { LabelPreview } from "./preview"
 
 // Pengaturan › Printer & Struk (visual 08 §2.3, DEC-224/225): outlet label format + live thermal preview + receipt
@@ -269,7 +270,7 @@ function QrisCard({ owner }: { owner: boolean }) {
               </div>
             </>
           ) : null}
-          {msg ? <p role="alert" className="text-sm font-medium text-danger">{msg}</p> : null}
+          {msg ? <FormAlert>{msg}</FormAlert> : null}
         </div>
       </div>
       )}
@@ -279,7 +280,7 @@ function QrisCard({ owner }: { owner: boolean }) {
             <AlertDialogTitle>Hapus QRIS gerai?</AlertDialogTitle>
             <AlertDialogDescription>Layar pelanggan tidak lagi menampilkan QRIS; pelanggan diminta memindai QRIS di meja kasir.</AlertDialogDescription>
           </AlertDialogHeader>
-          {delErr ? <p role="alert" className="text-sm font-medium text-danger">{delErr}</p> : null}
+          {delErr ? <FormAlert>{delErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove} disabled={pending}>{pending ? "Menghapus…" : "Ya, Hapus"}</AlertDialogAction>

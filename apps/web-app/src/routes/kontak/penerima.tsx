@@ -19,6 +19,7 @@ import { isOwner, useWorkspace } from "../../shell/workspace"
 import { RefreshFailed } from "../index/work-cards"
 import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactList, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
 import { SectionCard, TabStrip } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
 interface Recipient {
@@ -296,7 +297,7 @@ export function RecipientForm({
           {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang.</FieldDescription>}
         </Field>
         <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} error={errors.note} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
-        {msg ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
+        {msg ? <FormAlert ref={bannerRef} filled>{msg}</FormAlert> : null}
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">

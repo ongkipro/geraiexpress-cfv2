@@ -3,6 +3,7 @@ import { ImageIcon, ImageUpIcon, MapPinIcon, StoreIcon, Trash2Icon } from "lucid
 import { PreciseAreaPicker, type Area } from "../../../components/area-picker"
 import { LocationPinPicker } from "../../../components/location-pin-picker"
 import { SectionCard } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -226,7 +227,7 @@ function LogoCard({ outletName }: { outletName: string }) {
               ) : null}
             </div>
 
-            {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={msg.tone === "danger" ? "text-sm font-medium text-danger" : "text-sm font-medium text-safe"}>{msg.text}</p> : null}
+            {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
           </div>
         </div>
       )}
@@ -236,7 +237,7 @@ function LogoCard({ outletName }: { outletName: string }) {
             <AlertDialogTitle>Hapus logo gerai?</AlertDialogTitle>
             <AlertDialogDescription>Situs gerai, layar pelanggan, dan label kembali memakai inisial nama gerai.</AlertDialogDescription>
           </AlertDialogHeader>
-          {delErr ? <p role="alert" className="text-sm font-medium text-danger">{delErr}</p> : null}
+          {delErr ? <FormAlert>{delErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove} disabled={pending}>{pending ? "Menghapus…" : "Ya, Hapus"}</AlertDialogAction>

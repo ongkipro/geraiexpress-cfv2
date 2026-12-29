@@ -1,6 +1,7 @@
 import { BanknoteIcon, PackageOpenIcon, PrinterIcon, RefreshCwIcon, SendIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { CheckboxField, SectionCard, StickyActionBar } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { BalanceAdvice } from "../../../components/balance-advice"
 import { PresetPicker, type MaskPreset } from "../../../components/masking/preset-picker"
 import { Button } from "../../../components/ui/button"
@@ -130,7 +131,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
         <SectionCard id="bayar" icon={BanknoteIcon} title="Pembayaran loket">
           <div className="flex flex-col gap-3">
           {alreadyPaid ? (
-            <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</p>
+            <FormAlert tone="safe" filled>Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</FormAlert>
           ) : s.counter_payment_status === "not_required" ? (
             <p className="text-base md:text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
           ) : (
@@ -152,9 +153,9 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
             </>
           )}
           <BalanceAdvice owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} />
-          {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-          {okMsg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base md:text-sm font-medium text-safe">{okMsg}</p> : null}
-          {busy ? <p role="status" className="text-base md:text-sm text-warn">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</p> : null}
+          {msg ? <FormAlert>{msg}</FormAlert> : null}
+          {okMsg ? <FormAlert tone="safe">{okMsg}</FormAlert> : null}
+          {busy ? <FormAlert tone="warn" role="status">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</FormAlert> : null}
           {busy ? <div><Button type="button" variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : null}
           <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
             <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
@@ -211,13 +212,11 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
   return (
     <SectionCard id="hitung-ulang" icon={RefreshCwIcon} title="Hitung ulang ongkir">
       <div className="flex flex-col gap-3">
-        <p role={expired ? "alert" : undefined} className={`text-base md:text-sm ${expired ? "border-l-4 border-warn py-1 pl-3 font-medium" : "text-muted-foreground"}`}>
-          {expired
-            ? `Ongkir INV ini sudah kedaluwarsa. Hitung ulang dulu sebelum ${paid === null ? "menerima pembayaran" : "menerbitkan resi"}.`
-            : s.dispatch_state === "failed"
-              ? "Bila kurir ini tetap ditolak, pilih ekspedisi lain untuk INV yang sama."
-              : "Ganti ekspedisi atau perbarui ongkir untuk INV yang sama."}
-        </p>
+        {expired ? (
+          <FormAlert tone="warn">Ongkir INV ini sudah kedaluwarsa. Hitung ulang dulu sebelum {paid === null ? "menerima pembayaran" : "menerbitkan resi"}.</FormAlert>
+        ) : (
+          <p className="text-base text-muted-foreground md:text-sm">{s.dispatch_state === "failed" ? "Bila kurir ini tetap ditolak, pilih ekspedisi lain untuk INV yang sama." : "Ganti ekspedisi atau perbarui ongkir untuk INV yang sama."}</p>
+        )}
         <div>
           <Button type="button" variant={expired ? "default" : "outline"} disabled={pending} onClick={() => void act(load)}>
             <RefreshCwIcon aria-hidden /> {pending ? "Memproses…" : "Hitung Ulang Ongkir"}

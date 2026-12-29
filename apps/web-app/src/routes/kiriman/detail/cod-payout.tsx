@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { StatusBadge } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -117,7 +118,7 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
           ) : null}
         </>
       ) : null}
-      {msg ? <p role="alert" className="text-base md:text-sm text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
     </div>
   )
 }

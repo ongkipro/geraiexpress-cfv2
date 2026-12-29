@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CheckboxField, CopyField, EmptyState, SectionCard } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 
 // Pengaturan › API & MCP (spec 08 §2, visual 08 §2.3): keys table, `Buat Kunci` (the token is shown once), revoke with
 // a confirm naming the key, links to the API reference and the MCP endpoint.
@@ -157,7 +158,7 @@ export function ApiMcpPage() {
             <AlertDialogTitle>Cabut kunci {confirmed?.name}?</AlertDialogTitle>
             <AlertDialogDescription>Integrasi yang memakainya langsung berhenti.</AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          {revokeErr ? <FormAlert>{revokeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => confirmed && revoke(confirmed)}>{revoking ? "Mencabut…" : "Ya, Cabut Kunci"}</AlertDialogAction>
@@ -212,7 +213,7 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
             <Field data-invalid={fields.dailyIssueCapIdr ? true : undefined}><FieldLabel htmlFor="key-cap">Batas nilai kiriman per hari (Rp)</FieldLabel><Input id="key-cap" inputMode="numeric" className="w-48 tabular-nums" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />{fields.dailyIssueCapIdr ? <FieldError>{fields.dailyIssueCapIdr}</FieldError> : <FieldDescription>Wajib untuk izin terbitkan resi.</FieldDescription>}</Field>
           ) : null}
           <div className="sm:max-w-md"><TextField label="Kata sandi GeraiExpress Anda" name="password" type="password" autoComplete="current-password" maxLength={128} value={password} onChange={setPassword} error={fields.password} hint="Untuk memastikan kunci ini dari Anda." required /></div>
-          {fields.form && !Object.keys(fields).some((k) => k !== "form") ? <p role="alert" className="text-base md:text-sm text-danger">{fields.form}</p> : null}
+          {fields.form && !Object.keys(fields).some((k) => k !== "form") ? <FormAlert>{fields.form}</FormAlert> : null}
           <div><Button type="submit" disabled={pending || !name.trim() || !password}>{pending ? "Membuat…" : "Buat Kunci"}</Button></div>
         </form>
     </SectionCard>

@@ -4,6 +4,7 @@ import { EyeIcon, EyeOffIcon, RefreshCwIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { Panel } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import type { Area } from "../../components/area-picker"
 import { Button } from "../../components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
@@ -94,9 +95,9 @@ export function CourierResults({
           ) : (
             <>
               {stale ? (
-                <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn">
+                <FormAlert tone="warn" role="status" filled>
                   {f.ready ? "Data paket berubah — ongkir dihitung ulang otomatis. Pilih ekspedisi lagi setelah tarif baru tampil." : `Data paket berubah. Lengkapi ${f.missing.join(", ")} — ongkir dihitung ulang otomatis.`}
-                </p>
+                </FormAlert>
               ) : null}
               {extras && cards.some((c) => c.available) ? (
                 <p data-quote-extras className="text-xs text-muted-foreground">{mode === "none" ? `Harga sudah termasuk ${extras}.` : `Pengirim membayar ${extras} di loket.`}</p>

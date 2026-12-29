@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from "react"
 import { ChevronDownIcon, ExternalLinkIcon, LocateFixedIcon, MapPinIcon, MinusIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { googleMapsPinUrl, ID_BOUNDS, INDONESIA_DEFAULT_CENTER, isInIndonesia, parseCoordinate, parseLocationInput } from "@gx/domain/geo"
+import { FormAlert } from "./auth/auth-card"
 import { api } from "../lib/api"
 import { sanitizeCoord } from "../lib/input"
 import { Button } from "./ui/button"
@@ -478,9 +479,7 @@ export function LocationPinPicker({
       ) : null}
 
       {status ? (
-        <p role="status" className={`border-l-4 py-1 pl-3 text-xs font-medium ${status.tone === "safe" ? "border-safe text-safe" : "border-warn text-warn"}`}>
-          {status.text}
-        </p>
+        <FormAlert tone={status.tone} role="status">{status.text}</FormAlert>
       ) : null}
 
       <div className="flex flex-col gap-3">

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { RefreshCwIcon } from "lucide-react"
+import { FormAlert } from "./auth/auth-card"
 import { Button } from "./ui/button"
 import { api, ApiError } from "../lib/api"
 import { rp } from "../routes/kasir/quote-model"
@@ -50,7 +51,7 @@ export function BalanceAdvice({ owner, sufficient, balance, debitIdr, held = fal
   const [read, setRead] = useState<BalanceInfo | null>(null)
   if (!owner) {
     if (held || sufficient !== false) return null
-    return <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-sm font-medium text-warn">Saldo pengiriman gerai sepertinya belum cukup, jadi resi mungkin menunggu saldo. Beri tahu pemilik gerai. {COD_NOTE}</p>
+    return <FormAlert tone="warn" role="status" filled>Saldo pengiriman gerai sepertinya belum cukup, jadi resi mungkin menunggu saldo. Beri tahu pemilik gerai. {COD_NOTE}</FormAlert>
   }
   // The page may have reloaded with a newer reading than the last click here.
   const b = read && (read.balance_at ?? 0) >= (balance?.balance_at ?? 0) ? read : balance
@@ -62,13 +63,13 @@ export function BalanceAdvice({ owner, sufficient, balance, debitIdr, held = fal
   const enough = current && idr !== null && need !== null && idr >= need
   const at = b?.balance_at ? ` (dicek ${readTime(b.balance_at)})` : ""
   return (
-    <div role="status" className={`flex flex-col gap-2 rounded-lg border px-3 py-2 text-sm font-medium tabular-nums ${enough ? "border-safe/20 bg-safe-bg text-safe" : "border-warn/25 bg-warn-bg text-warn"}`}>
-      <p>
+    <div className="flex flex-col gap-2 tabular-nums">
+      <FormAlert tone={enough ? "safe" : "warn"} role="status" filled>
         {idr === null ? "Saldo Mengantar belum diketahui" : `Saldo Mengantar ${rp(idr)}${at}`}
         {need === null ? "." : `, perkiraan potongan ${rp(need)}.`}{" "}
         {enough ? (held ? "Saldo sudah cukup: tekan Bayar ke Mengantar & Terbitkan Resi." : "Saldo sudah cukup.") : held ? "" : `Resi mungkin menunggu saldo. ${COD_NOTE}`}
-      </p>
-      {b?.balance_note ? <p>{b.balance_note}</p> : null}
+        {b?.balance_note ? ` ${b.balance_note}` : ""}
+      </FormAlert>
       <CheckBalance onRead={setRead} />
     </div>
   )

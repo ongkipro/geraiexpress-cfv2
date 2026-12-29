@@ -2,6 +2,7 @@ import { PrinterIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { ConfirmButton } from "../../../components/admin/confirm-button"
 import { CheckboxField, Panel } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -73,12 +74,12 @@ export function CreateBar({ batch, n, service, marked, leftOut, editing, pending
       <CheckboxField checked={ack} onCheckedChange={setAck}>
         Isi semua paket bukan barang terlarang
       </CheckboxField>
-      {marked ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</p> : null}
-      {n && leftOut ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{leftOut} baris belum diperbaiki dan tidak ikut dibuat. Setelah kiriman dibuat, baris itu hanya bisa dikirim lewat Paket Massal baru.</p> : null}
+      {marked ? <FormAlert tone="warn" role="status" filled>{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</FormAlert> : null}
+      {n && leftOut ? <FormAlert tone="warn" role="status" filled>{leftOut} baris belum diperbaiki dan tidak ikut dibuat. Setelah kiriman dibuat, baris itu hanya bisa dikirim lewat Paket Massal baru.</FormAlert> : null}
       {editing !== null ? <p role="status" className="text-base md:text-sm text-muted-foreground">Simpan atau batalkan dulu perubahan baris {editing}.</p> : null}
       {pendingRows ? <p className="text-base md:text-sm text-muted-foreground">Masih memeriksa sebagian baris…</p> : null}
       {advice}
-      {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
       <div><Button size="lg" className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:whitespace-normal" disabled={pending || n === 0 || !ack || editing !== null} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman${service ? ` · ${service}` : ""}`}</Button></div>
     </Panel>
   )
@@ -183,7 +184,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   return (
     <Panel as="div" className="mt-5 flex flex-col gap-4">
       <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
-      {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Setelah aksesnya pulih, sisanya dilanjutkan selama ongkirnya belum lewat 30 menit. Yang sudah lewat perlu dihitung ulang di halaman INV.</p> : null}
+      {stopped ? <FormAlert filled>Penerbitan berhenti. {stopped} Setelah aksesnya pulih, sisanya dilanjutkan selama ongkirnya belum lewat 30 menit. Yang sudah lewat perlu dihitung ulang di halaman INV.</FormAlert> : null}
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
       ) : v.batch.counter_payment_status === "not_required" || outstanding === 0 ? (
@@ -208,7 +209,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
           <Button size="lg" disabled={pending || (method === "tunai" && cashNum < outstanding)} onClick={pay}>{pending ? "Memproses…" : `Tandai Lunas ${rp(outstanding)}`}</Button>
         </div>
       )}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       <SkippedLabels items={msg?.skipped ?? []} />
       {labels.reprint ? (
         <Field>

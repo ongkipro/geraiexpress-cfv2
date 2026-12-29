@@ -5,6 +5,7 @@ import { SearchIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 import { CalloutAlert, ChoiceGroup, type Choice } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -260,7 +261,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
                   <Link to="/tiket/$ticketId" params={{ ticketId: t.ticketId }} onClick={onDone} aria-label={`Buka tiket ${t.ticketId}`} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-8">Buka tiket</Link>
                 </p>
               ))}
-              {hint ? <p className="border-l-4 border-warn py-0.5 pl-3 text-sm">{hint}</p> : null}
+              {hint ? <FormAlert tone="warn" role="status">{hint}</FormAlert> : null}
               {errors.type ? <FieldError>{errors.type}</FieldError> : null}
             </Field>
 
@@ -347,7 +348,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
             </Field>
           </>
         ) : null}
-        {formError ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-sm font-medium text-danger">{formError}</p> : null}
+        {formError ? <FormAlert>{formError}</FormAlert> : null}
       </div>
       <SheetFooter className="flex-row justify-end border-t border-slate-100 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" disabled={pending} onClick={onDone}>Batal</Button>

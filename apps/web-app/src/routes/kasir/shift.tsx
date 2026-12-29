@@ -11,6 +11,7 @@ import { isOwner, refreshCounterStatus, useWorkspace } from "../../shell/workspa
 import { rp } from "./quote-panel"
 import { newKey } from "./types"
 import { ChoiceGroup, SectionCard, StatusBadge } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 
 // `/kasir/shift` (visual 07, spec 03 §4): opening float → live totals → closing count → variance with reason code.
 interface Totals { tunaiIn: number; tunaiOut: number; voidTunai: number; codPayoutTunai: number; qris: number; transfer: number; deposit: number; expectedCash: number }
@@ -233,7 +234,7 @@ function OpenShift({ shift, totals, onClosed }: { shift: Shift; totals: Totals; 
               </Field>
             </>
           ) : null}
-          {error ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{error}</p> : null}
+          {error ? <FormAlert>{error}</FormAlert> : null}
           <div><Button type="submit" size="lg" disabled={pending || !counted}>{pending ? "Menutup…" : "Tutup Shift"}</Button></div>
         </form>
       </SectionCard>

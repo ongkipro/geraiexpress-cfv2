@@ -342,7 +342,7 @@ export function PaketMassalPage() {
           </div>
           {errors.file ? <p role="alert" className="text-base md:text-sm text-danger">{errors.file}</p> : <p className="text-base md:text-sm text-muted-foreground">Excel atau CSV, maksimal 1 MB. Hanya sheet pertama yang dibaca.</p>}
           {file ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-primary py-1 pl-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-tint px-3 py-1.5">
               <p className="text-base md:text-sm">Berkas <span className="font-medium">{file.name}</span> siap diperiksa.</p>
               <Button variant="ghost" onClick={() => setFile(null)}>Pakai isian manual</Button>
             </div>
@@ -375,7 +375,7 @@ export function PaketMassalPage() {
         </div>
         </SectionCard>
 
-        {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+        {msg ? <FormAlert>{msg}</FormAlert> : null}
         {/* Phones: the single primary stays in reach under a long list of rows (DEC-260 §1.5; the bottom nav is off here). */}
         <StickyActionBar mode="responsive">
           <Button size="lg" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>

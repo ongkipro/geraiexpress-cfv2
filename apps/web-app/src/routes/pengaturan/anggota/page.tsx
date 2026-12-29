@@ -4,6 +4,7 @@ import { HandCoinsIcon, MailIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { DataTableShell } from "../../../components/admin/data-table"
 import { SectionCard, StatusBadge, ToggleRow } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
@@ -256,7 +257,7 @@ export function AnggotaPage() {
             <AlertDialogTitle>Cabut akses {confirm?.name}?</AlertDialogTitle>
             <AlertDialogDescription>Kasir langsung keluar dari gerai ini dan tidak bisa masuk lagi sampai diundang ulang.</AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          {revokeErr ? <FormAlert>{revokeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => confirm && revoke(confirm)}>{revoking ? "Mencabut…" : "Ya, Cabut Akses"}</AlertDialogAction>
@@ -269,7 +270,7 @@ export function AnggotaPage() {
             <AlertDialogTitle>Batalkan undangan {cancelInv?.email}?</AlertDialogTitle>
             <AlertDialogDescription>Tautan di email undangan langsung tidak berlaku. Anda bisa mengundang lagi kapan saja.</AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          {revokeErr ? <FormAlert>{revokeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Kembali</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => cancelInv && cancelInvite(cancelInv)}>{revoking ? "Membatalkan…" : "Ya, Batalkan"}</AlertDialogAction>

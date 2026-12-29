@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { Field, FieldLabel } from "../../components/ui/field"
@@ -53,7 +54,7 @@ function PayForm({ slug, dueIdr, busy, error, onClose, onConfirm }: Props) {
             {cash && cashIdr >= dueIdr ? <p className="text-sm font-medium text-safe tabular-nums">Kembalian {rp(cashIdr - dueIdr)}</p> : <p className="text-xs text-muted-foreground">Isi uang diterima atau tekan Uang pas.</p>}
           </Field>
         ) : null}
-        {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+        {error ? <FormAlert>{error}</FormAlert> : null}
       </fieldset>
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onClose}>Batal</Button>

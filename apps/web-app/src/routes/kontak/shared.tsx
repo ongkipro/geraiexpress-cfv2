@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { Panel, StatusBadge, type StatusTone } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
@@ -233,7 +234,7 @@ export function ErasePanel({ kind, id, erased, onErased }: { kind: "senders" | "
             <AlertDialogTitle>Hapus data pribadi kontak ini?</AlertDialogTitle>
             <AlertDialogDescription>Nama, nomor, dan alamat di kontak ini akan dihapus permanen. Data pada kiriman lama tetap tersimpan.</AlertDialogDescription>
           </AlertDialogHeader>
-          {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+          {error ? <FormAlert>{error}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void erase()}>{pending ? "Menghapus…" : "Ya, Hapus Permanen"}</AlertDialogAction>
