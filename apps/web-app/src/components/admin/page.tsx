@@ -247,14 +247,16 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 }
 
 /** DEC-281: an empty state leads with a meaning icon on a tinted tile (green when "nothing to do" is good news); it
- *  settles in with a short fade/zoom, none under reduced motion. */
-export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary" }: { title: string; body?: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
+ *  settles in with a short fade/zoom, none under reduced motion. `who` puts a shopkeeper or the courier there instead
+ *  (DEC-342): first-use and "all done" states only, never a search without results and never a cashier form. */
+export type Who = "p-rest" | "p-point" | "p-count" | "i-point" | "i-label" | "k-arrive"
+export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary", who }: { title: string; who?: Who; body?: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
   return (
     <Empty className="border-0 py-10">
       <EmptyHeader>
-        <span aria-hidden className={cn("mb-1 grid size-12 place-items-center rounded-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-300", tone === "safe" ? "bg-safe-bg text-safe" : "bg-brand-tint text-primary")}>
+        {who ? <img src={`/tokoh/${who}.svg`} alt="" width={350} height={335} className="mb-1 h-36 w-auto motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300" /> : <span aria-hidden className={cn("mb-1 grid size-12 place-items-center rounded-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-300", tone === "safe" ? "bg-safe-bg text-safe" : "bg-brand-tint text-primary")}>
           <Icon className="size-6" strokeWidth={1.75} />
-        </span>
+        </span>}
         <EmptyTitle>{title}</EmptyTitle>
         {body ? <EmptyDescription>{body}</EmptyDescription> : null}
       </EmptyHeader>

@@ -129,7 +129,7 @@ export function PengirimPage() {
               ) : filtered ? (
                 <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain atau hapus filter." action={<Button variant="outline" onClick={() => { setQ(""); set({ q: undefined, jenis: undefined, page: undefined }) }}>Hapus filter</Button>} />
               ) : (
-                <EmptyState icon={SendIcon} title="Belum ada pengirim" body="Pengirim tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Pengirim</Button>} />
+                <EmptyState who="i-point" title="Belum ada pengirim" body="Pengirim tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Pengirim</Button>} />
               )
             }
             footer={

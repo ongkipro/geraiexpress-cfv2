@@ -11,7 +11,7 @@ export const BENDA = [
   "meja-retur", "qr-rumah", "berkas-excel", "dokumen", "karung", "botol-baterai", "motor", "van",
 ] as const
 export type Benda = (typeof BENDA)[number]
-export const STAGE_ASSETS = ["/tokoh.js", "/tokoh/poses.json", ...Object.keys(TOKOH).map((c) => `/tokoh/${c}.svg`), ...BENDA.map((b) => `/benda/${b}.svg`)]
+export const STAGE_ASSETS = ["/tokoh.js", "/tokoh/poses.json", ...[...Object.keys(TOKOH), "k-full", "c-full"].map((c) => `/tokoh/${c}.svg`), ...BENDA.map((b) => `/benda/${b}.svg`), ...["konter-pulsa", "fotokopi", "warung", "laundry", "koperasi", "toko-online"].map((t) => `/toko/${t}.svg`)]
 export const STAGE_SCRIPT = '<script src="/tokoh.js" defer></script>'
 
 /** A figure from the waist up. Decorative: the words beside it carry the meaning. */
@@ -19,15 +19,15 @@ export const tokoh = (c: Tokoh, pose: string = TOKOH[c], cls = "") =>
   `<div class="tk tk-${c}${cls ? ` ${cls}` : ""}" data-tk="${c}" data-pose="${pose}" aria-hidden="true"><img src="/tokoh/${c}.svg" alt="" width="360" height="390" loading="lazy" decoding="async"></div>`
 export const benda = (b: Benda, cls = "") => `<img class="bd${cls ? ` ${cls}` : ""}" src="/benda/${b}.svg" alt="" width="160" height="160" loading="lazy" decoding="async">`
 
-export type FlowStep = { icon: IconName; name: string; say: string; poses: string; things: Benda[]; id?: string }
-/** Picture on top, one icon per step, one sentence. `poses`: "p:label k:arrive"; a figure not named leaves the counter. */
+export type FlowStep = { icon: IconName; name: string; say: string; poses: string; then?: string; things: Benda[]; id?: string }
+/** Picture on top, one icon per step, one sentence. `poses`: "p:label k:arrive"; a figure not named leaves the counter; `then` follows a moment later. */
 export function flow(label: string, steps: FlowStep[], cls = ""): string {
   const cast = [...new Set(steps.flatMap((s) => s.poses.split(" ").map((q) => q.split(":")[0] as Tokoh)))]
   const first = Object.fromEntries(steps[0]!.poses.split(" ").map((q) => q.split(":")))
   return `<div class="flow${cls ? ` ${cls}` : ""}" data-flow style="--n:${steps.length}">
 <div class="fl-stage"><div class="fl-cast">${cast.map((c) => tokoh(c, first[c], first[c] ? "" : "tk-off")).join("")}</div>
 <div class="fl-desk" aria-hidden="true"></div>${steps.map((s, i) => `<div class="fl-things" data-pane="${i}"${i ? " hidden" : ""} aria-hidden="true">${s.things.map((t) => benda(t)).join("")}</div>`).join("")}</div>
-<ol class="fl-steps" aria-label="${e(label)}">${steps.map((s, i) => `<li><button type="button" data-step data-poses="${s.poses}" aria-pressed="${i === 0}"${s.id ? ` id="${s.id}"` : ""}>${icon(s.icon)}<b>${s.name}</b></button><p class="fl-say" data-pane="${i}">${s.say}</p></li>`).join("")}</ol>
+<ol class="fl-steps" aria-label="${e(label)}">${steps.map((s, i) => `<li><button type="button" data-step data-poses="${s.poses}"${s.then ? ` data-then="${s.then}"` : ""} aria-pressed="${i === 0}"${s.id ? ` id="${s.id}"` : ""}>${icon(s.icon)}<b>${s.name}</b></button><p class="fl-say" data-pane="${i}">${s.say}</p></li>`).join("")}</ol>
 <button type="button" class="fl-next" data-next="Lanjut" data-again="Ulangi">Lanjut</button>
 </div>`
 }
@@ -70,7 +70,7 @@ export const STAGE_CSS = `.ic{flex-shrink:0}
 .flow-on .fl-next{display:inline-flex;align-items:center;justify-self:center;min-height:44px;padding:0 24px;border:0;border-radius:999px;background:#fff;color:var(--action);font:inherit;font-weight:700;cursor:pointer}.fl-next:hover{background:var(--tint)}
 .marks{list-style:none;margin:0;padding:0;display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .marks li{display:flex;align-items:center;gap:12px;font-weight:650;line-height:1.35}.marks .ic{color:var(--action)}
-.est-grid{display:grid;gap:28px;align-items:center}
+.est-grid{display:grid;gap:20px}.est-grid h2{margin:0}
 .est-who{display:grid;grid-template-columns:minmax(120px,34%) minmax(0,1fr);align-items:center;gap:8px}
 .e-pick{display:grid;gap:14px;background:none;padding:0;margin:0}
 .ep-row{margin:0;display:grid;gap:0}.ep-row span{font-size:.9375rem;font-weight:600;color:var(--body)}.ep-row b{font-size:1.5rem;line-height:1.15;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -82,13 +82,13 @@ export const STAGE_CSS = `.ic{flex-shrink:0}
 .partners{margin-top:44px}
 .price h2 strong{color:var(--action)}
 .closing{padding:0 0 28px;background:#0a1a52;color:#fff}.closing .callout{background:none;padding:28px 0 8px;gap:4px}
-.closing h2{color:#fff}.closing p{color:#c9d4f5}.close-cast{display:flex;justify-content:center;height:190px}.close-cast .tk{height:100%}
+.closing h2{color:#fff}.closing p{color:#c9d4f5}.close-cast{display:flex;justify-content:center;height:190px;margin-top:-26px}.close-cast .tk{height:100%}
 .closing .cta.ghost{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}.closing .cta.ghost:hover{background:rgba(255,255,255,.2)}
 main:has(>.closing:last-child)+.ftr .awn{display:none}
 .band{padding-bottom:56px!important}section.sec.band{padding-top:56px}section.sec+section.sec.band{padding-top:56px}section.band+section.sec{padding-top:64px!important}
 .faq,.faq details{border:0}
 .more .ic{margin-left:4px}
-@media(min-width:900px){.est-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px}.close-cast{height:240px}}
+@media(min-width:900px){.est-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 56px}.est-grid h2{align-self:end}.est-in{grid-area:1/2/3}.est-out{align-self:start}.close-cast{height:240px}}
 .phead .head{justify-items:start;text-align:left}.phead{padding:32px 0 28px;background:none}
 .head.with-tk{grid-template-columns:minmax(0,1fr) 112px;align-items:end;gap:12px}.ph-t{display:grid;gap:10px;min-width:0}.ph-tk{align-self:end}
 section.sec.band.pertama{padding-top:20px;background:linear-gradient(180deg,#fff 0,#e8f1ff 22%,#dbe8ff 100%)}
@@ -112,7 +112,7 @@ section.sec.band.pertama{padding-top:20px;background:linear-gradient(180deg,#fff
 .duo{display:grid;gap:44px}.duo h3{margin:0 0 18px;font-size:1.125rem}.duo-p{margin:0;font-size:clamp(2.25rem,1.6rem + 2.8vw,3.25rem);font-weight:800;letter-spacing:-.03em;line-height:1.1;color:var(--action)}.duo-p.duo-ask{color:var(--navy);font-size:clamp(1.75rem,1.4rem + 1.6vw,2.5rem)}
 .marks.one{grid-template-columns:1fr;gap:14px}
 .sim-tk{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:12px}.sim-tk .sim-p{font-weight:650;color:var(--navy)}
-.usaha{display:grid;gap:56px}.usaha article{display:grid;gap:18px;align-items:center;scroll-margin-top:calc(var(--hdr-h) + 20px)}.usaha svg:not(.ic){width:100%;height:auto;display:block}.usaha h2{margin:0 0 8px;font-size:clamp(1.4rem,1.2rem + .8vw,1.8rem)}.usaha p{margin:0 0 16px}.hati{color:#8a4b00}.marks .hati .ic{color:#b45309}
+.usaha{display:grid;gap:56px}.usaha article{display:grid;gap:18px;align-items:center;scroll-margin-top:calc(var(--hdr-h) + 20px)}.usaha .toko{width:100%;height:auto;display:block}.usaha h2{margin:0 0 8px;font-size:clamp(1.4rem,1.2rem + .8vw,1.8rem)}.usaha p{margin:0 0 16px}.hati{color:#8a4b00}.marks .hati .ic{color:#b45309}
 .dua{display:grid;gap:44px}.dua h2{margin:0 0 8px}.dua p{margin:0 0 14px}.dua .marks{margin-bottom:18px}
 .crumbs ol{justify-content:flex-start}.phead .faq-index{justify-content:flex-start}.faq-index a{gap:8px;background:var(--tint)}.faq-index .ic{width:22px;height:22px;color:var(--action)}
 .open-cols>div{padding-top:0;border:0}.channels div{border:0;padding:6px 0}

@@ -156,7 +156,7 @@ export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
 const HOME_STEPS: FlowStep[] = [
   { icon: "weigh", name: "Timbang", say: "Timbang paket, harga sembilan ekspedisi langsung keluar.", poses: "p:weigh", things: ["hp", "timbangan"] },
   { icon: "print", name: "Tempel label", say: "Pelanggan bayar, label tercetak, tinggal tempel.", poses: "p:label", things: ["printer-label", "paket"] },
-  { icon: "hand", name: "Serahkan", say: "Kurir datang menjemput. Pindai, lalu serahkan.", poses: "p:handover k:receive", things: ["surat-jalan"] },
+  { icon: "hand", name: "Serahkan", say: "Kurir datang menjemput. Pindai, lalu serahkan.", poses: "p:handover k:arrive", then: "p:rest k:receive", things: ["surat-jalan"] },
   { icon: "cash", name: "Cocokkan kas", say: "Malamnya, uang di laci dicocokkan per resi.", poses: "p:count", things: ["laci-kas", "uang"] },
 ]
 
@@ -430,7 +430,7 @@ const CARA_STEPS: FlowStep[] = [
   { id: "langkah-2", icon: "check", name: "Aktif", say: "Email terverifikasi, gerai aktif. Akun Mengantar dibuat otomatis.", poses: "p:rest", things: ["laptop"] },
   { id: "langkah-3", icon: "print", name: "Siapkan alat", say: "HP, timbangan, printer. Merek apa pun boleh.", poses: "p:point", things: ["printer-label", "timbangan"] },
   { id: "langkah-4", icon: "box", name: "Terima paket", say: "Timbang, terima bayaran, tempel label.", poses: "p:label", things: ["timbangan", "struk"] },
-  { id: "langkah-5", icon: "truck", name: "Serahkan", say: "Pindai paketnya, lalu kurir berangkat.", poses: "p:handover k:receive", things: ["surat-jalan"] },
+  { id: "langkah-5", icon: "truck", name: "Serahkan", say: "Pindai paketnya, lalu kurir berangkat.", poses: "p:handover k:arrive", then: "p:rest k:receive", things: ["surat-jalan"] },
 ]
 const chain = (items: Array<[IconName, string]>) => `<ol class="chain">${items.map(([i, t]) => `<li>${icon(i, 30)}<span>${t}</span></li>`).join("")}</ol>`
 

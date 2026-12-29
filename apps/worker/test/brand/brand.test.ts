@@ -106,8 +106,7 @@ describe("brand site", () => {
       ["/tokoh.js", "text/javascript"],
       ["/tokoh/p.svg", "image/svg+xml"],
       ["/tokoh/poses.json", "application/json"],
-      ["/pelanggan-gerai.webp", "image/webp"],
-      ["/kurir-gerai.webp", "image/webp"],
+      ["/tokoh/k-full.svg", "image/svg+xml"],
     ]
     for (const [p, type] of allowed) {
       for (const method of ["GET", "HEAD"]) {
@@ -416,7 +415,7 @@ describe("brand site DEC-247", () => {
     expect(hero.match(/data-d="\w+"[^>]*><svg /g)).toHaveLength(4)
     // The two people who are not on stage in the morning are fetched later, not with the page.
     expect(hero).toContain('<g class="owner" data-tk="p" data-pose="rest"><image href="/tokoh/p.svg"')
-    expect([...hero.matchAll(/data-href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/pelanggan-gerai.webp", "/kurir-gerai.webp"])
+    expect([...hero.matchAll(/data-href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/tokoh/c-full.svg", "/tokoh/k-full.svg"])
     expect((await get("/")).headers.get("content-security-policy")).toContain("form-action 'self' http://app.geraiexpress.localhost:8787")
     // Five blocks after the hero: what it earns, for which shop, how it works, what it costs, doubts (+ the shared closing).
     const main = h.slice(h.indexOf("</section>", h.indexOf('<section class="hero"')))
@@ -487,14 +486,14 @@ describe("brand site DEC-247", () => {
 
   it("DEC-342 /fitur: six steps with the anchors other pages link to, each readable without script, the full wording under `Rincian`", async () => {
     const h = await html("/fitur")
-    const steps = [...h.matchAll(/<button type="button" data-step data-poses="([^"]+)" aria-pressed="(\w+)" id="([a-z0-9-]+)">/g)]
+    const steps = [...h.matchAll(/<button type="button" data-step data-poses="([^"]+)"(?: data-then="[^"]+")? aria-pressed="(\w+)" id="([a-z0-9-]+)">/g)]
     expect(steps.map((m) => m[3])).toEqual(["kasir", "kirim-dari-rumah", "paket-massal", "pickup", "retur", "keuangan"])
     expect(steps.map((m) => m[2])).toEqual(["true", "false", "false", "false", "false", "false"])
     // Sentences are never hidden by the server; the script does that.
     expect(h.match(/<p class="fl-say" data-pane="\d">[^<]+<\/p>/g)).toHaveLength(6)
     const poses = JSON.parse(await (await get("/tokoh/poses.json")).text()) as Record<string, Record<string, unknown>>
     for (const p of ["/", "/fitur", "/cara-kerja"])
-      for (const m of (await html(p)).matchAll(/data-poses="([^"]+)"/g)) for (const q of m[1]!.split(" ")) expect(poses[q.split(":")[0]!], `${p} ${q}`).toHaveProperty(q.split(":")[1]!)
+      for (const m of (await html(p)).matchAll(/data-(?:poses|then)="([^"]+)"/g)) for (const q of m[1]!.split(" ")) expect(poses[q.split(":")[0]!], `${p} ${q}`).toHaveProperty(q.split(":")[1]!)
     const more = h.slice(h.indexOf('<details class="rinci">'), h.indexOf("</details>", h.indexOf('<details class="rinci">')))
     expect(more.match(/<h3>/g)).toHaveLength(6)
     const caps = more.slice(more.indexOf('<dl class="caps">'))
@@ -504,7 +503,7 @@ describe("brand site DEC-247", () => {
 
   it("DEC-342 /cara-kerja: five steps, the two ways money moves, and the roles under `Rincian`", async () => {
     const h = await html("/cara-kerja")
-    const steps = [...h.matchAll(/<button type="button" data-step data-poses="([^"]+)" aria-pressed="(\w+)" id="([a-z0-9-]+)">/g)]
+    const steps = [...h.matchAll(/<button type="button" data-step data-poses="([^"]+)"(?: data-then="[^"]+")? aria-pressed="(\w+)" id="([a-z0-9-]+)">/g)]
     expect(steps.map((m) => m[3])).toEqual(["langkah-1", "langkah-2", "langkah-3", "langkah-4", "langkah-5"])
     expect(h.match(/<dl class="who"><div><dt>[^<]+<\/dt><dd>[^<]+<\/dd><\/div><div><dt>Sistem GeraiExpress &amp; Mengantar<\/dt>/g)?.length).toBe(5)
     // The two payment paths are told apart (spec 02 §3.3): Non-COD pays at the counter and is debited at issue; COD is

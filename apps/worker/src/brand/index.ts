@@ -26,7 +26,6 @@ import {
 import { PANDUAN_ASSETS, PANDUAN_SCRIPT } from "./panduan"
 import { BRAND_PAGES, renderShell, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
-import { STREET_ASSETS } from "./street"
 
 const BRAND_ASSETS = new Set([
   "/logo.svg",
@@ -38,7 +37,6 @@ const BRAND_ASSETS = new Set([
   "/logo-email.png",
   "/og-geraiexpress.png",
   PRODUCT_SHOT.src,
-  ...STREET_ASSETS,
   ...STAGE_ASSETS,
   ...["jne", "jt", "sicepat", "sap", "lion", "anteraja", "idexpress", "pos", "spx"].map((c) => `/couriers/${c}.svg`),
   // `/panduan` screenshots (WebP, produced by scripts/panduan/).

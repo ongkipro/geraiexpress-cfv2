@@ -60,18 +60,25 @@
   ;[].forEach.call(document.querySelectorAll("[data-flow]"), function (f) {
     var own = function (s) { return [].filter.call(f.querySelectorAll(s), function (x) { return x.closest("[data-flow]") === f }) }
     var btns = own("[data-step]"), panes = own("[data-pane]"), ol = own("ol")[0], next = own("[data-next]")[0]
-    function go(i, focus) {
-      var b = btns[i]
-      f.setAttribute("data-at", i)
-      btns.forEach(function (x, k) { x.setAttribute("aria-pressed", k === i); if (k < i) x.setAttribute("data-past", ""); else x.removeAttribute("data-past") })
-      panes.forEach(function (x) { x.hidden = x.getAttribute("data-pane").split(" ").indexOf(String(i)) < 0 })
+    var later = 0
+    function act(list) {
       var now = {}
-      ;(b.getAttribute("data-poses") || "").split(" ").forEach(function (q) { var a = q.split(":"); now[a[0]] = a[1] })
+      ;(list || "").split(" ").forEach(function (q) { var a = q.split(":"); now[a[0]] = a[1] })
       own("[data-tk]").forEach(function (el) {
         var q = now[el.getAttribute("data-tk")]
         el.classList.toggle("tk-off", !q)
         if (q) el.setAttribute("data-pose", q)
       })
+    }
+    function go(i, focus) {
+      var b = btns[i], then = b.getAttribute("data-then")
+      clearTimeout(later)
+      f.setAttribute("data-at", i)
+      btns.forEach(function (x, k) { x.setAttribute("aria-pressed", k === i); if (k < i) x.setAttribute("data-past", ""); else x.removeAttribute("data-past") })
+      panes.forEach(function (x) { x.hidden = x.getAttribute("data-pane").split(" ").indexOf(String(i)) < 0 })
+      // `data-then`: the second half of the same step (the parcel changes hands).
+      act(still && then ? then : b.getAttribute("data-poses"))
+      if (then && !still) later = setTimeout(function () { act(then) }, 1100)
       if (next) next.textContent = i === btns.length - 1 ? next.getAttribute("data-again") : next.getAttribute("data-next")
       if (focus) b.focus({ preventScroll: true })
       f.dispatchEvent(new CustomEvent("gx-step", { detail: i }))

@@ -9,7 +9,6 @@ const BLUE = "#2e47ba"
 const SKY = "#00a6ff"
 const CARTON = "#e9b872"
 
-export const STREET_ASSETS = ["/pelanggan-gerai.webp", "/kurir-gerai.webp"]
 
 const parcel = (x: number, y: number, w: number, h: number) =>
   `<rect x="${x}" y="${y - h}" width="${w}" height="${h}" rx="3" fill="${CARTON}"/><rect x="${x + w / 2 - 5}" y="${y - h}" width="10" height="${Math.min(18, Math.round(h * 0.45))}" fill="#f6dcb0"/>`
@@ -106,9 +105,9 @@ ${stripes}<path d="M30 108h580v7H30z" fill="${NAVY}" fill-opacity=".28"/>
 ${lamps}
 <text id="h-sign" class="sign" x="320" y="72" font-size="34">Nama Toko Anda</text><text id="h-addr" class="addr" x="320" y="96">namatoko.geraimitra.com</text>
 <g class="at pagi board"><ellipse cx="38" cy="676" rx="76" ry="8" fill="${NAVY}" fill-opacity=".14"/><path d="M-36 676 -18 540h112l18 136h-14l-4-30H-18l-4 30z" fill="#8a5a2b"/><path d="M-22 640-10 552H86l12 88z" fill="#1f2a44"/><g fill="#fff" font-size="23" font-weight="700" text-anchor="middle"><text x="38" y="580">Kirim</text><text x="38" y="605">paket</text><text x="38" y="630">di sini</text></g></g>
-<g class="at siang person"><image data-href="/pelanggan-gerai.webp" x="452" y="222" width="226" height="462" preserveAspectRatio="xMidYMax meet"/></g>
+<g class="at siang person"><image data-href="/tokoh/c-full.svg" x="452" y="222" width="226" height="462" preserveAspectRatio="xMidYMax meet"/></g>
 <g class="at sore van"><ellipse cx="526" cy="675" rx="124" ry="8" fill="${NAVY}" fill-opacity=".16"/><path d="M412 574a12 12 0 0 1 12-12h134v92H412z" fill="${SKY}"/><path d="M558 586h48c6 0 11 3 14 8l20 30c2 3 3 6 3 10v20h-85z" fill="#0b7fd0"/><path d="M570 596h34c3 0 5 1 7 4l14 22h-55z" fill="#dff1ff"/>${parcel(450, 630, 56, 42)}<path d="M412 646h231v8H412z" fill="${NAVY}"/><g class="wheel w1"><circle cx="452" cy="656" r="21" fill="#0f1b3d"/><circle cx="452" cy="656" r="9" fill="#c6cfe6"/><path d="M452 647v18M443 656h18" stroke="#0f1b3d" stroke-width="2.5"/></g><g class="wheel w2"><circle cx="600" cy="656" r="21" fill="#0f1b3d"/><circle cx="600" cy="656" r="9" fill="#c6cfe6"/><path d="M600 647v18M591 656h18" stroke="#0f1b3d" stroke-width="2.5"/></g></g>
-<g class="at sore walk"><image data-href="/kurir-gerai.webp" x="-52" y="222" width="230" height="462" preserveAspectRatio="xMidYMax meet"/></g>
+<g class="at sore walk"><image data-href="/tokoh/k-full.svg" x="-52" y="222" width="230" height="462" preserveAspectRatio="xMidYMax meet"/></g>
 <g class="at sore sb sb-ok"><rect x="424" y="504" width="166" height="36" rx="10" fill="#15803d"/><text x="507" y="527">✓ Surat Jalan</text></g>
 <g class="at sore sb sb-bad"><rect x="44" y="160" width="154" height="36" rx="10" fill="#b91c1c"/><text x="121" y="183">✕ Kurir lain</text></g>
 </svg>`
@@ -218,23 +217,17 @@ export const HERO_SCRIPT = `<script>
 })();
 </script>`
 
-export type Shop = { id: string; name: string; sign: string; color: string; goods: string }
-const box = (x: number, y: number, w: number, h: number, c: string, r = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`
+export type Shop = { id: string; name: string }
 export const SHOPS: Shop[] = [
-  { id: "konter-pulsa", name: "Konter pulsa", sign: "PULSA", color: "#0b7fd0", goods: [40, 66, 92].map((x) => box(x, 92, 18, 34, "#1f2a44", 4) + box(x + 2, 95, 14, 26, "#bfe3ff", 2)).join("") + box(128, 96, 32, 30, "#ffd27a") + box(132, 102, 24, 4, "#fff") },
-  { id: "fotokopi", name: "Fotokopi & ATK", sign: "FOTOKOPI", color: "#5b4bc4", goods: box(40, 84, 62, 44, "#dce2f7", 5) + box(46, 78, 50, 9, "#97a4c6", 2) + box(50, 100, 42, 6, "#fff") + box(116, 88, 10, 40, "#e5484d", 2) + box(128, 94, 10, 34, "#2f8f6b", 2) + box(140, 82, 10, 46, "#ffd27a", 2) + box(152, 90, 10, 38, BLUE, 2) },
-  { id: "warung", name: "Warung & kelontong", sign: "WARUNG", color: "#2f8f6b", goods: [44, 70, 96].map((x, i) => `<circle cx="${x + 8}" cy="116" r="11" fill="${["#e5484d", "#f59e0b", "#2f8f6b"][i]}"/>`).join("") + [122, 136, 150].map((x) => box(x, 98, 10, 30, "#b7e4d0", 3) + box(x + 2, 92, 6, 8, "#2f8f6b", 1)).join("") + `<path d="M46 80v14M72 80v10M98 80v14" stroke="#e5484d" stroke-width="9" stroke-linecap="round"/>` },
-  { id: "laundry", name: "Laundry & ruko jasa", sign: "LAUNDRY", color: "#0e8a94", goods: [42, 88].map((x) => box(x, 82, 40, 46, "#eef2fb", 5) + `<circle cx="${x + 20}" cy="108" r="13" fill="#97a4c6"/><circle cx="${x + 20}" cy="108" r="9" fill="#bfe3ff"/>`).join("") + box(136, 112, 30, 7, "#ffd27a") + box(136, 104, 30, 7, "#e5484d") + box(136, 120, 30, 8, BLUE) },
-  { id: "koperasi", name: "Koperasi & BUMDes", sign: "KOPERASI", color: "#b45309", goods: [40, 78].map((x) => `<path d="M${x} 128v-26c0-8 6-10 6-16h20c0 6 6 8 6 16v26z" fill="#f1e3c8"/>` + box(x + 7, 106, 18, 12, "#b45309", 2)).join("") + parcel(120, 128, 44, 30) + parcel(126, 98, 30, 20) },
-  { id: "toko-online", name: "Toko online & gudang", sign: "TOKO ONLINE", color: "#be3a5e", goods: parcel(38, 128, 44, 28) + parcel(44, 100, 32, 22) + parcel(90, 128, 36, 44) + box(134, 88, 34, 24, "#1f2a44", 3) + box(137, 91, 28, 17, "#bfe3ff", 1) + box(148, 112, 6, 8, "#97a4c6", 0) + box(140, 120, 22, 6, "#97a4c6", 2) },
+  { id: "konter-pulsa", name: "Konter pulsa" },
+  { id: "fotokopi", name: "Fotokopi & ATK" },
+  { id: "warung", name: "Warung & kelontong" },
+  { id: "laundry", name: "Laundry & ruko jasa" },
+  { id: "koperasi", name: "Koperasi & BUMDes" },
+  { id: "toko-online", name: "Toko online & gudang" },
 ]
 /** A small shop front that also takes parcels: its own trade in the window, the blue parcel plate at the door. */
-export const shopArt = (s: Shop) => `<svg viewBox="0 0 220 196" aria-hidden="true"><path d="M0 184h220v12H0z" fill="#ced7f1"/>
-${box(18, 30, 172, 154, "#fff", 4)}<path d="M18 30h172v154H18z" fill="none" stroke="#c6cfe6" stroke-width="2"/>
-${box(30, 72, 148, 60, "#fff0d4", 2)}${s.goods}${box(26, 128, 156, 8, "#e3c391", 2)}${box(30, 136, 148, 48, s.color, 0)}<path d="M30 136h148v5H30z" fill="#000" fill-opacity=".15"/>
-${Array.from({ length: 8 }, (_, i) => `<path d="M${12 + i * 23} 44h23v18a11.5 9 0 0 1-23 0z" fill="${i % 2 ? "#fff" : s.color}" stroke="${s.color}" stroke-width="1"/>`).join("")}
-${box(18, 14, 172, 32, "#1f2a44", 6)}<text x="104" y="36" text-anchor="middle" fill="#fff" font-size="17" font-weight="750" letter-spacing="1">${s.sign}</text>
-<path d="M190 84h14" stroke="#5b6788" stroke-width="3"/>${box(184, 88, 34, 40, BLUE, 5)}<path d="M192 100h18v18h-18z" fill="#fff"/><path d="M199 100h4v7h-4z" fill="${BLUE}"/></svg>`
+export const shopArt = (s: Shop) => `<img class="toko" src="/toko/${s.id}.svg" alt="" width="480" height="360" loading="lazy" decoding="async">`
 
 export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}
@@ -347,6 +340,6 @@ html:not(.js) .h-days .wrap{grid-template-columns:repeat(4,minmax(0,1fr))}
 .street{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
 @media(min-width:700px){.street{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1040px){.street{grid-template-columns:repeat(6,minmax(0,1fr));gap:0}}
 .street a{display:grid;gap:8px;color:var(--ink);text-decoration:none;text-align:center;font-weight:650;font-size:1rem;line-height:1.3}
-.street svg{display:block;width:100%;height:auto;transition:transform .3s var(--ease);transform-origin:50% 100%}
-.street a:hover{color:var(--action)}.street a:hover svg{transform:scale(1.04)}.street a:active{color:var(--action-h)}
+.street .toko{display:block;width:100%;height:auto;transition:transform .3s var(--ease);transform-origin:50% 100%}
+.street a:hover{color:var(--action)}.street a:hover .toko{transform:scale(1.04)}.street a:active{color:var(--action-h)}
 `

@@ -122,7 +122,7 @@ export function PickupQueue() {
       <FreshLine at={loadedAt} onRefresh={load} />
       {actErr ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{actErr}</p> : null}
       {!groups.length ? (
-        <EmptyState icon={TruckIcon} title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
+        <EmptyState who="k-arrive" title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (
