@@ -43,6 +43,7 @@ export interface Batch {
   id: string
   state: string
   source: string
+  mask_preset: string
   file_name: string | null
   service_code: string | null
   cod_fee_mode: string
@@ -55,7 +56,9 @@ export interface Batch {
 }
 export interface BulkView {
   batch: Batch
-  sender: { id: string; name: string; phone: string; brand: string | null } | null
+  /** After a masked batch is issued only the name printed on its labels is sent, if there is one (ADR-0005). */
+  sender: { id: string | null; name: string | null; phone: string | null; brand: string | null } | null
+  service_name: string | null
   rows: BulkRow[]
   totals: { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; outstanding: number; estimated_margin_idr?: number }
   /** Every created INV in exactly one group. */
@@ -72,4 +75,12 @@ export const BATCH_STATE: Record<string, string> = {
   partially_failed: "Sebagian gagal",
   cancelled: "Dibatalkan",
 }
+/** What became of the rows: `siap` and `perlu diperbaiki` only while the batch can still change. */
+export function rowsSummary(b: Pick<Batch, "state" | "ready_count" | "failed_count">): { ready: string; failed: string | null; fixable: boolean } | null {
+  // Cancelled before any INV existed, its ready rows still count: nothing can be said about what was made.
+  if (b.state === "cancelled") return null
+  const fixable = ["draft", "checking", "ready"].includes(b.state)
+  return { ready: `${b.ready_count} ${fixable ? "siap" : "dibuat"}`, failed: b.failed_count ? `${b.failed_count} ${fixable ? "perlu diperbaiki" : "tidak ikut dibuat"}` : null, fixable }
+}
+export const MASKED_SENDER = "Pengirim disamarkan"
 export const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)

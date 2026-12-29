@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldLabel } from "../../../components/ui/fiel
 import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
+import { usePosConfig } from "../../../lib/pos-config"
 import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
 import { rp } from "../../kasir/quote-panel"
 import type { BulkView } from "./shared"
@@ -21,6 +22,7 @@ export const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Dit
 
 export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   const t = v.totals
+  const fee = usePosConfig()?.serviceFeeIdr
   const hasCod = v.rows.some((r) => r.cod_goods_idr > 0)
   const item = (label: string, value: number, highlight = false) => (
     <div className={highlight ? "flex flex-col rounded-lg bg-brand-tint px-3 py-2" : "flex flex-col py-1"}>
@@ -29,6 +31,7 @@ export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
     </div>
   )
   return (
+    <>
     <Panel as="dl" className="grid grid-cols-2 items-center gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {item("Total tagihan loket", t.due, true)}
       {item("Ongkir", t.ongkir)}
@@ -42,10 +45,12 @@ export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
       {item("Hak pengirim", t.senderPayable)}
       {owner && t.estimated_margin_idr !== undefined ? item("Perkiraan laba", t.estimated_margin_idr) : null}
     </Panel>
+    {fee && v.rows.some((r) => r.cod_goods_idr === 0 && (r.state === "ready" || r.state === "created")) ? <p className="mt-2 text-base text-muted-foreground md:text-sm">Belum termasuk biaya layanan loket dan packing.</p> : null}
+    </>
   )
 }
 
-export function CreateBar({ batch, n, marked, leftOut, editing, pendingRows, onDone, onFail, advice }: { batch: string; n: number; marked: number; leftOut: number; editing: number | null; pendingRows: boolean; onDone: (v: BulkView) => void; onFail: () => void; advice: ReactNode }) {
+export function CreateBar({ batch, n, service, marked, leftOut, editing, pendingRows, onDone, onFail, advice }: { batch: string; n: number; service: string | null; marked: number; leftOut: number; editing: number | null; pendingRows: boolean; onDone: (v: BulkView) => void; onFail: () => void; advice: ReactNode }) {
   const [ack, setAck] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -74,7 +79,7 @@ export function CreateBar({ batch, n, marked, leftOut, editing, pendingRows, onD
       {pendingRows ? <p className="text-base md:text-sm text-muted-foreground">Masih memeriksa sebagian baris…</p> : null}
       {advice}
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-      <div><Button size="lg" disabled={pending || n === 0 || !ack || editing !== null} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman`}</Button></div>
+      <div><Button size="lg" className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:whitespace-normal" disabled={pending || n === 0 || !ack || editing !== null} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman${service ? ` · ${service}` : ""}`}</Button></div>
     </Panel>
   )
 }
@@ -85,11 +90,22 @@ export const summaryLine = (s: BulkView["summary"]) =>
     .map(([label, n]) => `${label} ${n}`)
     .join(" · ")
 
+type Skipped = Array<{ message: string; slugs: string[] }>
+/** The INVs a merged PDF left out, with the reason (`fetchPrint`). */
+export function SkippedLabels({ items }: { items: Skipped }) {
+  if (!items.length) return null
+  return (
+    <ul aria-label="Kiriman yang dilewati" className="mt-2 flex flex-col gap-1 text-base md:text-sm">
+      {items.map((x, i) => <li key={i}><span className="font-medium tabular-nums">{x.slugs.map((s) => `INV ${s.toUpperCase()}`).join(", ")}</span>: {x.message}</li>)}
+    </ul>
+  )
+}
+
 export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const [method, setMethod] = useState<"qris" | "tunai" | "transfer">("qris")
   const [cash, setCash] = useState("")
   const [key] = useState(newKey)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string; skipped?: Skipped } | null>(null)
   const [pending, setPending] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -129,16 +145,21 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
     if (printing || !issued.length) return
     setPrinting(true)
     setMsg(null)
+    const skipped: Skipped = []
+    let left = 0
     try {
       const format = await savedPdfFormat()
       // Print first batch of up to 50 labels; if more than 50, open subsequent chunks sequentially.
       for (let i = 0; i < issued.length; i += 50) {
-        const { blob } = await fetchPrint({ slugs: issued.slice(i, i + 50), format, reason: reprint ? reason.trim() : undefined })
+        const { blob, refused, reasons } = await fetchPrint({ slugs: issued.slice(i, i + 50), format, reason: reprint ? reason.trim() : undefined })
         printPdf(blob)
+        left += refused
+        skipped.push(...reasons)
       }
       setReason("")
+      setMsg({ tone: "safe", text: `${issued.length - left} label disiapkan${left ? `, ${left} dilewati` : ""}.`, skipped })
     } catch (e) {
-      setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label." })
+      setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label.", skipped })
     } finally {
       // Also after an error: labels of an earlier part may already count as printed.
       reload()
@@ -168,7 +189,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   return (
     <Panel as="div" className="mt-5 flex flex-col gap-4">
       <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
-      {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Paket yang belum dikirim dilanjutkan dari halaman ini setelah aksesnya pulih.</p> : null}
+      {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Setelah aksesnya pulih, sisanya dilanjutkan selama ongkirnya belum lewat 30 menit. Yang sudah lewat perlu dihitung ulang di halaman INV.</p> : null}
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
       ) : v.batch.counter_payment_status === "not_required" || outstanding === 0 ? (
@@ -194,6 +215,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
         </div>
       )}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
+      <SkippedLabels items={msg?.skipped ?? []} />
       {reprint ? (
         <Field>
           <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>

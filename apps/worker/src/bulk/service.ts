@@ -12,7 +12,8 @@ import type { BulkRow, RowCheck } from "../do/gerai-vault/bulk"
 import type { CodFeeMode } from "@gx/domain/money"
 
 export type BulkMessage = { kind: "check" | "dispatch"; tenant_id: string; batch_id: string }
-export type ParsedRow = { raw: Record<string, string>; valid: ValidRow | null; errors: string[] }
+export type ParsedRow = { raw: Record<string, string>; valid: ValidRow | null; errors: string[]; area?: PickedArea | null }
+export type PickedArea = { id: string; label: string }
 
 const FIELDS: Array<keyof Omit<BulkRowInput, "rowNo">> = ["name", "phone", "street", "areaText", "postalCode", "content", "weightGram", "lengthCm", "widthCm", "heightCm", "codIdr", "declaredIdr", "note"]
 
@@ -25,6 +26,10 @@ export function parseRow(cells: Record<string, unknown>, rowNo: number): ParsedR
   return v.ok ? { raw, valid: v.row, errors: [] } : { raw, valid: null, errors: v.errors }
 }
 
+/** The district picked in the browser for one row (`areaId` + `areaLabel`); it skips the text match. */
+export const pickedArea = (b: Record<string, unknown>): PickedArea | null =>
+  typeof b.areaId === "string" && /^[0-9a-f]{24}$/.test(b.areaId) ? { id: b.areaId, label: typeof b.areaLabel === "string" ? b.areaLabel.slice(0, 160) : "" } : null
+
 /** Request body → rows (CSV text or manual rows). Throws Indonesian `AppError`s. */
 export function parseRows(b: Record<string, unknown>): { source: "manual" | "csv"; rows: ParsedRow[] } {
   if (typeof b.csv === "string") {
@@ -35,29 +40,45 @@ export function parseRows(b: Record<string, unknown>): { source: "manual" | "csv
   const rows = Array.isArray(b.rows) ? (b.rows as unknown[]) : []
   if (rows.length === 0) throw new AppError(422, "NO_ROWS", "Tambahkan minimal satu baris paket.", { rows: "Tambahkan minimal satu baris." })
   if (rows.length > BULK_MAX_ROWS) throw new AppError(422, "TOO_MANY_ROWS", `Maksimal ${BULK_MAX_ROWS} baris per Paket Massal.`)
-  return { source: "manual", rows: rows.map((x, i) => parseRow((x && typeof x === "object" ? x : {}) as Record<string, unknown>, i + 1)) }
+  return { source: "manual", rows: rows.map((x, i) => {
+    const cells = (x && typeof x === "object" ? x : {}) as Record<string, unknown>
+    return { ...parseRow(cells, i + 1), area: pickedArea(cells) }
+  }) }
 }
 
-const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3)
+/** Words that name the kind of place, not the place: `Kota Adm. Jakarta Selatan` is listed as `Jakarta Selatan`. */
+const GENERIC = new Set(["kota", "adm", "administrasi", "prov", "kab", "kabupaten", "kec", "kecamatan", "kel", "kelurahan", "desa", "provinsi"])
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GENERIC.has(w) && !/^\d+$/.test(w))
 
 /**
  * Destination text → one Mengantar area, or a reason. Searches by the first comma part (kelurahan/kecamatan), keeps
- * candidates whose label contains every typed word, and lets the postal code break ties. More than one left =
- * ambiguous (`Perlu Diperbaiki` with a picker), never a guess.
+ * candidates whose label contains every typed word, and lets the postal code break ties. More than one left, a typed
+ * city that no candidate has, or a postal code of another region = `Perlu Diperbaiki` with a picker, never a guess.
  */
-export async function matchArea(env: Env, areaText: string, postalCode: string | null): Promise<{ ok: true; area: AreaItem } | { ok: false; reason: string; candidates: AreaItem[] }> {
+export async function matchArea(env: Env, areaText: string, zip: string | null): Promise<{ ok: true; area: AreaItem } | { ok: false; reason: string; candidates: AreaItem[] }> {
   const parts = areaText.split(/[,/]/).map((p) => p.trim()).filter(Boolean)
   const found = new Map<string, AreaItem>()
   for (const p of parts.slice(0, 2)) for (const a of (await searchAreas(env, p)).items) found.set(a.id, a)
   const typed = words(areaText)
-  let list = [...found.values()].filter((a) => typed.every((w) => a.label.toLowerCase().includes(w)))
-  if (list.length === 0) list = [...found.values()]
+  // `Coblong, Kota Bandung 40132`: a code typed with the place is a postal code, not a word of its name.
+  const postalCode = zip ?? /\b\d{5}\b/.exec(areaText)?.[0] ?? null
+  const hits = [...found.values()]
+  if (hits.length === 0) return { ok: false, reason: "Kecamatan tidak ditemukan", candidates: [] }
+  let list = hits.filter((a) => typed.every((w) => a.label.toLowerCase().includes(w)))
+  if (list.length === 0) {
+    const byZip = (a: AreaItem) => (postalCode && a.postalCode === postalCode ? 0 : 1)
+    return { ok: false, reason: "Kecamatan tidak cocok dengan kota yang ditulis, pilih yang benar", candidates: hits.sort((a, b) => byZip(a) - byZip(b)).slice(0, 8) }
+  }
   if (postalCode && list.length > 1) {
     const byZip = list.filter((a) => a.postalCode === postalCode)
     if (byZip.length) list = byZip
   }
-  if (list.length === 1) return { ok: true, area: list[0]! }
-  if (list.length === 0) return { ok: false, reason: "Kecamatan tidak ditemukan", candidates: [] }
+  if (list.length === 1) {
+    const area = list[0]!
+    // Only another region counts: customers often write the code of a neighbouring kelurahan.
+    if (postalCode && area.postalCode && area.postalCode.slice(0, 2) !== postalCode.slice(0, 2)) return { ok: false, reason: "Kode pos tidak cocok dengan kecamatan, pilih yang benar", candidates: list }
+    return { ok: true, area }
+  }
   return { ok: false, reason: "Kecamatan lebih dari satu, pilih yang benar", candidates: list.slice(0, 8) }
 }
 
