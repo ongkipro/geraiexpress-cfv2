@@ -124,7 +124,7 @@ export function KeuanganPage() {
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
             <Figure label="Estimasi Laba" value={stale ? "…" : s.estimated_margin_idr === null ? "—" : rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
             <Separator orientation="vertical" className="hidden sm:block" />
-            <Figure label="Laba Kas" value={stale ? "…" : s.cash_profit_idr === null ? "Menunggu" : rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian" />
+            <Figure label="Laba Kas" value={stale ? "…" : s.cash_profit_idr === null ? "Menunggu" : rp(s.cash_profit_idr)} note={!stale && d.cashProfitPending ? `Hanya yang lunas dan cocok. ${d.cashProfitPending.toLocaleString("id-ID")} INV belum direkonsiliasi` : "Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian"} />
             <Separator orientation="vertical" className="hidden sm:block" />
             <Figure label="Utang COD ke pengirim (saat ini)" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim, semua periode">
               <LinkButton variant="outline" size="sm" className="mt-2 w-fit" aria-expanded={owedOpen} replace to="/keuangan" search={{ ...search, daftar: owedOpen ? undefined : "utang", page: undefined } as never}>{owedOpen ? "Tutup daftar" : "Lihat daftar"}</LinkButton>

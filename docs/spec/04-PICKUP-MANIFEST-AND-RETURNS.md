@@ -48,7 +48,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 1. **Step 1 — Scan Arriving Return:** cashier scans the returned AWB (or `INV` slug printed on the label) → records physical box condition (`Baik | Penyok/Rusak | Terbuka`) + 1 R2 evidence photo (required unless `Baik`) → status becomes `rts_at_gerai`. No condition is preselected, also not for the next parcel; the scanner's Enter moves to the condition choice and never saves. `Penyok/Rusak` and `Terbuka` tell the desk to film before touching the box, because Mengantar asks an unboxing video for a damage claim.
    - **`Ubah Kondisi`:** until handback, condition, photo and note can be corrected (`POST /returns/:slug/condition`, audited as `return.condition_changed` with the old and new condition). A photo already stored satisfies the photo rule. It is refused (`CLAIM_EXISTS`) once a claim or a `damaged` ticket rests on the recorded condition.
    - Parcels on their way back are listed 20 per page, oldest courier event first, with the full count in the heading.
-   - **`Diterima di Alamat Retur Lain`:** a return Mengantar reports as finished (`provider_returned`) that never came here leaves that list when the owner records it with a reason of 5–200 characters (`POST /returns/:slug/elsewhere`; a Kasir gets `403`). A return still in transit is refused (`RETURN_NOT_FINISHED`), and so is one already received. It only hides the row: status, custody and claims stay, and scanning the parcel at Meja Retur later still works. The INV page shows when it was closed. Audited as `return.closed_elsewhere {slug, reason}`.
+   - **`Diterima di Alamat Retur Lain`:** a return Mengantar reports as finished (`provider_returned`, or category `RTS` for a courier that ends a return with it: `isReturnFinished`) that never came here leaves that list when the owner records it with a reason of 5–200 characters (`POST /returns/:slug/elsewhere`; a Kasir gets `403`). A return still in transit is refused (`RETURN_NOT_FINISHED`), and so is one already received. It only hides the row: status, custody and claims stay, and scanning the parcel at Meja Retur later still works. The INV page shows when it was closed. Audited as `return.closed_elsewhere {slug, reason}`.
 2. **Step 2 — Unmask True Sender & Send 4-Digit Pickup OTP:**
    - System reveals `true_sender_json` (audit-logged as `true_sender_reveal`, ADR-0005) (the real walk-in sender or reseller who dropped the parcel) and generates a **4-digit pickup code (`Kode Ambil`)**.
    - 1-click WhatsApp button sends a pre-filled Indonesian notice with `INV`, AWB, parcel condition, storage deadline, and the 4-digit pickup code.
@@ -62,7 +62,8 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 ## 3. Proactive Exception Buckets & Claim Countdown Assistant (`/kiriman?tab=kendala`)
 
 1. **Six Live Operational Sub-Filters:**
-   - `Tidak Bergerak` (`48 jam–4 hari`, `5–14 hari`, `15–30 hari`, `>30 hari` without a tracking scan),
+   - `Tidak Bergerak` (`48 jam–4 hari`, `5–14 hari`, `15–30 hari`, `>30 hari` without a courier scan of any category; before the
+     first scan after a handover the time runs from the handover, and the row says `Diserahkan ke kurir`),
    - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`), with the courier's newest failed-delivery
      sentence and its time (`courier_note`, from the stored history; never an older transit sentence, never a live call).
      It is labelled `Keterangan kurir`, not a reason: the API promises none, and a webhook event carries no text.

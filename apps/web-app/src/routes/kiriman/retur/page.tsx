@@ -27,7 +27,7 @@ import { COND_LABEL, CONDITION, CONDITION_NOTICE } from "./condition"
 // Masking-safe names from the server: a masked parcel carries only its printed sender.
 interface Parties { sender: string | null; sender_brand: string | null; recipient: string | null }
 interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; note: string | null; has_photo: boolean; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number; cod: number; tickets: Array<{ ticketId: string; type: TicketType; status: string; handled?: boolean }> }
-interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string }>; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } }
+interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string; finished: boolean }>; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } }
 type Intake = { slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
 const parties = (r: Parties) => `${r.sender_brand ?? r.sender ?? "—"} → ${r.recipient ?? "—"}`
 const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
@@ -160,7 +160,7 @@ function IncomingRow({ i, owner, onClosed }: { i: Desk["incoming"][number]; owne
         {" · "}{courierLabel(i.courier_code)}{i.awb_number ? ` · ${i.awb_number}` : ""}
         <span className="block text-sm text-muted-foreground">{parties(i)}</span>
       </span>
-      {owner && i.status === "provider_returned" && !closing ? <Button variant="outline" size="sm" onClick={() => setClosing(true)}>Diterima di Alamat Retur Lain</Button> : null}
+      {owner && i.finished && !closing ? <Button variant="outline" size="sm" onClick={() => setClosing(true)}>Diterima di Alamat Retur Lain</Button> : null}
       {closing ? (
         <div className="basis-full pt-2">
           <ReasonForm
@@ -421,7 +421,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
       </div>
       <p className="text-base md:text-sm font-medium break-words">{parties(r)}</p>
       <div className="flex flex-wrap items-center gap-2 text-base md:text-sm">
-        <StatusBadge tone={r.condition === "utuh" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
+        <StatusBadge tone={r.condition === "baik" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
         <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>
         {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
       </div>

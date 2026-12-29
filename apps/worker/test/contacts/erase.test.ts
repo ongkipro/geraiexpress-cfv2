@@ -159,7 +159,7 @@ describe("Hapus Data Pribadi", () => {
     await rows(t, "INSERT INTO mengantar_tickets (ticket_id, type, shipment_slug, status, handled_at, updated_at, mirrored_at) VALUES ('t0', 'damaged', ?, 'Replied', 1, 1, 1) RETURNING ticket_id", slug)
     await refused("CLAIM_OPEN", "Klaim") // `Tidak Perlu Dibalas` decides no claim
     await rows(t, "DELETE FROM mengantar_tickets RETURNING ticket_id")
-    await set(t, slug, "status = 'rts_in_transit'")
+    await set(t, slug, "status = 'rts_at_gerai'")
     await refused("RETURN_OPEN", "Retur")
     await set(t, slug, "return_closed_elsewhere_at = NULL, cod_fee_mode = 'none'")
     await set(t, slug, "status = 'delivered'")

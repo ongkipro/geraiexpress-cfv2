@@ -26,7 +26,7 @@ import { ClaimForm, PacketPanel } from "./claim"
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 type Bucket = "tidak_bergerak" | "gagal_antar" | "selisih_berat" | "bisa_klaim" | "bertentangan" | "perlu_tindakan"
 interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; closable: boolean; note: string | null } }
-interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string; handled?: boolean }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; needs: "paid_unissued" | "cancelled_after_handover" | null; courier_cancelled?: boolean; cod?: boolean }
+interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; handed_over_at?: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string; handled?: boolean }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; needs: "paid_unissued" | "cancelled_after_handover" | null; courier_cancelled?: boolean; cod?: boolean }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
   { id: "gagal_antar", label: "Gagal Antar" },
@@ -206,7 +206,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         </div>
       ) : (
       <p className="text-base md:text-sm">
-        Pindai terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
+        {r.handed_over_at ? `Diserahkan ke kurir ${when(r.handed_over_at)}` : `Pindai terakhir ${when(r.last_scan_at)}`}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
         {r.adjustment_idr ? <span className="font-medium"> · penyesuaian Mengantar {rp(r.adjustment_idr)}</span> : null}
       </p>
       )}

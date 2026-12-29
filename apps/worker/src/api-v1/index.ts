@@ -395,7 +395,7 @@ const AnalyticsResponse = z.looseObject({
     estimated_margin_idr: idr,
     cash_profit_idr: idr.describe(CASH_PROFIT),
     cashProfitPending: count.describe("Paid shipments that Mengantar has not settled yet"),
-    cashProfitReturned: count.describe("Returned or lost COD parcels: no COD credit comes and no return debit is synced, so they are not in `cashProfitPending`"),
+    cashProfitReturned: count.describe("COD parcels returned, lost or cancelled by the courier: no COD credit comes and no return debit is synced, so they are not in `cashProfitPending`"),
     balance: z.looseObject({ synced_balance_idr: idr.nullable(), reserve_idr: idr, safe_balance_idr: idr.nullable(), syncedAt: ms.nullable() }),
   }),
   chart: z.array(z.looseObject({ bucket: z.string(), nonCod: count, cod: count })),

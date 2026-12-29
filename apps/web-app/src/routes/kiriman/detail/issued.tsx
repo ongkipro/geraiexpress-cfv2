@@ -145,6 +145,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
   // Meja Retur the shown one is the return's), and a next step per state. Once the parcel left the desk, also when it
   // came back, the server never cancels it.
   const courierCancelled = s.dispatch_state === "issued" && s.provider_status === "cancelled"
+  const closedElsewhere = ["rts_in_transit", "provider_returned"].includes(s.status) && !!s.return_closed_elsewhere_at
   const leftDesk = courierCancelled && (s.custody_stage ?? "none") !== "none"
   const cancelNotice = d.cancel_refused
     ? "Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya."
@@ -189,7 +190,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               {cancelNotice ? (
                 <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{cancelNotice}</p>
               ) : (
-                <ShipmentProgress returnElsewhere={d.return_elsewhere || (s.status === "provider_returned" && !!s.return_closed_elsewhere_at)} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+                <ShipmentProgress returnElsewhere={d.return_elsewhere || closedElsewhere} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
               )}
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
@@ -207,7 +208,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                 </Fact>
                 <Fact
                   caption="Pembayaran loket"
-                  action={s.counter_payment_status === "unpaid" ? (
+                  action={s.counter_payment_status === "unpaid" ? (courierCancelled ? null :
                     <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayCash(""); setPayOpen(true) }}>
                       Tandai Lunas
                     </Button>
@@ -392,7 +393,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               {ret.handback_at ? <p className="break-words">Diserahkan {fmtWib(ret.handback_at)} WIB · {ret.handback_method === "code" ? "dengan Kode Ambil" : `tanpa kode, alasan: ${ret.handback_reason ?? "—"}`}</p> : null}
             </div>
           </SectionCard>
-        ) : s.status === "provider_returned" && s.return_closed_elsewhere_at ? (
+        ) : closedElsewhere ? (
           <SectionCard id="retur" icon={RotateCcwIcon} title="Retur">
             <p className="text-base md:text-sm tabular-nums">Ditutup {fmtWib(Number(s.return_closed_elsewhere_at))} WIB: diterima di alamat retur lain. Jika paketnya tetap tiba di gerai, pindai di Meja Retur.</p>
           </SectionCard>

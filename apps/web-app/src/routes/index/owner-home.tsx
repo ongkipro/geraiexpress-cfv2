@@ -53,6 +53,7 @@ export function OwnerDashboard() {
   // Same wording as Keuangan: a sum that is not known yet is never shown as Rp0.
   const estLaba = k.estimated_margin_idr === null ? "—" : short(k.estimated_margin_idr)
   const labaKas = k.cash_profit_idr === null ? "Menunggu" : short(k.cash_profit_idr)
+  const pendingInv = k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : ""
   // Until the first resi an empty queue is not shown ("Semua beres" would mislead); the checklist takes its place. While
   // a Mengantar setup callout is up (shell), that callout is the one next step and the checklist waits.
   const first = w.hints.mengantarSetup ? null : data.firstShipment
@@ -133,7 +134,7 @@ export function OwnerDashboard() {
             )}
           />
         </SectionCard>
-        <SectionCard id="kurir" icon={GaugeIcon} title="Performa ekspedisi" description="Paket, laba, terkirim dan retur per kurir" flush>
+        <SectionCard id="kurir" icon={GaugeIcon} title="Performa ekspedisi" description="Paket, estimasi laba, terkirim dan retur per kurir" flush>
           <DataTableShell
             bare
             caption="Performa ekspedisi"
@@ -152,7 +153,7 @@ export function OwnerDashboard() {
                 ),
               },
               { key: "paket", header: "Paket", align: "right", cell: (c) => nf.format(c.shipments) },
-              { key: "laba", header: "Laba", align: "right", cell: (c) => short(c.estimated_margin_idr) },
+              { key: "laba", header: "Estimasi Laba", align: "right", cell: (c) => short(c.estimated_margin_idr) },
               { key: "terkirim", header: "Terkirim", align: "right", cell: (c) => nf.format(c.delivered) },
               { key: "retur", header: "Retur", align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
             ]}
@@ -165,8 +166,8 @@ export function OwnerDashboard() {
                   </span>
                   <span className="font-semibold tabular-nums">{nf.format(c.shipments)} paket</span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                  <span>Laba {short(c.estimated_margin_idr)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                  <span>Estimasi Laba {short(c.estimated_margin_idr)}</span>
                   <span>Terkirim {nf.format(c.delivered)}</span>
                   <span>Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
                 </div>
@@ -223,7 +224,7 @@ export function OwnerDashboard() {
             { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined, warn: k.unpaidCount > 0 },
             { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan", unavailable: k.balance.safe_balance_idr === null },
             { icon: ChartColumnIcon, label: "Estimasi Laba", value: estLaba, to: inPeriod("/keuangan?tab=laba") },
-            { icon: CircleCheckIcon, label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba"), unavailable: k.cash_profit_idr === null },
+            { icon: CircleCheckIcon, label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba"), unavailable: k.cash_profit_idr === null, footer: pendingInv },
           ]}
         />
         <Shortcuts items={OWNER_SHORTCUTS} />
@@ -256,7 +257,7 @@ export function OwnerDashboard() {
           to="/keuangan"
         />
         <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={estLaba} footer="Selisih tarif saat resi terbit" to={inPeriod("/keuangan?tab=laba")} />
-        <Figure icon={CircleCheckIcon} label="Laba Kas" value={labaKas} unavailable={k.cash_profit_idr === null} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
+        <Figure icon={CircleCheckIcon} label="Laba Kas" value={labaKas} unavailable={k.cash_profit_idr === null} footer={[pendingInv, k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur, hilang, atau batal` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
       </Figures>
       {rest}
     </div>

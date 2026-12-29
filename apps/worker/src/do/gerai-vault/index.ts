@@ -34,7 +34,7 @@ import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "..
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
+import { applyInvoice, FINAL_STATUSES, rematchStored, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
@@ -53,7 +53,7 @@ import { newPathToken } from "../../webhooks/verify"
 import { sandboxEnv } from "../../lib/sandbox"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
@@ -78,6 +78,8 @@ export { isKeyRejected } from "./core/refusals"
 
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
+/** Paket Massal stops earlier in the same minute, so a sender at the counter is never refused because of it (spec 03 §1.3). */
+const BULK_ISSUES_PER_MINUTE = 15
 /** Mengantar numbers these resi itself and takes one create at a time per account (create-order "Batch Concurrency"). J&T ECO books `JT`. */
 const ONE_CREATE_AT_A_TIME = ["JT", "SiCepat"]
 /** Busy answers one Paket Massal row takes before it counts as failed (30 s apart), so a stuck account ends the batch. */
@@ -826,7 +828,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         ...causeFields(sql, slug),
         ...courierCancel(sql, slug),
         return_elsewhere: returnElsewhere(s0),
-        events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
+        events: shownEvents(sql, slug, 50),
       },
     }
   }
@@ -867,8 +869,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * the outcome; ambiguous → `reconciliation_needed` (read back, never re-send blindly). A second call while one is in
    * flight returns `DISPATCH_IN_PROGRESS`; a call after issue returns the issued shipment (double submit → one order).
    */
-  async dispatchShipment(tenantId: string, slug: string, actorId: string, now: number = Date.now(), platform: Platform = { maskingEnabled: false, dailyQuota: null }, apiSpend: ApiSpend | null = null): Promise<IssueResult> {
-    return this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend))
+  async dispatchShipment(tenantId: string, slug: string, actorId: string, now: number = Date.now(), platform: Platform = { maskingEnabled: false, dailyQuota: null }, apiSpend: ApiSpend | null = null, perMinute = ISSUES_PER_MINUTE): Promise<IssueResult> {
+    return this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend, perMinute))
   }
 
   /** An answer without a resi says why (spec 09 §3.2), from the state it left behind. */
@@ -876,7 +878,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return r.ok ? { ok: true, value: { ...r.value, ...causeFields(this.ctx.storage.sql, slug) } } : r
   }
 
-  private async dispatchGuarded(tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null): Promise<IssueResult> {
+  private async dispatchGuarded(tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null, perMinute: number): Promise<IssueResult> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -889,7 +891,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const ready = readyToDispatch(sql, slug, now)
     if (!ready.ok) return { ok: false, error: ready.error }
     // Per-tenant issue rate limit (spec 10 §4.4).
-    if (!this.allowRate("issue", ISSUES_PER_MINUTE, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
+    if (!this.allowRate("issue", perMinute, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
     // Own the INV before the first await: a concurrent re-quote is refused (SHIPMENT_LOCKED) and a second dispatch
     // answers DISPATCH_IN_PROGRESS, so the quote read above is the one that gets journaled and sent.
     this.dispatching.add(slug)
@@ -1597,7 +1599,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       op,
       w,
     ).one()
-    return r.count <= perMinute
+    if (r.count <= perMinute) return true
+    // A refused try takes no slot: Paket Massal at its lower limit leaves the rest to the counter.
+    sql.exec("UPDATE vault_rate SET count = count - 1 WHERE op = ?", op)
+    return false
   }
 
   /** Mengantar calls of `pickupFor` that run now, by what they create. */
@@ -1990,6 +1995,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
       }
       const settled = this.ctx.storage.transactionSync(() => {
+        rematchStored(sql, now)
         const b = settleBalance(sql, now)
         // Mengantar's own current balance first; a row's `balanceAmount` is the balance after that row and may be missing.
         // A balance read on demand while this run was paging is newer than the one this run started with.
@@ -2691,9 +2697,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     return this.ctx.storage.transactionSync((): { ok: true; value: { created: number } } | { ok: false; error: BulkError } => {
       const rows = sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND state = 'ready' ORDER BY row_no", batchId).toArray()
-      // Issuing is limited to ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
+      // Issuing is limited to BULK_ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
       // otherwise the last rows of a large batch become INVs that can no longer be issued.
-      const issueMs = (Math.ceil(rows.length / ISSUES_PER_MINUTE) + 2) * 60_000
+      const issueMs = (Math.ceil(rows.length / BULK_ISSUES_PER_MINUTE) + 2) * 60_000
       const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now + issueMs || movedOrigin(sql, (JSON.parse(r.quote_json) as FrozenQuote).origin_area_id))
       if (expired.length) {
         for (const r of expired) sql.exec("UPDATE bulk_import_rows SET state = 'pending' WHERE batch_id = ? AND row_no = ?", batchId, r.row_no)
@@ -2779,7 +2785,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!row) break
       // Suspended: stop before this row and leave the batch `dispatching`, so `bulkView` nudges it on once active.
       if (await this.suspended(tenantId)) return { issued, held, failed, more: false }
-      const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
+      const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform, null, BULK_ISSUES_PER_MINUTE)
       if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS", "PICKUP_CHANGED"].includes(r.error.code)) return { issued, held, failed, more: true }
       // Each busy answer is journaled, so the count survives the pause; past the limit the row fails like any other.
       if (!r.ok && r.error?.code === "PROVIDER_BUSY") {
@@ -2838,7 +2844,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** `Batalkan yang Belum Terbit`: cancels batch INVs without an AWB (issued ones follow the normal cancel rules). */
-  async bulkCancelUnissued(tenantId: string, batchId: string, actorId: string): Promise<{ ok: true; value: { cancelled: number; skipped: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+  async bulkCancelUnissued(tenantId: string, batchId: string, actorId: string): Promise<{ ok: true; value: { cancelled: number; skipped: number; paid: number; failed: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -2850,7 +2856,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec("UPDATE bulk_import_batches SET state = 'cancelled', updated_at = ? WHERE id = ?", now, batchId)
         this.audit(tenantId, now, "user", actorId, "bulk.cancel", { batchId, cancelled: 0 })
       })
-      return { ok: true, value: { cancelled: 0, skipped: 0 } }
+      return { ok: true, value: { cancelled: 0, skipped: 0, paid: 0, failed: 0 } }
     }
     const rows = sql
       .exec<{ slug: string; dispatch_state: string; awb_number: string | null; counter_payment_status: string }>(
@@ -2859,23 +2865,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
       )
       .toArray()
     let cancelled = 0
-    let skipped = 0
+    let paid = 0
+    let failed = 0
     for (const r of rows) {
       if (r.awb_number || !["draft", "failed"].includes(r.dispatch_state)) continue
       if (r.counter_payment_status === "paid") {
-        skipped++
+        paid++
         continue
       }
       const c = await this.cancelShipment(tenantId, r.slug, actorId, "Batalkan yang belum terbit (Paket Massal)")
       if (c.ok) cancelled++
-      else skipped++
+      else failed++
     }
+    const skipped = paid + failed
     const open = sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ? AND r.state = 'created' AND s.dispatch_state != 'cancelled'", batchId)
       .one().n
     // What could not be cancelled (already paid) is left to its own INV page: no later step may issue it after this.
     sql.exec("UPDATE bulk_import_batches SET state = CASE WHEN ?1 = 0 THEN 'cancelled' WHEN ?2 > 0 AND state = 'dispatching' THEN 'partially_failed' ELSE state END, updated_at = ?3 WHERE id = ?4", open, skipped, now, batchId)
-    return { ok: true, value: { cancelled, skipped } }
+    return { ok: true, value: { cancelled, skipped, paid, failed } }
   }
 
   private trackCache = new Map<string, { at: number; history: Array<{ date: string; status: string | null; category: string | null }> }>()
@@ -2922,7 +2930,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           // Provider down: show local events only.
         }
       }
-      const local = sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 30", r.slug).toArray()
+      const local = shownEvents(sql, r.slug, 30)
       const rec = r.true_recipient_json ? (JSON.parse(r.true_recipient_json) as { name?: string; area?: string }) : null
       items.push({ slug: r.slug, awb: r.awb_number, courier: r.courier_code, service: r.service_code, status: curStatus, dispatchState: r.dispatch_state, recipient: rec?.name ?? null, area: rec?.area ?? null, createdAt: r.created_at, history: history?.history ?? null, events: local })
     }
@@ -2960,12 +2968,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return {
         ok: true,
         value: {
-          synced: true,
+          synced: order !== null,
           changed: persisted.changed,
           status: persisted.status ?? s.status,
           eventsAdded: persisted.recorded,
           syncedAt: now,
-          note: polled.entries.length === 0 && !persisted.changed ? "Belum ada kabar baru dari ekspedisi di Mengantar." : undefined,
+          // Not listed is no proof that it was deleted, so nothing changes here; the cancel reads it back and finishes it.
+          note: !order
+            ? `Kiriman ini tidak ditemukan di Mengantar. ${s.status === "ready_for_pickup" ? "Jangan serahkan paketnya dulu; periksa di Mengantar. Jika sudah dihapus, tekan Batalkan." : "Periksa di Mengantar."}`
+            : polled.entries.length === 0 && !persisted.changed ? "Belum ada kabar baru dari ekspedisi di Mengantar." : undefined,
         },
       }
     } catch {

@@ -67,6 +67,24 @@ describe("Meja Retur", () => {
     expect(JSON.stringify(row)).not.toContain("Siti")
   })
 
+  it("a return that ends with category RTS can be closed as received elsewhere; one still under way cannot", async () => {
+    const t = await checkoutGerai("returakhir")
+    const { slug } = await inReturn(t)
+    const sql = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
+    await sql((s) => void s.exec("UPDATE shipments SET courier_code = 'spx' WHERE slug = ?", slug))
+    const scan = (category: string, at: number) => sql((s) => void recordProviderObservation(s, { slug, eventKey: category, source: "webhook", rawCategory: category, mapped: "rts_in_transit", eventAt: at, eventAtText: null }, Date.now()))
+    const incoming = async () => ((await (await appGet("/returns", t.cookie)).json()) as { data: { incoming: Array<{ slug: string; status: string; finished: boolean }> } }).data.incoming
+    const close = () => post(`/returns/${slug}/elsewhere`, t.cookie, { reason: "Diterima gudang toko pengirim" })
+    await sql((s) => void s.exec("DELETE FROM shipment_events WHERE slug = ? AND source != 'local'", slug))
+    await scan("RETURN IN PROGRESS", Date.now() + 60_000)
+    expect(await incoming()).toMatchObject([{ slug, status: "rts_in_transit", finished: false }])
+    expect((await close()).status).toBe(409)
+    await scan("RTS", Date.now() + 120_000)
+    expect(await incoming()).toMatchObject([{ slug, status: "rts_in_transit", finished: true }])
+    expect((await close()).status).toBe(200)
+    expect(await incoming()).toEqual([])
+  })
+
   it("five wrong codes lock; a Kasir cannot use the ID override; the owner can with a reason", async () => {
     const t = await checkoutGerai("returkunci")
     const { slug, awb } = await inReturn(t)

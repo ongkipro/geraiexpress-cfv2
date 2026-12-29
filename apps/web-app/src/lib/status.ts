@@ -24,7 +24,8 @@ const EVENT_LABEL: Record<string, string> = {
   "RTS DELIVERED": "Retur sudah diantar kembali",
   "RETURN DELIVERED": "Retur sudah diantar kembali",
   "RETURN FAILED": "Pengembalian paket gagal",
-  // Categories below are history-only (no status change, spec 01 §3) except ORIGIN GATEWAY, which maps to
+  // Categories below are history-only (no status change, spec 01 §3) except DELIVERY PROBLEM (undelivery_hold) and
+  // ORIGIN GATEWAY, which maps to
   // in_transit: named so the operator never reads provider English. Labels stay neutral — one category groups
   // different courier scans (JNE ORIGIN GATEWAY covers a counter drop and a sorting centre) and several occur on
   // both the forward and the return leg, so none names a place, a direction or a finished action.

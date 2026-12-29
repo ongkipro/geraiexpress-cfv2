@@ -181,6 +181,13 @@ describe("sync notes (WORDS-08)", () => {
     for (const o of mockCreated.values()) o.history.length = 0
     await sync()
     expect(await sync()).toMatchObject({ synced: true, note: "Belum ada kabar baru dari ekspedisi di Mengantar." })
+    // The order is not listed any more: never good news, and no status changes from one empty read.
+    const gone = [...mockCreated]
+    mockCreated.clear()
+    expect(await sync()).toMatchObject({ synced: false, changed: false, status: "ready_for_pickup", note: expect.stringContaining("Jangan serahkan paketnya dulu") as string })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE shipments SET status = 'in_transit' WHERE slug = ?", slug))
+    expect(await sync()).toMatchObject({ synced: false, status: "in_transit", note: "Kiriman ini tidak ditemukan di Mengantar. Periksa di Mengantar." })
+    for (const [k, o] of gone) mockCreated.set(k, o)
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = 'in_flight'"))
     expect(await sync()).toMatchObject({ synced: false, note: "Koneksi Mengantar belum aktif atau kunci Mengantar sedang diganti." })
   })

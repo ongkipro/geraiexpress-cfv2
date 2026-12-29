@@ -111,12 +111,12 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
     setMsg(null)
     try {
       const res = await fetch(`/api/app/bulk/${v.batch.id}/pay`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ method, expectedTotalIdr: outstanding, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
-      const j = (await res.json().catch(() => null)) as { ok: boolean; data?: { totalIdr: number; changeIdr: number | null }; error?: { message: string } } | null
+      const j = (await res.json().catch(() => null)) as { ok: boolean; data?: { totalIdr: number; changeIdr: number | null; replayed?: boolean }; error?: { message: string } } | null
       if (!j?.ok) {
         setMsg({ tone: "danger", text: j?.error?.message ?? "Pembayaran Paket Massal gagal dicatat. Coba lagi." })
         reload()
       } else {
-        setMsg({ tone: "safe", text: `Lunas ${rp(j.data!.totalIdr)}${j.data!.changeIdr ? ` · kembalian ${rp(j.data!.changeIdr)}` : ""}.` })
+        setMsg({ tone: "safe", text: `${j.data!.replayed ? "Pembayaran sudah tercatat" : `Lunas ${rp(j.data!.totalIdr)}`}${j.data!.changeIdr ? ` · kembalian ${rp(j.data!.changeIdr)}` : ""}.` })
         reload()
       }
     } catch {
@@ -149,8 +149,15 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
     if (cancelling) return
     setCancelling(true)
     try {
-      const r = await api<{ cancelled: number; skipped: number }>(`/bulk/${v.batch.id}/cancel-unissued`, { body: {} })
-      setMsg({ tone: "safe", text: `${r.cancelled} kiriman dibatalkan${r.skipped ? `, ${r.skipped} dilewati (sudah dibayar — batalkan pembayarannya dulu)` : ""}.` })
+      const r = await api<{ cancelled: number; paid: number; failed: number }>(`/bulk/${v.batch.id}/cancel-unissued`, { body: {} })
+      setMsg({
+        tone: r.failed ? "danger" : "safe",
+        text: [
+          `${r.cancelled} kiriman dibatalkan.`,
+          r.paid ? `${r.paid} dilewati karena sudah dibayar. Batalkan pembayarannya dulu.` : "",
+          r.failed ? `${r.failed} belum berhasil dibatalkan. Periksa statusnya di daftar, lalu coba lagi.` : "",
+        ].filter(Boolean).join(" "),
+      })
       reload()
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Gagal membatalkan." })

@@ -226,8 +226,8 @@ provider reports it (custody wins, combine table below).
      2026-12-03): forward pickup scans `PICKED UP`, `PICKED` (SiCepat), `ORIGIN GATEWAY` (JNE), `HANDOVER COURIER`
      (SAP), plus `ON DELIVERY` and `DELIVERY COURIER` → `in_transit`; `RTS`, `RETURN IN PROGRESS`, `PREPARING FOR
      RTS`, `DELIVERY RETURN`, `SHIPMENT RETURN` (order status seen in production) → `rts_in_transit`. Middle-mile names shared by both legs (`OUTGOING`, `INCOMING`,
-     `IN WAREHOUSE`, `ON TRANSIT`, `ON PROCESS`, `GATEWAY PROCESS`, `INBOUND PROCESS`) and problem categories stay
-     history-only (`null`): because the key orders by minute before rank, mapping them would pull a returning parcel
+     `IN WAREHOUSE`, `ON TRANSIT`, `ON PROCESS`, `GATEWAY PROCESS`, `INBOUND PROCESS`) and problem categories, except `DELIVERY PROBLEM` (JNE, Lion, Anteraja: a failed
+     delivery, `undelivery_hold` like `UNDELIVERED`), stay history-only (`null`): because the key orders by minute before rank, mapping them would pull a returning parcel
      back to `in_transit`.
 
   2. **Custody projection** (`custody_stage`), from verified local actions only, monotone (never decreases):
@@ -259,8 +259,10 @@ provider reports it (custody wins, combine table below).
      event after a higher one does not move `provider_status` back; the next minute corrects it when `is_terminal` and
      `collected` are equal (accepted trade-off).
   5. `stuck_attention` is **not** a status: a derived alert flag (`stuck_attention_at`) set by the sweep (> 48 h
-     without a provider observation while `in_transit`) and cleared by any newer observation, except a
-     `ready_for_pickup` one that lost to a collected status (DEC-261: no sign the parcel moved). Pre-issue states
+     without a courier scan while `in_transit`) and cleared by any newer scan, except a
+     `ready_for_pickup` one that lost to a collected status (DEC-261: no sign the parcel moved). A history-only scan
+     (`OUTGOING`) counts as a scan here and in `Tidak Bergerak`; a loss report does not. `last_provider_event_at` stays the
+     ordering key and is not moved by it. Pre-issue states
      (`draft`, `issuing_in_flight`, `reconciliation_needed`, `provider_unpaid_hold`) belong to ADR-0004 dispatch, not
      to this rule.
   6. Required tests (both arrival orders and after restart): webhook `in_transit` 10:15:40 vs poll `rts_in_transit`

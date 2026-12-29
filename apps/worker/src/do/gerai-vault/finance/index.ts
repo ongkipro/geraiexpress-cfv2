@@ -79,6 +79,13 @@ const orderOf = (s: Raw): string | null => {
   return str(s.ORDER_ID, 60) ?? (d && /^(?=.*\d)[A-Za-z0-9-]{6,40}$/.test(d) ? d : null)
 }
 
+/** How a Selisih names a line: by its resi, else by its order number. */
+const nameOf = (s: Raw): string => {
+  const awb = str(s.cnote_no, 60)
+  const order = orderOf(s)
+  return awb || !order ? `resi ${awb ?? "?"}` : `nomor order ${order}`
+}
+
 /** Sub-item fields kept in the mirror; receiver name/phone, goods and pickup names are never stored. */
 // `paymentSettings` (Public API v2.0.7): the seller's bank account name and masked number — never mirrored.
 const PII = ["RECEIVER_NAME", "RECEIVER_PHONE", "RECEIVER_ADDRESS", "GOODS_DESC", "PICKUP_NAME", "PICKUP_PHONE", "PICKUP_ADDRESS", "SHIPPER_NAME", "SHIPPER_PHONE", "paymentSettings"]
@@ -124,6 +131,14 @@ function flag(sql: SqlStorage, invoiceId: string, kind: string, slug: string | n
     now,
   )
 }
+
+/**
+ * When this gerai's first INV was made. A money row of an account that was in use before is older than that: it can never
+ * match an INV here, so it opens no Selisih. Without an INV every row is older.
+ */
+const firstInvAt = (sql: SqlStorage): number => sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM shipments").one().t ?? Number.MAX_SAFE_INTEGER
+/** A Selisih that says only that no INV here was found. */
+const isUnmatched = (kind: string, slug: string | null) => kind === "unmatched" || (kind === "adjustment" && !slug)
 
 export type Outcome = { invoiceId: string; type: string; linked: number; unlinked: number; final: boolean; status: string | null; balance: number | null; created: number | null; isNew: boolean }
 
@@ -182,8 +197,10 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
   // What this read finds. A finding of an earlier read that no longer holds (linked since, moved to another INV, failed)
   // goes away; one the owner closed stays closed. A failed or expired invoice moved nothing, so nothing has to be matched.
   const found: string[] = []
+  const created = ms(raw.createdAt)
   const finding = (kind: string, slug: string | null, expected: number | null, actual: number | null, detail: string): void => {
     if (kind !== "unknown_type" && (status === "statusFailed" || status === "statusExpired")) return
+    if (isUnmatched(kind, slug) && created !== null && created < firstInvAt(sql)) return
     found.push(`${kind} ${slug ?? ""}`)
     flag(sql, id, kind, slug, expected, actual, detail, now)
   }
@@ -230,7 +247,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       const amount = int(s.amount)
       if (!ref || amount === null) {
         unlinked++
-        finding("unmatched", `#${i}`, null, amount, `COD cair untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
+        finding("unmatched", `#${i}`, null, amount, `COD cair untuk ${nameOf(s)} tidak ditemukan di gerai ini`)
         return
       }
       linked++
@@ -294,7 +311,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         const amount = int(s.amount)
         if (!ref || amount === null) {
           unlinked++
-          finding("unmatched", `#${i}`, null, amount, `Pembayaran untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
+          finding("unmatched", `#${i}`, null, amount, `Pembayaran untuk ${nameOf(s)} tidak ditemukan di gerai ini`)
           return
         }
         linked++
@@ -345,7 +362,30 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
   sql.exec("UPDATE mengantar_invoice_mirror SET link_state = ? WHERE invoice_id = ?", state, id)
   // `balance_gap` belongs to `settleBalance`.
   sql.exec("DELETE FROM finance_discrepancies WHERE invoice_id = ? AND resolved_at IS NULL AND kind != 'balance_gap' AND kind || ' ' || COALESCE(shipment_slug, '') NOT IN (SELECT value FROM json_each(?))", id, JSON.stringify(found))
-  return { invoiceId: id, type, linked, unlinked, final: status !== null && FINAL_STATUSES.has(status), status, balance: balanceAmount, created: ms(raw.createdAt), isNew: !known }
+  return { invoiceId: id, type, linked, unlinked, final: status !== null && FINAL_STATUSES.has(status), status, balance: balanceAmount, created, isNew: !known }
+}
+
+/**
+ * After the pages of a sync, on what is stored already. An INV that got its order number or resi after its money row was
+ * read is matched now: Mengantar does not send a settled row again. And an open Selisih from before this gerai's first
+ * INV is dropped. Applying a stored row again sets amounts, it never adds.
+ */
+export function rematchStored(sql: SqlStorage, now: number): void {
+  const since = firstInvAt(sql)
+  sql.exec(
+    `DELETE FROM finance_discrepancies WHERE resolved_at IS NULL AND (kind = 'unmatched' OR (kind = 'adjustment' AND COALESCE(shipment_slug, '') = ''))
+       AND invoice_id IN (SELECT invoice_id FROM mengantar_invoice_mirror WHERE provider_created_at < ?)`,
+    since,
+  )
+  const late = sql
+    .exec<{ raw: string }>(
+      `SELECT m.raw_json AS raw FROM mengantar_invoice_mirror m WHERE m.link_state IN ('unlinked','partial') AND COALESCE(m.provider_created_at, ?1) >= ?1 AND EXISTS (SELECT 1 FROM mengantar_invoice_subitems si
+         WHERE si.invoice_id = m.invoice_id AND si.shipment_slug IS NULL
+           AND (EXISTS (SELECT 1 FROM shipments s WHERE s.awb_number = si.awb_number) OR EXISTS (SELECT 1 FROM shipments s WHERE s.mengantar_order_code = si.order_code)))`,
+      since,
+    )
+    .toArray()
+  for (const r of late) applyInvoice(sql, JSON.parse(r.raw) as Raw, now)
 }
 
 /**

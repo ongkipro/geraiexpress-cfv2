@@ -194,5 +194,5 @@ export const OWNER_SHORTCUTS: Shortcut[] = [
 // Kasir has no Keuangan (server menu keys); Kendala takes its place.
 export const COUNTER_SHORTCUTS: Shortcut[] = [...OWNER_SHORTCUTS.slice(0, 7), { label: "Kendala", to: "/kiriman?tab=kendala", icon: TriangleAlertIcon }]
 
-export type RailItem = { icon: LucideIcon; label: string; value: string; to?: string; warn?: boolean; primary?: boolean; unavailable?: boolean }
+export type RailItem = { icon: LucideIcon; label: string; value: string; to?: string; warn?: boolean; primary?: boolean; unavailable?: boolean; footer?: string }
 export type MobilePrimaryItem = { icon: LucideIcon; label: string; value: string; footer?: string; trend?: Trend | null; to?: string; warn?: boolean }

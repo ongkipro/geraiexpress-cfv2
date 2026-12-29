@@ -388,6 +388,7 @@ export function FigureRail({ label, primary, items }: { label: string; primary?:
                 {x.unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
                 {x.value}
               </span>
+              {x.footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
             </>
           )
           const cls = `block h-full min-h-[88px] w-40 rounded-xl border p-3 ${x.primary ? "border-primary/30 bg-white" : x.unavailable ? "border-slate-200 bg-slate-50/80" : "border-slate-200 bg-slate-50/60"}`
