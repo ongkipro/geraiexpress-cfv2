@@ -124,12 +124,13 @@ describe("Kendala & Klaim", () => {
       const r = await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar-${slug}`)
       return [r.status, ((await r.json()) as { error?: { code: string } }).error?.code]
     }
+    const kasir = async () => (await sql((s) => counterHome(s, t.userId, resolvePreset("today", Date.now()), Date.now()))).today
     /** Kiriman (the tab, its count on another tab), Beranda (the list to do, the figure) and the Kasir's own home. */
     const owed = async () => {
       const tab = ((await (await appGet("/shipments?tab=belum-dibayar", t.cookie)).json()) as { data: { items: unknown[] } }).data.items.length
       const all = ((await (await appGet("/shipments", t.cookie)).json()) as { data: { counts: Record<string, number> } }).data.counts["belum-dibayar"]
       const { kpi, actions } = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { unpaidCount: number }; actions: { unpaid: number } } } }).data.data
-      return [tab, all, actions.unpaid, kpi.unpaidCount, (await sql((s) => counterHome(s, t.userId, resolvePreset("today", Date.now()), Date.now()))).today.unpaid]
+      return [tab, all, actions.unpaid, kpi.unpaidCount, (await kasir()).unpaid]
     }
     let last = ""
     for (const state of ["issued", "provider_unpaid_hold", "reconciliation_needed"]) {
@@ -142,6 +143,8 @@ describe("Kendala & Klaim", () => {
       expect(await pay(slug), state).toEqual([409, "COURIER_CANCELLED"])
       expect(await owed(), state).toEqual([0, 0, 0, 0, 0])
     }
+    // Still parcels of today; the one without a result was never issued.
+    expect(await kasir()).toEqual({ shipments: 2, unpaid: 0 })
     // The list marks all three, so no row offers a payment.
     const marks = ((await (await appGet("/shipments", t.cookie)).json()) as { data: { items: Array<{ courier_refused: number }> } }).data.items.map((r) => r.courier_refused)
     expect(marks).toEqual([1, 1, 1])
