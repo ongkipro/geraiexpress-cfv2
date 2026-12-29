@@ -9,7 +9,6 @@ const BLUE = "#2e47ba"
 const SKY = "#00a6ff"
 const CARTON = "#e9b872"
 
-export const STREET_ASSETS = ["/pemilik-gerai.webp", "/pelanggan-gerai.webp", "/kurir-gerai.webp"]
 
 const parcel = (x: number, y: number, w: number, h: number) =>
   `<rect x="${x}" y="${y - h}" width="${w}" height="${h}" rx="3" fill="${CARTON}"/><rect x="${x + w / 2 - 5}" y="${y - h}" width="10" height="${Math.min(18, Math.round(h * 0.45))}" fill="#f6dcb0"/>`
@@ -38,33 +37,31 @@ export const DAYS: Day[] = [
     key: "pagi",
     name: "Pagi",
     title: "Loket dibuka",
-    text: "Loket siap di HP atau laptop yang sudah ada.",
+    text: "Cukup HP atau laptop yang sudah ada.",
     act: `<button type="button" id="h-open-btn" class="ha-btn ha-pri" aria-pressed="false">Buka loket</button><span id="h-pagi-st" class="ha-st"></span><button type="button" class="ha-go" data-go="siang">Ke Siang →</button>`,
   },
   {
     key: "siang",
     name: "Siang",
     title: "Paket diterima",
-    text: "Pilih kurir contoh (Tebet 1 kg). Struk pelanggan memakai tarif publik.",
+    text: "Pilih kurir. Harga contoh, tujuan Tebet 1 kg.",
     act: `<span class="ha-grp" role="group" aria-label="Pilih kurir contoh"><button type="button" class="ha-btn" data-h-k="lion" aria-pressed="false">Lion Parcel · Rp 11.000</button><button type="button" class="ha-btn" data-h-k="jne" aria-pressed="false">JNE · Rp 12.000</button><button type="button" class="ha-btn" data-h-k="sicepat" aria-pressed="false">SiCepat · Rp 13.000</button></span><span id="h-siang-st" class="ha-st"></span><button type="button" class="ha-go" data-go="sore">Ke Sore →</button>`,
   },
   {
     key: "sore",
     name: "Sore",
     title: "Kurir menjemput",
-    text: "Pindai paket per kurir sebelum Surat Jalan ditandatangani.",
+    text: "Kurir menjemput. Pindai dulu paketnya.",
     act: `<span class="ha-grp" role="group" aria-label="Pindai resi pickup"><button type="button" id="h-scan-ok" class="ha-btn">Pindai INV 8K4M · JNE</button><button type="button" id="h-scan-bad" class="ha-btn">Pindai INV 3T9B · SPX</button></span><span id="h-sore-st" class="ha-st"></span><button type="button" class="ha-go" data-go="malam">Ke Malam →</button>`,
   },
   {
     key: "malam",
     name: "Malam",
     title: "Kas dicocokkan",
-    text: "Cocokkan kas loket dengan mutasi akun Mengantar; dana dipegang Mengantar.",
+    text: "Cocokkan uang di laci dengan catatan Mengantar.",
     act: `<span class="ha-grp" role="group" aria-label="Cocokkan baris kas"><button type="button" id="h-match-ok" class="ha-btn">Cocokkan INV 8K4M</button><button type="button" id="h-match-miss" class="ha-btn">Cocokkan INV 9P2L (COD)</button></span><span id="h-malam-st" class="ha-st"></span>`,
   },
 ]
-
-const PRESETS = ["Berkah Jaya", "Melati ATK", "Warung Maju"]
 
 const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" aria-hidden="true">
 <defs>
@@ -91,7 +88,7 @@ const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" aria-hidden="true">
 <rect x="72" y="140" width="496" height="420" fill="#fff0d4"/>
 <path d="M72 300h496v9H72zM72 420h496v9H72z" fill="#e3c391"/>
 ${parcel(88, 300, 52, 40)}${parcel(146, 300, 36, 58)}${parcel(92, 420, 74, 52)}${parcel(448, 300, 44, 52)}${parcel(498, 300, 58, 36)}${parcel(476, 420, 70, 62)}
-<image class="owner" href="/pemilik-gerai.webp" x="168" y="180" width="304" height="396"/>
+<g class="owner" data-tk="p" data-pose="rest"><image href="/tokoh/p.svg" x="137" y="176" width="366" height="397"/></g>
 <g clip-path="url(#h-slot-clip)"><g class="at siang label"><path d="M100 424h50v80h-50z" fill="#fff" stroke="#dbe3f4" stroke-width="1.5"/><path d="M107 434h36M107 441h24" stroke="${NAVY}" stroke-width="3" stroke-linecap="round"/><path d="M108 450v21M113 450v21M117 450v21M124 450v21M128 450v21M135 450v21M141 450v21" stroke="#0f172a" stroke-width="2.5"/><text id="h-lbl-kurir" x="125" y="486" text-anchor="middle" font-size="11" font-weight="750" fill="${NAVY}">JNE</text><text x="125" y="497" text-anchor="middle" font-size="7.5" font-weight="650" fill="#475569">INV 8K4M</text></g></g>
 <rect x="88" y="502" width="74" height="46" rx="8" fill="${NAVY}"/><rect x="96" y="508" width="58" height="5" rx="2.5" fill="#fff" fill-opacity=".4"/><circle class="led" cx="150" cy="534" r="4" fill="${SKY}"/>
 <rect x="484" y="518" width="70" height="8" rx="4" fill="#8b97b8"/><path d="M494 526h50l6 22h-62z" fill="#dce2f7"/><rect x="502" y="529" width="34" height="14" rx="3" fill="${NAVY}"/>
@@ -108,9 +105,9 @@ ${stripes}<path d="M30 108h580v7H30z" fill="${NAVY}" fill-opacity=".28"/>
 ${lamps}
 <text id="h-sign" class="sign" x="320" y="72" font-size="34">Nama Toko Anda</text><text id="h-addr" class="addr" x="320" y="96">namatoko.geraimitra.com</text>
 <g class="at pagi board"><ellipse cx="38" cy="676" rx="76" ry="8" fill="${NAVY}" fill-opacity=".14"/><path d="M-36 676 -18 540h112l18 136h-14l-4-30H-18l-4 30z" fill="#8a5a2b"/><path d="M-22 640-10 552H86l12 88z" fill="#1f2a44"/><g fill="#fff" font-size="23" font-weight="700" text-anchor="middle"><text x="38" y="580">Kirim</text><text x="38" y="605">paket</text><text x="38" y="630">di sini</text></g></g>
-<g class="at siang person"><image data-href="/pelanggan-gerai.webp" x="452" y="222" width="226" height="462" preserveAspectRatio="xMidYMax meet"/></g>
+<g class="at siang person"><image data-href="/tokoh/c-full.svg" x="452" y="222" width="226" height="462" preserveAspectRatio="xMidYMax meet"/></g>
 <g class="at sore van"><ellipse cx="526" cy="675" rx="124" ry="8" fill="${NAVY}" fill-opacity=".16"/><path d="M412 574a12 12 0 0 1 12-12h134v92H412z" fill="${SKY}"/><path d="M558 586h48c6 0 11 3 14 8l20 30c2 3 3 6 3 10v20h-85z" fill="#0b7fd0"/><path d="M570 596h34c3 0 5 1 7 4l14 22h-55z" fill="#dff1ff"/>${parcel(450, 630, 56, 42)}<path d="M412 646h231v8H412z" fill="${NAVY}"/><g class="wheel w1"><circle cx="452" cy="656" r="21" fill="#0f1b3d"/><circle cx="452" cy="656" r="9" fill="#c6cfe6"/><path d="M452 647v18M443 656h18" stroke="#0f1b3d" stroke-width="2.5"/></g><g class="wheel w2"><circle cx="600" cy="656" r="21" fill="#0f1b3d"/><circle cx="600" cy="656" r="9" fill="#c6cfe6"/><path d="M600 647v18M591 656h18" stroke="#0f1b3d" stroke-width="2.5"/></g></g>
-<g class="at sore walk"><image data-href="/kurir-gerai.webp" x="-52" y="222" width="230" height="462" preserveAspectRatio="xMidYMax meet"/></g>
+<g class="at sore walk"><image data-href="/tokoh/k-full.svg" x="-52" y="222" width="230" height="462" preserveAspectRatio="xMidYMax meet"/></g>
 <g class="at sore sb sb-ok"><rect x="424" y="504" width="166" height="36" rx="10" fill="#15803d"/><text x="507" y="527">✓ Surat Jalan</text></g>
 <g class="at sore sb sb-bad"><rect x="44" y="160" width="154" height="36" rx="10" fill="#b91c1c"/><text x="121" y="183">✕ Kurir lain</text></g>
 </svg>`
@@ -120,17 +117,15 @@ export const renderHero = (app: string) => `<section class="hero" data-day="pagi
 <div class="h-dots" aria-hidden="true"></div>
 <div class="wrap h-grid">
 <div class="h-copy">
-<p class="h-kicker"><span class="h-kdot" aria-hidden="true"></span>Aplikasi kasir multi-ekspedisi · 9 kurir mitra</p>
 <h1 id="h-title">Buka agen kirim paket di toko Anda</h1>
-<p>Layani sembilan ekspedisi dari satu meja kasir. Pelanggan membayar tarif publik, toko Anda mendapat selisih diskon ongkir sampai 25%.</p>
+<p>Satu meja kasir, sembilan ekspedisi. Untung dari diskon ongkir sampai 25%.</p>
 </div>
 <div class="h-scene">${SCENE}</div>
 <form class="h-form" action="${e(app)}/daftar" method="get">
 <label for="h-name">Coba tulis nama toko Anda</label>
 <div class="h-field"><input id="h-name" name="nama" type="text" maxlength="80" placeholder="Contoh: Berkah Jaya" autocomplete="organization" autocapitalize="words" enterkeyhint="go"><button class="cta" type="submit">Daftarkan gerai ini</button></div>
 <p class="h-url">Halaman gerai Anda: <b id="h-url">namatoko.geraimitra.com</b></p>
-<p class="h-note">Rp 0 untuk mendaftar. Tanpa biaya waralaba, tanpa sewa mesin.</p>
-<div class="h-presets" aria-label="Contoh cepat nama toko"><span>Contoh:</span>${PRESETS.map((p) => `<button type="button" data-preset="${e(p)}">${e(p)}</button>`).join("")}</div>
+<p class="h-note">Rp 0. Tanpa waralaba, tanpa sewa mesin.</p>
 </form>
 </div>
 <div class="h-days"><div class="wrap" role="group" aria-label="Satu hari di gerai">
@@ -147,7 +142,7 @@ export const HERO_SCRIPT = `<script>
   // Below 960 px the steps sit under the picture (CSS); the node moves too, so Tab follows what is seen.
   var hd=h.querySelector(".h-days"),nw=matchMedia("(max-width:959px)"),put=function(){nw.matches?i.form.before(hd):i.form.parentNode.after(hd)};
   put();nw.addEventListener("change",put);
-  var lamps=h.querySelectorAll(".lamp"),days=[].slice.call(h.querySelectorAll("[data-d]")),presets=h.querySelectorAll("[data-preset]");
+  var lamps=h.querySelectorAll(".lamp"),days=[].slice.call(h.querySelectorAll("[data-d]"));
   var C={lion:{n:"Lion Parcel",k:"LION",p:"Rp 11.000"},jne:{n:"JNE",k:"JNE",p:"Rp 12.000"},sicepat:{n:"SiCepat",k:"SICEPAT",p:"Rp 13.000"}};
   var cur="jne",wasNamed=false,rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
   var openBtn=document.getElementById("h-open-btn"),pagiSt=document.getElementById("h-pagi-st"),siangSt=document.getElementById("h-siang-st"),soreSt=document.getElementById("h-sore-st"),malamSt=document.getElementById("h-malam-st");
@@ -168,7 +163,6 @@ export const HERO_SCRIPT = `<script>
     if(isNamed&&!wasNamed){h.classList.remove("sheen-go");void h.offsetWidth;h.classList.add("sheen-go")}
     wasNamed=isNamed;
     lamps.forEach(function(l,k){l.classList.toggle("on",k<n.length)});
-    presets.forEach(function(b){b.setAttribute("aria-pressed",n.toLowerCase()===(b.getAttribute("data-preset")||"").toLowerCase()?"true":"false")});
   }
   function setOpen(o,quiet){
     st.open=o;h.setAttribute("data-open",o?"1":"0");
@@ -188,19 +182,21 @@ export const HERO_SCRIPT = `<script>
     if(scanOk)scanOk.textContent="Pindai INV 8K4M · "+c.n;
     if(rk1)rk1.textContent="INV 8K4M · "+c.n;
     kBtns.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-h-k")===code?"true":"false")});
+    if(h.getAttribute("data-day")==="siang")act("label");
     done("siang");note(siangSt,"✓ Label INV 8K4M · "+c.n+" ("+c.p+") tercetak.","ok");
     note(soreSt,"");
     if(!fromEst){say("Label INV 8K4M untuk "+c.n+" tercetak, tarif contoh "+c.p+".");document.dispatchEvent(new CustomEvent("gx:parcel",{detail:{src:"hero",courier:code}}))}
   }
+  var pk=h.querySelector('[data-tk="p"]');
+  function act(p){if(pk)pk.setAttribute("data-pose",p)}
   function people(){h.querySelectorAll("image[data-href]").forEach(function(m){m.setAttribute("href",m.getAttribute("data-href"));m.removeAttribute("data-href")})}
-  function setDay(b,focus){people();h.setAttribute("data-day",b.getAttribute("data-d"));days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
+  function setDay(b,focus){people();var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.printed?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
   i.addEventListener("input",paint);i.addEventListener("blur",function(){i.scrollLeft=0});paint();addEventListener("pageshow",paint);
-  presets.forEach(function(b){b.addEventListener("click",function(){i.value=b.getAttribute("data-preset")||"";paint();i.focus()})});
   if(openBtn)openBtn.addEventListener("click",function(){setOpen(!st.open,false)});
   if(shut)shut.addEventListener("click",function(){if(h.getAttribute("data-day")==="pagi")setOpen(!st.open,false)});
   kBtns.forEach(function(b){b.addEventListener("click",function(){pickCourier(b.getAttribute("data-h-k"),false)})});
-  if(scanOk)scanOk.addEventListener("click",function(){st.sOk=true;h.setAttribute("data-sore-ok","1");done("sore");var m="✓ INV 8K4M masuk Surat Jalan "+C[cur].n+".";note(soreSt,m,"ok");say(m)});
-  if(scanBad)scanBad.addEventListener("click",function(){st.sBad=true;h.setAttribute("data-sore-bad","1");done("sore");var m="✕ INV 3T9B (SPX) ditolak — milik kurir lain.";note(soreSt,m,"err");say(m)});
+  if(scanOk)scanOk.addEventListener("click",function(){act("handover");st.sOk=true;h.setAttribute("data-sore-ok","1");done("sore");var m="✓ INV 8K4M masuk Surat Jalan "+C[cur].n+".";note(soreSt,m,"ok");say(m)});
+  if(scanBad)scanBad.addEventListener("click",function(){act("refuse");st.sBad=true;h.setAttribute("data-sore-bad","1");done("sore");var m="✕ INV 3T9B (SPX) ditolak — milik kurir lain.";note(soreSt,m,"err");say(m)});
   if(mOk)mOk.addEventListener("click",function(){st.mOk=true;h.setAttribute("data-m-ok","1");done("malam");updateRecon();var m="✓ INV 8K4M cocok 1:1 dengan mutasi Mengantar.";note(malamSt,m,"ok");say(m)});
   if(mMiss)mMiss.addEventListener("click",function(){st.mMiss=true;h.setAttribute("data-m-miss","1");done("malam");updateRecon();var m="! INV 9P2L belum cocok — menunggu mutasi Mengantar.";note(malamSt,m,"warn");say(m)});
   h.querySelectorAll("[data-go]").forEach(function(b){b.addEventListener("click",function(){var t=h.querySelector('[data-d="'+b.getAttribute("data-go")+'"]');if(t)setDay(t,true)})});
@@ -221,23 +217,17 @@ export const HERO_SCRIPT = `<script>
 })();
 </script>`
 
-export type Shop = { id: string; name: string; sign: string; color: string; goods: string }
-const box = (x: number, y: number, w: number, h: number, c: string, r = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`
+export type Shop = { id: string; name: string }
 export const SHOPS: Shop[] = [
-  { id: "konter-pulsa", name: "Konter pulsa", sign: "PULSA", color: "#0b7fd0", goods: [40, 66, 92].map((x) => box(x, 92, 18, 34, "#1f2a44", 4) + box(x + 2, 95, 14, 26, "#bfe3ff", 2)).join("") + box(128, 96, 32, 30, "#ffd27a") + box(132, 102, 24, 4, "#fff") },
-  { id: "fotokopi", name: "Fotokopi & ATK", sign: "FOTOKOPI", color: "#5b4bc4", goods: box(40, 84, 62, 44, "#dce2f7", 5) + box(46, 78, 50, 9, "#97a4c6", 2) + box(50, 100, 42, 6, "#fff") + box(116, 88, 10, 40, "#e5484d", 2) + box(128, 94, 10, 34, "#2f8f6b", 2) + box(140, 82, 10, 46, "#ffd27a", 2) + box(152, 90, 10, 38, BLUE, 2) },
-  { id: "warung", name: "Warung & kelontong", sign: "WARUNG", color: "#2f8f6b", goods: [44, 70, 96].map((x, i) => `<circle cx="${x + 8}" cy="116" r="11" fill="${["#e5484d", "#f59e0b", "#2f8f6b"][i]}"/>`).join("") + [122, 136, 150].map((x) => box(x, 98, 10, 30, "#b7e4d0", 3) + box(x + 2, 92, 6, 8, "#2f8f6b", 1)).join("") + `<path d="M46 80v14M72 80v10M98 80v14" stroke="#e5484d" stroke-width="9" stroke-linecap="round"/>` },
-  { id: "laundry", name: "Laundry & ruko jasa", sign: "LAUNDRY", color: "#0e8a94", goods: [42, 88].map((x) => box(x, 82, 40, 46, "#eef2fb", 5) + `<circle cx="${x + 20}" cy="108" r="13" fill="#97a4c6"/><circle cx="${x + 20}" cy="108" r="9" fill="#bfe3ff"/>`).join("") + box(136, 112, 30, 7, "#ffd27a") + box(136, 104, 30, 7, "#e5484d") + box(136, 120, 30, 8, BLUE) },
-  { id: "koperasi", name: "Koperasi & BUMDes", sign: "KOPERASI", color: "#b45309", goods: [40, 78].map((x) => `<path d="M${x} 128v-26c0-8 6-10 6-16h20c0 6 6 8 6 16v26z" fill="#f1e3c8"/>` + box(x + 7, 106, 18, 12, "#b45309", 2)).join("") + parcel(120, 128, 44, 30) + parcel(126, 98, 30, 20) },
-  { id: "toko-online", name: "Toko online & gudang", sign: "TOKO ONLINE", color: "#be3a5e", goods: parcel(38, 128, 44, 28) + parcel(44, 100, 32, 22) + parcel(90, 128, 36, 44) + box(134, 88, 34, 24, "#1f2a44", 3) + box(137, 91, 28, 17, "#bfe3ff", 1) + box(148, 112, 6, 8, "#97a4c6", 0) + box(140, 120, 22, 6, "#97a4c6", 2) },
+  { id: "konter-pulsa", name: "Konter pulsa" },
+  { id: "fotokopi", name: "Fotokopi & ATK" },
+  { id: "warung", name: "Warung & kelontong" },
+  { id: "laundry", name: "Laundry & ruko jasa" },
+  { id: "koperasi", name: "Koperasi & BUMDes" },
+  { id: "toko-online", name: "Toko online & gudang" },
 ]
 /** A small shop front that also takes parcels: its own trade in the window, the blue parcel plate at the door. */
-export const shopArt = (s: Shop) => `<svg viewBox="0 0 220 196" aria-hidden="true"><path d="M0 184h220v12H0z" fill="#ced7f1"/>
-${box(18, 30, 172, 154, "#fff", 4)}<path d="M18 30h172v154H18z" fill="none" stroke="#c6cfe6" stroke-width="2"/>
-${box(30, 72, 148, 60, "#fff0d4", 2)}${s.goods}${box(26, 128, 156, 8, "#e3c391", 2)}${box(30, 136, 148, 48, s.color, 0)}<path d="M30 136h148v5H30z" fill="#000" fill-opacity=".15"/>
-${Array.from({ length: 8 }, (_, i) => `<path d="M${12 + i * 23} 44h23v18a11.5 9 0 0 1-23 0z" fill="${i % 2 ? "#fff" : s.color}" stroke="${s.color}" stroke-width="1"/>`).join("")}
-${box(18, 14, 172, 32, "#1f2a44", 6)}<text x="104" y="36" text-anchor="middle" fill="#fff" font-size="17" font-weight="750" letter-spacing="1">${s.sign}</text>
-<path d="M190 84h14" stroke="#5b6788" stroke-width="3"/>${box(184, 88, 34, 40, BLUE, 5)}<path d="M192 100h18v18h-18z" fill="#fff"/><path d="M199 100h4v7h-4z" fill="${BLUE}"/></svg>`
+export const shopArt = (s: Shop) => `<img class="toko" src="/toko/${s.id}.svg" alt="" width="480" height="360" loading="lazy" decoding="async">`
 
 export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}
@@ -250,11 +240,8 @@ export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6
 [data-day=malam] .h-dots{opacity:.25}
 .h-grid{display:grid;width:100%;grid-template-columns:minmax(0,1fr)}
 .h-copy{padding-top:8px;position:relative;z-index:1}
-.h-kicker{display:inline-flex;align-items:center;gap:7px;margin:0 0 4px;font-size:.8125rem;font-weight:650;color:var(--h-ink);transition:color .7s}
-.h-kdot{width:7px;height:7px;border-radius:999px;background:var(--action);flex-shrink:0}
-[data-day=malam] .h-kdot{background:#60a5fa}
 .h-copy h1{margin:0;color:var(--h-ink);font-size:clamp(1.75rem,1.05rem + 3.4vw,3.6rem);line-height:1.05;letter-spacing:-.025em;font-weight:800;text-wrap:balance;transition:color .7s}
-.h-copy>p:not(.h-kicker){margin:6px 0 0;font-size:clamp(.9375rem,.9rem + .3vw,1.1rem);line-height:1.42;max-width:48ch;font-weight:500;transition:color .7s}
+.h-copy>p{margin:6px 0 0;font-size:clamp(.9375rem,.9rem + .3vw,1.1rem);line-height:1.42;max-width:48ch;font-weight:500;transition:color .7s}
 .h-scene{display:flex;justify-content:center;margin-top:4px;position:relative}
 .gerai{display:block;width:min(58vw,236px);height:auto;overflow:visible}
 .ground,.hill,.hill-far{transition:fill .7s ease}
@@ -304,11 +291,6 @@ html:not(.js) .at.label{transform:none;opacity:1}
 .h-field .cta{min-height:46px;border-radius:12px;font-size:1rem;padding:0 20px}
 .h-note,.h-url{margin:5px 0 0;font-size:.8125rem;line-height:1.35;font-weight:500;color:#475569}
 .h-url{display:none;color:#334155;overflow-wrap:anywhere}.h-url b{font-family:var(--mono);font-weight:650;color:var(--navy)}.hero.named .h-url{display:block}.hero.named .h-note{display:none}
-.h-presets{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-items:center;gap:4px 5px;margin-top:4px;padding-top:4px;border-top:1px solid rgba(15,23,42,.07);font-size:.75rem;color:#475569}
-.h-presets::-webkit-scrollbar{display:none}.h-presets span{flex-shrink:0}
-.h-presets button{min-height:44px;padding:0 9px;border:0;border-radius:999px;background:none;color:var(--action);font:600 .75rem/1 inherit;cursor:pointer;white-space:nowrap}
-.h-presets button:hover,.h-presets button[aria-pressed=true]{background:var(--tint);color:var(--action)}.h-presets button[aria-pressed=true]{box-shadow:inset 0 0 0 1px rgba(11,79,227,.35)}
-html:not(.js) .h-presets{display:none}
 html:not(.js) .hd-act{display:none}
 .h-days{position:relative;z-index:1;background:var(--ground);transition:background-color .7s ease}
 .h-days .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:10px;padding-bottom:14px}
@@ -335,7 +317,7 @@ html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;orde
 @media(min-width:960px){
 .hero{min-height:max(620px,min(100svh,790px))}
 .h-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);grid-template-rows:minmax(12px,1fr) auto auto minmax(14px,1fr);column-gap:40px}
-.h-copy{grid-area:2/1;padding:0}.h-kicker{font-size:.875rem;margin:0 0 8px}.h-copy>p:not(.h-kicker){margin:10px 0 0;line-height:1.48}
+.h-copy{grid-area:2/1;padding:0}.h-copy>p{margin:10px 0 0;line-height:1.48}
 .h-form{grid-area:3/1;margin-top:20px;padding:16px;max-width:560px;border-radius:22px}.h-note,.h-url{margin:8px 0 0;font-size:.875rem}
 .h-scene{grid-area:1/2/5/3;position:relative;margin:0}
 .gerai{position:absolute;inset:8px 0 0;width:100%;height:calc(100% - 8px)}
@@ -343,7 +325,6 @@ html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;orde
 .h-field:focus-within{border-color:var(--action);background:#fff;box-shadow:0 0 0 3px rgba(11,79,227,.18)}
 .h-field input{border:0;background:transparent;min-height:48px;padding:0 12px;font-size:1.0625rem}.h-field input:focus{outline:0;box-shadow:none;background:transparent}
 .h-field .cta{min-height:48px;border-radius:11px;padding:0 22px}
-.h-presets{margin-top:8px;padding-top:8px;font-size:.8125rem;gap:4px 8px}.h-presets button{min-height:32px;padding:0 11px;font-size:.8125rem}
 .h-days .wrap{gap:8px 10px;padding-top:4px;padding-bottom:18px}
 .hd>button{justify-content:flex-start;gap:8px;min-height:48px;padding:0 14px;border-radius:14px;font-size:.9375rem}
 .hd>button[data-done="1"] .hd-tick{width:16px;height:16px;font-size:.6875rem;margin-left:2px}
@@ -359,7 +340,6 @@ html:not(.js) .h-days .wrap{grid-template-columns:repeat(4,minmax(0,1fr))}
 .street{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
 @media(min-width:700px){.street{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1040px){.street{grid-template-columns:repeat(6,minmax(0,1fr));gap:0}}
 .street a{display:grid;gap:8px;color:var(--ink);text-decoration:none;text-align:center;font-weight:650;font-size:1rem;line-height:1.3}
-.street svg{display:block;width:100%;height:auto;transition:transform .3s var(--ease);transform-origin:50% 100%}
-.street a:hover{color:var(--action)}.street a:hover svg{transform:scale(1.04)}.street a:active{color:var(--action-h)}
-.shop-stage{display:grid;place-items:end center;padding:24px 24px 0;overflow:hidden}.shop-stage svg{display:block;width:min(100%,420px);height:auto}
+.street .toko{display:block;width:100%;height:auto;transition:transform .3s var(--ease);transform-origin:50% 100%}
+.street a:hover{color:var(--action)}.street a:hover .toko{transform:scale(1.04)}.street a:active{color:var(--action-h)}
 `

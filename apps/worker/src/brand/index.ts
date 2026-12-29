@@ -4,7 +4,7 @@
 import { escapeHtml as e, notFoundHtml } from "../http/pages"
 import {
   BIAYA_SCRIPT,
-  CARA_SCRIPT,
+  EKSPEDISI_SCRIPT,
   HOME_SCRIPT,
   PRODUCT_SHOT,
   renderBiaya,
@@ -25,7 +25,7 @@ import {
 } from "./pages"
 import { PANDUAN_ASSETS, PANDUAN_SCRIPT } from "./panduan"
 import { BRAND_PAGES, renderShell, type Legal } from "./seo"
-import { STREET_ASSETS } from "./street"
+import { STAGE_ASSETS } from "./stage"
 
 const BRAND_ASSETS = new Set([
   "/logo.svg",
@@ -37,7 +37,7 @@ const BRAND_ASSETS = new Set([
   "/logo-email.png",
   "/og-geraiexpress.png",
   PRODUCT_SHOT.src,
-  ...STREET_ASSETS,
+  ...STAGE_ASSETS,
   ...["jne", "jt", "sicepat", "sap", "lion", "anteraja", "idexpress", "pos", "spx"].map((c) => `/couriers/${c}.svg`),
   // `/panduan` screenshots (WebP, produced by scripts/panduan/).
   ...PANDUAN_ASSETS,
@@ -45,10 +45,10 @@ const BRAND_ASSETS = new Set([
 
 /** One renderer per page of `BRAND_PAGES`. */
 const PAGES: Record<string, (app: string, legal: Legal | null) => { body: string; script?: string }> = {
-  "/": (app) => ({ body: renderHome(app), script: HOME_SCRIPT + BIAYA_SCRIPT }),
+  "/": (app) => ({ body: renderHome(app), script: HOME_SCRIPT }),
   "/fitur": (app) => ({ body: renderFitur(app) }),
-  "/ekspedisi": (app) => ({ body: renderEkspedisi(app) }),
-  "/cara-kerja": (app) => ({ body: renderCaraKerja(app), script: CARA_SCRIPT }),
+  "/ekspedisi": (app) => ({ body: renderEkspedisi(app), script: EKSPEDISI_SCRIPT }),
+  "/cara-kerja": (app) => ({ body: renderCaraKerja(app) }),
   "/biaya-dan-paket": (app) => ({ body: renderBiaya(app), script: BIAYA_SCRIPT }),
   "/simulasi-kasir": (app) => ({ body: renderSimulasi(app), script: SIM_SCRIPT + SEL_SCRIPT }),
   "/jenis-usaha": (app) => ({ body: renderJenisUsaha(app) }),

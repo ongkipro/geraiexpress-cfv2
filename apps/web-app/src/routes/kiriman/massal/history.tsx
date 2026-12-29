@@ -51,7 +51,7 @@ export function RiwayatMassalPage() {
           rowKey={(b) => b.id}
           empty={
             <EmptyState
-              icon={LayersIcon}
+              who="i-label"
               title="Belum ada Paket Massal"
               body="Paket Massal yang dibuat akan muncul di sini."
               action={

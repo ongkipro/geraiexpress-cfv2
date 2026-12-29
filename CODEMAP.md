@@ -104,6 +104,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Which command to run](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md): §2.1 everyday commands, §2.2 commands that print routes, tables and tests, §2.3 the `/dev/*` test endpoints and their guards.
 - [What the demo account or a gerai under review may do](docs/spec/05-IAM-SECURITY-AND-PRIVACY.md): `DEMO_READ_ONLY` and `NO_MEMBERSHIP`; enforced by `guard` in [app.ts](apps/worker/src/api/app.ts).
 - [Text of the /panduan guide](apps/worker/src/brand/panduan.ts): `GUIDES`; its pictures come from [scripts/panduan](scripts/panduan).
+- [Pictures and steps of the public pages](apps/worker/src/brand/stage.ts): `flow`, `tabs`, `marks`; moved by [tokoh.js](apps/web-app/public/tokoh.js); drawings and icons come in through [scripts/brand](scripts/brand).
 - [Deploying staging or production](scripts/deploy/deploy.mjs): refuses a dirty tree, another branch, red CI or a schema downgrade; production needs the owner's approval.
 
 ## System and development
@@ -222,7 +223,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ## Workspace SPA — `apps/web-app` (`app.`)
 
-- [apps/web-app](apps/web-app): Vite + React 19 SPA; `public/` holds courier logos, `/panduan` screenshots and the people of the gerai scenes.
+- [apps/web-app](apps/web-app): Vite + React 19 SPA; `public/` holds courier logos, `/panduan` screenshots and the SVG people, things and shops (`tokoh/`, `benda/`, `toko/`).
 - [apps/web-app/src](apps/web-app/src): source root; Bahasa Indonesia copy only, desk-scale contract (DEC-239).
 - [apps/web-app/src/main.tsx](apps/web-app/src/main.tsx), [apps/web-app/src/app.tsx](apps/web-app/src/app.tsx): boot: no English browser validation bubble reaches an operator (DEC-247); query client and router.
 - [apps/web-app/src/index.css](apps/web-app/src/index.css), [apps/web-app/src/styles](apps/web-app/src/styles): Tailwind entry and `theme.css` (light-only palette, DEC-222), shared with the owner SPA.

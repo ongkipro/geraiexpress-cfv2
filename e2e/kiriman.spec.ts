@@ -65,6 +65,8 @@ test("Kiriman: tab Belum Dibayar, Tandai Lunas, cari", async ({ page, context, r
   await expect(page.getByText(`INV ${slug.toUpperCase()} ditandai lunas (QRIS).`)).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole("link", { name: /^Belum Dibayar\s*0$/ })).toBeVisible()
   await expect(page.getByText("Belum ada kiriman di sini")).toBeVisible()
+  // DEC-342: the drawn shopkeeper is really served by the app host, not a broken picture.
+  await expect.poll(() => page.locator('main img[src*="i-point"]').evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
 
   await page.goto(`${APP}/kiriman`)
   await page.getByLabel("Cari INV, resi, nama, atau HP").fill("tidak-ada-xyz")

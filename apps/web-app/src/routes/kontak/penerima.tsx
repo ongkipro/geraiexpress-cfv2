@@ -114,7 +114,7 @@ export function PenerimaPage() {
               ) : archived ? (
                 <EmptyState icon={MapPinIcon} title="Arsip kosong" body="Penerima yang diarsipkan muncul di sini." />
               ) : (
-                <EmptyState icon={MapPinIcon} title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
+                <EmptyState who="i-point" title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
               )
             }
             footer={

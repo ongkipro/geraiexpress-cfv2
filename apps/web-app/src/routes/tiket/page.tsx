@@ -301,9 +301,9 @@ function Rows({
   if (d.items.length === 0) {
     return d.counts.semua === 0 && !filtered ? (
       <EmptyState
-        icon={TicketIcon}
+        who="p-rest"
         title="Belum ada tiket"
-        body="Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah."
+        body="Buat tiket dari Detail Kiriman bila paket bermasalah."
         action={
           <Button variant="outline" onClick={onCreate}>
             <PlusIcon aria-hidden data-icon="inline-start" /> Buat Tiket

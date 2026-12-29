@@ -1,6 +1,7 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { escapeHtml as e } from "../http/pages"
 import { BRAND_CSS } from "./styles"
+import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
 import { WORDMARK_SYMBOL, wordmark } from "./wordmark"
 
@@ -353,7 +354,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <meta property="og:image:alt" content="${e(o.meta.ogAlt)}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
-<style>${BRAND_CSS}${STREET_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"><div class="wrap top">
@@ -404,5 +405,5 @@ ${breadcrumbHtml}
 <nav aria-label="Legal"><a href="/ketentuan">Ketentuan Layanan</a><a href="/privasi">Kebijakan Privasi</a><a href="/hubungi-kami#pengaduan">Pengaduan Konsumen</a></nav>
 ${legalLines.length ? `<p class="fco">${legalLines.map(e).join(" · ")}</p>` : ""}
 </div>
-</div></footer>${SHELL_SCRIPT}${o.script ?? ""}</body></html>`
+</div></footer>${SHELL_SCRIPT}${o.script ?? ""}${STAGE_SCRIPT}</body></html>`
 }
