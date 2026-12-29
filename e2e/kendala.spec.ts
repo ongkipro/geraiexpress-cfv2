@@ -35,6 +35,8 @@ test("Kendala & Klaim: paket hilang → hitung mundur → ajukan klaim", async (
   await page.getByRole("button", { name: "Tandai Sudah Diajukan" }).click()
   await page.getByRole("alertdialog", { name: "Klaim sudah dikirim ke Mengantar?" }).getByRole("button", { name: "Ya, Sudah Dikirim" }).click()
   await expect(page.getByText("Klaim hilang: Diajukan")).toBeVisible()
+  // A claim that was sent is not offered for sending again.
+  await expect(packet).toHaveCount(0)
 })
 
 // TASK-749: an INV number typed in Ctrl+K opens Detail Kiriman; Beranda shows when it was read; a Beranda age link

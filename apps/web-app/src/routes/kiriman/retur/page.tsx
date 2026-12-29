@@ -432,7 +432,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
       <p className="text-base md:text-sm font-medium break-words">{parties(r)}</p>
       <div className="flex flex-wrap items-center gap-2 text-base md:text-sm">
         <StatusBadge tone={r.condition === "baik" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
-        {isPastStorage(r.storage_deadline_at, today) ? <StatusBadge tone="warn">Lewat batas simpan {day(r.storage_deadline_at)}</StatusBadge> : <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>}
+        {isPastStorage(r.storage_deadline_at, today) ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Lewat batas simpan {day(r.storage_deadline_at)}</StatusBadge> : <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>}
         {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
       </div>
       {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}

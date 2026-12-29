@@ -316,7 +316,10 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
                 const d = confirmDecision
                 setConfirmDecision(null)
                 if (d === "closed") void act(() => api(`/shipments/${r.slug}/claim/close`, { body: { kind: r.claim_kind } }), DECISION.closed.done, setErr)
-                else if (d && r.claim) void act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: d } }), DECISION[d].done, setErr)
+                else if (d && r.claim) void act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: d } }), DECISION[d].done, setErr).then((ok) => {
+                  // The packet was read while the claim was a draft: it would still offer to send it.
+                  if (ok && d === "submitted") setPacketOpen(false)
+                })
               }}
             >
               {confirmDecision ? DECISION[confirmDecision].confirm : ""}
