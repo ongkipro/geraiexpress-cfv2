@@ -87,7 +87,7 @@ const mutationRow = ({ description, ...m }: MutationSql): MutationLabels => ({ .
 
 const profitRow = ({ cod_lost, return_debit_idr: back, adjustment_debit_idr: adjusted, ...p }: ProfitSql): ProfitRow => ({
   ...p,
-  cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : "Retur, COD tidak cair",
+  cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : cod_lost === "cancelled" ? "Dibatalkan kurir, COD tidak cair" : "Retur, COD tidak cair",
   deductions:
     // Mengantar took one amount for several INVs without saying how much for each.
     adjusted === null

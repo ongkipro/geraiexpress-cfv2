@@ -165,7 +165,7 @@ describe("dashboard", () => {
     expect(await kpi()).toMatchObject({ estimated_margin_idr: first.estimated_margin_idr, cash_profit_idr: 5500 })
   })
 
-  it("MONEY-06: a returned or lost COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
+  it("MONEY-06: a returned, lost or cancelled COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
     const t = await checkoutGerai("dasborretur")
     const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
@@ -175,7 +175,7 @@ describe("dashboard", () => {
       const k = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
       return [k.cashProfitPending, k.cashProfitReturned, k.cash_profit_idr]
     }
-    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, null])
+    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost", "cancelled"]) expect(await at(status), status).toEqual([0, 1, null])
     expect(await at("delivered")).toEqual([1, 0, null])
     await settleCod(t.vault, s, 147089)
     expect(await at("rts_in_transit")).toEqual([0, 0, 5500])

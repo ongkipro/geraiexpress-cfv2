@@ -193,7 +193,7 @@ test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi meny
   await card.scrollIntoViewIfNeeded()
   if (phone) await expect(card.getByRole("listitem")).toContainText(/3 paket.*Terkirim 1.*Retur 33,3%/)
   else {
-    await expect(card.getByRole("columnheader")).toHaveText(["Kurir", "Paket", "Laba", "Terkirim", "Retur"])
+    await expect(card.getByRole("columnheader")).toHaveText(["Kurir", "Paket", "Estimasi Laba", "Terkirim", "Retur"])
     await expect(card.getByRole("row").nth(1).getByRole("cell").nth(3)).toHaveText("1")
     await expect(card.getByRole("row").nth(1).getByRole("cell").nth(4)).toHaveText("33,3%")
   }
