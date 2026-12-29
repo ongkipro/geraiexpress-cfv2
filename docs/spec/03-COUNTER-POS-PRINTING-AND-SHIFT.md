@@ -103,6 +103,8 @@ screen.
 
 - **Eligible:** COD Barang INV whose `reconciled_provider_cod_credit_idr IS NOT NULL` (the money reached the outlet's
   Mengantar balance). Owner may override with a reason (`Bayar Lebih Dulu`, which unfolds the form), audit-logged; Kasir never can.
+  A cancelled, returned or lost parcel is refused (`NOT_PAYABLE`), so its page has no form: without the credit it says
+  that the sender is owed nothing and what was already paid; with it, the balance stays with `Retur atau hilang, periksa dulu`.
 - **Who:** owner; Kasir only when the owner enabled `Kasir boleh bayar COD`. A `tunai` payout and its reversal count
   in the actor's open shift when there is one (the cash leaves that drawer); with Shift Loket deferred (DEC-241,
   TASK-704) they are recorded with `shift_id = NULL` instead of being refused. `transfer` payouts never touch drawer

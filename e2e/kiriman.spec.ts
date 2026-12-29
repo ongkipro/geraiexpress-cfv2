@@ -269,6 +269,53 @@ test("Detail Kiriman: dibatalkan ekspedisi, langkah berikutnya jelas dan label t
   await onlyVoid()
 })
 
+// The server refuses to cancel a parcel that left the desk: the page offers only what still works.
+test("Detail Kiriman: paket yang sudah berjalan tidak menawarkan Batalkan kiriman", async ({ page }) => {
+  const links = page.getByRole("button", { name: /^Batalkan/ })
+  const delivered = { status: "delivered", provider_status: "delivered", custody_stage: "handed_to_courier" }
+  await openDetail(page, "gerai_admin", { shipment: { ...delivered, counter_payment_status: "unpaid" } })
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toBeVisible()
+  await expect(links).toHaveCount(0)
+  await openDetail(page, "gerai_admin", { shipment: { status: "in_transit", provider_status: "in_transit", counter_payment_status: "unpaid" } })
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toBeVisible()
+  await expect(links).toHaveCount(0)
+  await openDetail(page, "gerai_admin", { shipment: delivered, receipts: paidIn(null) })
+  await expect(links).toHaveText(["Batalkan pembayaran…"])
+  await links.click()
+  await expect(page.getByRole("button", { name: "Batalkan Pembayaran", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toHaveCount(0)
+})
+
+test("Detail Kiriman: Buka Kendala & Klaim membuka daftar yang memuat INV ini", async ({ page }) => {
+  const link = page.getByRole("link", { name: "Buka Kendala & Klaim" })
+  for (const [shipment, bucket] of [
+    [{ status: "undelivery_hold", provider_status: "undelivery_hold" }, "gagal_antar"],
+    [{ status: "lost", provider_status: "lost" }, "bisa_klaim"],
+    [{ status: "rts_at_gerai", custody_stage: "rts_at_gerai", provider_status: "delivered", provider_status_conflict_at: 5 }, "bertentangan"],
+  ] as const) {
+    await openDetail(page, "gerai_admin", { shipment })
+    await expect(link).toHaveAttribute("href", `/kiriman?tab=kendala&bucket=${bucket}`)
+  }
+  // The owner settled the conflict: nothing is left to open.
+  await openDetail(page, "gerai_admin", { shipment: { status: "rts_at_gerai", custody_stage: "rts_at_gerai", provider_status: "delivered", provider_status_conflict_at: 5, conflict_resolved_at: 9 } })
+  await expect(page.getByRole("link", { name: "Buka Meja Retur" })).toBeVisible()
+  await expect(link).toHaveCount(0)
+})
+
+test("Detail Kiriman: COD yang hilang atau retur tidak menawarkan pencairan", async ({ page }, info) => {
+  const cod = { status: "lost", provider_status: "lost", custody_stage: "handed_to_courier", cod_fee_mode: "buyer_bears_fee", counter_payment_status: "not_required", counter_due_idr: 0, cod_collection_total_idr: 517_500, sender_cod_payable_idr: 500_000, sender_cod_paid_idr: 50_000, cod_credit_settled: false }
+  await openDetail(page, "gerai_admin", { shipment: cod })
+  await expect(page.getByText("COD tidak cair, tidak ada hak pengirim. Sudah dibayar Rp 50.000, tagih kembali ke pengirim.")).toBeVisible()
+  await expect(page.getByText(/hak COD/i)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Bayar Lebih Dulu|Cairkan ke Pengirim/ })).toHaveCount(0)
+  await detailShot(page, `detail-cod-hilang-${info.project.name}`)
+  // The COD came in before the parcel came back: Keuangan still lists it, so the balance stays, without a form.
+  await openDetail(page, "gerai_admin", { shipment: { ...cod, status: "provider_returned", provider_status: "provider_returned", cod_credit_settled: true } })
+  await expect(page.getByText("Hak COD pengirim Rp 500.000 · sudah dibayar Rp 50.000 · sisa Rp 450.000")).toBeVisible()
+  await expect(page.getByText("Retur atau hilang, periksa dulu", { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Nominal pencairan")).toHaveCount(0)
+})
+
 // PRD-02: a pre-booking made on the mini-site is visible to the gerai before its QR is scanned.
 test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-drafqr")
