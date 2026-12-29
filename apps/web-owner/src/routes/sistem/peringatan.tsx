@@ -46,7 +46,6 @@ export function AlertWeek({ alerts, ready }: { alerts: ReturnType<typeof useApi<
         id="peringatan-7h"
         icon={BellRingIcon}
         title="Peringatan 7 hari"
-        description="Peringatan yang dikirim sistem, yang masih terjadi lebih dulu."
         action={
           <span className="flex flex-wrap items-center gap-2">
             {test ? <span role="status"><StatusBadge tone={OUTCOME[test.outcome].tone}>{OUTCOME[test.outcome].text(test.waitMinutes)}</StatusBadge></span> : null}
@@ -71,7 +70,7 @@ export function AlertWeek({ alerts, ready }: { alerts: ReturnType<typeof useApi<
         ) : error && !data ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={reload} /></div>
         ) : !items.length ? (
-          <EmptyState tone="safe" title="Tidak ada peringatan dalam 7 hari terakhir." body="Peringatan baru tampil di sini begitu dikirim." />
+          <EmptyState tone="safe" title="Tidak ada peringatan dalam 7 hari terakhir." />
         ) : (
           <ul className="flex flex-col divide-y divide-slate-100" aria-label="Peringatan 7 hari">
             {items.map((a) => {

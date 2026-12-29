@@ -135,10 +135,10 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
               <StatusBadge tone={data.hasPartnerSecret ? "safe" : "warn"}>{data.hasPartnerSecret ? "Secret terpasang" : "Perlu diisi"}</StatusBadge>
             </div>
             <p className="text-xs text-slate-700">
-              Jalur egress: <strong>{data.transport === "relay" ? "Partner Relay (IP statis)" : "Langsung (sandbox)"}</strong>
+              Jalur: <strong>{data.transport === "relay" ? "Partner Relay (IP statis)" : "Langsung (sandbox)"}</strong>
               {" · "}Sumber secret: {SOURCE_LABEL[data.partnerSecretSource]}
               {data.partnerQuota && data.partnerLimits
-                ? ` · Kuota ${data.partnerQuota.minute}/${data.partnerLimits.perMinute} per menit · ${data.partnerQuota.day}/${data.partnerLimits.registrationsPerDay} registrasi/hari (WIB)`
+                ? ` · Kuota ${data.partnerQuota.minute}/${data.partnerLimits.perMinute} per menit · ${data.partnerQuota.day.toLocaleString("id-ID")}/${data.partnerLimits.registrationsPerDay.toLocaleString("id-ID")} registrasi/hari (WIB)`
                 : ""}
               {data.updatedAt ? ` · Diperbarui ${formatDate(data.updatedAt)}` : ""}
             </p>
@@ -164,13 +164,13 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
       <SectionCard id="kredensial-mengantar" icon={KeyRoundIcon} title="Kredensial & Endpoint Mengantar">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <p className="text-sm text-muted-foreground">
-            Semua secret dienkripsi AES-256-GCM sebelum disimpan dan tidak pernah ditampilkan ulang. Kosongkan kolom secret jika tidak ingin mengganti nilai yang sudah tersimpan.
+            Secret tidak ditampilkan ulang. Kosongkan bila tidak ingin mengganti.
           </p>
           <div className="grid gap-4 md:grid-cols-2">
             <Field data-invalid={errors.partnerId ? true : undefined}>
               <FieldLabel htmlFor="mg-partner-id">Partner ID</FieldLabel>
               <Input id="mg-partner-id" value={partnerId} onChange={(e) => setPartnerId(e.target.value)} placeholder="ID partner dari Mengantar" autoComplete="off" />
-              {errors.partnerId ? <FieldError>{errors.partnerId}</FieldError> : <FieldDescription>ID partner resmi dari tim Mengantar.</FieldDescription>}
+              {errors.partnerId ? <FieldError>{errors.partnerId}</FieldError> : null}
             </Field>
             <TextField
               label="Partner Secret"
@@ -186,7 +186,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
             <Field data-invalid={errors.partnerOrigin ? true : undefined}>
               <FieldLabel htmlFor="mg-partner-origin">Partner API Origin</FieldLabel>
               <Input id="mg-partner-origin" value={partnerOrigin} onChange={(e) => setPartnerOrigin(e.target.value)} placeholder="https://app.mengantar.com" autoComplete="off" />
-              {errors.partnerOrigin ? <FieldError>{errors.partnerOrigin}</FieldError> : <FieldDescription>{data.transport === "relay" ? "Origin HTTPS Partner API (tanpa path). Pada mode relay, upstream utama tetap dikunci di server relay." : "Origin HTTPS Partner API (tanpa path)."}</FieldDescription>}
+              {errors.partnerOrigin ? <FieldError>{errors.partnerOrigin}</FieldError> : <FieldDescription>{data.transport === "relay" ? "Origin HTTPS Partner API (tanpa path). Mode relay memakai origin di server relay, bukan isian ini." : "Origin HTTPS Partner API (tanpa path)."}</FieldDescription>}
             </Field>
             <Field>
               <FieldLabel htmlFor="mg-public-origin">Public API Origin</FieldLabel>
@@ -213,7 +213,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
           {/* Always present (disabled until something changed), same as Profil Perusahaan. */}
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
             <Field className="flex-1">
-              <FieldLabel htmlFor="mg-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
+              <FieldLabel htmlFor="mg-reason">Alasan perubahan (min. 5 karakter, dicatat di log audit)</FieldLabel>
               <Textarea id="mg-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} placeholder="Contoh: Isi Partner Secret produksi resmi dari Mengantar" />
             </Field>
             <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan Konfigurasi"}</Button>

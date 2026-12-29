@@ -94,7 +94,7 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
         {/* Always present (disabled until something changed), so it is a plain footer row, not a sticky bar over the fields. */}
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
           <Field className="flex-1">
-            <FieldLabel htmlFor="lp-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
+            <FieldLabel htmlFor="lp-reason">Alasan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id="lp-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
           </Field>
           <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan"}</Button>
