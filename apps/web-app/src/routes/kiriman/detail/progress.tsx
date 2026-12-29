@@ -1,6 +1,7 @@
 import { mapMengantarCategory } from "@gx/domain/status"
 import { AlertTriangleIcon, CheckCircle2Icon, CheckIcon, ClockIcon, ExternalLinkIcon, PackageIcon, RotateCcwIcon, TruckIcon } from "lucide-react"
 import { useState } from "react"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
 import { eventLabel } from "../../../lib/status"
@@ -126,7 +127,7 @@ export function SimulateStatus({ slug, reload }: { slug: string; reload: () => v
         <Button variant="outline" disabled={pending} onClick={() => go("DELIVERED")}>Terkirim</Button>
         <Button variant="outline" disabled={pending} onClick={() => go("RTS")}>Retur</Button>
       </div>
-      {msg ? <p role="alert" className="text-base md:text-sm text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
     </div>
   )
 }

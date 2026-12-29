@@ -193,7 +193,7 @@ async function openDetail(page: Page, role: "gerai_admin" | "cashier", over: { s
   const data = { shipment, quote, sender: null, recipient: null, receipts: over.receipts ?? [], return_intake: over.return_intake ?? null, events: [], serverNow: Date.now() }
   await page.route(`**/api/app/shipments/${DETAIL}`, (r) => r.fulfill({ json: { ok: true, data } }))
   await page.goto(`${APP}/kiriman/${DETAIL}`)
-  await expect(page.locator("main").getByText("RESI-CONTOH").first()).toBeVisible()
+  await expect(page.locator("main").getByText(String(shipment.awb_number ?? `INV ${DETAIL.toUpperCase()}`)).first()).toBeVisible()
 }
 const paidIn = (shift_id: string | null) => [{ id: "r1", event: "mark_paid", amount_idr: 15500, method: "cash", created_at: Date.UTC(2026, 11, 20, 4), shift_id, voids_receipt_id: null }]
 async function detailShot(page: Page, name: string) {
@@ -267,6 +267,13 @@ test("Detail Kiriman: dibatalkan ekspedisi, langkah berikutnya jelas dan label t
   await expect(page.getByText(/^Diterima .* WIB · Kondisi Baik$/)).toBeVisible()
   await expect(page.getByText(/^Ekspedisi membatalkan kiriman ini/)).toHaveCount(0)
   await onlyVoid()
+
+  // Cancelled while it still waited for its resi: nothing to pay, here or at Mengantar, only our own cancel is left.
+  await openDetail(page, "gerai_admin", { shipment: { status: "provider_unpaid_hold", provider_status: "cancelled", dispatch_state: "provider_unpaid_hold", awb_number: null, counter_payment_status: "unpaid" } })
+  await expect(page.getByText("Kurir membatalkan kiriman ini. Tekan Batalkan Kiriman untuk menyelesaikannya di Mengantar, lalu buat kiriman baru.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Tandai Lunas|Terbitkan Resi|Periksa Lagi|Cek Saldo/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Batalkan kiriman…" }).click()
+  await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toBeVisible()
 })
 
 // The server refuses to cancel a parcel that left the desk: the page offers only what still works.
