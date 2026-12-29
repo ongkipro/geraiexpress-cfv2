@@ -64,12 +64,11 @@ export function PageNav({
   return (
     <nav
       aria-label={`Navigasi halaman ${itemLabel}`}
-      className={cn("flex w-full flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between", className)}
+      className={cn("flex w-full flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between", className)}
     >
       <p className="text-xs text-muted-foreground tabular-nums">
         Menampilkan <span className="font-medium text-slate-900">{start.toLocaleString("id-ID")}–{end.toLocaleString("id-ID")}</span> dari{" "}
         <span className="font-medium text-slate-900">{total.toLocaleString("id-ID")}</span> {itemLabel}
-        {totalPages > 1 ? ` · Halaman ${safePage} dari ${totalPages}` : ""}
       </p>
       {totalPages > 1 ? (
         <div className="flex flex-wrap items-center gap-1">

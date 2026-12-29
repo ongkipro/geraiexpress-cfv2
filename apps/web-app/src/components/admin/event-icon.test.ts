@@ -1,8 +1,10 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BikeIcon, CircleDotIcon, PackageCheckIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react"
 import { bareEdgePadding } from "./data-table"
 import { eventKind } from "./event-icon"
-import { paginate } from "./pagination"
+import { PageNav, paginate } from "./pagination"
 import { linkTo } from "./shell"
 
 describe("eventKind (DEC-281 timeline icons)", () => {
@@ -39,6 +41,11 @@ describe("paginate", () => {
     expect(paginate(rows, 9, 20)).toEqual({ items: rows.slice(20), page: 2, pageSize: 20, total: 25, totalPages: 2 })
     expect(paginate(rows, 0, 20).page).toBe(1)
     expect(paginate([], 1, 20)).toEqual({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 })
+  })
+  it("says which rows are shown once; the highlighted number is the page", () => {
+    const html = renderToStaticMarkup(createElement(PageNav, { page: 2, totalPages: 3, total: 45, onPageChange: () => {}, itemLabel: "kiriman" }))
+    expect(html.replace(/<[^>]+>/g, "")).toMatch(/^Menampilkan 21–40 dari 45 kirimanSebelumnya123Berikutnya$/)
+    expect(html).toContain('aria-current="page" aria-label="Halaman 2"')
   })
 })
 

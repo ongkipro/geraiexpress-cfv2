@@ -134,7 +134,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │   TK-0001102  Klaim Retur · Disetujui   │               Paket tertahan di gudang transit, …      │
 │   INV P9W4LKC · SPX           12 Des    │ ────────────────────────────────────────────────────── │
 │ …                                       │ [Tulis balasan…                                ]       │
-│ [‹] Halaman 1 dari 3 [›]                │ [📎 Lampiran 0/9] [Template]         [Kirim Balasan]   │
+│ 1–20 dari 48 tiket      [‹] [1] 2 3 [›] │ [📎 Lampiran 0/9] [Template]         [Kirim Balasan]   │
 └─────────────────────────────────────────┴────────────────────────────────────────────────────────┘
 ```
 
