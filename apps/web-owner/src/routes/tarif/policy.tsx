@@ -306,7 +306,7 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
 
   return (
     <form onSubmit={save} className="flex flex-col gap-4" noValidate>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] gap-4">
         <Field>
           <FieldLabel htmlFor="pol-min">Minimum (%)</FieldLabel>
           <Input id="pol-min" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} className="tabular-nums" />
