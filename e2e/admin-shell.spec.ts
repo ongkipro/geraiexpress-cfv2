@@ -174,7 +174,7 @@ test("sidebar: Buat Kiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the 
   await page.setViewportSize({ width: size.width, height: 640 })
   await page.goto(`${APP}/keuangan?tab=laba`)
   await expect(nav.getByRole("link", { name: "Laba per Kiriman" })).toBeInViewport({ ratio: 0.9 })
-  await page.getByRole("tab", { name: "Cadangan Retur" }).click()
+  await page.getByRole("navigation", { name: "Bagian keuangan" }).getByRole("link", { name: "Cadangan Retur" }).click()
   await expect(nav.getByRole("link", { name: "Cadangan Retur" })).toBeInViewport({ ratio: 0.9 })
   await page.setViewportSize(size)
 
