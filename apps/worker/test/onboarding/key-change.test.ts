@@ -140,6 +140,16 @@ describe("a new key while parcels are running", () => {
     expect(await keyVersion(t)).toBe(before! + 1)
   })
 
+  it("does not wait for a return the owner closed as received elsewhere: nothing about it is left to finish", async () => {
+    const t = await shippingGerai("kunciretur")
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    await run(t, "UPDATE shipments SET status = 'provider_returned'")
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect((await appPost(`/returns/${t.order.destinationMark.toLowerCase()}/elsewhere`, t.cookie, { reason: "diterima di alamat retur lama" })).status).toBe(200)
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
   it("of the same account is saved, whatever else is open: one order it can read is enough, also one deleted in Seller Web", async () => {
     const t = await shippingGerai("kunciakunsama")
     t.order.isDeleted = true
@@ -162,6 +172,9 @@ describe("a new key while parcels are running", () => {
     const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
     mockRejectedKeys.add(OLD) // after the code was sent
     expect(await save(t, body)).toEqual([200, "ok"])
+    // The usual way: a key regenerated in Seller Web ends the stored one at once, so the new one needs no code.
+    mockRejectedKeys.add("KUNCI-AKUN-LAIN-1")
+    expect(await save(t, { apiKey: "KUNCI-BARU-5678" })).toEqual([200, "ok"])
   })
 
   it("replaces the Webhook Secret too: an active webhook asks for it and the hourly check takes over; the same key changes nothing", async () => {

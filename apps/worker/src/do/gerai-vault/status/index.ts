@@ -419,7 +419,7 @@ export function openOrders(sql: SqlStorage): { orderIds: string[]; unresolved: b
     orderIds: sql
       .exec<{ id: string }>(
         `SELECT mengantar_order_code AS id FROM shipments WHERE mengantar_order_code IS NOT NULL AND dispatch_state IN ('issued','provider_unpaid_hold')
-           AND status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender') ORDER BY created_at DESC LIMIT 3`,
+           AND status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender') AND return_closed_elsewhere_at IS NULL ORDER BY created_at DESC LIMIT 3`,
       )
       .toArray()
       .map((r) => r.id),
