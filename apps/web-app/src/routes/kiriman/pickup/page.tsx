@@ -251,6 +251,7 @@ function Manifest({ batch }: { batch: string }) {
   const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState("")
   const [last, setLast] = useState<Scanned | null>(null)
+  const [justAdded, setJustAdded] = useState<string | null>(null)
   // Refused scans of the running queue, each with its parcel: a later good scan never hides one before it was seen.
   const [refused, setRefused] = useState<string[]>([])
   const queue = useRef<string[]>([])
@@ -287,6 +288,7 @@ function Manifest({ batch }: { batch: string }) {
     if (queue.current.length) return
     setRefused((x) => (x === refused ? [] : x))
     setLast((x) => (x === last ? null : x))
+    setJustAdded(null)
   }
   /** Every scan is taken at once and sent in order: a scanner does not wait for the answer to the parcel before. */
   async function scan(e: FormEvent) {
@@ -307,7 +309,10 @@ function Manifest({ batch }: { batch: string }) {
         const { scan } = r
         setB(r.batch)
         if (scan.result === "blocked") setRefused((x) => [...x, `${scan.message} (${scan.slug ? `INV ${scan.slug.toUpperCase()}` : next})`])
-        else setLast(scan)
+        else {
+          setLast(scan)
+          if (scan.result === "added") setJustAdded(scan.slug)
+        }
         beep(scan.result !== "blocked")
       } catch (err) {
         const why = err instanceof ApiError ? err.body.message : "Gagal memindai."
@@ -325,6 +330,7 @@ function Manifest({ batch }: { batch: string }) {
     try {
       const r = await api<{ batch: Batch }>(`/pickup/${batch}/unscan`, { body: { slug } })
       setB(r.batch)
+      setJustAdded((cur) => (cur === slug ? null : cur))
       clearScans()
     } catch (err) {
       setRefused([err instanceof ApiError ? err.body.message : "Gagal mengeluarkan paket dari Surat Jalan."])
@@ -371,18 +377,28 @@ function Manifest({ batch }: { batch: string }) {
         <SectionCard id="dipindai" icon={PackageCheckIcon} title={<>Dipindai ({b.items.length})</>}>
           {b.items.length === 0 ? <EmptyState title="Belum ada paket." /> : (
             <ul className="divide-y">
-              {b.items.map((i) => (
-                <li key={i.slug} className="flex flex-wrap items-center justify-between gap-2 py-2 text-base md:text-sm">
-                  <span className="tabular-nums">
-                    <span className="font-medium">{i.awb}</span> · INV {i.slug.toUpperCase()}
-                    {i.recipient ? <span className="text-muted-foreground"> · {i.recipient}</span> : null}
-                    {i.weight_gram ? <span className="text-muted-foreground"> · {kg(i.weight_gram)}</span> : null}
-                    {i.unpaid_warning ? <span className="font-medium text-warn"> · belum dibayar</span> : null}
-                    {i.undone_at ? <span className="font-medium text-warn"> · dibatalkan dari serah terima</span> : null}
-                  </span>
-                  {open ? <Button variant="ghost" disabled={unscanning === i.slug} onClick={() => unscan(i.slug)}>{unscanning === i.slug ? "Mengeluarkan…" : "Keluarkan"}</Button> : null}
-                </li>
-              ))}
+              {b.items.map((i) => {
+                const meta = [i.recipient, i.weight_gram ? kg(i.weight_gram) : null].filter(Boolean)
+                const flags = [i.unpaid_warning ? "belum dibayar" : null, i.undone_at ? "dibatalkan dari serah terima" : null].filter(Boolean)
+                return (
+                  <li key={i.slug} className={`flex flex-wrap items-center justify-between gap-2 py-2 text-base md:text-sm ${justAdded === i.slug ? "gx-mark" : ""}`}>
+                    <span className="flex min-w-0 flex-col gap-0.5 tabular-nums">
+                      <span>
+                        <span className="font-medium">{i.awb}</span>
+                        {" · "}
+                        <span className="whitespace-nowrap">INV {i.slug.toUpperCase()}</span>
+                      </span>
+                      {meta.length || flags.length ? (
+                        <span className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground md:text-xs">
+                          {meta.map((m, idx) => <span key={idx}>{idx > 0 ? "· " : ""}{m}</span>)}
+                          {flags.map((f, idx) => <span key={idx} className="font-medium text-warn">{meta.length || idx > 0 ? "· " : ""}{f}</span>)}
+                        </span>
+                      ) : null}
+                    </span>
+                    {open ? <Button variant="ghost" disabled={unscanning === i.slug} onClick={() => unscan(i.slug)}>{unscanning === i.slug ? "Mengeluarkan…" : "Keluarkan"}</Button> : null}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </SectionCard>

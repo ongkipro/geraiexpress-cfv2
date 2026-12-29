@@ -1,7 +1,7 @@
 import { paramsOf, periodFromParams, rangeLabel, resolvePreset, wibStartMs, type Period } from "@gx/domain/period"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { BanknoteIcon, RefreshCwIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, WalletIcon } from "lucide-react"
-import { Fragment, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { LinkButton } from "../../components/admin/link-button"
 import { CalloutAlert, MetricCard, MetricGrid, PartDot, SectionCard, SplitBar, TabStrip } from "../../components/admin/page"
 import { FormAlert } from "../../components/auth/auth-card"
@@ -34,8 +34,28 @@ export function KeuanganPage() {
   const page = Math.max(1, Math.floor(Number(search.page)) || 1)
   // A finished sync may have added rows: the figures and the open list are read again.
   const [syncs, setSyncs] = useState(0)
+  const syncPendingMark = useRef(false)
+  const prevBal = useRef<{ b: number | null; s: number | null } | null>(null)
+  const [balMark, setBalMark] = useState(0)
+  const [safeMark, setSafeMark] = useState(0)
+  const [prevTab, setPrevTab] = useState(tab)
+  const [tabChanged, setTabChanged] = useState(false)
+  if (tab !== prevTab) {
+    setPrevTab(tab)
+    setTabChanged(true)
+  }
   const version = `${today}-${syncs}`
   const { data: d, loadedAt, stale, error, refreshFailed, load, retry, retrying } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
+  useEffect(() => {
+    if (!d) return
+    const next = { b: d.summary.balance, s: d.summary.safeBalance }
+    if (syncPendingMark.current && prevBal.current) {
+      if (next.b !== prevBal.current.b) setBalMark((n) => n + 1)
+      if (next.s !== prevBal.current.s) setSafeMark((n) => n + 1)
+      syncPendingMark.current = false
+    }
+    prevBal.current = next
+  }, [d])
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string; key?: boolean } | null>(null)
   const [syncing, setSyncing] = useState(false)
   const owedOpen = search.daftar === "utang"
@@ -56,6 +76,7 @@ export function KeuanganPage() {
     setMsg(null)
     try {
       setMsg(syncMessage(await api<SyncAnswer>("/finance/sync", { body: {} })))
+      syncPendingMark.current = true
       setSyncs((n) => n + 1)
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Sinkronisasi gagal.", key: e instanceof ApiError && e.body.code === "KEY_REJECTED" })
@@ -87,8 +108,8 @@ export function KeuanganPage() {
       {/* Phone: the cards and the waiting-balance notice show on Ringkasan only, so a tab opens on its own content. */}
       <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${tab === "ringkasan" ? "" : "max-md:hidden"}`}>
         <MetricGrid>
-          <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
-          <MetricCard icon={ShieldCheckIcon} tone="safe" label="Saldo aman" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>
+          <MetricCard key={`bal-${balMark}`} className={balMark > 0 ? "gx-mark" : undefined} icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
+          <MetricCard key={`safe-${safeMark}`} className={safeMark > 0 ? "gx-mark" : undefined} icon={ShieldCheckIcon} tone="safe" label="Saldo aman" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>
             {s.balance !== null && s.balance > 0 ? <SplitBar className="mt-0.5 mb-2" total={s.balance} parts={[{ value: s.safeBalance ?? 0, tone: "safe" }, { value: s.reserve, tone: "warn" }]} /> : null}
             <PartDot tone="warn" />Cadangan retur <span className="whitespace-nowrap">{rp(s.reserve)}</span>
           </>} />
@@ -128,7 +149,7 @@ export function KeuanganPage() {
         ) : null}
       </div> : null}
       {tab === "ringkasan" ? (
-        <SectionCard id="laba" icon={TrendingUpIcon} title="Ringkasan laba">
+        <SectionCard id="laba" icon={TrendingUpIcon} title="Ringkasan laba" className={tabChanged ? "gx-swap" : undefined}>
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
             <Figure label="Estimasi Laba" value={stale ? "…" : s.estimated_margin_idr === null ? "—" : rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
             <Separator orientation="vertical" className="hidden sm:block" />
@@ -141,11 +162,11 @@ export function KeuanganPage() {
         </SectionCard>
       ) : null}
       {tab === "ringkasan" && owedOpen ? <OwedList key={syncs} page={page} onPage={list.onPage} /> : null}
-      {tab === "mutasi" ? <Mutations key={version} {...list} jenis={jenis} /> : null}
-      {tab === "laba" ? <Profits key={version} {...list} /> : null}
-      {tab === "aktivitas" ? <ActivityView key={today} {...list} /> : null}
-      {tab === "cadangan" ? <ReserveList rows={d.reserve} /> : null}
-      {tab === "selisih" ? <Discrepancies rows={d.discrepancies} onResolved={load} /> : null}
+      {tab === "mutasi" ? <div className={tabChanged ? "gx-swap" : undefined}><Mutations key={version} {...list} jenis={jenis} /></div> : null}
+      {tab === "laba" ? <div className={tabChanged ? "gx-swap" : undefined}><Profits key={version} {...list} /></div> : null}
+      {tab === "aktivitas" ? <div className={tabChanged ? "gx-swap" : undefined}><ActivityView key={today} {...list} /></div> : null}
+      {tab === "cadangan" ? <div className={tabChanged ? "gx-swap" : undefined}><ReserveList rows={d.reserve} /></div> : null}
+      {tab === "selisih" ? <div className={tabChanged ? "gx-swap" : undefined}><Discrepancies rows={d.discrepancies} onResolved={load} /></div> : null}
     </div>
   )
 }

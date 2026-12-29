@@ -119,6 +119,7 @@ export function MetricCard({
   icon: Icon,
   priority,
   unavailable,
+  className,
 }: {
   label: string
   value: ReactNode
@@ -132,6 +133,7 @@ export function MetricCard({
   icon?: typeof ArrowUpRightIcon
   priority?: "primary" | "secondary"
   unavailable?: boolean
+  className?: string
 }) {
   const isPrimary = priority === "primary"
   const isSecondary = priority === "secondary"
@@ -143,6 +145,7 @@ export function MetricCard({
         unavailable ? isSecondary && "bg-slate-50" : TINT[tone ?? "primary"],
         to && "transition-colors duration-150 group-active/metric:duration-0",
         to && (tone === "warn" ? "group-hover/metric:border-warn/40 group-active/metric:border-warn/60" : "group-hover/metric:border-primary/40 group-active/metric:border-primary/60"),
+        className,
       )}
     >
       <div className="flex items-center justify-between gap-2">

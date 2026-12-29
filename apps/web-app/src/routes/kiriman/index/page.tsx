@@ -58,6 +58,8 @@ export function KirimanPage() {
   const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [justPaid, setJustPaid] = useState<string | null>(null)
+  const [justPaidQs, setJustPaidQs] = useState<string | null>(null)
   const [payRow, setPayRow] = useState<Row | null>(null)
   const [payOpen, setPayOpen] = useState(false)
   const [paying, setPaying] = useState(false)
@@ -204,6 +206,8 @@ export function KirimanPage() {
         return
       }
       setMsg({ tone: "safe", text: `INV ${payRow.slug.toUpperCase()} ditandai lunas (${METHOD[method] ?? method}).` })
+      setJustPaid(payRow.slug)
+      setJustPaidQs(qs)
       setPayOpen(false)
       load()
     } catch {
@@ -457,7 +461,10 @@ export function KirimanPage() {
             caption="Daftar kiriman"
             rows={rows}
             rowKey={(r) => r.slug}
-            rowClassName={(r) => (lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : undefined)}
+            rowClassName={(r) => {
+              const cls = [lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : "", justPaid === r.slug && justPaidQs === qs ? "gx-mark" : ""].filter(Boolean).join(" ")
+              return cls || undefined
+            }}
             footer={
               <PageNav
                 page={data.page ?? page}
