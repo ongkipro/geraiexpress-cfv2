@@ -455,7 +455,7 @@ ${tabs("Cara bayar", [
 <li>${benda("pemindai")}<b>Pemindai</b><span>Tidak wajib</span></li>
 </ul>
 ${detail("Rincian langkah, uang, dan alat", `${STEPS.map((x, i) => `<h3>${i + 1}. ${x.title}</h3><p>${x.text}</p><dl class="who"><div><dt>${x.who}</dt><dd>${x.mitra}</dd></div><div><dt>Sistem GeraiExpress &amp; Mengantar</dt><dd>${x.sistem}</dd></div></dl>`).join("")}
-<h3>Alur satu paket dari meja loket sampai saldo cair</h3><ol>${PIPE.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
+<h3>Alur satu paket dari meja loket sampai saldo cair</h3><p>Lima titik yang sama untuk Non-COD dan COD. Bedanya: siapa membayar ongkir, dan apakah saldo dipotong saat resi terbit (Non-COD) atau menerima dana COD bersih setelah dipotong Mengantar.</p><ol>${PIPE.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
 <h3>Spesifikasi peralatan</h3><div class="tbl-wrap"><table class="tbl stack" role="table">
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Perangkat</th><th scope="col" role="columnheader">Spesifikasi minimum</th><th scope="col" role="columnheader">Rekomendasi meja kasir harian</th></tr></thead>
 <tbody role="rowgroup">
@@ -539,7 +539,7 @@ export function renderBiaya(app: string): string {
 <div><p class="duo-p">Rp 0</p><h3>Mitra Gerai Standar</h3>${marks([["percent", "Diskon ongkir mitra sampai 25%"], ["monitor", "Aplikasi kasir lengkap"], ["globe", "namagerai.geraimitra.com"], ["users", "Akun kasir terpisah"]], "one")}<div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a></div></div>
 <div><p class="duo-p duo-ask">Hubungi kami</p><h3>Mitra Gerai + Domain Sendiri (Pro)</h3>${marks([["check", "Semua isi Standar"], ["globe", "Domain toko Anda, misalnya tokoberkah.id"], ["lock", "HTTPS dipasang dan diperpanjang otomatis"]], "one")}<div class="row"><a class="cta ghost" href="/hubungi-kami">Tanya harga domain</a></div></div>
 </div>
-${detail("Yang didapat dan cara uang bergerak", `<h3>Mitra Gerai Standar</h3>${incl(STANDARD_INCLUDES, "Termasuk di Mitra Gerai Standar")}<h3>Mitra Gerai + Domain Sendiri (Pro)</h3><p>Biaya opsi domain Pro disampaikan tim kemitraan sebelum aktivasi.</p>${incl(PRO_INCLUDES, "Termasuk di Mitra Gerai + Domain Sendiri (Pro)")}
+${detail("Yang didapat dan cara uang bergerak", `<h3>Mitra Gerai Standar</h3><p>Keuntungan gerai datang dari selisih diskon ongkir mitra sampai 25% (besarannya mengikuti layanan), sementara pelanggan tetap membayar tarif publik.</p>${incl(STANDARD_INCLUDES, "Termasuk di Mitra Gerai Standar")}<h3>Mitra Gerai + Domain Sendiri (Pro)</h3><p>Biaya opsi domain Pro disampaikan tim kemitraan sebelum aktivasi.</p>${incl(PRO_INCLUDES, "Termasuk di Mitra Gerai + Domain Sendiri (Pro)")}
 <h3>Margin diskon ongkir sampai 25%</h3><p>Pelanggan di loket membayar tarif publik resmi (misalnya Rp 20.000). Akun mitra gerai Anda mendapatkan potongan diskon ongkir sampai 25% sesuai ketentuan layanan aktif, sehingga saldo yang terpotong lebih rendah dari uang yang masuk di laci kasir.</p>
 <h3>Packing &amp; biaya layanan loket</h3><p>Gerai bebas menetapkan harga bubble wrap, kardus, lakban, atau biaya jasa loket, dan semuanya tercantum rapi di struk pelanggan.</p>
 <h3>Kiriman Non-COD</h3><p>Butuh saldo Mengantar aktif sebesar ongkir bersih mitra saat resi terbit. Uang tunai penuh dari pelanggan Anda terima di meja kasir saat itu juga. GeraiExpress tidak menahan deposit Anda.</p>
