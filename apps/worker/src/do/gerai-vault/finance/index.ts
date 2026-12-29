@@ -133,12 +133,21 @@ function flag(sql: SqlStorage, invoiceId: string, kind: string, slug: string | n
 }
 
 /**
- * When this gerai's first INV was made. A money row of an account that was in use before is older than that: it can never
- * match an INV here, so it opens no Selisih. Without an INV every row is older.
+ * When this gerai sent its first order to Mengantar, less a minute: the two clocks may differ. A money row of an account
+ * that was in use before is older than that: it can never belong to an INV here, so it opens no Selisih. A draft was
+ * never sent, nor was an INV cancelled without a call in the journal; without a sent order every row is older.
  */
-const firstInvAt = (sql: SqlStorage): number => sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM shipments").one().t ?? Number.MAX_SAFE_INTEGER
-/** A Selisih that says only that no INV here was found. */
-const isUnmatched = (kind: string, slug: string | null) => kind === "unmatched" || (kind === "adjustment" && !slug)
+const firstOrderAt = (sql: SqlStorage): number => {
+  const { t } = sql
+    .exec<{ t: number | null }>(
+      `SELECT COALESCE((SELECT MIN(created_at) FROM dispatch_journal WHERE op = 'create_order'),
+         (SELECT MIN(created_at) FROM shipments WHERE dispatch_state NOT IN ('draft','cancelled'))) AS t`,
+    )
+    .one()
+  return t === null ? Number.MAX_SAFE_INTEGER : t - 60_000
+}
+/** A Selisih that names no INV here: none was found, or Mengantar's type is unknown. */
+const namesNoInv = (kind: string, slug: string | null) => kind === "unmatched" || kind === "unknown_type" || (kind === "adjustment" && !slug)
 
 export type Outcome = { invoiceId: string; type: string; linked: number; unlinked: number; final: boolean; status: string | null; balance: number | null; created: number | null; isNew: boolean }
 
@@ -198,9 +207,10 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
   // goes away; one the owner closed stays closed. A failed or expired invoice moved nothing, so nothing has to be matched.
   const found: string[] = []
   const created = ms(raw.createdAt)
+  let since: number | undefined
   const finding = (kind: string, slug: string | null, expected: number | null, actual: number | null, detail: string): void => {
     if (kind !== "unknown_type" && (status === "statusFailed" || status === "statusExpired")) return
-    if (isUnmatched(kind, slug) && created !== null && created < firstInvAt(sql)) return
+    if (namesNoInv(kind, slug) && created !== null && created < (since ??= firstOrderAt(sql))) return
     found.push(`${kind} ${slug ?? ""}`)
     flag(sql, id, kind, slug, expected, actual, detail, now)
   }
@@ -368,12 +378,12 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
 /**
  * After the pages of a sync, on what is stored already. An INV that got its order number or resi after its money row was
  * read is matched now: Mengantar does not send a settled row again. And an open Selisih from before this gerai's first
- * INV is dropped. Applying a stored row again sets amounts, it never adds.
+ * order is dropped. Applying a stored row again sets amounts, it never adds.
  */
 export function rematchStored(sql: SqlStorage, now: number): void {
-  const since = firstInvAt(sql)
+  const since = firstOrderAt(sql)
   sql.exec(
-    `DELETE FROM finance_discrepancies WHERE resolved_at IS NULL AND (kind = 'unmatched' OR (kind = 'adjustment' AND COALESCE(shipment_slug, '') = ''))
+    `DELETE FROM finance_discrepancies WHERE resolved_at IS NULL AND (kind IN ('unmatched','unknown_type') OR (kind = 'adjustment' AND COALESCE(shipment_slug, '') = ''))
        AND invoice_id IN (SELECT invoice_id FROM mengantar_invoice_mirror WHERE provider_created_at < ?)`,
     since,
   )
@@ -393,12 +403,13 @@ export function rematchStored(sql: SqlStorage, now: number): void {
  * running-balance check: `previous balance + signed amount` must equal `balanceAmount` within ±Rp1 (absorbs Mengantar's
  * verified float `COD_FEE` balance residue without masking any real missing mutation ≥ Rp2). A row can clear long after
  * it was created (a late top-up), so a gap is recorded only when it shows both in creation order and in last-change
- * order; a neighbour without `balanceAmount` proves nothing. Gaps are recorded once as `balance_gap`.
+ * order; a neighbour without `balanceAmount` proves nothing. Gaps are recorded once as `balance_gap`, none of them in
+ * the history from before this gerai's first order.
  */
 export function settleBalance(sql: SqlStorage, now: number): { balance: number | null; gaps: number } {
-  type Row = { invoice_id: string; amount_idr: number | null; balance_amount_idr: number | null }
+  type Row = { invoice_id: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null }
   const cleared = (order: string) =>
-    sql.exec<Row>(`SELECT invoice_id, amount_idr, balance_amount_idr FROM mengantar_invoice_mirror WHERE status = 'statusCleared' ORDER BY ${order}`).toArray()
+    sql.exec<Row>(`SELECT invoice_id, amount_idr, balance_amount_idr, provider_created_at FROM mengantar_invoice_mirror WHERE status = 'statusCleared' ORDER BY ${order}`).toArray()
   const rows = cleared("provider_created_at, invoice_id")
   /** Rows that do not follow from the row before them → the balance expected there. */
   const breaks = (list: Row[]) => {
@@ -414,10 +425,12 @@ export function settleBalance(sql: SqlStorage, now: number): { balance: number |
   }
   const byCreated = breaks(rows)
   const byChange = byCreated.size ? breaks(cleared("COALESCE(provider_updated_at, provider_created_at), provider_created_at, invoice_id")) : byCreated
+  const since = byCreated.size ? firstOrderAt(sql) : 0
   const open = new Set<string>()
   for (const cur of rows) {
     const expected = byCreated.get(cur.invoice_id)
     if (expected === undefined || !byChange.has(cur.invoice_id)) continue
+    if (cur.provider_created_at !== null && cur.provider_created_at < since) continue
     open.add(cur.invoice_id)
     flag(sql, cur.invoice_id, "balance_gap", null, expected, cur.balance_amount_idr, "Saldo berjalan tidak cocok dengan mutasi sebelumnya", now)
   }

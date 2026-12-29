@@ -5,6 +5,7 @@ import { AnchorButton } from "../../components/admin/link-button"
 import { CalloutAlert } from "../../components/admin/page"
 import { api, ApiError } from "../../lib/api"
 import { useTabReturnReload } from "../../lib/use-fresh"
+import { dashboardState } from "../index/types"
 import { rp } from "../kasir/quote-panel"
 
 // `Keuangan` (visual 06 §3, visual 07 `/keuangan`, spec 09; owner only — the API refuses Kasir): synced balance,
@@ -73,10 +74,12 @@ export type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: stri
  * One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is
  * true. `version` reads the same path again when it changes: a new WIB day (a preset then means other dates) or a
  * finished sync. It is also read again when the owner comes back to a tab left for more than 5 minutes (visual 11 §5).
+ * A re-read that fails keeps `data` and sets `refreshFailed`, as on Beranda.
  */
 export function usePeriodData<T>(path: string | null, fallback: string, version?: string) {
   const [got, setGot] = useState<{ path: string; version?: string; data: T; at: number } | null>(null)
-  const [failed, setFailed] = useState<{ path: string; message: string } | null>(null)
+  const [failed, setFailed] = useState<{ qs: string; msg: string } | null>(null)
+  const [retrying, setRetrying] = useState(false)
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
@@ -86,9 +89,12 @@ export function usePeriodData<T>(path: string | null, fallback: string, version?
         if (mine !== gen.current) return
         setFailed(null)
         setGot({ path, version, data, at: Date.now() })
+        setRetrying(false)
       })
       .catch((e) => {
-        if (mine === gen.current) setFailed({ path, message: e instanceof ApiError ? e.body.message : fallback })
+        if (mine !== gen.current) return
+        setFailed({ qs: path, msg: e instanceof ApiError ? e.body.message : fallback })
+        setRetrying(false)
       })
   }, [path, fallback, version])
   useEffect(() => {
@@ -97,7 +103,12 @@ export function usePeriodData<T>(path: string | null, fallback: string, version?
     return () => { g.current++ }
   }, [load])
   useTabReturnReload(load, got?.at ?? null)
-  return { data: got?.data ?? null, loadedAt: got?.at ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error: failed !== null && failed.path === path ? failed.message : null, load }
+  const retry = () => {
+    setRetrying(true)
+    load()
+  }
+  const { error, refreshFailed } = dashboardState(path ?? "", got?.path ?? null, failed)
+  return { data: got?.data ?? null, loadedAt: got?.at ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error, refreshFailed, load, retry, retrying }
 }
 
 export function Figure({ label, value, note, children }: { label: string; value: string; note?: string; children?: ReactNode }) {

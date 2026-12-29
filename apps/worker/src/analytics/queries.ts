@@ -26,7 +26,7 @@ export interface OwnerDashboard {
     estimated_margin_idr: number | null
     cash_profit_idr: number | null
     cashProfitPending: number
-    /** COD parcels returned, lost or cancelled by the courier without a COD credit or a return debit: not in `cashProfitPending`. */
+    /** COD parcels returned, lost or cancelled by the courier without a COD credit, a return debit or an early payout: not in `cashProfitPending`. */
     cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }

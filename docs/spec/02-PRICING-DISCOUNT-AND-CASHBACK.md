@@ -270,12 +270,13 @@ information only (never booked).
     amount and the lines add up to the invoice (or Mengantar sent no total for it). Otherwise the split is unknown and so is the Laba Kas of those INVs
     (`NULL`, `Rincian potongan Mengantar belum diketahui`); it is never guessed. `reconciled_extra_adjustment_idr` is then
     `NULL` too, never the sum of the known parts.
-  - **Returned, lost or courier-cancelled COD with a return or `penyesuaian` debit and no COD credit:** `K + S − V − sender_cod_paid_idr − debits`. The sender
-    paid only `K + S − V` at the counter and is owed nothing, because no COD came; a payout the owner made before the COD
-    arrived (`Bayar sebelum cair`) is money the counter no longer has.
+  - **Returned, lost or courier-cancelled COD without a COD credit, once it has a return or `penyesuaian` debit or an early payout:**
+    `K + S − V − sender_cod_paid_idr − debits`. The sender paid only `K + S − V` at the counter and is owed nothing, because no
+    COD came; a payout the owner made before the COD arrived (`Bayar Lebih Dulu`) is money the counter no longer has, also when
+    Mengantar bills no return (SPX, §4). The list names it: `COD sudah dibayar ke pengirim Rp 500.000`.
   - **An approved claim credit is not added back.** No owner decision covers it (open).
   - An INV without a value waits for reconciliation (`cashProfitPending`), except a returning, returned, lost or courier-cancelled COD INV
-    without a COD credit and without any debit (a debit with an unknown split is one): it has its own count (`cashProfitReturned`) and reads
+    without a COD credit, without any debit (a debit with an unknown split is one) and without an early payout: it has its own count (`cashProfitReturned`) and reads
     `Retur, COD tidak cair`, `Hilang, COD tidak cair` or `Dibatalkan kurir, COD tidak cair`.
   - One SQL constant (`CASH_PROFIT_SQL`) gives the figure on Beranda, Keuangan, Laba per Kiriman, its CSV and API v1. The
     list and the CSV name each deduction. `Estimasi Laba` does not change.

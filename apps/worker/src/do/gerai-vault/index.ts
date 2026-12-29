@@ -2306,15 +2306,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** `/keuangan` read model (owner only): summary cards + the five tabs. */
-  /** Owner closes a Selisih row after checking it at Mengantar (audited with the reason). */
-  async resolveDiscrepancy(tenantId: string, id: string, actorId: string, reason: string, now: number = Date.now()): Promise<VaultResult<{ resolved: boolean }>> {
+  /** Owner closes Selisih rows after checking them at Mengantar: one reason, one audit row each. An id that is unknown or already closed is skipped. */
+  async resolveDiscrepancies(tenantId: string, ids: string[], actorId: string, reason: string, now: number = Date.now()): Promise<VaultResult<{ resolved: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     return this.ctx.storage.transactionSync(() => {
-      const n = sql.exec("UPDATE finance_discrepancies SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL", now, id).rowsWritten
-      if (n) this.audit(tenantId, now, "user", actorId, "finance.discrepancy_resolve", { id, reason })
-      return { ok: true as const, value: { resolved: n > 0 } }
+      const closed = sql.exec<{ id: string }>("UPDATE finance_discrepancies SET resolved_at = ? WHERE resolved_at IS NULL AND id IN (SELECT value FROM json_each(?)) RETURNING id", now, JSON.stringify(ids)).toArray()
+      for (const { id } of closed) this.audit(tenantId, now, "user", actorId, "finance.discrepancy_resolve", { id, reason })
+      return { ok: true as const, value: { resolved: closed.length } }
     })
   }
 
