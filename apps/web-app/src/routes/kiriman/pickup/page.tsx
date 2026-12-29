@@ -17,7 +17,7 @@ import { PageNav } from "../../../components/admin/pagination"
 import { courierLabel } from "../../../lib/status"
 import { pickupTime } from "../../../lib/utils"
 import { RefreshFailed } from "../../index/work-cards"
-import { cutoffText, missedHelp, slotText } from "./slot"
+import { cutoffText, hasAgent, missedHelp, slotText } from "./slot"
 
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
 // (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature, or a photo of the
@@ -238,11 +238,15 @@ function beep(ok: boolean) {
   }
 }
 
+/** One mount per sheet: a scan still under way for one sheet never shows in another, nor takes its codes. */
 export function ManifestPage() {
   const { batch } = useParams({ strict: false }) as { batch: string }
+  return <Manifest key={batch} batch={batch} />
+}
+
+function Manifest({ batch }: { batch: string }) {
   const [b, setB] = useState<Batch | null>(null)
-  const [loadedBatch, setLoadedBatch] = useState<string | null>(null)
-  const [errState, setErrState] = useState<{ batch: string; msg: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState("")
   const [last, setLast] = useState<Scanned | null>(null)
   // Refused scans of the running queue, each with its parcel: a later good scan never hides one before it was seen.
@@ -257,14 +261,11 @@ export function ManifestPage() {
     api<{ batch: Batch }>(`/pickup/${batch}`)
       .then((d) => {
         if (mine !== loadGen.current) return
-        setErrState(null)
+        setError(null)
         setB(d.batch)
-        setLoadedBatch(batch)
       })
       .catch((e) => {
-        if (mine !== loadGen.current) return
-        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Surat Jalan tidak dapat dimuat." })
-        setLoadedBatch(batch)
+        if (mine === loadGen.current) setError(e instanceof ApiError ? e.body.message : "Surat Jalan tidak dapat dimuat.")
       })
   }, [batch])
   useEffect(() => {
@@ -272,6 +273,16 @@ export function ManifestPage() {
     const g = loadGen
     return () => { g.current++ }
   }, [load])
+  /** Closed by another device, or by our own handover whose answer was lost: show the sheet as it is now. */
+  const reloadClosed = (err: unknown) => {
+    if (err instanceof ApiError && err.body.code === "BATCH_CLOSED") load()
+  }
+  /** The messages above the list are about the list before this change; a running queue keeps its own. */
+  const clearScans = () => {
+    if (queue.current.length) return
+    setRefused([])
+    setLast(null)
+  }
   /** Every scan is taken at once and sent in order: a scanner does not wait for the answer to the parcel before. */
   async function scan(e: FormEvent) {
     e.preventDefault()
@@ -297,6 +308,7 @@ export function ManifestPage() {
         const why = err instanceof ApiError ? err.body.message : "Gagal memindai."
         setRefused((x) => [...x, `${why} (${next})`])
         beep(false)
+        reloadClosed(err)
       }
       queue.current.shift()
     }
@@ -308,15 +320,16 @@ export function ManifestPage() {
     try {
       const r = await api<{ batch: Batch }>(`/pickup/${batch}/unscan`, { body: { slug } })
       setB(r.batch)
+      clearScans()
     } catch (err) {
       setRefused([err instanceof ApiError ? err.body.message : "Gagal mengeluarkan paket dari Surat Jalan."])
+      reloadClosed(err)
     } finally {
       setUnscanning(null)
     }
   }
-  const error = errState?.batch === batch ? errState.msg : null
   if (error) return <div><PageTitle title="Surat Jalan" /><ErrorState message={error} onRetry={load} /></div>
-  if (!b || loadedBatch !== batch) return <div><PageTitle title="Surat Jalan" /><LoadingState label="Memuat Surat Jalan" /></div>
+  if (!b) return <div><PageTitle title="Surat Jalan" /><LoadingState label="Memuat Surat Jalan" /></div>
   const name = courierLabel(b.courier_code)
   const open = b.status === "open"
   return (
@@ -378,13 +391,13 @@ export function ManifestPage() {
           </SectionCard>
         ) : null}
       </div>
-      {open && b.items.length ? <Handover batchId={b.id} slugs={b.items.map((i) => i.slug)} busy={scanning || unscanning !== null} onDone={load} /> : null}
+      {open && b.items.length ? <Handover batchId={b.id} courier={b.courier_code} slugs={b.items.map((i) => i.slug)} busy={scanning || unscanning !== null} onStale={load} onSaved={() => { clearScans(); load() }} /> : null}
     </div>
   )
 }
 
 /** `slugs`: the parcels on the sheet. What the courier signed covers only those, so a changed list asks for it again. */
-function Handover({ batchId, slugs, busy, onDone }: { batchId: string; slugs: string[]; busy: boolean; onDone: () => void }) {
+function Handover({ batchId, courier, slugs, busy, onStale, onSaved }: { batchId: string; courier: string; slugs: string[]; busy: boolean; onStale: () => void; onSaved: () => void }) {
   const invs = slugs.join(",")
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
@@ -470,7 +483,7 @@ function Handover({ batchId, slugs, busy, onDone }: { batchId: string; slugs: st
         }
       }
       await api(`/pickup/${batchId}/handover`, { body: { mode, slugs, driverName: name, driverPhone: phone, vehicleNo: plate, signatureId, photoId: mode === "handed_over" ? (photo?.id ?? null) : null } })
-      onDone()
+      onSaved()
     } catch (e) {
       if (e instanceof ApiError) {
         setFields(e.body.field_errors ?? {})
@@ -479,8 +492,8 @@ function Handover({ batchId, slugs, busy, onDone }: { batchId: string; slugs: st
         if (e.body.code === "BATCH_CHANGED") {
           clear()
           setPhoto(null)
-          onDone()
         }
+        if (e.body.code === "BATCH_CHANGED" || e.body.code === "BATCH_CLOSED") onStale()
       } else setMsg("Gagal menyimpan serah terima.")
     } finally {
       setPending(null)
@@ -516,10 +529,10 @@ function Handover({ batchId, slugs, busy, onDone }: { batchId: string; slugs: st
       </div>
       {askAgain ? <p role="alert" className="border-l-4 border-warn py-1 pl-3 text-base md:text-sm font-medium">Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang.</p> : null}
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-      <p className="text-base md:text-sm text-muted-foreground">Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.</p>
+      {hasAgent(courier) ? <p className="text-base md:text-sm text-muted-foreground">Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button size="lg" disabled={!!pending || uploading || busy || asking} onClick={() => submit("handed_over")}>{pending === "handed_over" ? "Menyimpan…" : "Serahkan ke Kurir"}</Button>
-        {asking ? null : <Button ref={agent} variant="outline" disabled={!!pending || uploading || busy} onClick={() => setAsking(true)}>Diantar Sendiri ke Agen</Button>}
+        {asking || !hasAgent(courier) ? null : <Button ref={agent} variant="outline" disabled={!!pending || uploading || busy} onClick={() => setAsking(true)}>Diantar Sendiri ke Agen</Button>}
       </div>
       {asking ? (
         <div role="group" aria-label="Diantar sendiri ke agen" className="flex flex-col gap-2 border-t pt-3">

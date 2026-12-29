@@ -163,6 +163,18 @@ test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halam
   await expect(page.getByRole("alert").filter({ hasText: "Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang." })).toBeVisible()
   await expect(page.getByText("Foto: sj.webp")).toHaveCount(0)
   await expect(page.getByLabel("Nama kurir")).toHaveValue("Budi Kurir")
+  // What the last scans said was about the list before it.
+  await expect(page.getByText("Masuk Surat Jalan: SPX0000002")).toHaveCount(0)
+  await expect(page.getByText("Paket ini tidak terdaftar di gerai ini. (SALAH1)")).toHaveCount(0)
+
+  // Handed over on another device, or here with the answer lost: pressing again shows the closed sheet with its courier.
+  await page.route("**/api/app/pickup/b-spx/handover", (r) => r.fulfill(refused("BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")))
+  await page.route("**/api/app/pickup/b-spx", (r) => r.fulfill({ json: { ok: true, data: { batch: { ...batch, status: "handed_over", driver_name: "Budi Kurir", handed_over_at: slot } } } }))
+  const hand = page.getByRole("button", { name: "Serahkan ke Kurir" })
+  await hand.click()
+  await expect(page.getByText(/^Diserahkan ke kurir · 2 paket · Kurir: Budi Kurir/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Cetak Surat Jalan" })).toBeVisible()
+  await expect(hand).toHaveCount(0)
 })
 
 // TASK-1235: the connection drops while the courier waits. The queue stays, with its age, until it can be read again.
@@ -184,4 +196,50 @@ test("Pickup: gagal memperbarui tidak menghapus antrean", async ({ page }) => {
   await notice.getByRole("button", { name: "Coba lagi" }).click()
   await expect(notice).toHaveCount(0)
   await expect(start).toBeVisible()
+})
+
+// TASK-1235: each sheet keeps its own scans; one closed on another device shows as closed, with the refused parcel still
+// named; Anteraja has no agent.
+test("Pickup: pindah Surat Jalan saat memindai, ditutup di perangkat lain, Anteraja tanpa agen", async ({ page }) => {
+  await stubWorkspace(page, "cashier")
+  const sheet = (id: string, courier_code: string, slugs: string[], over: Record<string, unknown> = {}) => ({ id, courier_code, status: "open", scanned_count: slugs.length, driver_name: null, handed_over_at: null, items: slugs.map((slug) => ({ slug, awb: `RESI-${slug}`, recipient: null, weight_gram: 1000, unpaid_warning: 0 })), missing: [], ...over })
+  await page.route("**/api/app/pickup/b-ant", (r) => r.fulfill({ json: { ok: true, data: { batch: sheet("b-ant", "anteraja", ["aaaaaa2"]) } } }))
+  let jt = sheet("b-jt", "JT", ["aaaaaa3"])
+  await page.route("**/api/app/pickup/b-jt", (r) => r.fulfill({ json: { ok: true, data: { batch: jt } } }))
+  let answer = () => {}
+  const held = new Promise<void>((done) => { answer = done })
+  await page.route("**/api/app/pickup/b-ant/scan", async (r) => {
+    await held
+    await r.fulfill({ json: { ok: true, data: { scan: { result: "added", slug: "aaaaaa4", awb: "RESI-aaaaaa4", warning: null }, batch: sheet("b-ant", "anteraja", ["aaaaaa2", "aaaaaa4"]) } } })
+  })
+  await page.route("**/api/app/pickup/b-jt/scan", (r) => {
+    jt = sheet("b-jt", "JT", ["aaaaaa3"], { status: "handed_over", driver_name: "Budi", handed_over_at: Date.UTC(2026, 11, 29, 7) })
+    return r.fulfill(refused("BATCH_CLOSED", "Surat Jalan ini sudah ditutup."))
+  })
+  await page.goto(`${APP}/kiriman/pickup/b-ant`)
+  await expect(page.getByRole("heading", { name: "Surat Jalan Anteraja" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Serahkan ke Kurir" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Diantar Sendiri ke Agen" })).toHaveCount(0)
+  await expect(page.getByText(/^Diantar sendiri\?/)).toHaveCount(0)
+
+  // Another sheet is opened while a scan is still being answered: the next code belongs to the sheet on screen.
+  const box = page.getByLabel("Pindai barcode resi atau QR INV")
+  const scan = async (code: string) => {
+    await box.fill(code)
+    await box.press("Enter")
+  }
+  await scan("RESI-aaaaaa4")
+  await expect(page.getByRole("button", { name: "Memindai…" })).toBeVisible()
+  await page.evaluate(() => window.history.pushState(null, "", "/kiriman/pickup/b-jt"))
+  await expect(page.getByRole("heading", { name: "Surat Jalan J&T" })).toBeVisible()
+  await scan("RESI-aaaaaa5")
+  await expect(page.getByText(/^Diserahkan ke kurir · 1 paket · Kurir: Budi/)).toBeVisible()
+  await expect(page.getByRole("alert")).toHaveText("Surat Jalan ini sudah ditutup. (RESI-aaaaaa5)")
+  await expect(page.getByRole("link", { name: "Cetak Surat Jalan" })).toBeVisible()
+  await expect(box).toHaveCount(0)
+  const late = page.waitForResponse("**/api/app/pickup/b-ant/scan")
+  answer()
+  await late
+  await expect(page.getByRole("heading", { name: "Surat Jalan J&T" })).toBeVisible()
+  await expect(page.getByText(/RESI-aaaaaa4/)).toHaveCount(0)
 })
