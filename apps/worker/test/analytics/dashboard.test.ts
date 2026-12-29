@@ -57,6 +57,21 @@ describe("dashboard", () => {
     expect(afterDisc.data.actions.variance).toBe(1)
   })
 
+  it("an owner tab from before the release is told to reload; the Kasir home, the new client and a tool are answered", async () => {
+    const t = await checkoutGerai("tablama")
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.tablama@contoh.test")
+    const get = (path: string, cookie: string, headers: Record<string, string>) => exports.default.fetch(`${APP}/api/app${path}`, { headers: { cookie, ...headers } })
+    const browser = { "sec-fetch-site": "same-origin" }
+    for (const path of ["/dashboard", "/finance"]) {
+      const old = await get(path, t.cookie, browser)
+      expect(old.status, path).toBe(409)
+      expect(await old.json()).toMatchObject({ error: { code: "CLIENT_OUTDATED", message: "Aplikasi baru saja diperbarui. Muat ulang halaman ini." } })
+      expect((await get(path, t.cookie, { ...browser, "x-gx-client": "2" })).status, path).toBe(200)
+      expect((await get(path, t.cookie, {})).status, path).toBe(200)
+    }
+    expect((await get("/dashboard", kasir.cookie, browser)).status).toBe(200)
+  })
+
   it("Perlu tindakan: stuck split by age equals the Kendala list it opens; replied tickets and open claims are counted", async () => {
     const t = await checkoutGerai("dasborumur")
     const a = await readyInv(t)

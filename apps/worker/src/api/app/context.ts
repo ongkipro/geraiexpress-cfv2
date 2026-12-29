@@ -116,6 +116,16 @@ export const idemKey = (c: AppCtx) => {
   return k
 }
 
+/**
+ * An owner tab opened before the release of DEC-354 formats unknown (`null`) figures as numbers, crashes and blames the
+ * connection. It sends no `x-gx-client` (web-app `lib/api.ts`), so it gets a sentence that it shows as it is. Only
+ * browsers send `Sec-Fetch-Site`; an older Safari does not and keeps the crash until it is reloaded.
+ * lazy: presence only; compare the number when a later release changes these answers again.
+ */
+export function refuseOldTab(c: AppCtx): void {
+  if (c.req.header("sec-fetch-site") && !c.req.header("x-gx-client") && c.get("membership")!.role !== "cashier") throw new AppError(409, "CLIENT_OUTDATED", "Aplikasi baru saja diperbarui. Muat ulang halaman ini.")
+}
+
 export const actorOf = (c: AppCtx) => ({ userId: c.get("session").user.id, role: c.get("membership")!.role })
 
 export const batchParam = (c: AppCtx) => {

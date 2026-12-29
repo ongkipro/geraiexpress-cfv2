@@ -4,7 +4,7 @@ import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../../do/gerai-va
 import { namedAccess, namedActivity, type ActivityMember } from "../../do/gerai-vault/finance/activity"
 import { resolvePreset } from "@gx/domain/period"
 import { vaultFor } from "../../do/gerai-vault/stub"
-import { type AppCtx, type Route, now, body, vaultErr, askedPeriod } from "./context"
+import { type AppCtx, type Route, now, body, refuseOldTab, vaultErr, askedPeriod } from "./context"
 
 export function mountFinance(r: Route): void {
   // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object. The period
@@ -21,6 +21,7 @@ export function mountFinance(r: Route): void {
     return jenis
   }
   r("GET", "/finance", "app_owner", "role", async (c) => {
+    refuseOldTab(c)
     const m = c.get("membership")!
     const t = now()
     const r = await vaultFor(c.env, m.tenantId).financeView(m.tenantId, t, financePeriod(c, t))
