@@ -159,7 +159,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   const queue = (
     <section aria-label="Daftar tiket" className={cn("flex min-w-0 flex-col gap-3", layout === "desktop" && "min-h-0 rounded-xl border border-slate-200 bg-card p-3")}>
       <Tabs value={tab} onValueChange={(v) => go({ tab: v as TicketTab, page: undefined })}>
-        <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start lg:flex-wrap lg:group-data-horizontal/tabs:h-auto">
+        <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:scroll-fade-x max-md:flex-nowrap max-md:justify-start lg:flex-wrap lg:group-data-horizontal/tabs:h-auto">
           {TABS.map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:h-auto lg:min-h-7 lg:flex-none lg:gap-1 lg:px-1.5 lg:text-xs xl:text-sm">
               {t.label}
@@ -219,21 +219,24 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       </div>
     )
   }
+  const emptyAll = !selected && data?.counts.semua === 0
   return (
     <>
       {header}
       {callouts}
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(min(400px,calc(100%-22rem)),42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)] gap-4">
+      <div className={cn("grid min-h-0 flex-1 gap-4", emptyAll ? "grid-cols-1" : "lg:grid-cols-[minmax(min(400px,calc(100%-22rem)),42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)]")}>
         {queue}
-        <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
-          {selected ? (
-            <Conversation key={selected} id={selected} variant="pane" owner={owner} />
-          ) : data?.counts.semua ? (
-            <div className="flex flex-1 items-center justify-center p-6">
-              <EmptyState icon={MessageSquareIcon} title="Pilih tiket" body="Pilih salah satu tiket di daftar untuk membaca percakapan dan membalas." />
-            </div>
-          ) : null}
-        </section>
+        {emptyAll ? null : (
+          <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
+            {selected ? (
+              <Conversation key={selected} id={selected} variant="pane" owner={owner} />
+            ) : data?.counts.semua ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <EmptyState icon={MessageSquareIcon} title="Pilih tiket" body="Pilih salah satu tiket di daftar untuk membaca percakapan dan membalas." />
+              </div>
+            ) : null}
+          </section>
+        )}
       </div>
     </>
   )
