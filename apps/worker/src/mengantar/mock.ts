@@ -413,7 +413,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       customerName: String(o.customerName ?? ""),
       DESTINATION_CODE: "BDO-CBL02",
       WEIGHT: String(o.weight),
-      COD_FEE: o.COD === undefined ? "0" : String(Math.ceil((Number(o.COD) * 0.028) / 1000) * 1000),
+      COD_FEE: o.COD === undefined ? "0" : String(Number(o.COD) * 0.0333),
       courier,
       cost,
       history: paid ? [mockScan(courier, "PENDING PICKUP", jakartaNow())] : [],
@@ -556,8 +556,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
   }
   const publicEstimate = p === "/api/order/allEstimatePublic"
   if (publicEstimate || /^\/api\/public\/[^/]+\/order\/estimate$/.test(p)) {
-    // Deterministic offline tariffs: price grows with weight; codFee = 2.8 % of COD_AMOUNT rounded up to Rp1.000
-    // (a step function, so fee-inclusive modes reach a fixed point in two or three passes, as on Mengantar);
+    // Deterministic offline tariffs: price grows with weight; codFee = 3.33 % of COD_AMOUNT cut to whole
+    // rupiah, as recorded from Mengantar (TASK-604; the order carries the uncut float);
     // `mockCodFeeUnstable` makes every call return a different fee.
     if (!publicEstimate && mockFaults.estimateGate) {
       const gate = mockFaults.estimateGate
@@ -581,7 +581,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       if (only !== "all" && !(forCourier[only] ?? [only, `${only}Cargo`]).includes(k)) continue
       if (k === "JTEco" && (dg || mockUnsupported.has("JTEco"))) continue
       const bps = (publicEstimate ? mockPublicBps.get(k) : undefined) ?? mockDiscountBps.get(k) ?? 2000
-      const fee = codAmount === null ? 0 : mockCodFeeUnstable.on ? ++mockCodFeeUnstable.n * 37 : Math.ceil((codAmount * 0.028) / 1000) * 1000
+      const fee = codAmount === null ? 0 : mockCodFeeUnstable.on ? ++mockCodFeeUnstable.n * 37 : Math.floor(codAmount * 0.0333)
       if (k.endsWith("Cargo")) {
         const cargoPrice = 60000 + Math.max(0, weight - 5) * 6000
         const cargoDiscount = Math.floor((cargoPrice * bps) / 10000)

@@ -182,8 +182,8 @@ describe("finance sync", () => {
     await t.vault.financeSync(t.tenantId, "manual")
     const after = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { cash_profit_idr: number; cashProfitPending: number } } } }).data.data.kpi
     const due = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ d: number }>("SELECT counter_due_idr AS d FROM shipments WHERE slug = ?", non.slug).one().d)
-    // Non-COD: due − 10.000 debit; COD: 140.000 credit − 145.000 payable + 3.000 packing.
-    expect(after).toMatchObject({ cashProfitPending: 0, cash_profit_idr: due - 10000 + (140000 - 145000 + 3000) })
+    // Non-COD: due − 10.000 debit; COD: 140.000 credit − 144.589 payable + 3.000 packing.
+    expect(after).toMatchObject({ cashProfitPending: 0, cash_profit_idr: due - 10000 + (140000 - 144589 + 3000) })
   })
 
   it("bounded: at most 5 pages per run; stops at the first fully-known final page", async () => {

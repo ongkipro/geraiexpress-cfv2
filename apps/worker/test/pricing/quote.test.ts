@@ -39,26 +39,26 @@ const quote = async (cookie: string, b: Record<string, unknown>) => {
 }
 const card = (cards: Card[], code: string) => cards.find((c) => c.serviceCode === code)!
 
-describe("five collection modes (mock: JT publish 12.500, 20 % discount → N 10.000; codFee = 2,8 % of COD_AMOUNT up to Rp1.000)", () => {
+describe("five collection modes (mock: JT publish 12.500, 20 % discount → N 10.000; codFee = 3,33 % of COD_AMOUNT)", () => {
   it("none, buyer_bears_fee, sender_bears_fee, cod_all_in, dfod — exact flows from the final estimate", async () => {
     const t = await geraiWithOutlet("kuotasatu")
     const none = card((await quote(t.cookie, { mode: "none", packingIdr: 3000 })).body.data.cards, "JT")
     expect(none).toMatchObject({ publishShippingIdr: 12500, providerNetShippingIdr: 10000, codFeeIdr: 0, counterDueIdr: 15500, codCollectionTotalIdr: 0, estimatedProfitIdr: 5500 })
-    // buyer_bears_fee (fee-inclusive): B = G + P = 162.500 → F0 = 5.000 → F1(B + F0) = 5.000 → C = 167.500.
+    // buyer_bears_fee (fee-inclusive): B = G + P = 162.500 → F0 = 5.411 → F = 5.597 at C = 168.097.
     const buyer = card((await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 150000 })).body.data.cards, "JT")
-    expect(buyer).toMatchObject({ available: true, codFeeIdr: 5000, codCollectionTotalIdr: 167500, senderCodPayableIdr: 150000, counterDueIdr: 0, estimatedProfitIdr: 2500 })
-    // sender_bears_fee (fixed): C = G + P = 162.500, F = 5.000 (one estimate), payable G − F.
+    expect(buyer).toMatchObject({ available: true, codFeeIdr: 5597, codCollectionTotalIdr: 168097, senderCodPayableIdr: 150000, counterDueIdr: 0, estimatedProfitIdr: 2500 })
+    // sender_bears_fee (fixed): C = G + P = 162.500, F = 5.411 (one estimate), payable G − F.
     const sender = card((await quote(t.cookie, { mode: "sender_bears_fee", codGoodsIdr: 150000 })).body.data.cards, "JT")
-    expect(sender).toMatchObject({ available: true, codFeeIdr: 5000, codCollectionTotalIdr: 162500, senderCodPayableIdr: 145000, counterDueIdr: 0, providerNetShippingIdr: 10000, estimatedProfitIdr: 2500 })
-    // cod_all_in (fixed): C = G = 150.000, F = 5.000, payable G − P − F = 132.500.
+    expect(sender).toMatchObject({ available: true, codFeeIdr: 5411, codCollectionTotalIdr: 162500, senderCodPayableIdr: 144589, counterDueIdr: 0, providerNetShippingIdr: 10000, estimatedProfitIdr: 2500 })
+    // cod_all_in (fixed): C = G = 150.000, F = 4.995, payable G − P − F = 132.505.
     const allIn = card((await quote(t.cookie, { mode: "cod_all_in", codGoodsIdr: 150000 })).body.data.cards, "JT")
-    expect(allIn).toMatchObject({ available: true, codFeeIdr: 5000, codCollectionTotalIdr: 150000, senderCodPayableIdr: 132500 })
-    // Guard: G = 13.000 < P + F + 1.000 = 12.500 + 1.000 + 1.000 → refused, never a negative payable.
+    expect(allIn).toMatchObject({ available: true, codFeeIdr: 4995, codCollectionTotalIdr: 150000, senderCodPayableIdr: 132505 })
+    // Guard: G = 13.000 < P + F + 1.000 = 12.500 + 432 + 1.000 → refused, never a negative payable.
     const tooLow = card((await quote(t.cookie, { mode: "cod_all_in", codGoodsIdr: 13000 })).body.data.cards, "JT")
     expect(tooLow).toMatchObject({ available: false, unavailableReason: "COD all-in tidak cukup menutup ongkir dan biaya COD." })
-    // dfod (fee-inclusive): B = P = 12.500 → F = 1.000 → C = 13.500, nothing to the sender, nothing at the counter.
+    // dfod (fee-inclusive): B = P = 12.500 → F = 430 → C = 12.930, nothing to the sender, nothing at the counter.
     const dfod = card((await quote(t.cookie, { mode: "dfod" })).body.data.cards, "JT")
-    expect(dfod).toMatchObject({ available: true, codFeeIdr: 1000, codCollectionTotalIdr: 13500, senderCodPayableIdr: 0, counterDueIdr: 0 })
+    expect(dfod).toMatchObject({ available: true, codFeeIdr: 430, codCollectionTotalIdr: 12930, senderCodPayableIdr: 0, counterDueIdr: 0 })
   })
 
   it("fee-inclusive mode that converges: C = B + F with F from the final estimate (engine unit, fixed rows)", () => {
@@ -250,7 +250,7 @@ describe("quick check, freeze, rate limit, observations, projection", () => {
     expect(slug).toMatch(/^[0-9a-z]{7}$/)
     expect([await slugs(), await snaps()]).toEqual([1, 1])
     const snap = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<Record<string, number | string>>("SELECT * FROM quote_snapshots").one())
-    expect(snap).toMatchObject({ shipment_slug: slug, cod_fee_mode: "sender_bears_fee", cod_fee_idr: 5000, cod_collection_total_idr: 162500, provider_net_shipping_idr: 10000, publish_shipping_idr: 12500, provider_weight_kg_text: "1" })
+    expect(snap).toMatchObject({ shipment_slug: slug, cod_fee_mode: "sender_bears_fee", cod_fee_idr: 5411, cod_collection_total_idr: 162500, provider_net_shipping_idr: 10000, publish_shipping_idr: 12500, provider_weight_kg_text: "1" })
   })
 
   it("observed_bps recorded per service class (regular discount, cargo cargoDiscount/cargoPrice) on every quote", async () => {

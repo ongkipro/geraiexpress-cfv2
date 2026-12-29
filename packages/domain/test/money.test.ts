@@ -178,19 +178,32 @@ describe("COD fee quote passes (spec 02 §3.3)", () => {
     const r = await resolveCodFee("sender_bears_fee", { P: 12_000, I: null, G: 150_000 }, async () => 5_490)
     expect(r).toEqual({ F: 5_490, C: 162_000, estimates: 1 })
   })
-  it("fee-inclusive: accepts when F1 = F0", async () => {
+  it("fee-inclusive: a fee that does not follow the amount is confirmed by an equal estimate", async () => {
     const r = await resolveCodFee("buyer_bears_fee", { P: 12_000, I: null, G: 150_000 }, async () => 5_560)
-    expect(r).toEqual({ F: 5_560, C: 167_560, estimates: 2 })
+    expect(r).toEqual({ F: 5_560, C: 167_560, estimates: 3 })
   })
-  it("fee-inclusive: re-estimates once more then fixes", async () => {
-    // 3 % fee, rounded: 162000 → 4860; 166860 → 5006; 167006 → 5010? use step fn to converge on the 3rd.
-    const fee = (c: number) => (c < 166_000 ? 4_860 : 5_006)
-    const r = await resolveCodFee("buyer_bears_fee", { P: 12_000, I: null, G: 150_000 }, async (c) => fee(c))
-    expect(r).toEqual({ F: 5_006, C: 167_006, estimates: 3 })
+  it("fee-inclusive: a step in the fee is followed to its fixed point", async () => {
+    const r = await resolveCodFee("buyer_bears_fee", { P: 12_000, I: null, G: 150_000 }, async (c) => (c < 166_000 ? 4_860 : 5_006))
+    expect(r).toMatchObject({ F: 5_006, C: 167_006 })
   })
-  it("fails with COD_FEE_UNSTABLE when still changing after 3 estimates", async () => {
+  // Mengantar's fee as recorded on live orders (TASK-604): 3 % plus 11 % VAT = 3.33 % of the collection.
+  it("solves Mengantar's 3.33 % fee for every amount, and the fee belongs to exactly the amount collected", async () => {
+    const fee = (c: number) => Math.floor(c * 0.0333)
+    expect(await resolveCodFee("buyer_bears_fee", { P: 12_000, I: null, G: 150_000 }, async (c) => fee(c))).toMatchObject({ F: 5_580, C: 167_580 })
+    let most = 0
+    for (const round of [Math.floor, Math.round, Math.ceil])
+      for (let G = 1_000; G <= 10_000_000; G = Math.ceil(G * 1.01) + 7) {
+        const r = await resolveCodFee("buyer_bears_fee", { P: 12_000, I: null, G }, async (c) => round(c * 0.0333))
+        expect(r.F).toBe(round(r.C * 0.0333))
+        expect(r.C).toBe(G + 12_000 + r.F)
+        most = Math.max(most, r.estimates)
+      }
+    expect(most).toBeLessThanOrEqual(4)
+  })
+  it("fails with COD_FEE_UNSTABLE when every estimate differs", async () => {
     let n = 0
     await expect(resolveCodFee("dfod", { P: 12_000, I: null, G: 0 }, async () => 500 + n++)).rejects.toMatchObject({ code: "COD_FEE_UNSTABLE" })
+    expect(n).toBe(6)
   })
   it("quote_drift when order COD_FEE differs by ≥ Rp1; unreadable text is drift", () => {
     expect(isQuoteDrift(5_560, "5560")).toBe(false)
