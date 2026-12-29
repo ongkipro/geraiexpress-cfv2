@@ -14,7 +14,7 @@ function code128Data(text: string): number[] {
   const out: number[] = []
   let c = false
   for (const v of code128Values(text).slice(0, -2)) {
-    const toC = v === 105 || (!c && v === 99)
+    const toC: boolean = v === 105 || (!c && v === 99)
     if (toC || v === 104 || (c && v === 100)) {
       c = toC
       out.push(0x7b, c ? 0x43 : 0x42) // {C or {B
