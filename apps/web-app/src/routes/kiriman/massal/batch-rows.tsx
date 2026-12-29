@@ -43,7 +43,7 @@ export function ReadyList({ batch, rows, owner, editing, onEdit, onChange }: { b
       {rows.map((r) => (
         <li key={r.row_no} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm ${open === r.row_no ? "bg-brand-tint/35" : ""}`}>
           <span><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name}</span> · {r.area_label}</span>
-          <span className="tabular-nums lg:ml-auto">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)}` : ""} · <span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
+          <span className="tabular-nums lg:ml-auto">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)} · bayar di loket ` : " · "}<span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
           <div className="flex flex-wrap gap-2 max-lg:basis-full">
             <Button variant="outline" size="sm" className="max-md:min-h-11" aria-expanded={open === r.row_no} disabled={open !== null && open !== r.row_no} onClick={() => onEdit(open === r.row_no ? null : r.row_no)}>{open === r.row_no ? "Batal ubah" : "Ubah"}<span className="sr-only"> baris {r.row_no}</span></Button>
             <ConfirmButton variant="ghost" size="sm" className="text-muted-foreground hover:text-danger max-md:min-h-11" disabled={removing !== null} confirmLabel={`Ya, hapus baris ${r.row_no}`} onConfirm={() => void remove(r.row_no)}>{removing === r.row_no ? "Menghapus…" : "Hapus"}<span className="sr-only"> baris {r.row_no}</span></ConfirmButton>
@@ -148,7 +148,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
       {msg ? <FormAlert>{msg}</FormAlert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={pending} onClick={() => save(false)}>{pending ? "Memeriksa…" : "Simpan & Periksa"}</Button>
-        {inline ? null : <Button variant="ghost" disabled={pending} onClick={() => save(true)}>Hapus baris</Button>}
+        {inline ? null : <ConfirmButton variant="ghost" disabled={pending} confirmLabel={`Ya, hapus baris ${r.row_no}`} onConfirm={() => void save(true)}>Hapus baris</ConfirmButton>}
       </div>
     </Box>
   )
