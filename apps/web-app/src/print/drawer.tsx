@@ -161,7 +161,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
   }, [rollKey, slug])
 
   const reprint = printCount > 0
-  const time = firstPrintedAt ? new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(firstPrintedAt) : ""
+  const time = firstPrintedAt ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(firstPrintedAt) : ""
 
   async function go(mode: "auto" | "pdf" | "download") {
     if (pending) return

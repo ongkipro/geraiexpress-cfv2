@@ -1,0 +1,36 @@
+import type { ShipmentEvent } from "./types"
+
+const FINAL = ["delivered", "undelivery_hold", "lost", "rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender"]
+
+/**
+ * When each step (`Dibuat & Resi`, `Pickup Kurir`, `Dalam Perjalanan`, the last one) was reached. A finished step shows
+ * when it ended, the current one (`cur`) when it began; null = the history does not say. Events are newest first.
+ */
+export function stepTimes(events: ShipmentEvent[], createdAt: number | null, cur: number): Array<number | null> {
+  const first = (keys: string[]) => {
+    const hit = events.filter((e) => e.mapped_status && keys.includes(e.mapped_status)).at(-1)
+    return hit ? Number(hit.event_at) : null
+  }
+  const moving = first(["in_transit"])
+  const final = first(FINAL)
+  // The gerai's own handover has no mapped status; one that was taken back does not count.
+  const desk = events.find((e) => e.raw_category === "handed_to_courier" || e.raw_category === "handover_undone")
+  const handed = desk?.raw_category === "handed_to_courier" ? Number(desk.event_at) : null
+  const pickedUp = moving !== null && handed !== null ? Math.min(moving, handed) : (moving ?? handed)
+  return [createdAt, cur > 1 ? pickedUp : first(["ready_for_pickup"]), cur > 2 ? final : moving, final]
+}
+
+export interface FinalStep { label: string; note: string; state: string; tone: "danger" | "neutral" | null }
+/** The last step by the shown status; `tone: null` = an ordinary step (delivered, or not there yet). */
+export function finalStep(status: string, returnElsewhere = false): FinalStep {
+  const retur = (note: string, over: Partial<FinalStep> = {}): FinalStep => ({ label: "Retur", state: "Retur", tone: "danger", note: returnElsewhere ? "Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai." : note, ...over })
+  switch (status) {
+    case "rts_in_transit": return retur("Paket sedang kembali ke gerai.")
+    case "provider_returned": return retur("Terima paket di Meja Retur.")
+    case "rts_at_gerai": return retur("Paket di gerai, menunggu diambil pengirim.")
+    case "rts_returned_to_sender": return retur("Paket sudah diambil pengirim.", { state: "Selesai", tone: "neutral" })
+    case "lost": return { label: "Hilang", state: "Perlu ditangani", tone: "danger", note: "Kurir melaporkan paket hilang. Ajukan klaim di Kendala & Klaim." }
+    case "undelivery_hold": return { label: "Kendala Antar", state: "Perlu ditangani", tone: "danger", note: "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." }
+    default: return { label: "Terkirim", state: "", tone: null, note: "Paket diterima di alamat penerima." }
+  }
+}

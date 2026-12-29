@@ -58,7 +58,7 @@ export function CancelSection({ s, owner, receipts, pending, act, leftDesk = fal
             <Field>
               <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
               <Input id="alasan-batal" autoFocus={asked} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
-              <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
+              <FieldDescription>Minimal 3 karakter.</FieldDescription>
             </Field>
           ) : null}
           <div className="flex flex-wrap gap-2">

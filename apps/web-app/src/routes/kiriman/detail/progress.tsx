@@ -4,34 +4,23 @@ import { useState } from "react"
 import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
 import { eventLabel } from "../../../lib/status"
+import { finalStep, stepTimes } from "./steps"
 import { Fact } from "./summary"
 import { type ShipmentEvent, fmtWib } from "./types"
 
 export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere }: { returnElsewhere?: boolean; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
-  const isRts = status.startsWith("rts_") || status === "provider_returned"
-  const isHold = status === "undelivery_hold" || status === "lost"
+  const last = finalStep(status, returnElsewhere)
   const steps = [
     { key: "created", label: "Dibuat & Resi", icon: PackageIcon, note: "INV dibuat di gerai dan resi diterbitkan lewat Mengantar." },
     { key: "pickup", label: "Pickup Kurir", icon: TruckIcon, note: `Paket menunggu dijemput atau diserahkan ke kurir${courier ? ` ${courier}` : ""}.`, doneNote: `Paket sudah diterima kurir${courier ? ` ${courier}` : ""}.` },
     { key: "transit", label: "Dalam Perjalanan", icon: ClockIcon, note: "Paket bergerak di jaringan kurir menuju alamat penerima.", doneNote: "Paket sudah melewati jaringan kurir." },
-    {
-      key: "final",
-      label: isRts ? "Retur" : isHold ? "Kendala Antar" : "Terkirim",
-      icon: isRts ? RotateCcwIcon : isHold ? AlertTriangleIcon : CheckCircle2Icon,
-      note: isRts ? returnElsewhere ? "Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai." : "Paket dikembalikan; terima di Meja Retur lalu serahkan ke pengirim." : isHold ? "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." : "Paket diterima di alamat penerima.",
-    },
+    { key: "final", label: last.label, icon: last.label === "Retur" ? RotateCcwIcon : last.tone ? AlertTriangleIcon : CheckCircle2Icon, note: last.note },
   ]
-  // When each step was reached: the earliest history event of that step's statuses (events arrive newest first).
-  const STEP_STATUS: string[][] = [[], ["ready_for_pickup", "handed_to_courier"], ["in_transit"], ["delivered", "undelivery_hold", "lost", "rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender"]]
-  const at = STEP_STATUS.map((keys, i) => {
-    if (i === 0) return createdAt ?? null
-    const hit = events.filter((e) => e.mapped_status && keys.includes(e.mapped_status)).at(-1)
-    return hit ? Number(hit.event_at) : null
-  })
   // The current step (0-based; 4 = all done). An issued resi finishes "Dibuat & Resi", so waiting for the courier is
   // the Pickup step; once the courier has the parcel it is on its way.
-  const cur = dispatchState !== "issued" ? 0 : status === "delivered" ? 4 : isRts || isHold ? 3 : status === "handed_to_courier" || status === "in_transit" ? 2 : 1
+  const cur = dispatchState !== "issued" ? 0 : status === "delivered" ? 4 : last.tone ? 3 : status === "handed_to_courier" || status === "in_transit" ? 2 : 1
+  const at = stepTimes(events, createdAt ?? null, cur)
   if (isCancelled) {
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-muted-foreground">
@@ -40,17 +29,18 @@ export function ShipmentProgress({ dispatchState, status, events = [], createdAt
     )
   }
   const view = steps.map((st, idx) => {
-    const danger = idx === 3 && (isRts || isHold)
-    const active = idx === cur && !danger
+    const special = idx === 3 ? last.tone : null
+    const danger = special === "danger"
+    const active = idx === cur && !special
     const done = idx < cur
-    const tone: "danger" | "safe" | "primary" | "idle" = danger ? "danger" : done ? "safe" : active ? "primary" : "idle"
-    const state = danger ? (isRts ? "Retur" : "Perlu ditangani") : done ? "Selesai" : active ? "Sedang berlangsung" : "Belum"
+    const tone: "danger" | "neutral" | "safe" | "primary" | "idle" = special ?? (done ? "safe" : active ? "primary" : "idle")
+    const state = special ? last.state : done ? "Selesai" : active ? "Sedang berlangsung" : "Belum"
     const when = at[idx] && tone !== "idle" ? `${fmtWib(at[idx]!)} WIB` : null
-    return { ...st, note: done && "doneNote" in st && st.doneNote ? st.doneNote : st.note, active, done, danger, tone, state, when }
+    return { ...st, note: done && "doneNote" in st && st.doneNote ? st.doneNote : st.note, active, done, danger, special, tone, state, when }
   })
-  const DISC = { danger: "bg-danger text-white", safe: "bg-safe text-white", primary: "bg-primary text-white shadow-[0_0_0_4px] shadow-primary/15", idle: "bg-slate-100 text-slate-400" }
-  const STATE = { danger: "text-danger", safe: "text-safe", primary: "text-primary", idle: "text-muted-foreground" }
-  const current = view.find((v) => v.active || v.danger) ?? view.findLast((v) => v.done)
+  const DISC = { danger: "bg-danger text-white", neutral: "bg-slate-500 text-white", safe: "bg-safe text-white", primary: "bg-primary text-white shadow-[0_0_0_4px] shadow-primary/15", idle: "bg-slate-100 text-slate-400" }
+  const STATE = { danger: "text-danger", neutral: "text-slate-700", safe: "text-safe", primary: "text-primary", idle: "text-muted-foreground" }
+  const current = view.find((v) => v.active || v.special) ?? view.findLast((v) => v.done)
   const Disc = ({ v, size }: { v: (typeof view)[number]; size: string }) => {
     const Icon = v.done ? CheckIcon : v.icon
     return (
