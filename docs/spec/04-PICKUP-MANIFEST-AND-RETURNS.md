@@ -88,9 +88,9 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      closes the INV too. An appeal brings it back. An
      expired claim stays, because Mengantar still accepts a late one, until the owner presses `Tutup, Tidak Diklaim`: the
      claim of that kind becomes `rejected` with the note `Tidak diklaim` and the audit row `claim.close` (`POST
-     /shipments/:slug/claim/close`). It is offered once every open kind is certainly late, or past the date of a window
-     the app never refuses (`Mungkin sudah lewat` for working days or a JNE return): such a row would otherwise stay in
-     the list and in the Beranda count for good. A courier without a published window has no date at all: there the
+     /shipments/:slug/claim/close`). It is offered once every open kind is certainly late, or, for a window the app
+     never refuses (`Mungkin sudah lewat` for working days or a JNE return), from midnight WIB after its last day: such a
+     row would otherwise stay in the list and in the Beranda count for good. A courier without a published window has no date at all: there the
      button comes 30 days after the last news. When Mengantar already refunded the claim, closing records it as `paid`, without the note `Tidak diklaim`. J&T `isi_kurang` waits for its 30 days, because until then the claim can
      still be on time. A `damaged` ticket sent later opens the claim again. An opened return (`terbuka`) offers
      `Isi Kurang` and `Rusak`, each with its own countdown; a damaged one (`penyok_rusak`) offers `rusak`. A claim that

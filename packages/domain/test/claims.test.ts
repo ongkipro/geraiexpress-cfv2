@@ -45,9 +45,9 @@ describe("claim deadlines (Mengantar help 8140017)", () => {
   })
   it("J&T contents show 14 or 7 days with the 30-day note, and refuse only after 30", () => {
     const back = limit("JT", "isi_kurang", { returnStartedAt: T - 3 * D, returnedAt: T })
-    // Under way: the same 30 days before the row may be closed, but no refusal.
+    // Under way: the same 30 days, all of the last one, before the row may be closed, but no refusal.
     const running = limit("JT", "isi_kurang", { returnStartedAt: T })
-    expect([8, 30].map((n) => countdown(running, T + n * D)).map((c) => [c.label, c.expired, c.closable])).toEqual([["Mungkin sudah lewat", false, false], ["Mungkin sudah lewat", false, true]])
+    expect([T + 8 * D, T + 30 * D, eod(T + 30 * D)].map((t) => countdown(running, t)).map((c) => [c.label, c.expired, c.closable])).toEqual([["Mungkin sudah lewat", false, false], ["Mungkin sudah lewat", false, false], ["Mungkin sudah lewat", false, true]])
     expect(limit("JT", "isi_kurang", { deliveredAt: T })).toMatchObject({ at: T + 14 * D, refuseAt: eod(T + 30 * D) })
     expect(back).toMatchObject({ at: T + 7 * D, refuseAt: eod(T + 30 * D) })
     expect(countdown(back, T)).toMatchObject({ label: "sisa 7 hari", note: "Isi kosong atau kurang di J&T: sampai 30 hari" })
@@ -121,6 +121,8 @@ describe("claim deadlines (Mengantar help 8140017)", () => {
     expect(limit("SiCepat", "rusak", { lastStatusAt: at("2026-12-06T10:00") }).at).toBe(at("2026-12-09T00:00"))
     expect(limit("SiCepat", "rusak", { lastStatusAt: at("2026-12-05T23:30") }).at).toBe(at("2026-12-08T23:30"))
     const late = limit("iDexpress", "rusak", { lastStatusAt: at("2026-12-04T15:00") })
+    // The last day counts until midnight WIB here too: the owner gives the claim up only after it.
+    expect(["2026-12-08T15:01", "2026-12-08T23:59", "2026-12-09T00:00"].map((t) => countdown(late, at(t)).closable)).toEqual([false, false, true])
     expect(countdown(late, at("2026-12-20T00:00"))).toEqual({ label: "Mungkin sudah lewat", tone: "warn", expired: false, closable: true, note: "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar." })
   })
   it("the return is finished at `RTS` only where a return in progress has its own category; JNE needs the exact text", () => {

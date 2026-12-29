@@ -71,7 +71,7 @@ export interface ClaimLimit {
   at: number | null
   /** From here the app refuses a new claim (the end of the last WIB day); null = it never does. */
   refuseAt: number | null
-  /** Where the app never refuses: from here the owner may give the claim up. Default `at`. */
+  /** Where the app never refuses: from here the owner may give the claim up. */
   closeAt?: number
   /** The parcel is on its way back and the window starts when it is returned. */
   waiting?: boolean
@@ -140,7 +140,7 @@ export function claimLimit(courier: string, kind: ClaimKind, a: Anchors): ClaimL
   if (start === null) return unknown
   const at = addHours(start, hours, w.off)
   const last = w.refuseHours ? addHours(start, w.refuseHours) : at
-  if (w.off || early) return { at, refuseAt: null, ...(last === at ? {} : { closeAt: last }), lateNote: early ? RETURN_NOTE : HOLIDAY_NOTE, ...note }
+  if (w.off || early) return { at, refuseAt: null, closeAt: endOfDay(last), lateNote: early ? RETURN_NOTE : HOLIDAY_NOTE, ...note }
   return { at, refuseAt: endOfDay(last), ...(last === at ? { lateNote: LAST_DAY_NOTE } : {}), ...note }
 }
 
@@ -160,8 +160,7 @@ export interface Countdown {
 export function countdown(l: ClaimLimit, now: number): Countdown {
   const note = l.note ?? null
   if (isRefused(l, now)) return { label: "Kedaluwarsa", tone: "danger", expired: true, closable: true, note }
-  const closeAt = l.closeAt ?? l.at
-  const open = { expired: false, closable: l.refuseAt === null && closeAt !== null && closeAt <= now, note }
+  const open = { expired: false, closable: l.refuseAt === null && l.closeAt !== undefined && l.closeAt <= now, note }
   if (l.at === null) return { label: l.waiting ? "Batas dihitung setelah paket berstatus kembali." : "Batas tidak diketahui", tone: "muted", ...open }
   const left = l.at - now
   if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", ...open, note: note ?? l.lateNote ?? null }
