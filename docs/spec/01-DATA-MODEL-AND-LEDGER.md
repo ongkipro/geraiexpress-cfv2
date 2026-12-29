@@ -205,6 +205,14 @@ provider reports it (custody wins, combine table below).
      is no hub scan: SiCepat files its booking scan `MANIFESTED` there, and a parcel that is still at the gerai must stay
      in the queue. Scans recorded before this rule move nothing.
 
+     **A webhook that was sent late.** A webhook counts from when it was sent, so one sent long after its scan hides the
+     status that came between. The poll then puts the projection back on the order's own status and time
+     (`correctLateWebhook`, the one step that is no maximum) when it proves the delay: both statuses are under way
+     (neither `ready_for_pickup` nor terminal), the shown one came by webhook more than 10 minutes before the read, and
+     every polled scan of that webhook's category is older than the order's own status. The history stays as it came and
+     the webhook is not marked `paused`. A courier whose history names no categories (most JNE scans, iDexpress) proves
+     nothing; its next event corrects the status.
+
      **A reported loss is not a status.** Mengantar's public Order Status Reference Sheet (read 2026-12-25) has no
      `LOST`: a loss is status text `PARCEL LOST` or `MISSING` under category `UNDELIVERED`, or category `MISSING` (Lion).
      These never map to the terminal `lost`, which stops polling and would keep a found parcel wrong; `LOST` keeps its
@@ -284,7 +292,8 @@ provider reports it (custody wins, combine table below).
      from manifest handover after restart; `PENDING PICKUP` / `PICKUP FAILED` with a newer `event_at` after `in_transit`
      → `in_transit` (DEC-261); a hub scan before and after every named status, as webhook and as poll (`in_transit` only
      over `ready_for_pickup`; `ON PROCESS` moves nothing; the webhook stays active); random permutation property test over
-     mixed observations, hub scans included; an undone handover against a courier scan in both orders, then a second handover.
+     mixed observations, hub scans included; a late webhook that the poll corrects once, and one it cannot prove late; an
+     undone handover against a courier scan in both orders, then a second handover.
 - `provider_unpaid_hold` models Mengantar's verified behavior where `POST /order` succeeds with `isPaid: false, cnote_no: null` when the seller balance is low on a **Non-COD** order, awaiting top-up + `POST /order/pay-unpaid` using the 24-hex `mengantar_batch_object_id`. Only `isPaid: false` on a Non-COD order is this state; a COD order is not charged at creation and is never held for balance (spec 09 §3). An order with `status: "error"` was refused by the courier: the INV becomes `failed`, keeps the Mengantar order id (reason in the journal only), cannot be issued or paid at the counter (alone or in a Paket Massal, whose total leaves it out; `Belum Dibayar` and its Beranda count leave it out too) and leaves through `Batalkan`. A COD order without an AWB, and any order with neither an AWB, `isPaid: false` nor `error`, stays `reconciliation_needed` and is read back.
 - **Cancel (`DELETE /order`):** `deletedCount` ≥ 1 is the proof. `deletedCount: 0` or a 4xx is a refusal: the INV keeps its state. Any other answer is read back: Mengantar does not list deleted orders, so an empty 200 after a delete that was not refused means deleted, while a failed read leaves `cancel_unknown`. An order still listed as `CANCELED` was canceled by the courier and is not refunded yet: it never finishes the cancel, and the next `Batalkan` sends `DELETE` again.
 - **Cancel refusals:** what refuses the cancel for good is said before the payment is mentioned: `DISPATCH_UNRESOLVED` (the issue is still running or unknown) and `CANNOT_CANCEL` (handed over, or moved by the courier) come before `CANCEL_TOO_EARLY` and `VOID_PAYMENT_FIRST`, so nobody voids the payment of a parcel that stays live. An Anteraja order is not deletable until 5 minutes after its create (Mengantar `delete-orders`), so within that time the app answers `CANCEL_TOO_EARLY` with the WIB time, before `VOID_PAYMENT_FIRST` and without a call; the clock is the recorded answer of the `create_order` journal, not `issued_at`. After any other refusal the order read back decides the copy: still in a deletable status means the courier did not take the cancel yet (try later, then `Buat Tiket`), else it may be past pickup. The journal keeps `NOT_DELETED`, followed by the courier's `errorMessages` redacted and bounded. A refused account (`KEY_REJECTED`, `ACCESS_BLOCKED`) deletes nothing and fails the read-back too: the INV keeps its state, unless its cancel was already unknown. An order known only by its `ORDER_ID` is sent as `orderIds`.

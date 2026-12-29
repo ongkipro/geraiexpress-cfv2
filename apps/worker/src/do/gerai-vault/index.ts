@@ -52,7 +52,7 @@ import { newPathToken } from "../../webhooks/verify"
 import { sandboxEnv } from "../../lib/sandbox"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, correctLateWebhook, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
@@ -3066,6 +3066,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const at = readShipment(sql, slug)
       if (cur && currentKey && (at?.provider_status !== cur.mapped || at.last_provider_rank === HUB_RANK) && !(cur.mapped === "ready_for_pickup" && at?.provider_status) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
+      const late = correctLateWebhook(sql, slug, polled, now)
+      if (late) latestStatus = late.status
+      if (late?.changed) changed = true
       // `RETURN IN PROGRESS` and the final `RTS` are the same status here, so the end of a return is kept by its category:
       // claim and weight-appeal deadlines start there (`isReturnFinished`). Once, unless the parcel moved again since.
       const courier = readShipment(sql, slug)?.courier_code ?? ""

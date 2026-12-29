@@ -332,6 +332,33 @@ function observe(
   return { ...same, changed: r.changed, named: input.mapped !== null && (r.changed || (wins && current?.hub === true)), status: r.status }
 }
 
+/** Under way by a status of the courier: neither waiting for the pickup nor finished. */
+const isUnderWay = (p: ProviderStatus | null): p is ProviderStatus => p !== null && !["ready_for_pickup", "cancelled", "lost", "delivered"].includes(p)
+/** A read this long after a webhook no longer runs behind it. */
+const LATE_AFTER_MS = 10 * 60_000
+/**
+ * A webhook counts from when it was sent, so one sent long after its scan hides the status that came between. The poll
+ * proves it when every polled scan of that webhook's category is older than the order's own status: the projection then
+ * follows the order (the one step that is no maximum, DEC-261) and the history stays as it came. A courier whose history
+ * names no categories (most JNE, iDexpress) proves nothing. Null = nothing to correct.
+ */
+export function correctLateWebhook(sql: SqlStorage, slug: string, polled: PolledOrder, now: number): { changed: boolean; status: string } | null {
+  const s = readShipment(sql, slug)
+  const cur = polled.current
+  if (!s || !cur || PRE_ISSUE.includes(s.status) || cur.mapped === s.provider_status || !isUnderWay(cur.mapped) || !isUnderWay(s.provider_status)) return null
+  const winners = sql
+    .exec<{ source: string; category: string; recorded_at: number }>("SELECT source, UPPER(TRIM(raw_category)) AS category, recorded_at FROM shipment_events WHERE slug = ?1 AND source != 'local' AND mapped_status = ?2 AND event_at >= ?3 AND event_at < ?3 + 60000", slug, s.provider_status, s.last_provider_event_at)
+    .toArray()
+  const late = winners.every((w) => {
+    const scans = polled.entries.filter((e) => e.eventAt !== null && e.category?.toUpperCase() === w.category)
+    return w.source === "webhook" && w.recorded_at < now - LATE_AFTER_MS && scans.length > 0 && scans.every((e) => e.eventAt! < cur.eventAt)
+  })
+  if (!winners.length || !late) return null
+  const r = project(sql, s, { ...s, ...columnsOf({ status: cur.mapped, eventAt: cur.eventAt }) }, now)
+  clearStuck(sql, slug, now)
+  return r
+}
+
 export type ShownEvent = { source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }
 /**
  * `shipment_events e` is a webhook of a step the poll recorded too (sent and scanned: two times): a polled row has the

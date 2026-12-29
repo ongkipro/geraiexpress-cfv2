@@ -1,6 +1,7 @@
 // Shipment status = two order-independent projections + one pure combine (spec 01 §3). Provider observations are
 // reduced to the maximum key (is_terminal, collected, minute_bucket, rank); custody is a monotone local maximum; the effective
 // status = combine(provider, custody). Both inputs are maxima, so arrival order and restarts never change the result.
+// One correction comes on top, in the vault: a poll that proves a webhook was sent late (`correctLateWebhook`).
 
 export * from "./labels"
 
