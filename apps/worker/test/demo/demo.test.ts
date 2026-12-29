@@ -155,6 +155,9 @@ describe("Demo Account", () => {
     const exc = ((await (await get("/exceptions?bucket=tidak_bergerak")).json()) as { data: { rows: unknown[] } }).data
     expect(exc.rows.length).toBeGreaterThanOrEqual(3)
 
+    const queue = ((await (await get("/pickup")).json()) as { data: { groups: Array<{ next_slot_at: number | null }> } }).data.groups
+    expect(queue.length).toBeGreaterThan(0)
+    expect(queue.every((g) => g.next_slot_at !== null && g.next_slot_at > Date.now())).toBe(true)
     const pickupHist = ((await (await get("/pickup/history")).json()) as { data: { batches: Array<{ id: string }> } }).data
     expect(pickupHist.batches.length).toBe(4)
     expect((await get(`/pickup/${pickupHist.batches[0]!.id}`)).status).toBe(200)

@@ -648,6 +648,8 @@ export async function seedDemoVault(
       name: DEMO_TENANT_NAME,
       phone: "08xx-xxxx-9900",
       area: "Dago, Coblong, Kota Bandung 40135",
+      // A parcel that waits shows its booked pickup, as a real INV does: 14.00 WIB while that is ahead, else 10.00 tomorrow.
+      ...(plan.status === "ready_for_pickup" && hasAwb ? { slotAt: now < wibMidnight + 13 * HOUR ? wibMidnight + 14 * HOUR : wibMidnight + 34 * HOUR } : {}),
     })
 
     sql.exec("INSERT INTO inv_slugs (slug, purpose, created_at) VALUES (?, ?, ?)", slug, channel === "counter_multi" ? "bulk" : channel === "minisite_qr" ? "minisite_qr" : "draft", issuedAt - 120_000)

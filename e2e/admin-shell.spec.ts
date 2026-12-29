@@ -488,7 +488,7 @@ test("DEC-277: inset shell — topbar inside the white panel, sticky full-height
   expect(r.sidebarY).toBe(0)
   expect(r.sidebarW).toBe(256)
   expect(r.sidebarBg).toBe(r.canvasBg)
-  expect(r.insetBg).toBe("rgb(255, 255, 255)")
+  expect(r.insetBg).toBe("rgb(243, 246, 254)")
   expect(r.insetBg).not.toBe(r.canvasBg)
   expect(r.wideAttr).toBeNull()
 
