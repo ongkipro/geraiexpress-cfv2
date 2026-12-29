@@ -24,6 +24,7 @@ export function Summary({ d, owner }: { d: Detail; owner: boolean }) {
         {s.promo_discount_idr ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Promo</dt><dd>−{rp(s.promo_discount_idr)}</dd></div> : null}
         {cod ? (
           <>
+            {d.quote ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Biaya COD</dt><dd>{rp(d.quote.cod_fee_idr)}</dd></div> : null}
             <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Ditagih kurir ke penerima</dt><dd>{rp(s.cod_collection_total_idr)}</dd></div>
             {s.cod_fee_mode !== "dfod" ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Cair ke pengirim</dt><dd>{rp(s.sender_cod_payable_idr)}</dd></div> : null}
           </>
