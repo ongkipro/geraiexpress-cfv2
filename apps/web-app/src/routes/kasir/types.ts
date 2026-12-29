@@ -21,8 +21,11 @@ export function cashOf(receipts: ReadonlyArray<{ id: string; event: string; void
 const noAnswer = (e: ApiError) => e.status === 0 || e.status >= 500 || e.body.code === "BAD_RESPONSE"
 /** A payment answer that does not say whether the money was recorded; `NOT_UNPAID` says an earlier one was. */
 export const paymentUnknown = (e: ApiError) => noAnswer(e) || e.body.code === "NOT_UNPAID"
-/** An issue answer that does not say whether the order was made; any other refusal leaves a draft unissued. */
-export const issueUnknown = (e: ApiError) => noAnswer(e) || e.body.code === "DISPATCH_IN_PROGRESS"
+/**
+ * An issue answer that does not say whether the order was made; any other refusal leaves the INV unissued.
+ * `KEY_ROTATING`: a key change that starts during the create refuses only the read-back, not the order.
+ */
+export const issueUnknown = (e: ApiError) => noAnswer(e) || ["DISPATCH_IN_PROGRESS", "KEY_ROTATING"].includes(e.body.code)
 /** The INV is, or may be, an order at Mengantar: the same parcel never gets a second INV beside it. */
 export const mayBeIssued = (dispatchState: string) => !["draft", "failed", "cancelled"].includes(dispatchState)
 

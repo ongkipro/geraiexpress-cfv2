@@ -22,7 +22,7 @@ it("only a readable refusal proves the payment was not recorded", () => {
 })
 
 it("only a readable refusal proves the INV was not issued", () => {
-  for (const x of [e(0, "NETWORK"), e(200, "BAD_RESPONSE"), e(503, "RECONCILIATION_PENDING"), e(409, "DISPATCH_IN_PROGRESS")]) expect(issueUnknown(x), x.body.code).toBe(true)
+  for (const x of [e(0, "NETWORK"), e(200, "BAD_RESPONSE"), e(503, "RECONCILIATION_PENDING"), e(409, "DISPATCH_IN_PROGRESS"), e(409, "KEY_ROTATING")]) expect(issueUnknown(x), x.body.code).toBe(true)
   for (const x of [e(409, "PICKUP_UNAVAILABLE"), e(422, "PROVIDER_REJECTED"), e(429, "ISSUE_RATE_LIMITED")]) expect(issueUnknown(x), x.body.code).toBe(false)
 })
 
