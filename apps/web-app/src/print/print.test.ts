@@ -17,6 +17,12 @@ describe("fetchRollPreview", () => {
     await fetchRollPreview("9m79jsr", { reason: "label sobek" })
     expect(sent(2)).toEqual({ slugs: ["9m79jsr"], preview: false, reason: "label sobek", format: "roll_58mm", as: "text" })
   })
+  it("passes the server's refusal on, for the preview and for a print", async () => {
+    const message = "Kiriman sudah dibatalkan, resi tidak bisa dicetak."
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ ok: false, error: { code: "CANCELLED", message } }, { status: 409 })))
+    await expect(fetchRollPreview("9m79jsr")).rejects.toThrow(message)
+    await expect(fetchRollPreview("9m79jsr", {})).rejects.toThrow(message)
+  })
 })
 
 describe("printRollHtml", () => {

@@ -26,7 +26,7 @@ export async function fetchRollPreview(slug: string, print?: { part?: "proof"; r
     body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: !print, as: "text", ...print }),
   })
   const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { styled?: RollPreviewLine[][] }; error?: { code?: string; message?: string } } | null
-  if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? print ? "Gagal menyiapkan label." : "Pratinjau 58 mm gagal dimuat.")
+  if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? (print ? "Gagal menyiapkan label." : "Pratinjau 58 mm gagal dimuat."))
   return j.data?.styled?.[0] ?? []
 }
 

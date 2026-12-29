@@ -404,7 +404,7 @@ function Handover({ batchId, invs, onDone }: { batchId: string; invs: string; on
     c.moveTo(...pos(e))
   }
   const move = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!drawing.current) return
+    if (!drawing.current || !e.buttons) return // a canvas replaced mid-stroke never gets its pointerup
     const c = e.currentTarget.getContext("2d")!
     c.lineTo(...pos(e))
     c.stroke()
