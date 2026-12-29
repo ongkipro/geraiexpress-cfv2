@@ -501,7 +501,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
                 </Field>
               }
             >
-              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3 md:grid-cols-[minmax(0,1fr)_6.5rem]">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7.5rem] md:grid-cols-[minmax(0,1fr)_6.5rem]">
                 <Field data-invalid={errors.content ? true : undefined}>
                   <FieldLabel htmlFor="isi">Isi paket</FieldLabel>
                   <Input id="isi" value={content} onChange={(e) => setContent(e.target.value)} maxLength={100} placeholder="Contoh: Pakaian" />
