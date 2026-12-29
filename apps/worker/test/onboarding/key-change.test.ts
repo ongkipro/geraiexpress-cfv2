@@ -1,9 +1,9 @@
 // TASK-740: a working Mengantar key is replaced only with the code sent to the owner's login email; a key Mengantar
 // already refuses is replaced without one; a pasted key Mengantar refuses is never kept.
 import { env } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { localMailbox } from "../../src/email/mailer"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { decryptString } from "../../src/crypto/aead"
 import { mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
 import { adminSession, appPost, ownerPost, submit } from "./helpers"
 
@@ -16,9 +16,14 @@ async function byokGerai(slug: string) {
   return g
 }
 
+/** The newest code as its mail carries it. The request sends that mail itself: no cron runs in these tests. */
 async function lastCode(): Promise<string> {
-  const row = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'mengantar_key_otp' ORDER BY created_at DESC LIMIT 1").first<{ payload_encrypted: string }>()
-  return (JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { code: string }).code
+  const to = await vi.waitFor(async () => {
+    const row = await env.DB.prepare("SELECT to_email_hash, attempts FROM email_outbox WHERE template_id = 'mengantar_key_otp' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ to_email_hash: string; attempts: number }>()
+    expect(row!.attempts).toBe(1)
+    return row!.to_email_hash
+  }, { timeout: 5_000 })
+  return (localMailbox.get(`${to}:mengantar_key_otp`) as { code: string }).code
 }
 
 const errCode = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code

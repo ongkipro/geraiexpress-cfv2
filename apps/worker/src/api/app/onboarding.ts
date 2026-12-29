@@ -91,6 +91,8 @@ export function mountOnboarding(r: Route): void {
     const s = c.get("session")
     const conn = await vaultFor(c.env, m.tenantId).connectionView(m.tenantId)
     if (!conn.ok || conn.value?.onboardingState !== "byok_connected") throw new AppError(409, "BYOK_NOT_AVAILABLE", "API key hanya bisa diganti untuk akun Mengantar milik gerai sendiri.")
-    return ok(await startKeyChange(c.env, { tenantId: m.tenantId, userId: s.user.id, email: s.user.email, outletName: m.tenantName, now: now() }))
+    const res = await startKeyChange(c.env, { tenantId: m.tenantId, userId: s.user.id, email: s.user.email, outletName: m.tenantName, now: now() })
+    if (res.needsCode) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return ok(res)
   })
 }
