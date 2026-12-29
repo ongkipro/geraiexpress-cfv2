@@ -50,7 +50,7 @@ export const TABS: Array<{ id: Tab; label: string }> = [
   { id: "menunggu-saldo", label: "Menunggu Saldo" },
 ]
 export const STATION: Partial<Record<Tab, { title: string; description: string }>> = {
-  pickup: { title: "Pickup & Surat Jalan", description: "Kelompokkan paket per ekspedisi, cetak surat jalan, dan serahkan ke kurir." },
+  pickup: { title: "Pickup & Surat Jalan", description: "Pindai paket, lalu serahkan ke kurir." },
   retur: { title: "Meja Retur", description: "Paket retur yang kembali ke gerai: terima, kirim kode ambil, lalu serahkan ke pengirim." },
   kendala: { title: "Kendala & Klaim", description: "Paket hilang, rusak, atau tertahan — pantau batas waktu klaim per ekspedisi." },
 }

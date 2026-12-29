@@ -33,6 +33,7 @@ describe("help texts say what the product does", () => {
     expect(h).not.toContain("setiap jam")
     expect(h).toContain("Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai.")
     expect(h).toContain("Diantar Sendiri ke Agen")
+    expect(h).toContain("Jemput ulang tidak bisa dipesan dari GeraiExpress.")
     expect(h).toContain("Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")
     expect(h).not.toContain("Cabang")
   })
