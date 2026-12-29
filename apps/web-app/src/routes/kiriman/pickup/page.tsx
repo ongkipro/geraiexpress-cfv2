@@ -13,21 +13,23 @@ import { sanitizePhone } from "../../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { PageNav } from "../../../components/admin/pagination"
-import { cutoffText, slotText } from "./slot"
+import { courierLabel } from "../../../lib/status"
+import { pickupTime } from "../../../lib/utils"
+import { cutoffText, missedHelp, slotText } from "./slot"
 
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
 // (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature, or a photo of the
 // printed sheet the courier signed → Surat Jalan PDF.
-interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: { hour: number; late: boolean } | null; pickup_failed?: Array<{ slug: string; awb: string | null; at: number }> }
+interface Late { slug: string; awb: string | null; at: number }
+interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; drop_off?: number; next_slot_at: number | null; next_slot_count?: number; pickup_cutoff: { hour: number; late: boolean } | null; pickup_failed?: Late[]; overdue?: Late[] }
 interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number; undone_at?: number | null }
 interface Batch { id: string; courier_code: string; status: string; scanned_count: number; undone_count?: number; driver_name: string | null; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
-type ScanRes = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null } | { result: "blocked"; code: string; message: string; slug: string | null }
-const COURIER: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX", ninja: "Ninja Xpress" }
+type Scanned = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null }
+type ScanRes = Scanned | { result: "blocked"; code: string; message: string; slug: string | null }
 const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kg`
 
 interface HistoryBatch { id: string; courier_code: string; status: string; scanned_count: number; undone_count?: number; driver_name: string | null; created_at: number; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean }
 interface History { batches: HistoryBatch[]; page: number; pageSize: number; total: number; totalPages: number }
-const whenPickup = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
 /** `Paket Masih di Gerai` (spec 04 §1.8): the count stays what was signed for, with the lines taken back beside it. */
 const undoneText = (n: number | undefined) => (n ? ` · ${n} dibatalkan dari serah terima` : "")
@@ -43,23 +45,26 @@ function HandoverProof({ b }: { b: { id: string; has_signature?: boolean; has_si
   )
 }
 
-/** `3 paket gagal dijemput`: the count opens the parcels in place, oldest failure first. */
-function PickupFailed({ rows }: { rows: NonNullable<Group["pickup_failed"]> }) {
+/** `3 paket gagal dijemput`, `2 paket lewat jadwal jemput`: the count opens the parcels in place, oldest first, with what to do. */
+function Missed({ rows, courier, label, badge }: { rows: Late[]; courier: string; label: string; badge: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="inline-flex min-h-11 items-center gap-1.5 text-base font-medium text-warn underline-offset-4 hover:underline md:min-h-6 md:text-sm">
-        <TriangleAlertIcon aria-hidden className="size-4" /> {rows.length} paket gagal dijemput <ChevronDownIcon aria-hidden className={`size-4 ${open ? "rotate-180" : ""}`} />
+        <TriangleAlertIcon aria-hidden className="size-4" /> {rows.length} paket {label} <ChevronDownIcon aria-hidden className={`size-4 ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
+        <>
+        <p className="pb-1.5 text-base md:text-sm">{missedHelp(courier)}</p>
         <ul className="divide-y border-t">
           {rows.map((r) => (
             <li key={r.slug} className="flex flex-wrap items-center justify-between gap-x-3 py-1">
               <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center text-base font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-8 md:text-sm">INV {r.slug.toUpperCase()}</Link>
-              <StatusBadge tone="warn">Penjemputan gagal · {whenPickup(r.at)}</StatusBadge>
+              <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{badge} · {pickupTime(r.at)}</StatusBadge>
             </li>
           ))}
         </ul>
+        </>
       ) : null}
     </div>
   )
@@ -75,12 +80,7 @@ export function PickupQueue() {
   const [starting, setStarting] = useState<string | null>(null)
   const [actErr, setActErr] = useState<string | null>(null)
   const { loadedAt, mark } = useLoadedAt()
-  // The remaining time to a booked slot keeps counting while the queue stays open on the desk.
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(t)
-  }, [])
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
@@ -101,6 +101,15 @@ export function PickupQueue() {
       })
   }, [mark, histPage])
   useEffect(load, [load])
+  // The remaining time keeps counting while the queue stays open on the desk; a slot that passes is read again as missed.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const at = Date.now()
+      setNow(at)
+      if (groups?.some((g) => g.next_slot_at !== null && g.next_slot_at < at)) load()
+    }, 30_000)
+    return () => clearInterval(t)
+  }, [groups, load])
   useTabReturnReload(load, loadedAt)
   async function start(courier: string) {
     if (starting) return
@@ -127,10 +136,10 @@ export function PickupQueue() {
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (
             <Panel as="li" key={g.courier_code} className="flex flex-col gap-2.5 md:p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <CourierLogo code={g.courier_code} name={COURIER[g.courier_code] ?? g.courier_code} decorative className="size-8 shrink-0 p-0.5" />
-                  <p className="truncate text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex max-w-full items-center gap-2.5">
+                  <CourierLogo code={g.courier_code} name={courierLabel(g.courier_code)} decorative className="size-8 shrink-0 p-0.5" />
+                  <p className="min-w-0 text-sm font-semibold break-words md:text-base">{courierLabel(g.courier_code)}</p>
                 </div>
                 {g.ready ? (
                   <StatusBadge tone={g.unpaid ? "warn" : "primary"} className="shrink-0 tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</StatusBadge>
@@ -139,13 +148,14 @@ export function PickupQueue() {
                 )}
               </div>
               {g.ready ? (
-                <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4 shrink-0" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
+                <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>{g.drop_off === g.ready ? "Antar ke agen, tidak dijemput kurir" : `Kendaraan: ${g.vehicle}${g.drop_off ? ` · ${g.drop_off} paket diantar ke agen` : ""}`}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</span></p>
               ) : (
                 <p className="text-base md:text-sm font-medium text-warn tabular-nums">Surat Jalan belum selesai: {g.scanned} paket sudah dipindai</p>
               )}
-              {g.next_slot_at !== null ? <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground tabular-nums"><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>Jadwal jemput terdekat: {slotText(g.next_slot_at, now)}</span></p> : null}
+              {g.next_slot_at !== null ? <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground tabular-nums"><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>Jemput {slotText(g.next_slot_at, now)}{g.next_slot_count ? ` · ${g.next_slot_count} paket` : ""}</span></p> : null}
               {g.pickup_cutoff ? <p className={`text-base md:text-sm tabular-nums ${g.pickup_cutoff.late ? "font-medium text-warn" : "text-muted-foreground"}`}>{cutoffText(g.pickup_cutoff)}</p> : null}
-              {g.pickup_failed?.length ? <PickupFailed rows={g.pickup_failed} /> : null}
+              {g.overdue?.length ? <Missed rows={g.overdue} courier={g.courier_code} label="lewat jadwal jemput" badge="Jadwal" /> : null}
+              {g.pickup_failed?.length ? <Missed rows={g.pickup_failed} courier={g.courier_code} label="gagal dijemput" badge="Penjemputan gagal" /> : null}
               <div className="mt-auto pt-1"><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}
@@ -155,25 +165,25 @@ export function PickupQueue() {
         <SectionCard
           id="riwayat-manifest"
           icon={FileTextIcon}
-          title={`Riwayat Surat Jalan & Serah Terima (${history.total.toLocaleString("id-ID")})`}
+          title={`Riwayat Surat Jalan (${history.total.toLocaleString("id-ID")})`}
           flush
         >
           <ul className="divide-y divide-slate-100">
             {history.batches.map((h) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm md:px-5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <CourierLogo code={h.courier_code} name={COURIER[h.courier_code] ?? h.courier_code} decorative className="hidden size-8 shrink-0 p-0.5 sm:inline-flex" />
+                  <CourierLogo code={h.courier_code} name={courierLabel(h.courier_code)} decorative className="hidden size-8 shrink-0 p-0.5 sm:inline-flex" />
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link to="/kiriman/pickup/$batch" params={{ batch: h.id }} className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline md:min-h-0">
-                        Surat Jalan {COURIER[h.courier_code] ?? h.courier_code}
+                        Surat Jalan {courierLabel(h.courier_code)}
                       </Link>
                       <StatusBadge tone={h.status === "open" ? "warn" : "safe"}>
                         {h.status === "open" ? "Sedang dipindai" : h.status === "dropped_at_branch" ? "Diantar ke agen" : "Diserahkan ke kurir"}
                       </StatusBadge>
                     </div>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {h.scanned_count} paket{undoneText(h.undone_count)}{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {whenPickup(h.handed_over_at ?? h.created_at)} WIB
+                      {h.scanned_count} paket{undoneText(h.undone_count)}{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {pickupTime(h.handed_over_at ?? h.created_at)}
                     </span>
                   </div>
                 </div>
@@ -223,11 +233,13 @@ export function ManifestPage() {
   const [loadedBatch, setLoadedBatch] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ batch: string; msg: string } | null>(null)
   const [code, setCode] = useState("")
-  const [last, setLast] = useState<ScanRes | null>(null)
+  const [last, setLast] = useState<Scanned | null>(null)
+  // Refused scans of the running queue, each with its parcel: a later good scan never hides one before it was seen.
+  const [refused, setRefused] = useState<string[]>([])
+  const queue = useRef<string[]>([])
   const [scanning, setScanning] = useState(false)
   const [unscanning, setUnscanning] = useState<string | null>(null)
   const loadGen = useRef(0)
-  const scanGen = useRef(0)
   const input = useRef<HTMLInputElement>(null)
   const load = useCallback(() => {
     const mine = ++loadGen.current
@@ -249,27 +261,35 @@ export function ManifestPage() {
     const g = loadGen
     return () => { g.current++ }
   }, [load])
+  /** Every scan is taken at once and sent in order: a scanner does not wait for the answer to the parcel before. */
   async function scan(e: FormEvent) {
     e.preventDefault()
-    const c = code.trim()
-    if (!c || scanning) return
+    // Read from the field itself: a scanner types and presses Enter faster than a render.
+    const c = (input.current?.value ?? "").trim()
     setCode("")
-    setScanning(true)
-    const mine = ++scanGen.current
-    try {
-      const r = await api<{ scan: ScanRes; batch: Batch }>(`/pickup/${batch}/scan`, { body: { code: c } })
-      if (mine === scanGen.current) {
-        setLast(r.scan)
-        setB(r.batch)
-      }
-      beep(r.scan.result !== "blocked")
-    } catch (err) {
-      if (mine === scanGen.current) setLast({ result: "blocked", code: "ERROR", message: err instanceof ApiError ? err.body.message : "Gagal memindai.", slug: null })
-      beep(false)
-    } finally {
-      if (mine === scanGen.current) setScanning(false)
-    }
     input.current?.focus()
+    if (!c) return
+    queue.current.push(c)
+    if (queue.current.length > 1) return // the running loop takes it
+    setScanning(true)
+    setRefused([])
+    setLast(null)
+    for (let next = queue.current[0]; next !== undefined; next = queue.current[0]) {
+      try {
+        const r = await api<{ scan: ScanRes; batch: Batch }>(`/pickup/${batch}/scan`, { body: { code: next } })
+        const { scan } = r
+        setB(r.batch)
+        if (scan.result === "blocked") setRefused((x) => [...x, `${scan.message} (${scan.slug ? `INV ${scan.slug.toUpperCase()}` : next})`])
+        else setLast(scan)
+        beep(scan.result !== "blocked")
+      } catch (err) {
+        const why = err instanceof ApiError ? err.body.message : "Gagal memindai."
+        setRefused((x) => [...x, `${why} (${next})`])
+        beep(false)
+      }
+      queue.current.shift()
+    }
+    setScanning(false)
   }
   async function unscan(slug: string) {
     if (unscanning) return
@@ -278,7 +298,7 @@ export function ManifestPage() {
       const r = await api<{ batch: Batch }>(`/pickup/${batch}/unscan`, { body: { slug } })
       setB(r.batch)
     } catch (err) {
-      setLast({ result: "blocked", code: "ERROR", message: err instanceof ApiError ? err.body.message : "Gagal mengeluarkan paket dari Surat Jalan.", slug })
+      setRefused([err instanceof ApiError ? err.body.message : "Gagal mengeluarkan paket dari Surat Jalan."])
     } finally {
       setUnscanning(null)
     }
@@ -286,14 +306,13 @@ export function ManifestPage() {
   const error = errState?.batch === batch ? errState.msg : null
   if (error) return <div><PageTitle title="Surat Jalan" /><ErrorState message={error} onRetry={load} /></div>
   if (!b || loadedBatch !== batch) return <div><PageTitle title="Surat Jalan" /><LoadingState label="Memuat Surat Jalan" /></div>
-  const name = COURIER[b.courier_code] ?? b.courier_code
+  const name = courierLabel(b.courier_code)
   const open = b.status === "open"
-  const handedTime = b.handed_over_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(b.handed_over_at) : null
   return (
     <div className="min-w-0 pb-24 md:pb-0">
       <PageTitle
         title={`Surat Jalan ${name}`}
-        description={open ? `${b.scanned_count} paket dipindai` : `Diserahkan · ${b.scanned_count} paket${undoneText(b.undone_count)}${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${handedTime ? ` · ${handedTime} WIB` : ""}`}
+        description={open ? `${b.scanned_count} paket dipindai` : `${b.status === "dropped_at_branch" ? "Diantar ke agen" : "Diserahkan ke kurir"} · ${b.scanned_count} paket${undoneText(b.undone_count)}${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${b.handed_over_at ? ` · ${pickupTime(b.handed_over_at)}` : ""}`}
       >
         {!open ? <HandoverProof b={b} /> : null}
         {!open ? <AnchorButton href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener">Cetak Surat Jalan</AnchorButton> : null}
@@ -304,13 +323,16 @@ export function ManifestPage() {
             <FieldLabel htmlFor="scan">Pindai barcode resi atau QR INV</FieldLabel>
             <Input id="scan" ref={input} autoFocus autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Arahkan pemindai ke barcode" />
           </Field>
-          <Button type="submit" size="lg" disabled={scanning || !code.trim()}>{scanning ? "Memindai…" : "Tambah"}</Button>
+          <Button type="submit" size="lg" disabled={!code.trim()}>{scanning ? "Memindai…" : "Tambah"}</Button>
         </Panel>
       ) : null}
+      {refused.length ? (
+        <div role="alert" className="mb-4 flex flex-col gap-1 rounded-lg bg-danger px-4 py-3 text-base font-bold break-words text-white md:text-sm">
+          {refused.map((m, i) => <p key={i}>{m}</p>)}
+        </div>
+      ) : null}
       {last ? (
-        last.result === "blocked" ? (
-          <p role="alert" className="mb-4 rounded-lg bg-danger px-4 py-3 text-base md:text-sm font-bold text-white">{last.message}</p>
-        ) : last.warning ? (
+        last.warning ? (
           <p role="status" className="mb-4 rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">INV {last.slug.toUpperCase()} masuk Surat Jalan. {last.warning}</p>
         ) : (
           <p role="status" className="mb-4 rounded-lg border-l-4 border-safe bg-safe-bg px-4 py-3 text-base md:text-sm font-medium">{last.result === "duplicate" ? "Sudah ada di Surat Jalan" : "Masuk Surat Jalan"}: {last.awb}</p>
@@ -345,18 +367,21 @@ export function ManifestPage() {
           </SectionCard>
         ) : null}
       </div>
-      {open && b.items.length ? <Handover batchId={b.id} onDone={load} /> : null}
+      {open && b.items.length ? <Handover batchId={b.id} slugs={b.items.map((i) => i.slug)} busy={scanning || unscanning !== null} onDone={load} /> : null}
     </div>
   )
 }
 
-function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) {
+function Handover({ batchId, slugs, busy, onDone }: { batchId: string; slugs: string[]; busy: boolean; onDone: () => void }) {
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [plate, setPlate] = useState("")
   const [fields, setFields] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<"handed_over" | "dropped_at_branch" | null>(null)
+  /** `Diantar Sendiri ke Agen` closes the whole batch, and only the owner can take it back, INV by INV: ask first. */
+  const [asking, setAsking] = useState(false)
+  const agent = useRef<HTMLButtonElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
   const [signed, setSigned] = useState(false)
@@ -406,7 +431,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
   }
   async function submit(mode: "handed_over" | "dropped_at_branch") {
     if (pending || uploading) return
-    setPending(true)
+    setPending(mode)
     setFields({})
     setMsg(null)
     try {
@@ -420,15 +445,22 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
           signatureId = j.data!.id
         }
       }
-      await api(`/pickup/${batchId}/handover`, { body: { mode, driverName: name, driverPhone: phone, vehicleNo: plate, signatureId, photoId: mode === "handed_over" ? (photo?.id ?? null) : null } })
+      await api(`/pickup/${batchId}/handover`, { body: { mode, slugs, driverName: name, driverPhone: phone, vehicleNo: plate, signatureId, photoId: mode === "handed_over" ? (photo?.id ?? null) : null } })
       onDone()
     } catch (e) {
       if (e instanceof ApiError) {
         setFields(e.body.field_errors ?? {})
         setMsg(e.body.message)
+        // Another device changed the batch: the signature and the photo stand for the old list only.
+        if (e.body.code === "BATCH_CHANGED") {
+          clear()
+          setPhoto(null)
+          onDone()
+        }
       } else setMsg("Gagal menyimpan serah terima.")
     } finally {
-      setPending(false)
+      setPending(null)
+      setAsking(false)
     }
   }
   return (
@@ -452,18 +484,27 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
           <AnchorButton variant="outline" href={`/api/app/pickup/${batchId}/surat-jalan.pdf`} target="_blank" rel="noopener"><FileTextIcon aria-hidden /> Cetak untuk Ditandatangani</AnchorButton>
           <label className="inline-flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-lg border px-4 text-base md:h-9 md:text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
             <CameraIcon aria-hidden className="size-4 shrink-0" /> <span className="truncate">{uploading ? "Mengunggah foto…" : photo ? `Foto: ${photo.name}` : "Foto Surat Jalan"}</span>
-            <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={uploading || pending} onChange={pick} />
+            <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={uploading || !!pending} onChange={pick} />
           </label>
-          {photo ? <Button variant="ghost" disabled={uploading || pending} onClick={() => setPhoto(null)}>Hapus foto</Button> : null}
+          {photo ? <Button variant="ghost" disabled={uploading || !!pending} onClick={() => setPhoto(null)}>Hapus foto</Button> : null}
         </div>
         {fields.photo ? <FieldError>{fields.photo}</FieldError> : null}
       </div>
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <p className="text-base md:text-sm text-muted-foreground">Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.</p>
       <div className="flex flex-wrap gap-2">
-        <Button size="lg" disabled={pending || uploading} onClick={() => submit("handed_over")}>{pending ? "Menyimpan…" : "Selesai & Tanda Tangan"}</Button>
-        <Button variant="outline" disabled={pending || uploading} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Diantar Sendiri ke Agen"}</Button>
+        <Button size="lg" disabled={!!pending || uploading || busy || asking} onClick={() => submit("handed_over")}>{pending === "handed_over" ? "Menyimpan…" : "Serahkan ke Kurir"}</Button>
+        {asking ? null : <Button ref={agent} variant="outline" disabled={!!pending || uploading || busy} onClick={() => setAsking(true)}>Diantar Sendiri ke Agen</Button>}
       </div>
+      {asking ? (
+        <div role="group" aria-label="Diantar sendiri ke agen" className="flex flex-col gap-2 border-t pt-3">
+          <p className="text-base font-medium md:text-sm">{slugs.length} paket dicatat sudah diantar ke agen?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button autoFocus variant="outline" disabled={!!pending} onClick={() => { setAsking(false); requestAnimationFrame(() => agent.current?.focus()) }}>Batal</Button>
+            <Button disabled={!!pending || busy} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Ya, Sudah Diantar"}</Button>
+          </div>
+        </div>
+      ) : null}
     </div>
     </SectionCard>
   )

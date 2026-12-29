@@ -8,7 +8,7 @@ export type Recipient = Contact & { mengantar_area_id?: string | null }
 export interface Score { state: "ok" | "forbidden" | "limited" | "unavailable" | "invalid"; grade?: string | null; approximate?: boolean; total?: number; rts?: number }
 /** Why an answer has no resi (spec 09 §3.2): the server names it, the screen only shows it. */
 export interface Cause { cause?: string | null; cause_message?: string | null }
-export interface Issued extends Cause { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
+export interface Issued extends Cause { /** How it leaves the gerai: the booked slot, or brought to an agent. */ pickup?: { drop_off: boolean; slot_at: number | null } | null; slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
 /** A cash payment recorded on this screen: what the counter must hand back. */
 export interface Cash { receivedIdr: number; changeIdr: number }
 

@@ -76,6 +76,7 @@ const COURIER_LABEL: Record<string, string> = {
   idexpress: "iDexpress",
   pos: "Pos Indonesia",
   spx: "SPX Express",
+  ninja: "Ninja Xpress",
 }
 
 export const courierLabel = (code: string | null | undefined): string => (code ? COURIER_LABEL[code.toLowerCase()] ?? code : "—")

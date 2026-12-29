@@ -284,7 +284,7 @@ test("Cek Ongkir: jemput pada hari lain disebut di kartu, hari ini tidak", async
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
-  await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen 10.00")
+  await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen, 7 Des 10.00 WIB")
   await expect(list.locator("#kurir-JT")).toBeVisible()
   await expect(list.locator("#kurir-JT")).not.toContainText("jemput")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

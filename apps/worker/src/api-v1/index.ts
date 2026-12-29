@@ -636,7 +636,8 @@ export const ROUTES: Route[] = [
       // (one reservation per INV, kept for held/ambiguous orders, released when non-issue is established).
       const r = await vault.dispatchShipment(c.key.tenantId, s, c.actor, Date.now(), await platformOf(c.env, c.key.tenantId), spendOf(c.key))
       if (!r.ok) return issueErr(c, r)
-      return ok(r.value)
+      const { pickup: _p, ...issued } = r.value
+      return ok(issued)
     },
   },
   {

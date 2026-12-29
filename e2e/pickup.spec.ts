@@ -27,12 +27,12 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket mas
   const box = page.getByLabel("Pindai barcode resi atau QR INV")
   await box.fill(sc)
   await box.press("Enter")
-  await expect(page.getByRole("alert")).toHaveText("SALAH KURIR! Paket ini milik SiCepat, bukan J&T.")
+  await expect(page.getByRole("alert")).toHaveText(/^SALAH KURIR! Paket ini milik SiCepat, bukan J&T Express\. \(INV [0-9A-Z]{7}\)$/)
   await box.fill(jt)
   await box.press("Enter")
   // Issued without counter payment → added with the amber warning (never blocked, DEC-220).
   await expect(page.getByRole("status").filter({ hasText: "Belum dibayar pelanggan — tagih dulu." })).toBeVisible()
-  await page.getByRole("button", { name: "Selesai & Tanda Tangan" }).click()
+  await page.getByRole("button", { name: "Serahkan ke Kurir" }).click()
   await expect(page.getByText("Nama kurir 2–60 huruf.").first()).toBeVisible()
   await page.getByLabel("Nama kurir").fill("Budi Kurir")
   await page.getByLabel("No HP kurir").fill("0812-9999-0000")
@@ -44,7 +44,7 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket mas
   await page.mouse.move(b.x + 120, b.y + 80, { steps: 8 })
   await page.mouse.move(b.x + 200, b.y + 40, { steps: 8 })
   await page.mouse.up()
-  await page.getByRole("button", { name: "Selesai & Tanda Tangan" }).click()
+  await page.getByRole("button", { name: "Serahkan ke Kurir" }).click()
   await expect(page.getByRole("link", { name: "Cetak Surat Jalan" })).toBeVisible()
   const href = await page.getByRole("link", { name: "Cetak Surat Jalan" }).getAttribute("href")
   const pdf = await api.get(`${APP}${href}`)
@@ -73,21 +73,22 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket mas
   // The signed sheet keeps its line and its count; the parcel waits for the courier again.
   await page.goto(`${APP}${sheet}`)
   await expect(page.getByRole("listitem").filter({ hasText: jt })).toContainText("dibatalkan dari serah terima")
-  await expect(page.getByText(/^Diserahkan · 1 paket · 1 dibatalkan dari serah terima/)).toBeVisible()
+  await expect(page.getByText(/^Diserahkan ke kurir · 1 paket · 1 dibatalkan dari serah terima/)).toBeVisible()
   await shot("surat-jalan-batal")
   await page.goto(`${APP}/kiriman?tab=pickup`)
   await expect(page.getByRole("listitem").filter({ hasText: "J&T" }).getByRole("button", { name: "Mulai Pindai" })).toBeVisible()
 })
 
 // TASK-1225: the cut-off of the courier, a half-scanned batch without waiting parcels, and a history read page by page.
-test("Pickup: batas input, Surat Jalan belum selesai, riwayat per halaman, pilih agen", async ({ page }, info) => {
+test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halaman, pilih agen", async ({ page }, info) => {
   await stubWorkspace(page, "cashier")
   const shot = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
-  const group = (over: Record<string, unknown>) => ({ courier_code: "JT", ready: 3, scanned: 0, weight_gram: 3000, vehicle: "Motor", unpaid: 0, next_slot_at: null, open_batch: null, pickup_cutoff: { hour: 12, late: false }, ...over })
-  const groups = [group({}), group({ courier_code: "SiCepat", ready: 1, pickup_cutoff: { hour: 12, late: true } }), group({ courier_code: "spx", ready: 0, scanned: 2, weight_gram: 0, open_batch: "b-spx", pickup_cutoff: null })]
+  const group = (over: Record<string, unknown>) => ({ courier_code: "JT", ready: 3, scanned: 0, weight_gram: 3000, vehicle: "Motor", unpaid: 0, drop_off: 0, next_slot_at: null, next_slot_count: 0, overdue: [], open_batch: null, pickup_cutoff: { hour: 12, late: false }, ...over })
+  const slot = Date.UTC(2026, 11, 29, 7) // Selasa 14.00 WIB
+  const groups = [group({ next_slot_at: slot, next_slot_count: 2, overdue: [{ slug: "aaaaaa4", awb: "JT-aaaaaa4", at: slot - 22 * 3_600_000 }] }), group({ courier_code: "lion", ready: 2, drop_off: 2, pickup_cutoff: null }), group({ courier_code: "SiCepat", ready: 1, pickup_cutoff: { hour: 12, late: true } }), group({ courier_code: "spx", ready: 0, scanned: 2, weight_gram: 0, open_batch: "b-spx", pickup_cutoff: null })]
   await page.route("**/api/app/pickup", (r) => r.fulfill({ json: { ok: true, data: { groups } } }))
   await page.route("**/api/app/pickup/history?*", (r) => {
     const n = Number(new URL(r.request().url()).searchParams.get("page"))
@@ -100,11 +101,16 @@ test("Pickup: batas input, Surat Jalan belum selesai, riwayat per halaman, pilih
 
   await page.goto(`${APP}/kiriman?tab=pickup`)
   const main = page.locator("main")
-  await expect(main.getByText("Batas input untuk jemput hari ini: 12.00 WIB")).toHaveCount(1)
-  await expect(main.getByText("Terbit setelah pukul 12.00. Kurir mungkin baru menjemput hari berikutnya.")).toHaveCount(1)
+  await expect(main.getByText("Batas jemput hari ini: 12.00 WIB")).toHaveCount(1)
+  await expect(main.getByText("Terbit setelah 12.00 WIB. Kurir mungkin baru datang hari berikutnya.")).toHaveCount(1)
+  await expect(main.getByText(/^Jemput Sel, 29 Des 14\.00 WIB · .* · 2 paket$/)).toBeVisible()
+  await expect(main.getByText("Antar ke agen, tidak dijemput kurir")).toHaveCount(1)
+  await main.getByRole("button", { name: "1 paket lewat jadwal jemput" }).click()
+  await expect(main.getByText("Jadwal · Sen, 28 Des 16.00 WIB")).toBeVisible()
+  await expect(main.getByText(/^Jemput ulang tidak bisa dipesan dari sini\. Buat tiket pickup di Mengantar, atau antar sendiri ke agen/)).toBeVisible()
   await expect(main.getByText("Surat Jalan belum selesai: 2 paket sudah dipindai")).toBeVisible()
   await expect(main.getByText(/^0 paket/)).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: /Serah Terima \(57\)/ })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /Riwayat Surat Jalan \(57\)/ })).toBeVisible()
   await expect(main.getByText("Diantar ke agen", { exact: true })).toBeVisible()
   await shot("pickup")
   await page.getByRole("button", { name: "Halaman berikutnya" }).click()
@@ -112,6 +118,29 @@ test("Pickup: batas input, Surat Jalan belum selesai, riwayat per halaman, pilih
 
   await page.getByRole("button", { name: "Lanjutkan Pindai (2)" }).click()
   await expect(page.getByText("Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Diantar Sendiri ke Agen" })).toBeVisible()
+  const agent = page.getByRole("button", { name: "Diantar Sendiri ke Agen" })
+  await agent.click()
+  await expect(page.getByText("2 paket dicatat sudah diantar ke agen?")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Ya, Sudah Diantar" })).toBeVisible()
   await shot("pickup-batch")
+  await page.getByRole("button", { name: "Batal", exact: true }).click()
+  await expect(agent).toBeFocused()
+
+  // A second scan while the first is still being answered is sent too, and a refusal stays beside the later success.
+  const sent: string[] = []
+  await page.route("**/api/app/pickup/b-spx/scan", async (r) => {
+    const { code } = r.request().postDataJSON() as { code: string }
+    sent.push(code)
+    await new Promise((done) => setTimeout(done, 400))
+    const scan = code === "SALAH1" ? { result: "blocked", code: "NOT_FOUND", message: "Paket ini tidak terdaftar di gerai ini.", slug: null } : { result: "added", slug: "aaaaaa3", awb: code, warning: null }
+    await r.fulfill({ json: { ok: true, data: { scan, batch } } })
+  })
+  const box = page.getByLabel("Pindai barcode resi atau QR INV")
+  for (const code of ["SALAH1", "SPX0000002"]) {
+    await box.fill(code)
+    await box.press("Enter")
+  }
+  await expect(page.getByText("Masuk Surat Jalan: SPX0000002")).toBeVisible()
+  await expect(page.getByRole("alert")).toHaveText("Paket ini tidak terdaftar di gerai ini. (SALAH1)")
+  expect(sent).toEqual(["SALAH1", "SPX0000002"])
 })

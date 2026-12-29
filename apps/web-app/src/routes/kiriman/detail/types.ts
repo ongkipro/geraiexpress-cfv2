@@ -34,6 +34,8 @@ export interface Detail {
   cancel_refused?: boolean
   /** Its return goes to a separate address, not to the gerai. */
   return_elsewhere?: boolean
+  /** While it waits for the courier: the booked slot, or brought to an agent. */
+  pickup?: { drop_off: boolean; slot_at: number | null } | null
 }
 
 export const STATE_LABEL: Record<string, string> = {

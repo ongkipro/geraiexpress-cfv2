@@ -334,7 +334,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         const cur = await api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string; mask_preset: MaskPreset }; sender: Contact | null }>(`/shipments/${inv.slug}`)
         if (superseded()) return
         if (["issued", "provider_unpaid_hold", "issuing_in_flight", "reconciliation_needed"].includes(cur.shipment.dispatch_state)) {
-          const d = await api<{ state: string; awb: string | null } & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
+          const d = await api<Pick<Issued, "state" | "awb" | "pickup"> & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
           setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
           return
         }
@@ -350,7 +350,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         inv = { ...inv, paid: true, cash: method === "tunai" ? { receivedIdr: cashNum, changeIdr: cashNum - inv.card.counterDueIdr } : null }
         setFrozen(inv)
       }
-      const d = await api<{ state: string; awb: string | null } & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
+      const d = await api<Pick<Issued, "state" | "awb" | "pickup"> & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
       setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
     } catch (err) {
       if (err instanceof ApiError) {
