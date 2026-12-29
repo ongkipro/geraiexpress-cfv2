@@ -10,6 +10,8 @@ if (!from) throw new Error("usage: node scripts/brand/tokoh.mjs <masters dir>")
 // The neck of the shopkeeper is drawn long; the head sits lower over the collar in every pose.
 const LOWER = { p: 13, i: 5, k: 4 }
 const STILLS = ["p-rest", "p-point", "p-refuse", "p-count", "i-point", "i-label", "k-arrive"]
+// White sleeves disappear on a white page, which leaves the hands floating: the shirts are a light blue instead.
+const SHIRT = { "#F4F7FC": "#DCE7F7", "#EEF4FD": "#D0DEF3", "#D8E2F0": "#B4C7E4" }
 /** The end tag that closes the `<g` starting at `i`. */
 function endOf(s, i) {
   const re = /<g[\s>]|<\/g>/g
@@ -35,7 +37,8 @@ let total = 0
 for (const f of readdirSync(from).filter((f) => f.endsWith(".svg"))) {
   const m = /^(?:(benda|toko)-)?([a-z-]+)\.svg$/.exec(f)
   if (!m) throw new Error(`unexpected name ${f}`)
-  const s = readFileSync(`${from}/${f}`, "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/>\s+</g, "><").trim()
+  let s = readFileSync(`${from}/${f}`, "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/>\s+</g, "><").trim()
+  if (f === "p.svg" || f === "i.svg") s = s.replace(/#(F4F7FC|EEF4FD|D8E2F0)/gi, (c) => SHIRT[c.toUpperCase()])
   if (/<script|<text|<image|<foreignObject|\son\w+=|url\((?!#)|href="(?!#)/i.test(s)) throw new Error(`${f}: not plain SVG`)
   const dir = m[1] ?? "tokoh"
   mkdirSync(pub + dir, { recursive: true })

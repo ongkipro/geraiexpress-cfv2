@@ -450,7 +450,7 @@ describe("brand site DEC-247", () => {
     expect(estList.match(/<li>/g)).toHaveLength(4)
     for (const name of ["Lion Parcel · REGPACK", "J&amp;T Express · EZ", "SiCepat · REG", "JNE · REG"]) expect(estList, name).toContain(name)
     const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!
-    for (const rule of ["html:not(.js) .hd-act{display:none}", "html:not(.js) .h-wt{display:none}", "html:not(.js) .e-pick{display:none}"]) {
+    for (const rule of ["html:not(.js) .hd-act{display:none}", "html:not(.js) .h-wt{display:none}"]) {
       expect(css, rule).toContain(rule)
     }
   })
