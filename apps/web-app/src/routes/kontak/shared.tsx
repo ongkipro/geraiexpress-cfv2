@@ -100,7 +100,7 @@ export function RiskChip({
     )
   }
   return (
-    <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
+    <StatusBadge tone={RISK[badge].tone} className="h-auto max-w-full whitespace-normal tabular-nums">
       {RISK[badge].label}
       {stats ? ` · COD ${stats}` : ""}
     </StatusBadge>

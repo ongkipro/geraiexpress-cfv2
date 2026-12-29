@@ -56,7 +56,7 @@ export function KeuanganPage() {
       load()
       setSyncs((n) => n + 1)
     } catch (e) {
-      setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Sinkronisasi gagal." })
+      setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Sinkronisasi gagal.", key: e instanceof ApiError && e.body.code === "KEY_REJECTED" })
     } finally {
       setSyncing(false)
     }

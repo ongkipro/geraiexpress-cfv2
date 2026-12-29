@@ -217,8 +217,8 @@ and the message waits in its reply field (a locked ticket has none, so the notic
 
 ### 5.5 States
 
-Loading: list skeleton rows (no spinner page). Empty (no ticket ever): `Belum ada tiket. Buat tiket dari Detail Kiriman
-bila paket bermasalah.` Sync failure: inline callout above the list with the last good time; the list stays. Key
+Loading: list skeleton rows (no spinner page). Empty (no ticket ever): `Belum ada tiket`, `Paket bermasalah? Buat
+tiket di sini.` Sync failure: inline callout above the list with the last good time; the list stays. Key
 missing: `Hubungkan API Key Mengantar di Pengaturan untuk memakai tiket.` with a link.
 
 ### 5.6 Labels (Mengantar's seller labels, spec 04 §4)
