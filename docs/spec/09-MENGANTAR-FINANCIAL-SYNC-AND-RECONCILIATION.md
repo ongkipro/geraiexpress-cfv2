@@ -18,7 +18,8 @@ Under Scheme 1 (`DEC-203`), each outlet owns its Mengantar seller balance (top-u
   counter-due may be only `K + S - V`, so profit is **never** computed as `counter_total_paid_idr - gerai_shipping_cost_idr`.
 - **`Laba Kas` (cash-realized, `Sync Mengantar ✓`):** exactly the predicate and value in spec 02 §3.5 — counter part
   `paid`/`not_required` **and** provider side reconciled (`provider_reconciled_cost_idr` for Non-COD,
-  `reconciled_provider_cod_credit_idr` for COD), minus the return shipping and adjustments Mengantar has already taken. Provider reconciliation alone never marks an unpaid counter customer
+  `reconciled_provider_cod_credit_idr` for COD), minus the return shipping and adjustments Mengantar has already taken. A returned, lost or courier-cancelled COD
+  without a credit counts once it has such a debit or an early payout. Provider reconciliation alone never marks an unpaid counter customer
   as paid (DEC-220). Dashboard and `Keuangan` show both labels side by side, never summed.
 - **`quote_drift`:** an order whose raw `COD_FEE` or reconciled debit differs from the frozen quote (spec 02 §3.3) is
   listed under `Selisih Sync` with both numbers; nothing is re-sent or cancelled automatically.

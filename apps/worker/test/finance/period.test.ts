@@ -181,6 +181,7 @@ describe("Keuangan period, pages and CSV", () => {
       ["jjjjjj8", "cod_all_in", "rts_returned_to_sender", "not_required", 0, 0, 0, 0, null, 9_000, null, 60_000, 0, 3_000, -9_000],
       ["jjjjjj9", "cod_all_in", "lost", "paid", 0, 0, 0, 0, null, null, 40_000, 38_000, 0, 2_000, 2_000],
       ["jjjjjja", "cod_all_in", "rts_returned_to_sender", "paid", 0, 0, 0, 0, null, null, null, 60_000, 0, null, null],
+      ["jjjjjjb", "cod_all_in", "lost", "paid", 0, 2_000, 0, 0, null, null, null, 60_000, 50_000, null, -48_000],
     ]
     await sql(t, (s) => {
       s.exec("UPDATE mengantar_connections SET synced_balance_idr = 200000")
@@ -202,15 +203,20 @@ describe("Keuangan period, pages and CSV", () => {
       })
     })
     const f = await data<{ summary: Record<string, unknown>; reserve: unknown[] }>(await appGet("/finance", t.cookie))
-    // Margin 4.500 x 3 + 0 + 5.500 + 3.000 + 2.000; Laba Kas 4.500 + 0 + 5.500 + 2.000 - 9.000 return debit.
+    // Margin 4.500 x 3 + 0 + 5.500 + 3.000 + 2.000; Laba Kas 4.500 + 0 + 5.500 + 2.000 - 9.000 return debit, and
+    // 2.000 packing - 50.000 COD paid to the sender early for a parcel that was then lost.
     // Owed: 77.000 - 30.000 + 50.000 + 38.000. Reserve: the Non-COD return, 20.000 + 15.500, and the returned COD without a debit, 20.000.
-    const month = { estimated_margin_idr: 24_000, cash_profit_idr: 3_000 }
+    const month = { estimated_margin_idr: 24_000, cash_profit_idr: -45_000 }
     const now = { balance: 200_000, reserve: 55_500, safeBalance: 144_500, payableToSenders: 135_000, codWaiting: { count: 1, amount: 45_000 } }
     expect(f.summary).toMatchObject({ ...month, ...now })
-    const list = await rows<{ slug: string; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null }>(t, "laba", "")
+    const list = await rows<{ slug: string; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null; deductions: string[] }>(t, "laba", "")
     expect(list.items.map((r) => [r.slug, r.estimated_margin_idr, r.cash_profit_idr])).toEqual(invs.map((i) => [i[0], i[13], i[14]]))
     expect(list.items.filter((r) => r.cod_lost_label).map((r) => r.slug)).toEqual(["jjjjjja"])
+    // The payout before a COD that did come (jjjjjj6) is no loss, so only the lost parcel names one.
+    const notes = Object.fromEntries(list.items.filter((r) => r.deductions.length).map((r) => [r.slug, r.deductions]))
+    expect(notes).toEqual({ jjjjjj8: ["Dikurangi ongkir retur Rp 9.000"], jjjjjjb: ["COD sudah dibayar ke pengirim Rp 50.000"] })
     const csv = (await csvLines(await appGet("/finance-export.csv?kind=laba", t.cookie))).slice(1).map((l) => l.replace(/"([^"]*)"/g, (_m, x: string) => x.replaceAll(",", ";")).split(","))
+    expect(csv.at(-1)!.at(-1)).toBe("COD sudah dibayar ke pengirim Rp 50.000")
     expect(csv.map((l) => [l[0], l[2], l[3], l[4]])).toEqual(
       invs.map((i) => [`INV ${i[0].toUpperCase()}`, i[13] === null ? "" : String(i[13]), i[14] === null ? "" : String(i[14]), i[14] !== null ? "Cocok dengan Mengantar" : i[0] === "jjjjjja" ? "Retur; COD tidak cair" : "Menunggu"]),
     )
