@@ -278,9 +278,9 @@ export function PaketMassalPage() {
 
         <SectionCard id="layanan" title={<StepTitle n={2} done={serviceOk} title="Ekspedisi & COD untuk semua baris" />}>
           <div className="flex flex-col gap-4">
-          <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="flex-wrap">
-            <ToggleGroupItem value="regular">Reguler</ToggleGroupItem>
-            <ToggleGroupItem value="cargo" className="whitespace-normal text-center leading-tight">Kargo ≥ 5 kg (Non-COD)</ToggleGroupItem>
+          <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="grid w-full grid-cols-1 gap-1.5 sm:inline-flex sm:w-auto sm:gap-0">
+            <ToggleGroupItem value="regular" className="max-sm:h-auto max-sm:min-h-11 max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">Reguler</ToggleGroupItem>
+            <ToggleGroupItem value="cargo" className="whitespace-normal text-center leading-tight max-sm:h-auto max-sm:min-h-11 max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">Kargo ≥ 5 kg (Non-COD)</ToggleGroupItem>
           </ToggleGroup>
           {servicesError ? (
             <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
@@ -292,7 +292,7 @@ export function PaketMassalPage() {
           ) : cards.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-200 px-4 py-4 text-base text-muted-foreground md:text-sm">Tidak ada layanan pada kategori ini.</p>
           ) : (
-            <div role="radiogroup" aria-label="Ekspedisi untuk semua baris" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4" onKeyDown={onCardKey}>
+            <div role="radiogroup" aria-label="Ekspedisi untuk semua baris" className="grid grid-cols-[repeat(auto-fit,minmax(min(10.5rem,100%),1fr))] gap-2.5" onKeyDown={onCardKey}>
               {cards.map((s) => {
                 const checked = s.code === service
                 // One tab stop: the chosen card when it is in this tab, else the first card.
@@ -308,7 +308,7 @@ export function PaketMassalPage() {
                     onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), choose(s))}
                     className={cn(
                       "flex min-h-11 cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                      checked ? "border-primary bg-brand-tint/70" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70",
+                      checked ? "border-primary bg-brand-tint/70" : "border-slate-200 bg-white hover:border-primary/40 hover:bg-brand-tint/50",
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2">
@@ -324,8 +324,8 @@ export function PaketMassalPage() {
             </div>
           )}
           {errors.serviceCode ? <p role="alert" className="text-base md:text-sm text-danger">{errors.serviceCode}</p> : null}
-          <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby={codInfo ? "mode-cod-info" : undefined} className="max-w-full flex-wrap">
-            {MODES.map((m) => <ToggleGroupItem key={m.id} value={m.id} disabled={!!codLock && m.id !== "none"} className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:shrink max-md:whitespace-normal">{m.label}</ToggleGroupItem>)}
+          <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby={codInfo ? "mode-cod-info" : undefined} className="grid w-full grid-cols-1 gap-1.5 sm:inline-flex sm:w-auto sm:max-w-full sm:flex-wrap sm:gap-0">
+            {MODES.map((m) => <ToggleGroupItem key={m.id} value={m.id} disabled={!!codLock && m.id !== "none"} className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:shrink max-md:whitespace-normal max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">{m.label}</ToggleGroupItem>)}
           </ToggleGroup>
           {codInfo ? <p id="mode-cod-info" className={cn("text-base md:text-sm", codLock ? "font-medium text-slate-900" : mode === "none" ? "font-medium text-warn" : "text-muted-foreground")}>{codInfo}</p> : null}
         </div>
