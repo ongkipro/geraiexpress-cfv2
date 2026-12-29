@@ -84,7 +84,7 @@ describe("mini-site", () => {
     expect(heavy).toContain("Rp ")
   })
 
-  it("PRICE-06: an unread courier is never called unserved, on the page and in the public MCP", async () => {
+  it("PRICE-06: an unread courier is never called unserved, and nobody reads about Mengantar or the gerai's key, on the page and in the public MCP", async () => {
     const t = await site("mstarifputus")
     // JNE (divisor 4000) goes at 2 kg and the others at 1 kg, so this parcel needs two estimates.
     const page = async () => { const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "30", widthCm: "20", heightCm: "12", ...OK }); return { status: r.status, h: await r.text() } }
@@ -101,10 +101,23 @@ describe("mini-site", () => {
     for (const k of ["SiCepat", "SAP", "iDexpress", "JT", "JTEco", "lion", "anteraja", "pos", "spx"]) mockUnsupported.add(k)
     const none = await page()
     expect(none.status).toBe(422)
-    expect(none.h).toContain("Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
+    const NO_RATE = "Tarif belum bisa diambil. Coba lagi sebentar lagi atau tanya gerai."
+    expect(none.h).toContain(NO_RATE)
     expect(none.h).not.toContain("Belum ada ekspedisi yang melayani")
-    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE" } } })
+    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE", message: NO_RATE } } })
+    // The same line when no weight is answered, and when the gerai has no usable key.
+    mockFaults.estimateAnswer = () => ({ status: 500, body: { success: false, message: "down" } })
+    const down = await page()
     delete mockFaults.estimateAnswer
+    const rotation = (state: string) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = ?", state))
+    await rotation("in_flight")
+    for (const p of [down, await page()]) {
+      expect(p.status).toBe(422)
+      expect(p.h).toContain(NO_RATE)
+      expect(p.h).not.toContain("Mengantar")
+    }
+    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE", message: NO_RATE } } })
+    await rotation("idle")
     mockUnsupported.add("JNE")
     expect((await page()).h).toContain("Belum ada ekspedisi yang melayani rute ini dari gerai.")
   })
