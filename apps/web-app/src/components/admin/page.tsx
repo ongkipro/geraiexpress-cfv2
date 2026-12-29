@@ -404,9 +404,9 @@ export function CopyField({ label, value, action, copyLabel = "Salin" }: { label
   const [copied, setCopied] = useState(false)
   const id = `cf-${label.replace(/\W+/g, "-").toLowerCase()}`
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="@container flex min-w-0 flex-col gap-1.5">
       <span id={id} className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-col gap-2 sm:@[22rem]:flex-row sm:@[22rem]:items-center">
         <code aria-labelledby={id} className="flex min-h-9 min-w-0 flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs break-all text-slate-800">{value}</code>
         <div className="flex shrink-0 gap-2">
           <Button

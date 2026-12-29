@@ -151,7 +151,8 @@ Replaces the six horizontal tabs (`DEC-223`). Each item is its own route and its
    current row primary tint + aria-current="page", amber dot on Mengantar only while the webhook is secret_mismatch or paused (subtitle then reads
    "Webhook perlu diperiksa", truncated when the row is narrow);
    no summary card (DEC-243: identity and Mengantar state already sit in the shell sidebar). Content:
-   flush-left, max 896 px, SectionCards with 2-col form grids.
+   flush-left, max 896 px, SectionCards with 2-col form grids. Cards follow the width of this column, not of the
+   window: at 1024 px with large text the fields stack and a card's button goes under its title.
 ```
 
 **Rail scroll (DEC-242).** The rail is a secondary sidebar: `sticky` at `top: 84px` (64 px topbar + 20 px) with

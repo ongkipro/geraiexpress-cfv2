@@ -238,7 +238,7 @@ export function AnggotaPage() {
         />
       </SectionCard>
       <SectionCard icon={UserPlusIcon} title="Undang kasir" description="Kasir menerima email berisi tautan. Undangan berlaku 7 hari.">
-        <form onSubmit={invite} className="flex flex-col gap-2 sm:flex-row sm:items-start" noValidate>
+        <form onSubmit={invite} className="flex flex-col gap-2 @sm:flex-row @sm:items-start" noValidate>
           <Field className="min-w-0 flex-1" data-invalid={inviteErr ? true : undefined}>
             <FieldLabel htmlFor="inv-email" className="sr-only">Email kasir</FieldLabel>
             <Input id="inv-email" type="email" placeholder="kasir@contoh.id" value={email} onChange={(e) => setEmail(e.target.value)} />
