@@ -60,7 +60,7 @@ function PickupHour({ value, onSaved }: { value: number | null; onSaved: (hour: 
     }
   }
   return (
-    <SectionCard icon={CalendarClockIcon} title="Jam jemput utama" description="Dipakai bila kiriman terbit paling lambat sekitar 2 jam sebelumnya. Selain itu, dipakai jadwal terdekat.">
+    <SectionCard icon={CalendarClockIcon} title="Jam jemput utama" description="Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.">
       <Select items={HOURS} value={value === null ? "" : String(value)} onValueChange={(v) => void save(v ?? "")} disabled={saving}>
         <SelectTrigger aria-label="Jam jemput utama" className="w-full tabular-nums sm:w-48">
           <SelectValue />
@@ -149,7 +149,7 @@ export function PengaturanEkspedisiPage() {
   const waiting = rows?.some((r) => r.services.some((s) => s.discount && !discountText(s.discount).done))
 
   return (
-    <SettingsLayout title="Ekspedisi Aktif" description={`Pilih ekspedisi yang tampil di kasir dan situs gerai. Diskon akun Mengantar menjadi laba gerai.${waiting ? " Diskon mitra diterapkan bertahap oleh tim Mengantar." : ""}`}>
+    <SettingsLayout title="Ekspedisi Aktif" description={`Ekspedisi yang tampil di kasir dan situs gerai. Diskon menjadi laba gerai.${waiting ? " Diskon mitra diterapkan bertahap oleh tim Mengantar." : ""}`}>
       {error ? <ErrorState message={error} onRetry={load} /> : null}
       {!rows && !error ? (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat ekspedisi">
@@ -189,7 +189,8 @@ export function PengaturanEkspedisiPage() {
                           </span>
                         ))}
                       </span>
-                      {r.note && r.enabled && r.pickupOptions.length > 1 ? <span className="text-xs text-muted-foreground">{r.note}</span> : null}
+                      {/* `Dijemput kurir` stands beside it when that is the only choice. */}
+                      {r.note && r.enabled && !(r.pickupOptions.length === 1 && /selalu dijemput/.test(r.note)) ? <span className="text-xs text-muted-foreground">{r.note}</span> : null}
                     </div>
                   </div>
                   {/* Below 1024 px: switch on the title row, pickup choice full width below; from 1024 px: one row. */}

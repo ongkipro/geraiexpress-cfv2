@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { cn } from "cn"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
@@ -25,6 +26,10 @@ export function ReasonAction(props: {
   hint?: ReactNode
   /** Who or what the action applies to (gerai name, domain), named in the dialog so it is never confirmed blind. */
   target?: string
+  /** Success toast made from the answer, when the answer says more than "it worked". */
+  done?: (data: unknown) => string
+  /** `sm` beside other small buttons, as in a card header. */
+  size?: "default" | "sm"
   /** The caller reports the outcome itself in `onDone` (no generic success toast). */
   silent?: boolean
   /** Refused by the API: lets the caller react to a code (e.g. refresh a page whose state went stale). */
@@ -76,7 +81,7 @@ export function ReasonAction(props: {
       setOpen(false)
       setReason("")
       setRestored(false)
-      if (!props.silent) toast.success(`${props.label} berhasil dicatat.`)
+      if (!props.silent) toast.success(props.done ? props.done(data) : `Berhasil: ${props.label}.`)
       props.onDone(data)
     } catch (err) {
       if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") {
@@ -104,16 +109,17 @@ export function ReasonAction(props: {
         }
       }}
     >
-      <DialogTrigger ref={trigger} render={<Button variant={props.variant ?? "default"} className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" />}>{props.label}</DialogTrigger>
+      <DialogTrigger ref={trigger} render={<Button variant={props.variant ?? "default"} size={props.size} className={cn("h-auto min-h-11 py-2 text-center whitespace-normal md:py-0", props.size === "sm" ? "md:h-8 md:min-h-8" : "md:h-9 md:min-h-9")} />}>{props.label}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>
             <DialogTitle>{props.label}</DialogTitle>
-            <DialogDescription>
-              {props.target ? <>Untuk <strong className="font-semibold text-foreground">{props.target}</strong>. </> : null}
-              {props.hint ? <>{props.hint} </> : null}
-              Tindakan ini dicatat di log audit beserta alasan Anda.
-            </DialogDescription>
+            {props.target || props.hint ? (
+              <DialogDescription>
+                {props.target ? <>Untuk <strong className="font-semibold text-foreground">{props.target}</strong>. </> : null}
+                {props.hint}
+              </DialogDescription>
+            ) : null}
           </DialogHeader>
           {restored ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Tindakan ini <strong>belum dijalankan</strong>. Periksa kembali, lalu tekan {props.confirmLabel}.</p> : null}
           {props.field ? (
@@ -124,7 +130,7 @@ export function ReasonAction(props: {
             </Field>
           ) : null}
           <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor={id}>Alasan (wajib, dicatat di log audit)</FieldLabel>
+            <FieldLabel htmlFor={id}>Alasan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} aria-invalid={error ? true : undefined} />
             {error ? <FieldError>{error}</FieldError> : null}
           </Field>

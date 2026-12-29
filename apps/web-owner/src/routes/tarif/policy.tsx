@@ -324,7 +324,7 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field className="flex-1">
-          <FieldLabel htmlFor="pol-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
+          <FieldLabel htmlFor="pol-reason">Alasan perubahan (min. 5 karakter, dicatat di log audit)</FieldLabel>
           <Textarea id="pol-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Contoh: Penyesuaian SLA penerapan tim Mengantar" />
         </Field>
         <Button type="submit" disabled={pending || reason.trim().length < 5}>

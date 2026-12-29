@@ -20,8 +20,10 @@ interface Overview {
   volume: { mengirim: number; sepi: number; belum_mulai: number }
   /** Still firing first, then finished ones, then drills. */
   alerts: AlertGroup[]
-  /** Degraded platform signals, the same ones the topbar icon counts. */
+  /** Degraded platform signals, the ones the topbar icon counts, and `peringatan` while no receiver is set. */
   signals: Array<{ id: string; title: string; detail: string }>
+  /** Signals nothing is known about yet: never "all healthy". */
+  unknown_signals: number
   icon: OpsIcon
 }
 
@@ -42,26 +44,25 @@ interface Attention {
 }
 
 export function RingkasanPage() {
-  const { data, error, loading, reload } = useApi<Overview>("/overview")
+  const { data, error, loading, refreshing, reload } = useApi<Overview>("/overview")
   useEffect(() => {
     if (data?.icon) rememberOpsStatus(OWNER_OPS_KEY, data.icon)
   }, [data])
   const header = (
     <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB" inlineActions>
-      <ReloadButton onClick={reload} loading={loading} />
+      <ReloadButton onClick={reload} loading={loading || refreshing} />
     </PageHeader>
   )
   if (loading) return <div>{header}<LoadingState label="Memuat ringkasan" rows={4} /></div>
   if (error || !data) return <div>{header}<ErrorState message={error ?? "Gagal memuat ringkasan."} onRetry={reload} /></div>
   const k = data.kpi
-  const total14 = data.series.reduce((a, s) => a + s.shipments, 0)
   // The other signals (diskon, onboarding, email) are the counted rows below, each with its own destination.
   const signalRows = data.signals.flatMap((s): Attention[] =>
     s.id === "partner"
       ? [{ key: "signal-partner", tone: "danger", label: s.title, detail: s.detail, to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }]
       : s.id === "domain"
         ? [{ key: "signal-domain", tone: "warn", label: s.title, detail: s.detail, to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }]
-        : s.id === "cadangan" || s.id === "cadangan_gerai"
+        : s.id === "cadangan" || s.id === "cadangan_gerai" || s.id === "peringatan"
           ? [{ key: `signal-${s.id}`, tone: "warn", label: s.title, detail: s.detail, to: "/sistem", hash: "sinyal", action: "Buka Sistem" }]
           : [],
   )
@@ -92,11 +93,11 @@ export function RingkasanPage() {
       {header}
       <div className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="grid grid-cols-1 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-2 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
-          <MetricCard priority="primary" icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai aktif di seluruh platform" to="/gerai?tab=direktori&status=aktif" />
-          <MetricCard priority="primary" icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Semua gerai, sejak 00.00 WIB" to="/pengawasan" />
+          <MetricCard priority="primary" icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} to="/gerai?tab=direktori&status=aktif" />
+          <MetricCard priority="primary" icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Sejak 00.00 WIB" to="/pengawasan" />
         </div>
         <div className="grid grid-cols-2 gap-px bg-slate-200/80 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
-          <MetricCard priority="secondary" icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai" tone={k.pending_applications ? "warn" : undefined} />
+          <MetricCard priority="secondary" icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai?tab=pengajuan" tone={k.pending_applications ? "warn" : undefined} />
           <MetricCard
             priority="secondary"
             icon={ActivityIcon}
@@ -109,7 +110,7 @@ export function RingkasanPage() {
         </div>
       </div>
       <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
-        <SectionCard id="volume" icon={ChartColumnIcon} title="Kiriman 14 hari terakhir" description={`${nf.format(total14)} paket · per hari · semua gerai`}>
+        <SectionCard id="volume" icon={ChartColumnIcon} title="Kiriman 14 hari terakhir">
           <div className="flex flex-col gap-3">
             <LazyBarChart
               data={data.series}
@@ -148,7 +149,11 @@ export function RingkasanPage() {
             }
           >
             {rows.length === 0 ? (
-              <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Semua sinyal sehat dan tidak ada peringatan dalam 7 hari terakhir." />
+              data.unknown_signals ? (
+                <EmptyState icon={ShieldCheckIcon} title="Tidak ada gangguan" body={`${nf.format(data.unknown_signals)} sinyal belum ada data.`} />
+              ) : (
+                <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Semua sinyal sehat dan tidak ada peringatan dalam 7 hari terakhir." />
+              )
             ) : (
               <ul className="flex flex-col divide-y divide-slate-100">
                 {rows.slice(0, 6).map((r) => (

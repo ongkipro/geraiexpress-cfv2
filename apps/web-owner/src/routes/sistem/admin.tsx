@@ -61,7 +61,7 @@ function AdminActions({ a, onDone }: { a: AdminRow; onDone: () => void }) {
 }
 
 export function Admins() {
-  const { data, error, loading, reload } = useApi<{ items: AdminRow[]; me: string }>("/sistem/admin")
+  const { data, error, loading, refreshing, reload } = useApi<{ items: AdminRow[]; me: string }>("/sistem/admin")
   if (loading) return <LoadingState label="Memuat daftar Super Admin" />
   if (error || !data) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
   return (
@@ -72,7 +72,7 @@ export function Admins() {
       description="Setiap perubahan butuh TOTP terbaru dan alasan, lalu dicatat di log audit. Akses Anda sendiri hanya bisa diubah oleh admin lain."
       action={
         <span className="flex flex-wrap gap-2">
-          <ReloadButton size="sm" loading={loading} onClick={reload} />
+          <ReloadButton size="sm" loading={loading || refreshing} onClick={reload} />
           <ReasonAction
             label="Tambah Admin"
             confirmLabel="Beri akses"

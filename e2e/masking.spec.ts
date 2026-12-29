@@ -69,7 +69,7 @@ test("Label & Privasi: `Sudah Saya Aktifkan` only clears the refusal and keeps u
     await route.fulfill({ response: res, json: j })
   })
   await page.goto(`${APP}/pengaturan/label-privasi`)
-  await expect(page.getByText("kecuali alamat retur lain diatur di Mengantar.")).toBeVisible()
+  await expect(page.getByText("kecuali diatur lain di Mengantar.")).toBeVisible()
   const button = page.getByRole("button", { name: "Sudah Saya Aktifkan" })
   await expect(button).toBeVisible()
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.width < 768 ? 44 : 36)

@@ -6,8 +6,8 @@ const row = (o: Partial<MailRow>): MailRow => ({ template: "signup_otp", state: 
 
 describe("Cek email seseorang", () => {
   it("says when the mail service took it, with the date when that was not today", () => {
-    expect(emailOutcome(row({ sentAt: Date.UTC(2026, 11, 20, 3, 12) }), NOW)).toBe("Diterima layanan email pukul 10.12. Minta cek folder spam.")
-    expect(emailOutcome(row({ sentAt: Date.UTC(2026, 11, 18, 3, 12) }), NOW)).toBe("Diterima layanan email 18 Desember 2026 pukul 10.12. Minta cek folder spam.")
+    expect(emailOutcome(row({ sentAt: Date.UTC(2026, 11, 20, 3, 12) }), NOW)).toBe("Diterima layanan email pukul 10.12 WIB. Minta cek folder spam.")
+    expect(emailOutcome(row({ sentAt: Date.UTC(2026, 11, 18, 3, 12) }), NOW)).toBe("Diterima layanan email 18 Desember 2026 pukul 10.12 WIB. Minta cek folder spam.")
   })
   it("a withdrawn mail is not a failure; an unsent one is", () => {
     expect(emailOutcome(row({ state: "expired", code: "SUPERSEDED" }), NOW)).toBe("Digantikan email yang lebih baru")

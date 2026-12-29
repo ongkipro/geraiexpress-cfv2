@@ -64,9 +64,11 @@ export function SectionCard({
   id?: string
 }) {
   const headingId = id ? `${id}-judul` : undefined
+  // A closed optional card is its header alone.
+  const hasBody = children !== null
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("border-b border-slate-200/70 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("py-3.5 md:py-4", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
@@ -76,7 +78,7 @@ export function SectionCard({
         {description ? <CardDescription>{description}</CardDescription> : null}
         {action ? <CardAction className={inlineAction ? "col-start-2 row-span-2 row-start-1 mt-0 justify-self-end" : undefined}>{action}</CardAction> : null}
       </CardHeader>
-      <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent>
+      {hasBody ? <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent> : null}
       {footer ? <CardFooter>{footer}</CardFooter> : null}
     </Card>
   )
@@ -531,13 +533,23 @@ export function TabStrip({
  * Phones only: compact KPI strip so four tiles do not push lists a screen down.
  * Desktop keeps `MetricCard` / `MetricGrid` inside `hidden md:block`.
  */
-export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn" }> }) {
+export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn"; to?: string }> }) {
   return (
     <dl className="grid auto-cols-fr grid-flow-col divide-x divide-slate-100 rounded-xl border border-slate-200 bg-white md:hidden">
       {items.map((m) => (
-        <div key={m.label} className="flex min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
+        <div key={m.label} className="relative flex min-h-11 min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
           <dt className="text-xs leading-tight text-muted-foreground">{m.label}</dt>
-          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>{m.value}</dd>
+          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>
+            {m.to ? (
+              // The link covers the whole cell (over 44 px high).
+              <Link {...(linkTo(m.to) as { to: string })} className="outline-none after:absolute after:inset-0 after:rounded-lg active:after:bg-brand-tint/50 focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
+                <span className="sr-only">{m.label}: </span>
+                {m.value}
+              </Link>
+            ) : (
+              m.value
+            )}
+          </dd>
         </div>
       ))}
     </dl>

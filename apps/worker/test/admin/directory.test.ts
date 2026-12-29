@@ -160,7 +160,8 @@ describe("Kesehatan: a fault and work for today are two things", () => {
     expect(state(gap, "antrean")).toBe("healthy")
     expect(gap.icon).toEqual(base.icon)
     expect(gap.overall).toMatchObject({ tone: base.overall.tone, title: base.overall.title.replace("1 hal", "2 hal") })
-    expect(gap.overall.title).toContain("2 hal perlu ditindaklanjuti")
+    // Work for today is the whole verdict: "all healthy" never stands beside it.
+    expect(gap.overall.title).toBe("2 hal perlu ditindaklanjuti")
     await env.DB.prepare("INSERT INTO shipment_index (tenant_id, slug, status, created_at, updated_at, version) VALUES ('sehat-satu', 'sehat22', 'reconciliation_needed', 1, 1, 1)").run()
     const stuck = await read()
     expect(state(stuck, "antrean")).toBe("degraded")

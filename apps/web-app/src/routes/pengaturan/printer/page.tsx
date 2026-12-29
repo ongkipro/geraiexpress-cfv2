@@ -26,7 +26,7 @@ export function PrinterPage() {
     setDeviceDensity(d)
   }
   return (
-    <SettingsLayout title="Printer & Struk" description="Atur format label, lihat pratinjau cetak langsung, dan atur printer di perangkat ini.">
+    <SettingsLayout title="Printer & Struk">
       {isOwner(w) ? <ReceiptForm density={density} /> : <KasirFormatInfo density={density} />}
       <DeviceCard density={density} onChange={changeDensity} />
       <QrisCard owner={isOwner(w)} />
@@ -120,7 +120,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
   const set = s.patchForm
   return (
     <>
-      <SectionCard icon={PrinterIcon} title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau berubah langsung sesuai pilihan Anda.">
+      <SectionCard icon={PrinterIcon} title="Format label & isi struk">
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_308px]">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
@@ -141,7 +141,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
                   <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>{f.unboxingRemark.length}/50</span>
                 </div>
                 <Input id="remark" aria-invalid={s.fields.unboxingRemark ? true : undefined} value={f.unboxingRemark} maxLength={50} onChange={(e) => set({ unboxingRemark: e.target.value })} />
-                {s.fields.unboxingRemark ? <FieldError>{s.fields.unboxingRemark}</FieldError> : <FieldDescription>Maksimal 50 karakter. Kosongkan untuk menyembunyikan baris ini di label paket.</FieldDescription>}
+                {s.fields.unboxingRemark ? <FieldError>{s.fields.unboxingRemark}</FieldError> : <FieldDescription>Kosongkan bila tidak perlu dicetak.</FieldDescription>}
               </Field>
             </div>
           </div>
@@ -157,11 +157,11 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
           </div>
         </div>
       </SectionCard>
-      <SectionCard icon={MonitorIcon} title="Tampilan layar kasir" description="Hanya tampil di layar pemilik; tidak pernah dicetak di struk pelanggan maupun terlihat oleh kasir.">
+      <SectionCard icon={MonitorIcon} title="Modal & laba">
         <ToggleRow
           id="show-commission"
           title="Tampilkan Modal & Laba saat cek ongkir"
-          description="Menampilkan harga modal Mengantar dan estimasi laba gerai secara otomatis di layar Kiriman Satuan & Cek Ongkir. Tidak dicetak di struk; khusus pemilik."
+          description="Hanya terlihat oleh pemilik. Tidak dicetak di struk."
           checked={f.showCommission}
           onCheckedChange={(v) => set({ showCommission: v })}
         />
