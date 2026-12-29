@@ -13,7 +13,7 @@ import { toast } from "sonner"
 
 // `Status Operasional` (DEC-244, owner only; AdsBookCMS OperationalStatus): verdict banner with `Periksa Ulang` (a real
 // live check: finance sync + domain refresh), the faults to handle first, the counter readiness checklist, and every
-// signal with its state, detail, time and a direct fix or recheck.
+// signal with its state, detail, time and a direct fix.
 type Tone = "healthy" | "setup" | "problem"
 interface Status {
   overall: { tone: Tone; title: string; summary: string; checkedAt: number }
@@ -25,7 +25,7 @@ interface Status {
 export const opsCacheKey = (tenantId: string) => `gx:ops-status:${tenantId}:v1`
 export const loadGeraiOps = async (): Promise<OpsIcon | null> => (await api<Status>("/status")).icon
 
-const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "—")
+const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) + " WIB"
 const BANNER: Record<Tone, { icon: typeof CircleCheckIcon; box: string; iconCls: string }> = {
   healthy: { icon: CircleCheckIcon, box: "border-safe/25 bg-safe-bg/60", iconCls: "bg-safe-bg text-safe" },
   setup: { icon: ListTodoIcon, box: "border-warn/25 bg-warn-bg/60", iconCls: "bg-warn-bg text-warn" },
@@ -69,7 +69,7 @@ export function StatusPage() {
     }
   }
   const header = (
-    <PageHeader title="Status Operasional" description="Kesiapan loket dan kesehatan koneksi gerai Anda.">
+    <PageHeader title="Status Operasional">
       <Button onClick={recheck} disabled={checking || !s}>
         <RefreshCwIcon aria-hidden className={checking ? "animate-spin" : undefined} /> {checking ? "Memeriksa…" : "Periksa Ulang"}
       </Button>
@@ -88,13 +88,13 @@ export function StatusPage() {
         <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-full", b.iconCls)}><BannerIcon className="size-5" /></span>
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id="status-verdict" className="text-base font-semibold text-slate-950">{s.overall.title}</h2>
-          <p className="text-sm text-slate-700">{s.overall.summary}</p>
+          {s.overall.summary ? <p className="text-sm text-slate-700">{s.overall.summary}</p> : null}
           <p className="text-xs text-muted-foreground">Diperiksa {when(s.overall.checkedAt)}</p>
         </div>
       </section>
 
       {faults.length ? (
-        <SectionCard icon={TriangleAlertIcon} title="Perlu Ditangani" description="Mulai dari sini." flush>
+        <SectionCard icon={TriangleAlertIcon} title="Perlu Ditangani" flush>
           <ul className="divide-y divide-slate-100">
             {faults.map((f) => (
               <li key={f.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
@@ -112,15 +112,15 @@ export function StatusPage() {
         </SectionCard>
       ) : null}
 
-      <SectionCard icon={ClipboardCheckIcon} title="Kesiapan Loket" description="Langkah persiapan gerai." inlineAction action={<StatusBadge tone={done === s.setupSteps.length ? "safe" : "warn"} className="tabular-nums">{done}/{s.setupSteps.length} siap</StatusBadge>} flush>
+      <SectionCard icon={ClipboardCheckIcon} title="Kesiapan Loket" inlineAction action={<StatusBadge tone={done === s.setupSteps.length ? "safe" : "warn"} className="tabular-nums">{done}/{s.setupSteps.length} siap</StatusBadge>} flush>
         <ul className="divide-y divide-slate-100">
           {s.setupSteps.map((x) => (
             <li key={x.id} className="flex flex-col items-start gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 md:px-5">
               <div className="flex w-full min-w-0 flex-1 items-start gap-3 sm:items-center">
                 {x.done ? <CircleCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-safe sm:mt-0" /> : <CircleDashedIcon aria-hidden className={cn("mt-0.5 size-5 shrink-0 sm:mt-0", x.required ? "text-warn" : "text-slate-400")} />}
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-sm font-medium text-slate-950">{x.label}{x.required ? null : <span className="ml-1.5 text-xs font-normal text-muted-foreground">(opsional)</span>}</span>
-                  <span className="text-xs break-words text-muted-foreground">{x.detail}</span>
+                  <span className="text-sm font-medium text-slate-950">{x.label}</span>
+                  {x.detail ? <span className="text-xs break-words text-muted-foreground">{x.detail}</span> : null}
                 </span>
               </div>
               <span className="sr-only">{x.done ? "Selesai" : "Belum selesai"}</span>
@@ -140,13 +140,10 @@ export function StatusPage() {
                 <StatusBadge tone={SIGNAL[x.state].tone}>{SIGNAL[x.state].label}</StatusBadge>
               </div>
               <p className="text-sm break-words text-slate-700">{x.detail}</p>
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <span className="text-xs text-muted-foreground">Terakhir: {when(x.lastAt)}</span>
-                <span className="flex gap-2">
-                  {x.recheck ? <Button variant="ghost" size="sm" onClick={recheck} disabled={checking}><RefreshCwIcon aria-hidden /> Periksa</Button> : null}
-                  {x.actionTo && x.actionLabel ? <Link {...(linkTo(x.actionTo) as { to: string })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8">{x.actionLabel}</Link> : null}
-                </span>
-              </div>
+              {x.lastAt || x.actionTo ? <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                {x.lastAt ? <span className="text-xs text-muted-foreground">Terakhir: {when(x.lastAt)}</span> : null}
+                {x.actionTo && x.actionLabel ? <Link {...(linkTo(x.actionTo) as { to: string })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8">{x.actionLabel}</Link> : null}
+              </div> : null}
             </article>
           ))}
         </div>

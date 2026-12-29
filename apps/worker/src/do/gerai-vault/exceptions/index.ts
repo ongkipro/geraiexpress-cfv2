@@ -234,6 +234,9 @@ const CANCELLED_AFTER_HANDOVER = "(s.dispatch_state = 'issued' AND s.provider_st
 /** `Perlu Tindakan` over `shipments s`: the bucket, the tab badge and the Beranda count that opens it. */
 export const NEEDS_ACTION_WHERE = `(s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown') OR ${CANCEL_WAITS} OR ${PAID_UNISSUED} OR ${CANCELLED_AFTER_HANDOVER})`
 
+/** The Kiriman menu badge: the same rows as `Kiriman perlu tindakan` on Beranda. */
+export const needsActionCount = (sql: SqlStorage): number => sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM shipments s WHERE ${NEEDS_ACTION_WHERE}`).one().n
+
 /** A failed delivery that can still be instructed: one the courier lost is claim work. */
 const DELIVERY_FAILED = `s.status = 'undelivery_hold' AND NOT ${LOST}`
 const FIRST_FAILED_AT = `(SELECT MIN(e.event_at) FROM shipment_events e WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status = 'undelivery_hold' AND NOT ${LOSS_EVENT})`
