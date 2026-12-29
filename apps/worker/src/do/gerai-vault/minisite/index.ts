@@ -6,6 +6,7 @@ import { cleanText, normalizePhone08, validStreet } from "@gx/domain/contacts"
 import { offeredPresets, type MaskPreset } from "@gx/domain/masking"
 import { readSettings } from "../masking"
 import { HANDOVER_UNDONE_SQL } from "../exceptions"
+import { POLLED_TOO_SQL } from "../status"
 import { createRecipient, createSender } from "../contacts"
 import type { VaultHost } from "../core/host"
 
@@ -226,10 +227,11 @@ export function publicTrack(sql: SqlStorage, code: string, now: number = Date.no
   const shownSender = printed?.sender?.name ?? sender?.brand ?? sender?.name ?? null
   const reseller = s.mask_preset === "dropship_toko" || printed?.showOutletBranding === false
   const outlet = sql.exec<{ name: string; whatsapp: string | null }>("SELECT name, whatsapp FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
+  // Statuses and the gerai's own steps, each once; a scan that maps to no status (a hub, spec 05 §3) says nothing here.
   const timeline = sql
-    .exec<{ event_at: number; mapped_status: string | null; raw_category: string | null }>(`SELECT event_at, mapped_status, raw_category FROM shipment_events e WHERE slug = ? AND (mapped_status IS NOT NULL OR source != 'poll') AND NOT (source = 'local' AND (raw_category = 'handover_undone' OR ${HANDOVER_UNDONE_SQL})) ORDER BY event_at DESC LIMIT 20`, s.slug)
+    .exec<{ event_at: number; step: string }>(`SELECT event_at, COALESCE(mapped_status, raw_category) AS step FROM shipment_events e WHERE slug = ? AND (mapped_status IS NOT NULL OR source = 'local') AND NOT (source = 'local' AND (raw_category = 'handover_undone' OR ${HANDOVER_UNDONE_SQL})) AND NOT ${POLLED_TOO_SQL} ORDER BY event_at DESC LIMIT 20`, s.slug)
     .toArray()
-    .map((e) => ({ at: e.event_at, label: STATUS_LABEL[e.mapped_status ?? e.raw_category ?? ""] ?? "Pembaruan status" }))
+    .flatMap((e) => (STATUS_LABEL[e.step] ? [{ at: e.event_at, label: STATUS_LABEL[e.step]! }] : []))
   return {
     inv: s.slug,
     awb: s.awb_number,

@@ -344,15 +344,17 @@ function observe(
 
 export type ShownEvent = { source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }
 /**
- * History as people read it, newest first. A webhook and a poll report the same step with two times (sent, scanned):
- * the webhook row is left out when a polled one has the same category at most 2 hours before it. Both stay stored.
+ * `shipment_events e` is a webhook of a step the poll recorded too (sent and scanned: two times): a polled row has the
+ * same category at most 2 hours before it. Whoever shows the history leaves such a row out; both stay stored. A row with
+ * a status is never left out for one without (a "delivered" the order itself does not confirm).
  */
+export const POLLED_TOO_SQL = `(e.source = 'webhook' AND EXISTS (SELECT 1 FROM shipment_events p WHERE p.slug = e.slug AND p.source = 'poll' AND (p.mapped_status IS NOT NULL OR e.mapped_status IS NULL)
+  AND UPPER(TRIM(p.raw_category)) = UPPER(TRIM(e.raw_category)) AND p.event_at BETWEEN e.event_at - ${2 * 3600_000} AND e.event_at))`
+/** History as people read it, newest first, each step once. */
 export const shownEvents = (sql: SqlStorage, slug: string, limit: number): ShownEvent[] =>
   sql
     .exec<ShownEvent>(
-      `SELECT e.source, e.raw_category, e.mapped_status, e.status_text, e.event_at, e.event_at_text FROM shipment_events e WHERE e.slug = ?
-         AND NOT (e.source = 'webhook' AND EXISTS (SELECT 1 FROM shipment_events p WHERE p.slug = e.slug AND p.source = 'poll'
-           AND UPPER(TRIM(p.raw_category)) = UPPER(TRIM(e.raw_category)) AND p.event_at BETWEEN e.event_at - ${2 * 3600_000} AND e.event_at))
+      `SELECT e.source, e.raw_category, e.mapped_status, e.status_text, e.event_at, e.event_at_text FROM shipment_events e WHERE e.slug = ? AND NOT ${POLLED_TOO_SQL}
        ORDER BY e.event_at DESC, e.recorded_at DESC LIMIT ?`,
       slug,
       limit,
