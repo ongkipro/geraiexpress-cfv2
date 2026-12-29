@@ -389,6 +389,6 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 
 - Beranda, posisi paling atas: header tanpa latar; malam hari tulisannya putih. Setelah digulir 8 px: header putih seperti halaman lain. Tanpa JavaScript selalu putih. Warna bilah peramban mengikuti langit.
 - Tinggi hero `100svh` (cadangan `100vh`), sebagai tinggi minimum. Jangan memakai `100vh` saja: Safari iOS dan peramban di dalam aplikasi menghitung area di balik bilahnya.
-- Di bawah 960 px gambar gerai mengisi sisa tinggi (minimum 148 px). Angka `416px` di `street.ts` adalah tinggi isi lainnya pada 390 px; ubah bila isi hero berubah.
+- Di bawah 960 px gambar gerai mengisi sisa tinggi (minimum 148 px). Judul berjarak 24 px dari header (8 px di layar sangat pendek); sisa tinggi dibagi dua, di atas judul dan di atas gerai. Angka `432px` di `street.ts` adalah tinggi isi lainnya pada 390 px; ubah bila isi hero berubah.
 - HP miring (lebar 641–959 px, tinggi ≤ 500 px): kata dan isian di kiri, gerai di kanan, langkah di bawah.
 - Tepi halaman memakai `env(safe-area-inset-*)`.

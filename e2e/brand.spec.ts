@@ -468,6 +468,12 @@ test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua uk
     expect(m.hero, at).toBeGreaterThanOrEqual(height - 1)
     expect(m.cta, at).toBeLessThanOrEqual(height)
     expect(m.ox, at).toBe(0)
+    if (width < 641 && height >= 664) {
+      // The words neither stick to the header nor leave a hole above the gerai.
+      const g = await page.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); return { top: r(".h-copy h1").top - r(".hdr").bottom, gap: r(".gerai").top - r(".h-copy p").bottom } })
+      expect(g.top, at).toBeGreaterThanOrEqual(23)
+      expect(g.gap, at).toBeLessThanOrEqual(g.top)
+    }
   }
 })
 
