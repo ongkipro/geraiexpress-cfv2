@@ -421,7 +421,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
       </div>
       <p className="text-base md:text-sm font-medium break-words">{parties(r)}</p>
       <div className="flex flex-wrap items-center gap-2 text-base md:text-sm">
-        <StatusBadge tone={r.condition === "utuh" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
+        <StatusBadge tone={r.condition === "baik" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
         <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>
         {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
       </div>

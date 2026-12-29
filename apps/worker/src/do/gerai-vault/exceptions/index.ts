@@ -206,7 +206,7 @@ const CLAIMABLE = `((${LOST} AND NOT ${hasClaim("k.status = 'rejected' AND k.kin
 const CLAIM_UNFILED = `${CLAIMABLE}
   AND NOT EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND k.status IN ('submitted','approved'))
   AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged')`
-export const CLAIM_UNFILED_SQL = `SELECT 1 FROM shipments s WHERE ${CLAIM_UNFILED}`
+const CLAIM_UNFILED_SQL = `SELECT 1 FROM shipments s WHERE ${CLAIM_UNFILED}`
 export const claimUnfiled = (sql: SqlStorage, slug: string): boolean => sql.exec(`${CLAIM_UNFILED_SQL} AND s.slug = ?`, slug).toArray().length > 0
 
 /**
@@ -285,33 +285,44 @@ const ROW_LIMIT = 200
 /** `claim` still has to be sent, and at least one kind is not certainly late (an unknown deadline counts). */
 const needsFiling = (c: ClaimState): boolean => (c.claim === null || UNSUBMITTED.includes(c.claim.status)) && c.options.some((o) => !o.countdown.expired)
 
+/** INVs with a claim that still has to be filed and can be: Beranda `Klaim belum diajukan` and the bell. */
+export const claimsToFile = (sql: SqlStorage, now: number): number =>
+  sql.exec<Ship>(`SELECT ${SHIP_COLUMNS} FROM shipments s WHERE ${CLAIM_UNFILED}`).toArray().filter((s) => needsFiling(claimStateOf(sql, s, now))).length
+
 /** Beranda `Klaim belum diajukan` and `Gagal diantar`: exactly the rows their Kendala links open. */
 export function claimWork(sql: SqlStorage, now: number): { deliveryFailed: number; claimable: number } {
-  const open = sql.exec<Ship>(`SELECT ${SHIP_COLUMNS} FROM shipments s WHERE ${CLAIM_UNFILED}`).toArray()
   return {
     deliveryFailed: sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${DELIVERY_FAILED}`).one().c,
-    claimable: open.filter((s) => needsFiling(claimStateOf(sql, s, now))).length,
+    claimable: claimsToFile(sql, now),
   }
+}
+
+/** `Bisa Klaim`: what still has to be filed by its nearest deadline (no date last), then sent claims, then expired ones. */
+function claimOrder(c: ClaimState, tickets: TicketRef[] = []): [number, number] {
+  if (tickets.some((t) => t.type === "damaged") || (c.claim && !UNSUBMITTED.includes(c.claim.status))) return [1, 0]
+  if (!needsFiling(c)) return [2, 0]
+  return [0, Math.min(...c.options.filter((o) => !o.countdown.expired).map((o) => o.deadline_at ?? Number.MAX_SAFE_INTEGER))]
 }
 
 /** `filing` (`bisa_klaim` only): the rows Beranda counts as `Klaim belum diajukan`. */
 export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge, filing = false): ExceptionRow[] {
   const aged = bucket === "tidak_bergerak" && age ? age : null
   const onlyFiling = bucket === "bisa_klaim" && filing
-  const rows = sql
+  const found = sql
     .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram" | "needs"> & { first_failed_at: number | null; cancel_waits: number | null; cod_fee_mode: string | null }>(
       `SELECT ${SHIP_COLUMNS}, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, ${bucket === "gagal_antar" ? FIRST_FAILED_AT : "NULL"} AS first_failed_at,
               CASE WHEN ${PAID_DRAFT} THEN 'paid_unissued' WHEN ${CANCELLED_AFTER_HANDOVER} THEN 'cancelled_after_handover' END AS needs,
               ${CANCEL_WAITS} AS cancel_waits, s.cod_fee_mode
-       FROM shipments s WHERE ${onlyFiling ? CLAIM_UNFILED : BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(first_failed_at, s.last_provider_event_at, s.issued_at, s.created_at)${onlyFiling ? "" : ` LIMIT ${ROW_LIMIT}`}`,
+       FROM shipments s WHERE ${onlyFiling ? CLAIM_UNFILED : BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(first_failed_at, s.last_provider_event_at, s.issued_at, s.created_at)${bucket === "bisa_klaim" ? "" : ` LIMIT ${ROW_LIMIT}`}`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
       ...(aged ? [fiveDays(now)] : []),
     )
     .toArray()
     .map((s) => ({ s, state: claimStateOf(sql, s, now) }))
     .filter((x) => !onlyFiling || needsFiling(x.state))
-    .slice(0, ROW_LIMIT)
-  const tickets = ticketsOf(sql, rows.map((x) => x.s.slug))
+  const tickets = ticketsOf(sql, found.map((x) => x.s.slug))
+  // Sorted before the cut, so an urgent claim is never dropped.
+  const rows = (bucket === "bisa_klaim" ? found.map((x) => ({ ...x, order: claimOrder(x.state, tickets.get(x.s.slug)) })).sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1]) : found).slice(0, ROW_LIMIT)
   const out = rows.map(({ s, state: { claim, options } }): ExceptionRow => {
     // NULL when one amount is unknown (an invoice over several INVs without a split): never a sum that is too low.
     const adj = sql.exec<{ a: number | null }>("SELECT CASE WHEN COUNT(actual_idr) = COUNT(*) THEN SUM(ABS(actual_idr)) END AS a FROM finance_discrepancies WHERE shipment_slug = ? AND kind = 'adjustment' AND resolved_at IS NULL", s.slug).one().a
