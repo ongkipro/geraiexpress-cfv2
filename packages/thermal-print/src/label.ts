@@ -305,20 +305,24 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
     p.text(PAD, invBarY + 8.0, 10.5, `INV ${d.inv.toUpperCase()}`, { font: "B" })
     drawBarcode(p, d.inv.toUpperCase(), 34, invBarY, 63, 9.5)
 
-    const qr = 15
-    const qrX = W - PAD - qr
-    const qrY = 150 - PAD - qr
-    hline(p, qrY - 2.6, 0.3)
-    drawQr(p, fullUrl(d.trackingUrl), qrX, qrY, qr)
-    const leftTrackW = qrX - PAD - 3
-    p.text(PAD, qrY + 3.6, 6.8, "LACAK & BUKTI DIGITAL", { font: "B" })
-    let ly2 = qrY + 7.4
-    for (const line of urlLines(d.trackingUrl, leftTrackW, 7.4).slice(0, 2)) {
-      p.text(PAD, ly2, 7.4, line)
-      ly2 += 3.2
-    }
-    if (d.outlet?.whatsapp && ly2 <= 147) {
-      p.text(PAD, ly2, 7.0, `WA gerai: ${d.outlet.whatsapp}`)
+    // Never without the gerai's branding (Dropship), as on the 58 mm label: the address would name the gerai to the
+    // reseller's customer.
+    if (d.outlet) {
+      const qr = 15
+      const qrX = W - PAD - qr
+      const qrY = 150 - PAD - qr
+      hline(p, qrY - 2.6, 0.3)
+      drawQr(p, fullUrl(d.trackingUrl), qrX, qrY, qr)
+      const leftTrackW = qrX - PAD - 3
+      p.text(PAD, qrY + 3.6, 6.8, "LACAK & BUKTI DIGITAL", { font: "B" })
+      let ly2 = qrY + 7.4
+      for (const line of urlLines(d.trackingUrl, leftTrackW, 7.4).slice(0, 2)) {
+        p.text(PAD, ly2, 7.4, line)
+        ly2 += 3.2
+      }
+      if (d.outlet.whatsapp && ly2 <= 147) {
+        p.text(PAD, ly2, 7.0, `WA gerai: ${d.outlet.whatsapp}`)
+      }
     }
   }
 }
