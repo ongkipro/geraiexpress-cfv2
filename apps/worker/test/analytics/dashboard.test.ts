@@ -128,12 +128,12 @@ describe("dashboard", () => {
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
     const before = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
     expect(before.cash_profit_idr).toBeNull()
-    await settleCod(t.vault, s, 147500)
+    await settleCod(t.vault, s, 147089)
     // Reconciled, but the counter still owes packing (K = 3.000): still not realised.
     expect(((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi.cash_profit_idr).toBeNull()
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
     const after = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
-    // credit 147.500 − sender payable 145.000 + packing 3.000 = 5.500; Estimasi Laba is a separate figure.
+    // credit 147.089 − sender payable 144.589 + packing 3.000 = 5.500; Estimasi Laba is a separate figure.
     expect(after.cash_profit_idr).toBe(5500)
     expect(after.estimated_margin_idr).toBeGreaterThan(0)
   })
@@ -158,9 +158,9 @@ describe("dashboard", () => {
     expect(v1).toMatchObject({ shipments: 1, estimated_margin_idr: 0, cash_profit_idr: 0 })
     // Nothing issued in the period: nothing to wait for, both are an exact 0.
     expect(await kpi("?periode=kemarin")).toMatchObject({ shipments: 0, estimated_margin_idr: 0, cash_profit_idr: 0 })
-    // Known: quote back, COD credit reconciled and the counter paid. 147.500 − 145.000 + 3.000 = 5.500.
+    // Known: quote back, COD credit reconciled and the counter paid. 147.089 − 144.589 + 3.000 = 5.500.
     await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET quote_snapshot_id = ? WHERE slug = ?", quote, s))
-    await settleCod(t.vault, s, 147500)
+    await settleCod(t.vault, s, 147089)
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
     expect(await kpi()).toMatchObject({ estimated_margin_idr: first.estimated_margin_idr, cash_profit_idr: 5500 })
   })
@@ -177,7 +177,7 @@ describe("dashboard", () => {
     }
     for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, null])
     expect(await at("delivered")).toEqual([1, 0, null])
-    await settleCod(t.vault, s, 147500)
+    await settleCod(t.vault, s, 147089)
     expect(await at("rts_in_transit")).toEqual([0, 0, 5500])
     // A returned Non-COD parcel still waits for its shipping debit.
     const n = await readyInv(t)

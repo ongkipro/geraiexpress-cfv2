@@ -1,5 +1,5 @@
 // Quote orchestration (TASK-303, spec 02 §3.3): one Non-COD `courier=all` estimate per provider weight, then for COD
-// modes the per-service COD passes (`resolveCodFee`: fixed modes 1 estimate, fee-inclusive ≤ 3, else
+// modes the per-service COD passes (`resolveCodFee`: fixed modes 1 estimate, fee-inclusive ≤ 6, else
 // COD_FEE_UNSTABLE). Records `observed_bps` per service class for the TASK-207 verifier on every quote. Per-tenant
 // quote rate limit (spec 10 §4.4). Quick check (`cek cepat`) allocates no slug and stores nothing but observations.
 import { MoneyRuleError, resolveCodFee, type CodFeeMode } from "@gx/domain/money"

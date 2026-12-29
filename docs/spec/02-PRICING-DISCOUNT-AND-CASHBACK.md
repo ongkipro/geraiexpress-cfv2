@@ -225,9 +225,10 @@ in the POS, OpenAPI (`POST /api/v1/quotes`, `/shipments`) and MCP tools.
   2. Fixed collection modes (`sender_bears_fee`: `C = G + P + I0`; `cod_all_in`: `C = G`): one COD estimate with
      `COD_AMOUNT = C`; its `codFee` is `F`.
   3. Fee-inclusive modes (`buyer_bears_fee`: base `B = G + P + I0`; `dfod`: `B = P + I0`; `C = B + F`): estimate at
-     `COD_AMOUNT = B` to get `F0`, re-estimate at `COD_AMOUNT = B + F0` to get `F1`; accept when `F1 = F0`, otherwise
-     re-estimate at `B + F1` (at most 3 estimates). If it is still changing, the quote fails with `COD_FEE_UNSTABLE` (`Biaya COD berubah, ulangi
-     cek ongkir`) — never guess.
+     `COD_AMOUNT = B` to get `F0`, take the solved share `F = round(F0 × B / (B − F0))`, and re-estimate at `B + F`
+     until the answer equals the `F` that was sent; otherwise the answer becomes the next `F` (at most 6 estimates;
+     Mengantar's 3.33 % fee needs two or three). Only an exact answer is accepted. If it is still changing, the quote
+     fails with `COD_FEE_UNSTABLE` (`Biaya COD berubah, ulangi cek ongkir`) — never guess.
   4. The **frozen** quote stores `F`, `N` and `C` from the **final** estimate, whose `COD_AMOUNT` equals the create-order
      `COD`. Create-order always sends that frozen `C`; it never re-derives it.
   5. After create, the order's raw `COD_FEE` text is compared with `F`; a difference of 1 Rupiah or more marks the INV

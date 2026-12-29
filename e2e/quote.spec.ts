@@ -88,7 +88,7 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   // COD Barang never carries the counter fee (the option leaves the form).
   await expect(page.getByRole("checkbox", { name: /Biaya layanan loket/ })).toHaveCount(0)
   await page.getByLabel("Harga barang (COD)").fill("150000")
-  await expect(list.getByText("Rp 167.500").first()).toBeVisible()
+  await expect(list.getByText("Rp 168.097").first()).toBeVisible()
 
   // DEC-237: the result prefills Kiriman Satuan (no INV until the POS primary); the chosen service stays selected.
   await page.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman J&T Express/ }).click()
