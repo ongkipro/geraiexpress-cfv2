@@ -177,7 +177,10 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
           return
         }
         const { blob } = await fetchPrint({ slugs: [slug], format, reason: reprint ? reason : undefined, density })
+        // Counted from here on, also when the printer stops halfway: the next try needs the field for its reason.
+        onPrinted()
         await write(new Uint8Array(await blob.arrayBuffer()))
+        return
       } else if (format === "roll_58mm") {
         // USB printers and browsers without Bluetooth: the same 58 mm roll through the system print dialog.
         printRollHtml(await fetchRollPreview(slug, { reason: reprint ? reason : undefined }), density, `Label INV ${slug.toUpperCase()}`)
@@ -202,6 +205,8 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
       }
       onPrinted()
     } catch (e) {
+      // The label was counted without this page knowing: the answer of an earlier press got lost.
+      if (e instanceof PrintError && e.code === "REPRINT_REASON_REQUIRED") onPrinted()
       setError(e instanceof PrintError ? e.message : "Gagal mencetak. Coba lagi.")
     } finally {
       setPending(false)
