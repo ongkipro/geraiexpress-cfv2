@@ -294,9 +294,11 @@ test("Kiriman dan Mutasi: status dan jumlah di dalam kartu pada setiap lebar, ta
   await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], cashProfitPending: 0, reserve: [], codPaidOutToday: null } } }))
   await page.route("**/api/app/finance/rows?*", (r) => r.fulfill({ json: { ok: true, data: { ...one, items: [mutation], orderLines: 42 } } }))
 
+  // Stored from a loaded page, and read at the next load: several init scripts would have no defined order.
+  await page.goto(`${APP}/kiriman`)
   for (const [width, text, tables] of [[390, "normal", 0], [1024, "normal", 1], [1024, "sangat-besar", 0], [1280, "normal", 1]] as const) {
     await page.setViewportSize({ width, height: 800 })
-    await page.addInitScript((v) => localStorage.setItem("gx-text-size", v), text)
+    await page.evaluate((v) => localStorage.setItem("gx-text-size", v), text)
     for (const [path, name, facts] of [
       ["/kiriman", "Daftar kiriman", ["Rina Kartika Wulandari", "Rp 15.500", "Belum dibayar", "Siap dijemput"]],
       ["/keuangan?tab=mutasi", "Mutasi Mengantar", ["Klaim retur disetujui", "Belum cocok semua", "+Rp 2.500.000", "Rp 10.528.100"]],
