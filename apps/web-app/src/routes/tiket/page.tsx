@@ -173,7 +173,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
         <Input type="search" aria-label="Cari INV, resi, atau nomor tiket" placeholder="INV, resi, atau nomor tiket" value={text} onChange={(e) => setText(e.target.value)} className="pl-9" />
       </div>
       <div role="group" aria-label="Jenis tiket" className="flex flex-wrap items-center gap-1.5">
-        <span className="text-xs text-muted-foreground">Jenis:</span>
+        <span className="text-xs text-muted-foreground max-md:hidden">Jenis:</span>
         {([undefined, "order", "klaim", "klaim_ditolak"] as const).map((j) => (
           <FilterChip
             key={j ?? "semua"}
@@ -227,11 +227,11 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
         <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
           {selected ? (
             <Conversation key={selected} id={selected} variant="pane" owner={owner} />
-          ) : (
+          ) : data?.counts.semua ? (
             <div className="flex flex-1 items-center justify-center p-6">
               <EmptyState icon={MessageSquareIcon} title="Pilih tiket" body="Pilih salah satu tiket di daftar untuk membaca percakapan dan membalas." />
             </div>
-          )}
+          ) : null}
         </section>
       </div>
     </>
@@ -304,7 +304,7 @@ function Rows({
       <EmptyState
         who="p-rest"
         title="Belum ada tiket"
-        body="Buat tiket dari Detail Kiriman bila paket bermasalah."
+        body="Paket bermasalah? Buat tiket di sini."
         action={
           <Button variant="outline" onClick={onCreate}>
             <PlusIcon aria-hidden data-icon="inline-start" /> Buat Tiket

@@ -142,14 +142,11 @@ function Header({ t, d, owner, page, late }: { t: TicketRow; d: TicketDetail; ow
           {owner && typeof t.claimAmountIdr === "number" ? <span>Nilai klaim Rp {t.claimAmountIdr.toLocaleString("id-ID")}</span> : null}
         </p>
       ) : null}
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar.
-        {owner ? (
-          <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
-            Buka Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
-          </a>
-        ) : null}
-      </p>
+      {owner ? (
+        <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
+          Tutup atau prioritaskan di Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
+        </a>
+      ) : null}
     </div>
   )
 }
@@ -364,7 +361,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
           value={text}
           maxLength={MESSAGE_MAX}
           rows={page ? 1 : 3}
-          placeholder={`Tulis balasan… (min. ${REPLY_MIN} karakter)`}
+          placeholder="Tulis balasan…"
           aria-describedby={`${fieldId}-count`}
           aria-invalid={Boolean(error) || undefined}
           disabled={pending}

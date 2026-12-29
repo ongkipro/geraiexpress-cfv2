@@ -72,7 +72,7 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await page.goto(`${APP}/keuangan`)
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
-  await expect(main.getByText("Angka di atas adalah posisi saat ini dan tidak mengikuti periode yang dipilih.")).toBeVisible()
+  await expect(main.getByText(/^Sinkron terakhir \d{2}\.\d{2} WIB$/)).toBeVisible()
   await shot("ringkasan")
 
   // Mutasi: 20 per page from the server, no row on both pages; the CSV holds the whole period.

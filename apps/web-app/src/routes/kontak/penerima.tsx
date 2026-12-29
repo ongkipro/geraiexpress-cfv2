@@ -4,9 +4,8 @@ import { FROM_LIST } from "../../lib/use-back-to-list"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { Link } from "@tanstack/react-router"
-import { HistoryIcon, MapPinIcon, PlusIcon, SearchXIcon } from "lucide-react"
+import { MapPinIcon, PlusIcon, SearchXIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
-import { LinkButton } from "../../components/admin/link-button"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
@@ -72,7 +71,7 @@ export function PenerimaPage() {
   }, [load])
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Penerima" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB.` : undefined}>
+      <PageTitle title="Penerima" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Penerima
         </Button>
@@ -97,7 +96,7 @@ export function PenerimaPage() {
           type="search"
         />
       </div>
-      <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" description="Buku alamat tujuan dan ringkasan riwayat COD." flush>
+      <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" flush>
         {error ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
         ) : !data ? (
@@ -177,10 +176,6 @@ export function PenerimaPage() {
                 align: "right",
                 cell: (r) => (
                   <div className="flex justify-end gap-1.5">
-                    {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
-                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/penerima/$id" params={{ id: r.id } as never} state={FROM_LIST}>
-                      <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
-                    </LinkButton>
                     {archived ? null : <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>}
                   </div>
                 ),
@@ -194,14 +189,14 @@ export function PenerimaPage() {
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{r.shipments_count ?? 0} kiriman</span>
                 </div>
-                <span className="text-muted-foreground tabular-nums">{r.phone}</span>
-                <span className="break-words text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
-                <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
-                {archived ? null : (
-                  <div className="mt-1 flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <span className="text-muted-foreground tabular-nums">{r.phone}</span>
+                    <span className="break-words text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
                   </div>
-                )}
+                  {archived ? null : <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(r)}>Ubah</Button>}
+                </div>
+                <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
               </div>
             )}
           />
@@ -231,7 +226,7 @@ export function PenerimaPage() {
 }
 
 /** Server field errors this form shows under a field. */
-const FIELD_KEYS = ["name", "phone", "areaId", "postalCode", "street"]
+const FIELD_KEYS = ["name", "phone", "areaId", "postalCode", "street", "note"]
 
 export function RecipientForm({
   initialArea,
@@ -324,7 +319,7 @@ export function RecipientForm({
           />
           {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang.</FieldDescription>}
         </Field>
-        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
+        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} error={errors.note} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
         {msg ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>

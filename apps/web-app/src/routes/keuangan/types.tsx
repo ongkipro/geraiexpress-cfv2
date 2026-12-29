@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AnchorButton } from "../../components/admin/link-button"
 import { CalloutAlert } from "../../components/admin/page"
 import { api, ApiError } from "../../lib/api"
+import { useTabReturnReload } from "../../lib/use-fresh"
 import { rp } from "../kasir/quote-panel"
 
 // `Keuangan` (visual 06 §3, visual 07 `/keuangan`, spec 09; owner only — the API refuses Kasir): synced balance,
@@ -59,12 +60,7 @@ export type Tab = (typeof TABS)[number]["id"]
 /** Tabs whose figures follow the chosen period; the others show the current state. */
 export const PERIOD_TABS = new Set<Tab>(["ringkasan", "mutasi", "laba", "aktivitas"])
 export const KIND_LABEL: Record<string, string> = { unknown_type: "Tipe belum dikenali", unmatched: "Tidak cocok dengan INV", cod_credit_differs: "COD cair berbeda", debit_differs: "Potongan berbeda", adjustment: "Penyesuaian berat/tujuan", balance_gap: "Saldo berjalan tidak cocok" }
-export const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) : "—")
-export const ago = (ms: number | null) => {
-  if (!ms) return "belum pernah"
-  const m = Math.round((Date.now() - ms) / 60_000)
-  return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : m < 1440 ? `${Math.floor(m / 60)} jam lalu` : `${Math.floor(m / 1440)} hari lalu`
-}
+export { when } from "./model"
 
 /** `GET /finance` returns at most this many newest Selisih rows (`finance/view.ts`). */
 export const LIST_LIMIT = 100
@@ -73,10 +69,13 @@ export const CSV_MAX_ROWS = 5000
 
 export type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: string; jenis?: string; daftar?: string; page?: number | string }
 
-/** One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is true.
- *  `version` reads the same path again when it changes: a new WIB day (a preset then means other dates) or a finished sync. */
+/**
+ * One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is
+ * true. `version` reads the same path again when it changes: a new WIB day (a preset then means other dates) or a
+ * finished sync. It is also read again when the owner comes back to a tab left for more than 5 minutes (visual 11 §5).
+ */
 export function usePeriodData<T>(path: string | null, fallback: string, version?: string) {
-  const [got, setGot] = useState<{ path: string; version?: string; data: T } | null>(null)
+  const [got, setGot] = useState<{ path: string; version?: string; data: T; at: number } | null>(null)
   const [failed, setFailed] = useState<{ path: string; message: string } | null>(null)
   const gen = useRef(0)
   const load = useCallback(() => {
@@ -86,7 +85,7 @@ export function usePeriodData<T>(path: string | null, fallback: string, version?
       .then((data) => {
         if (mine !== gen.current) return
         setFailed(null)
-        setGot({ path, version, data })
+        setGot({ path, version, data, at: Date.now() })
       })
       .catch((e) => {
         if (mine === gen.current) setFailed({ path, message: e instanceof ApiError ? e.body.message : fallback })
@@ -97,15 +96,16 @@ export function usePeriodData<T>(path: string | null, fallback: string, version?
     const g = gen
     return () => { g.current++ }
   }, [load])
-  return { data: got?.data ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error: failed !== null && failed.path === path ? failed.message : null, load }
+  useTabReturnReload(load, got?.at ?? null)
+  return { data: got?.data ?? null, loadedAt: got?.at ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error: failed !== null && failed.path === path ? failed.message : null, load }
 }
 
-export function Figure({ label, value, note, children }: { label: string; value: string; note: string; children?: ReactNode }) {
+export function Figure({ label, value, note, children }: { label: string; value: string; note?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p className="mt-1 text-2xl leading-none font-bold tracking-[-0.02em] text-slate-950 tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+      {note ? <p className="mt-1 text-xs text-muted-foreground">{note}</p> : null}
       {children}
     </div>
   )

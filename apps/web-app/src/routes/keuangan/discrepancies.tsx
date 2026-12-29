@@ -22,7 +22,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
   const open = rows.filter((x) => !done.has(x.id))
   if (!open.length) {
     return (
-      <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description="Semua mutasi cocok dengan kiriman gerai">
+      <SectionCard id="selisih" icon={ScaleIcon} title="Selisih">
         <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." />
       </SectionCard>
     )
@@ -61,7 +61,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
                 <Button disabled={pending || reason.trim().length < 5} onClick={() => resolve(x.id)}>{pending ? "Menyimpan…" : "Tandai Selesai"}</Button>
               </div>
             ) : (
-              <div><Button variant="outline" onClick={() => { setClosing(x.id); setReason("") }}>Tandai Selesai</Button></div>
+              <div><Button variant="outline" onClick={() => { setClosing(x.id); setReason(""); setError(null) }}>Tandai Selesai</Button></div>
             )}
             {closing === x.id && error ? <p role="alert" className="text-danger">{error}</p> : null}
           </li>
@@ -81,7 +81,7 @@ export function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa. Paket yang sudah kembali ditahan sampai ongkir returnya ditagih, paling lama 14 hari; bila waktu kembalinya tidak tercatat, sampai tagihannya masuk. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
+    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang ditahan untuk retur atau sengketa, umumnya paling lama 14 hari setelah paket kembali. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
       <DataTableShell
         bare
         caption="Cadangan retur"
