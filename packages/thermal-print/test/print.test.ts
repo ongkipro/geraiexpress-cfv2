@@ -255,6 +255,17 @@ describe("ESC/POS barcode width", () => {
   })
 })
 
+describe("COD receipt adds up (visual 04 §2.2, spec 02 §3.4)", () => {
+  const cod = (feeMode: "buyer_bears_fee" | "sender_bears_fee" | "cod_all_in", collectIdr: number, senderPayableIdr: number) => ({ ...codDropship, cod: { collectIdr }, stub: { ...codDropship.stub, feeMode, senderPayableIdr } })
+  const amounts = (d: typeof codDropship) => rollText(d, receiptLines(d)).filter((l) => /Harga Barang|Ongk|Fee COD|Ditagih|Hak COD/.test(l)).map((l) => l.replace(/\s+/g, " "))
+  it("names the amount between goods price, collected total and the sender's share in every mode", () => {
+    expect(amounts(cod("buyer_bears_fee", 167_560, 150_000))).toEqual(["Harga Barang Rp 150.000", "Ongkir + Fee COD Rp 17.560", "Ditagih ke Penerima Rp 167.560", "Hak COD Pengirim Rp 150.000"])
+    expect(amounts(cod("sender_bears_fee", 162_000, 144_440))).toEqual(["Harga Barang Rp 150.000", "Ongkos Kirim Rp 12.000", "Ditagih ke Penerima Rp 162.000", "Potongan Fee COD -Rp 5.560", "Hak COD Pengirim Rp 144.440"])
+    expect(amounts(cod("cod_all_in", 150_000, 132_440))).toEqual(["Harga Barang Rp 150.000", "Ditagih ke Penerima Rp 150.000", "Ongkir + Fee COD -Rp 17.560", "Hak COD Pengirim Rp 132.440"])
+    expect(texts0(proofPage(codDropship)).join()).toContain("COD · Tagih penerima Rp 167.560 · Barang Rp 150.000")
+  })
+})
+
 describe("receipt date and destination", () => {
   const long = { ...nonCodStandard, destinationFallback: "TANJUNG PRIOK 14310", recipient: { ...nonCodStandard.recipient, name: "Muhammad Contoh" } }
   it("receipt, stub and proof carry the issue date; the print date stays on the parcel part", () => {

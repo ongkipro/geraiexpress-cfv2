@@ -182,7 +182,10 @@ export function receiptLines(d: LabelData): RollLine[] {
     const label = { buyer_bears_fee: "COD - Biaya dibayar penerima", sender_bears_fee: "COD - Biaya dari pengirim", cod_all_in: "COD all-in", dfod: "COD Ongkir", none: "" }[s.feeMode]
     t(pad(label))
     if (s.codGoodsIdr) t(money("Harga Barang", s.codGoodsIdr))
-    t(money("Ditagih ke Penerima", d.cod?.collectIdr ?? 0))
+    // Every step between the goods price, the collected amount and the sender's share is named, so the lines add up.
+    const collect = d.cod?.collectIdr ?? 0
+    if (s.codGoodsIdr && collect > s.codGoodsIdr) t(money(s.feeMode === "sender_bears_fee" ? "Ongkos Kirim" : "Ongkir + Fee COD", collect - s.codGoodsIdr))
+    t(money("Ditagih ke Penerima", collect))
     t(rule())
     if (s.packingIdr) t(money("Packing", s.packingIdr))
     if (s.serviceFeeIdr) t(money("Biaya Layanan Loket", s.serviceFeeIdr))
@@ -197,6 +200,8 @@ export function receiptLines(d: LabelData): RollLine[] {
   } else if (pay.status === "unpaid") t(center(`BELUM DIBAYAR Rp ${s.totalIdr.toLocaleString("id-ID").replace(/\u00a0/g, "")}`), { bold: true, invert: true })
   if (s.senderPayableIdr !== null && s.feeMode !== "none" && s.feeMode !== "dfod") {
     t(rule())
+    const cut = s.codGoodsIdr === null ? 0 : s.codGoodsIdr - s.senderPayableIdr
+    if (cut > 0) t(money(s.feeMode === "sender_bears_fee" ? "Potongan Fee COD" : "Ongkir + Fee COD", cut, true))
     t(money("Hak COD Pengirim", s.senderPayableIdr), { bold: true })
     t(pad("Cair setelah paket diterima"))
   }

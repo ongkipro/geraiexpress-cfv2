@@ -156,6 +156,8 @@ Hak COD Pengirim     Rp  150.000
 Cair setelah paket diterima     
 --------------------------------
   ```
+  With `Biaya dari pengirim` the middle line is `Ongkos Kirim` and `Potongan Fee COD` stands above `Hak COD Pengirim`;
+  with `COD all-in` there is no middle line and `Ongkir + Fee COD` is deducted there. The 100 mm stub adds `Barang Rp …`.
   The counter part (`Dibayar di Loket`) follows the DEC-220 payment-line variants above (`LUNAS · …` or inverted
   `BELUM DIBAYAR`); `Hak COD Pengirim` is `sender_cod_payable_idr` (`G`, `G − F` or `G − P − I0 − F` per mode).
 

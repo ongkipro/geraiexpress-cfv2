@@ -393,7 +393,7 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
   const charges =
     s.feeMode === "none"
       ? [`Ongkir ${idr(s.shippingIdr)}`, d.insuranceIdr ? `Asuransi ${idr(d.insuranceIdr)}` : null, s.packingIdr ? `Packing ${idr(s.packingIdr)}` : null, s.serviceFeeIdr ? `Layanan ${idr(s.serviceFeeIdr)}` : null, s.promoIdr ? `Promo -${idr(s.promoIdr)}` : null, `TOTAL ${idr(s.totalIdr)}`]
-      : [`COD · Tagih penerima ${idr(d.cod?.collectIdr ?? 0)}`, s.packingIdr ? `Packing ${idr(s.packingIdr)}` : null, s.serviceFeeIdr ? `Layanan ${idr(s.serviceFeeIdr)}` : null, s.promoIdr ? `Promo -${idr(s.promoIdr)}` : null]
+      : [`COD · Tagih penerima ${idr(d.cod?.collectIdr ?? 0)}`, s.codGoodsIdr ? `Barang ${idr(s.codGoodsIdr)}` : null, s.packingIdr ? `Packing ${idr(s.packingIdr)}` : null, s.serviceFeeIdr ? `Layanan ${idr(s.serviceFeeIdr)}` : null, s.promoIdr ? `Promo -${idr(s.promoIdr)}` : null]
   for (const line of chargeLines(charges.filter((x): x is string => !!x), IW, 7.2)) {
     p.text(PAD, y, 7.2, line)
     y += 3.2
