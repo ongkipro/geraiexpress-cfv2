@@ -212,8 +212,8 @@ in the POS, OpenAPI (`POST /api/v1/quotes`, `/shipments`) and MCP tools.
   (`counter_receipts.event = 'sender_cod_payout'`).
 - **Guard for `cod_all_in`:** reject the quote when `G < P + I0 + F + 1000` (`COD all-in tidak cukup menutup ongkir dan
   biaya COD`). Never store a negative payable.
-- **Bounds:** `G` for COD Barang `Rp10.000–Rp5.000.000`. `D`: Rp0–Rp10.000.000 on Non-COD; Anteraja, Pos and SPX
-  need at least Rp1.000 (DEC-238). The two public price checks (mini-site `Cek Ongkir`, `quote_public_shipping_rates`)
+- **Bounds:** `G` for COD Barang `Rp10.000–Rp5.000.000`. `D`: Rp0–Rp999.999.999 on Non-COD; Anteraja, Pos and SPX
+  accept only Rp1.000–Rp10.000.000, and above it only their cards are unavailable (DEC-238). The two public price checks (mini-site `Cek Ongkir`, `quote_public_shipping_rates`)
   send `D = 1000`, so these three are listed at their counter price with a note; the value is never stored and never
   reaches the estimate. The counter, freeze, Paket Massal and `/api/v1` keep the refusal at `D = 0`.
 - **Service fee `S`:** `0` by default; when the outlet enables it, `Rp1.000–Rp200.000`, allowed on `none` and `dfod`

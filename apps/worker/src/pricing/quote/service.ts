@@ -16,6 +16,8 @@ import { CARGO_BELOW_MINIMUM, COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_ME
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
+/** Nine digits, as the counter form keeps. */
+export const MAX_GOODS_VALUE_IDR = 999_999_999
 const AREA = /^[0-9a-f]{24}$/
 const MODES: CodFeeMode[] = ["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in", "dfod"]
 
@@ -38,9 +40,10 @@ export function parseQuoteInput(b: Record<string, unknown>, originAreaId: string
   const S = int(b.serviceFeeIdr, 0)
   const V = int(b.promoIdr, 0)
   for (const [k, v] of Object.entries({ packingIdr: K, serviceFeeIdr: S, promoIdr: V })) if (!Number.isSafeInteger(v) || v < 0 || v > 10_000_000) errors[k] = "Nominal tidak valid."
-  // DEC-238: Non-COD goods value (`goodsValue`), up to Mengantar's Rp10.000.000 non-COD ceiling; COD sends `COD` instead.
+  // DEC-238: Non-COD goods value (`goodsValue`); COD sends `COD` instead. This is only a plain upper bound: the couriers
+  // with a maximum of their own (Anteraja, Pos, SPX) are refused one by one from the catalog.
   const D = mode === "none" ? int(b.declaredValueIdr, 0) : 0
-  if (!Number.isSafeInteger(D) || D < 0 || D > 10_000_000) errors.declaredValueIdr = "Nilai barang Rp0–Rp10.000.000."
+  if (!Number.isSafeInteger(D) || D < 0 || D > MAX_GOODS_VALUE_IDR) errors.declaredValueIdr = "Nilai barang Rp0–Rp999.999.999."
   if (b.dangerousGoods !== undefined && typeof b.dangerousGoods !== "boolean") errors.dangerousGoods = "Pilihan barang berbahaya tidak valid."
   if (Object.keys(errors).length) throw new AppError(422, "INVALID_QUOTE", Object.values(errors)[0]!, errors)
   return {

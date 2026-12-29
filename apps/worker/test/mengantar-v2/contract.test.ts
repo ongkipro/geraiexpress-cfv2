@@ -122,7 +122,11 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
     expect(card(ok, "pos")).toMatchObject({ available: true })
     const heavy = await quote(t.cookie, { mode: "none", declaredValueIdr: 150_000, weightGram: 60_000 })
     expect(card(heavy, "spx")).toMatchObject({ available: false, unavailableReason: "Maksimal 50 kg untuk layanan ini." })
-    expect((await appPost("/quotes", t.cookie, { destinationAreaId: DEST, declaredValueIdr: 10_000_001 })).status).toBe(422)
+    // Above Rp10.000.000 only the three couriers with a maximum of their own drop out.
+    const dear = await quote(t.cookie, { mode: "none", declaredValueIdr: 15_000_000 })
+    for (const code of ["pos", "anteraja", "spx"]) expect(card(dear, code)).toMatchObject({ available: false, unavailableReason: "Nilai Barang maksimal Rp10.000.000 untuk kurir ini." })
+    for (const code of ["JNE", "JT"]) expect(card(dear, code)).toMatchObject({ available: true })
+    expect((await appPost("/quotes", t.cookie, { destinationAreaId: DEST, declaredValueIdr: 1_000_000_000 })).status).toBe(422)
   })
 })
 

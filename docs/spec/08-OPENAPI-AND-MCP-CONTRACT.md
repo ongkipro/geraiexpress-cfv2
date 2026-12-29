@@ -121,7 +121,7 @@ or committed.
 > `actor_type = 'api_key'`. Not yet built: `part: stub_only` on labels (the proof-only print exists in the outlet app only) — ignored if sent.
 >
 > **DEC-238 (2026-11-17):** `POST /api/v1/quotes` and `POST /api/v1/shipments` accept `declared_value_idr` (Non-COD
-> goods value `0`–`10.000.000`, sent to Mengantar as `goodsValue`; replaces the unused `declared_item_value_idr`) and
+> goods value `0`–`999.999.999`; Anteraja, Pos and SPX accept `1.000`–`10.000.000` only; sent to Mengantar as `goodsValue`; replaces the unused `declared_item_value_idr`) and
 > `dangerous_goods` (boolean; only SiCepat / iDexpress quote); `POST /api/v1/shipments` also accepts `quantity`
 > (`1`–`999`) and `delivery_instruction` (≤ 120 chars). Courier limits (COD caps, goods-value bounds, 50 kg) surface
 > as unavailable cards with Indonesian reasons.
