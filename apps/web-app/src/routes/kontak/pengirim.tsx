@@ -174,8 +174,9 @@ export function PengirimPage() {
             mobile={(s) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
-                    {s.display_brand_name ?? s.true_name}
+                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-flex items-center gap-2 py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                    <span aria-hidden className={`size-2 shrink-0 rounded-full ${s.wa_verified_at ? "bg-safe" : "bg-warn-fill"}`} />
+                    <span>{s.display_brand_name ?? s.true_name}</span>
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.shipments_count} kiriman</span>
                 </div>
