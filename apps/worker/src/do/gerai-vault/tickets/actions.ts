@@ -50,7 +50,7 @@ export async function ticketSync(host: VaultHost, tenantId: string, now: number)
       sql.exec("UPDATE ticket_sync SET state = ? WHERE id = 1", e.status === 403 ? "forbidden" : "failed")
       // Provider text is logged redacted only (never the keyed URL, never shown to the operator).
       console.warn("TIKET_SYNC_FAILED", JSON.stringify({ status: e.status ?? 0, code: e.code ?? null, message: redactString(String(e.message ?? "")).slice(0, 200), pages: r.pages }))
-    } else sql.exec("UPDATE ticket_sync SET state = 'ok', last_ok_at = ? WHERE id = 1", now)
+    } else sql.exec("UPDATE ticket_sync SET state = 'ok', last_ok_at = CASE WHEN ? THEN ? ELSE last_ok_at END WHERE id = 1", r.complete ? 1 : 0, now) // a paused walk has not read the newest tickets
     for (const row of r.replied) await notifyTicketReplied(host, tenantId, row, now)
     for (const row of r.decided) await notifyClaimDecided(host, tenantId, row, now)
     followClaimTickets(host, tenantId, now)
@@ -116,7 +116,7 @@ function auditTicketMessage(host: VaultHost, tenantId: string, userId: string, a
 function ticketList(host: VaultHost, query: TicketListQuery): TicketListValue {
   const sql = host.storage.sql
   const s = readSync(sql)
-  return { ...listTicketRows(sql, query), syncedAt: s.last_ok_at, syncState: s.state }
+  return { ...listTicketRows(sql, query), syncedAt: s.last_ok_at, syncState: s.state, partial: s.cursor !== null }
 }
 
 export async function ticketsOp(host: VaultHost, tenantId: string, actor: { userId: string; role: "gerai_admin" | "cashier" }, op: TicketsOp, now: number): Promise<{ ok: true; value: TicketsValue } | { ok: false; error: TicketsError }> {

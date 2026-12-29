@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { agoLabel, attachmentChips, attachmentError, CATEGORIES, CATEGORY_HINT, claimDeadlines, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, parseType, replyNotice, rowChips, senderLabel, subjectOf, suggestionFor, takenTickets, typeBlock, type CanCreate, type TicketRow } from "./model"
+import { agoLabel, attachmentChips, attachmentError, CATEGORIES, CATEGORY_HINT, claimDeadlines, deadlineDate, defaultTab, draftKey, filedLate, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, parseType, replyNotice, rowChips, senderLabel, subjectOf, suggestionFor, takenTickets, typeBlock, type CanCreate, type TicketRow } from "./model"
 
 // 2026-12-19 10:15 WIB = 03:15 UTC.
 const NOW = Date.parse("2026-12-19T03:15:00Z")
@@ -36,6 +36,24 @@ describe("WIB times", () => {
       { label: "Batas klaim hilang", date: "21 Des 2026" },
     ])
     expect(claimDeadlines("order", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toEqual([])
+  })
+})
+
+describe("filedLate", () => {
+  const none = { returnClaim: null, lostClaim: null, damagedClaim: null }
+  const made = (iso: string) => Date.parse(iso)
+  it("compares the WIB day the claim was made with the latest deadline of its type", () => {
+    const d = { returnClaim: "2026-12-10", lostClaim: "2026-12-15", damagedClaim: "2026-12-12" }
+    // 23.30 WIB on the 15th is on time; 00.30 WIB on the 16th is not (still the 15th in UTC).
+    expect(filedLate({ type: "damaged", createdAt: made("2026-12-15T16:30:00Z") }, d)).toBe(false)
+    expect(filedLate({ type: "damaged", createdAt: made("2026-12-15T17:30:00Z") }, d)).toBe(true)
+    expect(filedLate({ type: "rts", createdAt: made("2026-12-10T10:00:00Z") }, d)).toBe(false)
+    expect(filedLate({ type: "rts", createdAt: made("2026-12-11T10:00:00Z") }, d)).toBe(true)
+  })
+  it("is false when a date is unknown or the ticket is no claim", () => {
+    expect(filedLate({ type: "damaged", createdAt: NOW }, none)).toBe(false)
+    expect(filedLate({ type: "damaged", createdAt: null }, { ...none, lostClaim: "2026-12-01" })).toBe(false)
+    expect(filedLate({ type: "order", createdAt: NOW }, { ...none, lostClaim: "2026-12-01", returnClaim: "2026-12-01" })).toBe(false)
   })
 })
 
