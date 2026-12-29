@@ -442,16 +442,18 @@ describe("brand site DEC-247", () => {
 
   it("homepage interactive parcel flow and selectable estimate: controls, SSR fallback rows, live regions, no-JS rules", async () => {
     const h = await html("/")
-    for (const id of ['id="h-open-btn"', 'data-h-k="lion"', 'data-h-k="jne"', 'data-h-k="sicepat"', 'id="h-scan-ok"', 'id="h-scan-bad"', 'id="h-match-ok"', 'id="h-match-miss"', 'id="h-live"', 'id="e-host"', 'id="h-wt"', 'id="h-qmeta"', 'id="h-picked"', 'id="e-live"']) {
+    for (const id of ['id="h-live"', 'id="e-host"', 'id="h-wt"', 'id="h-qmeta"', 'id="h-picked"', 'id="e-live"']) {
       expect(h, id).toContain(id)
     }
+    // DEC-344: one button per part of the day, nothing else to choose in the hero.
+    expect([...h.matchAll(/class="hd-go" data-act="(\w+)">([^<]+)</g)].map((m) => `${m[1]}: ${m[2]}`)).toEqual(["pagi: Buka loket", "siang: Cetak label", "sore: Pindai paket", "malam: Cocokkan kas"])
     expect(h).toContain('data-open="1"')
     expect(h).not.toContain('<ul class="rates rates-logo" id="h-list" aria-live="polite">')
     const estList = h.slice(h.indexOf('<ul class="rates rates-logo" id="h-list">'), h.indexOf("</ul>", h.indexOf('id="h-list"')))
     expect(estList.match(/<li>/g)).toHaveLength(4)
     for (const name of ["Lion Parcel · REGPACK", "J&amp;T Express · EZ", "SiCepat · REG", "JNE · REG"]) expect(estList, name).toContain(name)
     const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!
-    for (const rule of ["html:not(.js) .hd-act{display:none}", "html:not(.js) .h-wt{display:none}"]) {
+    for (const rule of ["html:not(.js) .hd-go{display:none}", "html:not(.js) .h-wt{display:none}"]) {
       expect(css, rule).toContain(rule)
     }
   })

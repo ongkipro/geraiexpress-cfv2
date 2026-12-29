@@ -38,28 +38,28 @@ export const DAYS: Day[] = [
     name: "Pagi",
     title: "Loket dibuka",
     text: "Cukup HP atau laptop yang sudah ada.",
-    act: `<button type="button" id="h-open-btn" class="ha-btn ha-pri" aria-pressed="false">Buka loket</button><span id="h-pagi-st" class="ha-st"></span><button type="button" class="ha-go" data-go="siang">Ke Siang →</button>`,
+    act: "Buka loket",
   },
   {
     key: "siang",
     name: "Siang",
     title: "Paket diterima",
-    text: "Pilih kurir. Harga contoh, tujuan Tebet 1 kg.",
-    act: `<span class="ha-grp" role="group" aria-label="Pilih kurir contoh"><button type="button" class="ha-btn" data-h-k="lion" aria-pressed="false">Lion Parcel · Rp 11.000</button><button type="button" class="ha-btn" data-h-k="jne" aria-pressed="false">JNE · Rp 12.000</button><button type="button" class="ha-btn" data-h-k="sicepat" aria-pressed="false">SiCepat · Rp 13.000</button></span><span id="h-siang-st" class="ha-st"></span><button type="button" class="ha-go" data-go="sore">Ke Sore →</button>`,
+    text: "JNE ke Tebet 1\u00a0kg, Rp\u00a012.000. Harga contoh.",
+    act: "Cetak label",
   },
   {
     key: "sore",
     name: "Sore",
     title: "Kurir menjemput",
     text: "Kurir menjemput. Pindai dulu paketnya.",
-    act: `<span class="ha-grp" role="group" aria-label="Pindai resi pickup"><button type="button" id="h-scan-ok" class="ha-btn">Pindai INV 8K4M · JNE</button><button type="button" id="h-scan-bad" class="ha-btn">Pindai INV 3T9B · SPX</button></span><span id="h-sore-st" class="ha-st"></span><button type="button" class="ha-go" data-go="malam">Ke Malam →</button>`,
+    act: "Pindai paket",
   },
   {
     key: "malam",
     name: "Malam",
     title: "Kas dicocokkan",
     text: "Cocokkan uang di laci dengan catatan Mengantar.",
-    act: `<span class="ha-grp" role="group" aria-label="Cocokkan baris kas"><button type="button" id="h-match-ok" class="ha-btn">Cocokkan INV 8K4M</button><button type="button" id="h-match-miss" class="ha-btn">Cocokkan INV 9P2L (COD)</button></span><span id="h-malam-st" class="ha-st"></span>`,
+    act: "Cocokkan kas",
   },
 ]
 
@@ -109,7 +109,6 @@ ${lamps}
 <g class="at sore van"><ellipse cx="526" cy="675" rx="124" ry="8" fill="${NAVY}" fill-opacity=".16"/><path d="M412 574a12 12 0 0 1 12-12h134v92H412z" fill="${SKY}"/><path d="M558 586h48c6 0 11 3 14 8l20 30c2 3 3 6 3 10v20h-85z" fill="#0b7fd0"/><path d="M570 596h34c3 0 5 1 7 4l14 22h-55z" fill="#dff1ff"/>${parcel(450, 630, 56, 42)}<path d="M412 646h231v8H412z" fill="${NAVY}"/><g class="wheel w1"><circle cx="452" cy="656" r="21" fill="#0f1b3d"/><circle cx="452" cy="656" r="9" fill="#c6cfe6"/><path d="M452 647v18M443 656h18" stroke="#0f1b3d" stroke-width="2.5"/></g><g class="wheel w2"><circle cx="600" cy="656" r="21" fill="#0f1b3d"/><circle cx="600" cy="656" r="9" fill="#c6cfe6"/><path d="M600 647v18M591 656h18" stroke="#0f1b3d" stroke-width="2.5"/></g></g>
 <g class="at sore walk"><image data-href="/tokoh/k-full.svg" x="-52" y="222" width="230" height="462" preserveAspectRatio="xMidYMax meet"/></g>
 <g class="at sore sb sb-ok"><rect x="424" y="504" width="166" height="36" rx="10" fill="#15803d"/><text x="507" y="527">✓ Surat Jalan</text></g>
-<g class="at sore sb sb-bad"><rect x="44" y="160" width="154" height="36" rx="10" fill="#b91c1c"/><text x="121" y="183">✕ Kurir lain</text></g>
 </svg>`
 
 export const renderHero = (app: string) => `<section class="hero" data-day="pagi" data-open="1" aria-labelledby="h-title">
@@ -123,18 +122,18 @@ export const renderHero = (app: string) => `<section class="hero" data-day="pagi
 <div class="h-scene">${SCENE}</div>
 <form class="h-form" action="${e(app)}/daftar" method="get">
 <label for="h-name">Coba tulis nama toko Anda</label>
-<div class="h-field"><input id="h-name" name="nama" type="text" maxlength="80" placeholder="Contoh: Berkah Jaya" autocomplete="organization" autocapitalize="words" enterkeyhint="go"><button class="cta" type="submit">Daftarkan gerai ini</button></div>
+<div class="h-field"><input id="h-name" name="nama" type="text" maxlength="80" placeholder="Nama toko Anda" autocomplete="organization" autocapitalize="words" enterkeyhint="go"><button class="cta" type="submit">Daftarkan gerai ini</button></div>
 <p class="h-url">Halaman gerai Anda: <b id="h-url">namatoko.geraimitra.com</b></p>
 <p class="h-note">Rp 0. Tanpa waralaba, tanpa sewa mesin.</p>
 </form>
 </div>
 <div class="h-days"><div class="wrap" role="group" aria-label="Satu hari di gerai">
-${DAYS.map((d, i) => `<div class="hd"><button type="button" data-d="${d.key}" aria-pressed="${i === 0}" aria-describedby="hd-${d.key}">${DAY_ICON[d.key]}<b>${d.name}</b><span>${d.title}</span><i class="hd-tick" aria-hidden="true">✓</i></button><div class="hd-body"><p id="hd-${d.key}">${d.text}</p><div class="hd-act">${d.act}</div></div></div>`).join("\n")}
+${DAYS.map((d, i) => `<div class="hd"><button type="button" data-d="${d.key}" aria-pressed="${i === 0}" aria-describedby="hd-${d.key}">${DAY_ICON[d.key]}<b>${d.name}</b><span>${d.title}</span></button><div class="hd-body"><p id="hd-${d.key}">${d.text}</p><button type="button" class="hd-go" data-act="${d.key}">${d.act}</button></div></div>`).join("\n")}
 </div></div>
 <p id="h-live" class="sr" aria-live="polite" aria-atomic="true"></p>
 </section>`
 
-/** Typing paints the sign and syncs #e-host; day steps run one parcel (INV 8K4M) through open -> label -> pickup -> recon. */
+/** Typing paints the sign and syncs #e-host; each part of the day has one button that does the work, then leads on (DEC-344): open -> label -> pickup -> recon. */
 export const HERO_SCRIPT = `<script>
 (function(){
   var h=document.querySelector(".hero"),i=document.getElementById("h-name"),s=document.getElementById("h-sign"),a=document.getElementById("h-addr"),u=document.getElementById("h-url"),eh=document.getElementById("e-host"),live=document.getElementById("h-live");
@@ -145,14 +144,14 @@ export const HERO_SCRIPT = `<script>
   var lamps=h.querySelectorAll(".lamp"),days=[].slice.call(h.querySelectorAll("[data-d]"));
   var C={lion:{n:"Lion Parcel",k:"LION",p:"Rp 11.000"},jne:{n:"JNE",k:"JNE",p:"Rp 12.000"},sicepat:{n:"SiCepat",k:"SICEPAT",p:"Rp 13.000"}};
   var cur="jne",wasNamed=false,rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var openBtn=document.getElementById("h-open-btn"),pagiSt=document.getElementById("h-pagi-st"),siangSt=document.getElementById("h-siang-st"),soreSt=document.getElementById("h-sore-st"),malamSt=document.getElementById("h-malam-st");
-  var scanOk=document.getElementById("h-scan-ok"),scanBad=document.getElementById("h-scan-bad"),mOk=document.getElementById("h-match-ok"),mMiss=document.getElementById("h-match-miss");
   var lblK=document.getElementById("h-lbl-kurir"),rk1=document.getElementById("h-rk1-t"),rkSum=document.getElementById("h-rk-sum"),shut=h.querySelector(".shut");
-  var kBtns=[].slice.call(h.querySelectorAll("[data-h-k]"));
-  var st={open:rm,printed:false,sOk:false,sBad:false,mOk:false,mMiss:false};
+  var ORDER=["pagi","siang","sore","malam"],go={},line={},first={},st={};
+  h.querySelectorAll("[data-act]").forEach(function(b){var k=b.getAttribute("data-act");go[k]=b;line[k]=document.getElementById("hd-"+k);first[k]=[b.textContent,line[k].textContent]});
   function say(t){if(live)live.textContent=t}
-  function note(el,t,cls){if(!el)return;el.textContent=t;el.className="ha-st"+(cls?" "+cls:"")}
-  function done(k){var b=h.querySelector('[data-d="'+k+'"]');if(b)b.setAttribute("data-done","1")}
+  // One place to press: the button does the work of this part of the day, then leads to the next one.
+  function done(k,t,quiet){st[k]=true;line[k].textContent=t;go[k].textContent=k==="malam"?"Ulangi":"Lanjut";if(!quiet)say(t)}
+  function undo(k){st[k]=false;line[k].textContent=k==="siang"?offer():first[k][1];go[k].textContent=first[k][0]}
+  function offer(){return C[cur].n+" ke Tebet 1\u00a0kg, "+C[cur].p.replace(" ","\u00a0")+". Harga contoh."}
   function paint(){
     var n=i.value.replace(/\\s+/g," ").trim(),t=n.length>34?n.slice(0,33).trim()+"\\u2026":n;
     var g=n.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,30);
@@ -164,43 +163,36 @@ export const HERO_SCRIPT = `<script>
     wasNamed=isNamed;
     lamps.forEach(function(l,k){l.classList.toggle("on",k<n.length)});
   }
-  function setOpen(o,quiet){
-    st.open=o;h.setAttribute("data-open",o?"1":"0");
-    if(openBtn){openBtn.textContent=o?"Tutup loket":"Buka loket";openBtn.setAttribute("aria-pressed",o?"true":"false")}
-    if(o){done("pagi");note(pagiSt,"✓ Loket buka — siap terima paket.","ok");if(!quiet)say("Loket dibuka dan siap menerima paket.")}
-    else{note(pagiSt,"Pintu tertutup — tekan Buka loket.");if(!quiet)say("Loket ditutup.")}
+  function setOpen(o,quiet){h.setAttribute("data-open",o?"1":"0");if(o)done("pagi","Loket buka, siap terima paket.",quiet);else undo("pagi")}
+  function sum(t,c){if(rkSum){rkSum.textContent=t;rkSum.setAttribute("fill",c)}}
+  function courier(code){
+    cur=code;var c=C[code];if(lblK)lblK.textContent=c.k;if(rk1)rk1.textContent="INV 8K4M · "+c.n;
+    if(!st.siang)undo("siang");
+    if(st.sore){undo("sore");h.removeAttribute("data-sore-ok")}
   }
-  function updateRecon(){
-    var t=st.mOk&&st.mMiss?"1 cocok · 1 ditandai":st.mOk?"1 cocok · 1 belum":st.mMiss?"0 cocok · 1 ditandai":"Menunggu pencocokan";
-    if(rkSum){rkSum.textContent=t;rkSum.setAttribute("fill",st.mMiss?"#9a5b00":st.mOk?"#15803d":"#475569")}
+  function reset(){
+    ["data-printed","data-sore-ok","data-m-ok","data-m-miss"].forEach(function(a){h.removeAttribute(a)});
+    ["siang","sore","malam"].forEach(undo);sum("Menunggu pencocokan","#475569");setOpen(rm,true);
   }
-  function pickCourier(code,fromEst){
-    if(!C[code])return;cur=code;st.printed=true;st.sOk=false;st.sBad=false;
-    h.setAttribute("data-printed","1");h.removeAttribute("data-sore-ok");h.removeAttribute("data-sore-bad");
-    var c=C[code];
-    if(lblK)lblK.textContent=c.k;
-    if(scanOk)scanOk.textContent="Pindai INV 8K4M · "+c.n;
-    if(rk1)rk1.textContent="INV 8K4M · "+c.n;
-    kBtns.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-h-k")===code?"true":"false")});
-    if(h.getAttribute("data-day")==="siang")act("label");
-    done("siang");note(siangSt,"✓ Label INV 8K4M · "+c.n+" ("+c.p+") tercetak.","ok");
-    note(soreSt,"");
-    if(!fromEst){say("Label INV 8K4M untuk "+c.n+" tercetak, tarif contoh "+c.p+".");document.dispatchEvent(new CustomEvent("gx:parcel",{detail:{src:"hero",courier:code}}))}
-  }
+  var WORK={
+    pagi:function(){setOpen(true)},
+    siang:function(){h.setAttribute("data-printed","1");act("label");done("siang","Label tercetak, tinggal tempel.");document.dispatchEvent(new CustomEvent("gx:parcel",{detail:{src:"hero",courier:cur}}))},
+    sore:function(){h.setAttribute("data-sore-ok","1");act("handover");done("sore","Cocok dengan "+C[cur].n+", masuk Surat Jalan.")},
+    malam:function(){h.setAttribute("data-m-ok","1");h.setAttribute("data-m-miss","1");sum("1 cocok · 1 menunggu","#9a5b00");done("malam","Satu cocok. Paket COD menunggu Mengantar.")}
+  };
   var pk=h.querySelector('[data-tk="p"]');
   function act(p){if(pk)pk.setAttribute("data-pose",p)}
   function people(){h.querySelectorAll("image[data-href]").forEach(function(m){m.setAttribute("href",m.getAttribute("data-href"));m.removeAttribute("data-href")})}
-  function setDay(b,focus){people();var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.printed?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
+  function setDay(b,focus){people();var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.siang?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
   i.addEventListener("input",paint);i.addEventListener("blur",function(){i.scrollLeft=0});paint();addEventListener("pageshow",paint);
-  if(openBtn)openBtn.addEventListener("click",function(){setOpen(!st.open,false)});
-  if(shut)shut.addEventListener("click",function(){if(h.getAttribute("data-day")==="pagi")setOpen(!st.open,false)});
-  kBtns.forEach(function(b){b.addEventListener("click",function(){pickCourier(b.getAttribute("data-h-k"),false)})});
-  if(scanOk)scanOk.addEventListener("click",function(){act("handover");st.sOk=true;h.setAttribute("data-sore-ok","1");done("sore");var m="✓ INV 8K4M masuk Surat Jalan "+C[cur].n+".";note(soreSt,m,"ok");say(m)});
-  if(scanBad)scanBad.addEventListener("click",function(){act("refuse");st.sBad=true;h.setAttribute("data-sore-bad","1");done("sore");var m="✕ INV 3T9B (SPX) ditolak — milik kurir lain.";note(soreSt,m,"err");say(m)});
-  if(mOk)mOk.addEventListener("click",function(){st.mOk=true;h.setAttribute("data-m-ok","1");done("malam");updateRecon();var m="✓ INV 8K4M cocok 1:1 dengan mutasi Mengantar.";note(malamSt,m,"ok");say(m)});
-  if(mMiss)mMiss.addEventListener("click",function(){st.mMiss=true;h.setAttribute("data-m-miss","1");done("malam");updateRecon();var m="! INV 9P2L belum cocok — menunggu mutasi Mengantar.";note(malamSt,m,"warn");say(m)});
-  h.querySelectorAll("[data-go]").forEach(function(b){b.addEventListener("click",function(){var t=h.querySelector('[data-d="'+b.getAttribute("data-go")+'"]');if(t)setDay(t,true)})});
-  document.addEventListener("gx:parcel",function(ev){if(ev.detail&&ev.detail.src==="est"&&C[ev.detail.courier])pickCourier(ev.detail.courier,true)});
+  function day(k){return h.querySelector('[data-d="'+k+'"]')}
+  ORDER.forEach(function(k,n){go[k].addEventListener("click",function(){
+    if(!st[k])return WORK[k]();
+    if(k==="malam")reset();
+    var next=ORDER[(n+1)%4];setDay(day(next),false);go[next].focus({preventScroll:true});say(line[next].textContent);
+  })});
+  if(shut)shut.addEventListener("click",function(){if(h.getAttribute("data-day")==="pagi"&&!st.pagi)WORK.pagi()});
+  document.addEventListener("gx:parcel",function(ev){if(ev.detail&&ev.detail.src==="est"&&C[ev.detail.courier])courier(ev.detail.courier)});
   days.forEach(function(b,idx){
     b.addEventListener("click",function(){setDay(b,false)});
     b.addEventListener("keydown",function(e){
@@ -212,7 +204,7 @@ export const HERO_SCRIPT = `<script>
       if(next>=0){e.preventDefault();setDay(days[next],true)}
     });
   });
-  setOpen(rm,true);updateRecon();
+  reset();
   if(document.readyState==="complete")setTimeout(people,800);else addEventListener("load",function(){setTimeout(people,800)});
 })();
 </script>`
@@ -229,10 +221,10 @@ export const SHOPS: Shop[] = [
 /** A small shop front that also takes parcels: its own trade in the window, the blue parcel plate at the door. */
 export const shopArt = (s: Shop) => `<img class="toko" src="/toko/${s.id}.svg" alt="" width="480" height="360" loading="lazy" decoding="async">`
 
-export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
+export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}
-.hero[data-day=sore]{--ground:#d9b9b4;--hill:#f2b49c;--hill-far:#f6cbba;--sun:#ff8a5c;--sun-h:#ffc99e;--h-text:#3a2b45;--cloud:#ffe7d6;--cloud-o:.68;--dock-bd:rgba(58,43,69,.12)}
-.hero[data-day=malam]{--h-ink:#fff;--h-text:#dbe4ff;--ground:#101f63;--hill:#1a2c80;--hill-far:#13236b;--sun:#f4e8c8;--sun-h:#b7c9ff;--cloud-o:0;--dock-bg:rgba(255,255,255,.14);--dock-hv:rgba(255,255,255,.24);--dock-tx:#fff;--dock-bd:rgba(255,255,255,.16)}
+.hero[data-day=sore]{--ground:#d9b9b4;--hill:#f2b49c;--hill-far:#f6cbba;--sun:#ff8a5c;--sun-h:#ffc99e;--h-text:#3a2b45;--cloud:#ffe7d6;--cloud-o:.68}
+.hero[data-day=malam]{--h-ink:#fff;--h-text:#dbe4ff;--ground:#101f63;--hill:#1a2c80;--hill-far:#13236b;--sun:#f4e8c8;--sun-h:#b7c9ff;--cloud-o:0;--dock-bg:rgba(255,255,255,.14);--dock-hv:rgba(255,255,255,.24);--dock-tx:#fff}
 .skies,.skies i,.h-dots{position:absolute;inset:0;z-index:-1;pointer-events:none}.skies i{opacity:0;transition:opacity .7s ease}
 .s-pagi{background:linear-gradient(180deg,#c5ddff 0%,#e5efff 52%,#fdf1de 86%)}.s-siang{background:linear-gradient(180deg,#9ec9ff 0%,#d7ecff 56%,#eef6ff 86%)}.s-sore{background:linear-gradient(180deg,#ffce9e 0%,#ffbfa1 54%,#f29ca8 86%)}.s-malam{background:linear-gradient(180deg,#08123d 0%,#142670 55%,#24399a 86%)}
 [data-day=pagi] .s-pagi,[data-day=siang] .s-siang,[data-day=sore] .s-sore,[data-day=malam] .s-malam{opacity:1}
@@ -274,73 +266,60 @@ export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6
 [data-m-ok="1"] .rk1{stroke-dashoffset:0}[data-m-ok="1"] .rk1-d{opacity:0}
 [data-m-miss="1"] .rk2-w{opacity:1}[data-m-miss="1"] .rk2-d{opacity:0}
 .sb text{fill:#fff;font-size:15px;font-weight:700;text-anchor:middle}
-.sb-ok,.sb-bad{opacity:0!important;transform:translateY(6px)!important;transition:opacity .3s,transform .35s var(--ease)}
-[data-day=sore][data-sore-ok="1"] .sb-ok,[data-day=sore][data-sore-bad="1"] .sb-bad{opacity:1!important;transform:none!important}
+.sb-ok{opacity:0!important;transform:translateY(6px)!important;transition:opacity .3s,transform .35s var(--ease)}
+[data-day=sore][data-sore-ok="1"] .sb-ok{opacity:1!important;transform:none!important}
 .wheel{transform-box:fill-box;transform-origin:center;transition:transform .85s var(--ease);transform:rotate(-240deg)}[data-day=sore] .wheel{transform:rotate(0deg)}
 .at{opacity:0;visibility:hidden;transform:translateX(48px);transition:opacity .45s ease,transform .75s var(--ease),visibility 0s .45s}
 .at.pagi,.at.walk{transform:translateX(-48px)}.at.van{transform:translateX(300px)}.at.label{transform:translateY(60px)}.at.malam{transform:translateY(16px)}
 [data-day=pagi] .at.pagi,[data-day=siang] .at.siang,[data-day=sore] .at.sore,[data-day=malam] .at.malam{opacity:1;visibility:visible;transform:none}
 [data-day=siang]:not([data-printed="1"]) .at.label{transform:translateY(48px);opacity:.7}
 html:not(.js) .at.label{transform:none;opacity:1}
-.h-form{position:relative;z-index:2;margin-top:4px;padding:10px 12px;border-radius:18px;background:#fff;box-shadow:0 18px 40px -16px rgba(1,38,118,.22),0 2px 6px rgba(15,23,42,.06);border:1px solid rgba(1,38,118,.08)}
-.h-form label{display:block;margin:0 0 5px;font-weight:700;color:var(--navy);font-size:.9375rem}
-.h-field{display:grid;gap:8px}
-.h-field input{width:100%;min-width:0;min-height:46px;padding:0 14px;border:1.5px solid #64748b;border-radius:12px;background:#f8fafc;color:var(--ink);font:600 1rem/1.2 inherit;font-family:inherit;transition:border-color .15s,background-color .15s,box-shadow .15s}
+.h-form{position:relative;z-index:2;margin-top:4px}
+.h-form label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.h-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:5px;border:1.5px solid #64748b;border-radius:16px;background:#fff;box-shadow:0 14px 30px -18px rgba(1,38,118,.4)}
+.h-field:focus-within{border-color:var(--action);box-shadow:0 0 0 3px rgba(11,79,227,.3)}
+.h-field input{width:100%;min-width:0;min-height:46px;padding:0 10px;border:0;border-radius:11px;background:transparent;color:var(--ink);font-family:inherit;font-size:1rem;font-weight:600}.h-field input:focus{outline:0}
 .h-field input::placeholder{color:#64748b;font-weight:500;opacity:1}
-.h-field input:focus{outline:0;border-color:var(--action);background:#fff;box-shadow:0 0 0 3px rgba(11,79,227,.18)}
-.h-field .cta{min-height:46px;border-radius:12px;font-size:1rem;padding:0 20px}
-.h-note,.h-url{margin:5px 0 0;font-size:.8125rem;line-height:1.35;font-weight:500;color:#475569}
-.h-url{display:none;color:#334155;overflow-wrap:anywhere}.h-url b{font-family:var(--mono);font-weight:650;color:var(--navy)}.hero.named .h-url{display:block}.hero.named .h-note{display:none}
-html:not(.js) .hd-act{display:none}
+.h-field .cta{min-height:46px;border-radius:11px;padding:0 14px;font-size:.9375rem}@media(max-width:349px){.h-field{grid-template-columns:1fr}}
+.h-note,.h-url{margin:7px 0 0;padding-left:2px;font-size:.875rem;line-height:1.35;font-weight:550}
+.h-url{display:none;overflow-wrap:anywhere}.h-url b{font-family:var(--mono);font-weight:650;color:var(--h-ink)}.hero.named .h-url{display:block}.hero.named .h-note{display:none}
 .h-days{position:relative;z-index:1;background:var(--ground);transition:background-color .7s ease}
 .h-days .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:10px;padding-bottom:14px}
 .hd{display:contents}
-.hd>button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:0 2px;border:1px solid var(--dock-bd);border-radius:12px;background:var(--dock-bg);color:var(--dock-tx);font:inherit;font-size:.8125rem;cursor:pointer;transition:background-color .18s,color .18s,box-shadow .18s,border-color .18s;min-width:0}
-.hd>button svg{flex-shrink:0;opacity:.8}.hd>button b{font-weight:700}.hd>button span,.hd-tick{display:none}
+/* One strip for the four parts of the day; under it one sentence and one button, without a card (DEC-344). */
+.h-days .wrap::before{content:"";grid-area:1/1/2/-1;border-radius:14px;background:var(--dock-bg)}
+.hd:nth-child(1)>button{grid-area:1/1}.hd:nth-child(2)>button{grid-area:1/2}.hd:nth-child(3)>button{grid-area:1/3}.hd:nth-child(4)>button{grid-area:1/4}
+.hd-body{grid-column:1/-1;display:none;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
+.hd-body p{margin:0;font-size:.9375rem;line-height:1.35;font-weight:600;color:var(--h-text);text-wrap:balance}
+.hd-go{flex-shrink:0;min-width:124px;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#fff;color:var(--action);font-family:inherit;font-size:.9375rem;font-weight:700;cursor:pointer;box-shadow:0 6px 16px -10px rgba(1,38,118,.4)}.hd-go:hover{background:var(--tint);color:var(--action-h)}
+html:not(.js) .hd-go{display:none}html:not(.js) .hd>button{grid-area:auto}html:not(.js) .h-days .wrap::before{display:none}
+.hd>button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:0 2px;border:0;border-radius:12px;background:transparent;color:var(--dock-tx);font:inherit;font-size:.8125rem;cursor:pointer;transition:background-color .18s,color .18s,box-shadow .18s,border-color .18s;min-width:0}
+.hd>button svg{flex-shrink:0;opacity:.8}.hd>button b{font-weight:700}.hd>button span{display:none}
 .hd>button:hover{background:var(--dock-hv)}.hd>button[aria-pressed=true]{background:#fff;border-color:#fff;color:var(--action);box-shadow:0 8px 18px -10px rgba(1,38,118,.32)}.hd>button[aria-pressed=true] svg{opacity:1}
-.hd>button[data-done="1"] .hd-tick{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:999px;background:#15803d;color:#fff;font-style:normal;font-size:.625rem;font-weight:800;flex-shrink:0}
-.hd-body{order:1;grid-column:1/-1;display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.95);color:#1e293b;box-shadow:0 10px 24px -16px rgba(1,38,118,.3)}
 .hd>button[aria-pressed=true]+.hd-body{display:flex}
-.hd-body p{margin:0;font-size:.9rem;line-height:1.42}
-.hd-act{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
-.ha-grp{display:flex;flex-wrap:wrap;gap:6px}
-.ha-btn,.ha-go{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 12px;border-radius:10px;font:650 .875rem/1.1 inherit;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s}
-.ha-btn{border:1px solid #94a3b8;background:#fff;color:#0f172a}.ha-btn:hover{border-color:var(--action);color:var(--action);background:var(--tint)}
-.ha-btn.ha-pri,.ha-btn[aria-pressed=true]{border-color:var(--action);background:var(--action);color:#fff}.ha-btn.ha-pri:hover,.ha-btn[aria-pressed=true]:hover{background:var(--action-h)}
-.ha-go{border:0;background:var(--tint);color:var(--action);margin-left:auto}.ha-go:hover{background:#dbeafe}
-.ha-st{order:3;flex-basis:100%;font-size:.875rem;font-weight:650;color:#334155;line-height:1.35}.ha-st.ok{color:#15803d}.ha-st.err{color:#b91c1c}.ha-st.warn{color:#9a5b00}.ha-st:empty{display:none}
 html:not(.js) .h-days .wrap{grid-template-columns:1fr}
 html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;order:0}
 /* Below 960 px the picture takes the height that is left on the small viewport (svh: the browser bars are out), so title, gerai, steps and form share one screen. */
-@media(max-width:959px){.hero{--side:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}.gerai{width:auto;height:clamp(148px,calc(100vh - 517px),94vw);height:clamp(148px,calc(100svh - 517px),94vw)}
-.h-grid{display:contents}.h-copy,.h-form{margin-left:var(--side);margin-right:var(--side)}.js .h-form{order:1;margin:0 var(--side) 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
+@media(max-width:959px){.hero{--side:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}.gerai{width:auto;height:clamp(148px,calc(100vh - 416px),94vw);height:clamp(148px,calc(100svh - 416px),94vw)}
+.h-grid{display:contents}.h-scene{margin-top:auto;padding-top:4px}.h-copy,.h-form{margin-left:var(--side);margin-right:var(--side)}.js .h-form{order:1;margin:0 var(--side) 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
 @media(min-width:768px) and (max-width:959px){.hero{--side:max(32px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}}
-@media(min-width:385px) and (max-width:959px){.h-field{grid-template-columns:minmax(0,1fr) auto}.h-field input{padding:0 10px}.h-field .cta{padding:0 12px;font-size:.875rem}}
 /* A phone on its side: words and form on the left, the gerai on the right, the steps below. The script keeps the same limits. */
 @media(min-width:641px) and (max-width:959px) and (max-height:500px){.h-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);column-gap:24px;min-height:calc(100vh - var(--hdr-h));min-height:calc(100svh - var(--hdr-h));align-content:center}.h-copy,.h-form,.js .h-form{margin:0}.h-copy{grid-area:1/1;padding:0}.h-copy h1{font-size:1.625rem}.h-form{grid-area:2/1}.js .h-form{margin-top:10px}.h-scene{grid-area:1/2/3/3;margin:0}.gerai{position:absolute;inset:0;width:100%;height:100%}}
 @media(min-width:960px){
 .hero{min-height:max(620px,100vh);min-height:max(620px,100svh)}
 .h-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);grid-template-rows:minmax(12px,1fr) auto auto minmax(14px,1fr);column-gap:40px}
 .h-copy{grid-area:2/1;padding:0}.h-copy>p{margin:10px 0 0;line-height:1.48}
-.h-form{grid-area:3/1;margin-top:20px;padding:16px;max-width:560px;border-radius:22px}.h-note,.h-url{margin:8px 0 0;font-size:.875rem}
+.h-form{grid-area:3/1;margin-top:20px;max-width:520px}.h-field input{min-height:50px;padding:0 14px;font-size:1.0625rem}.h-field .cta{min-height:50px;padding:0 22px;font-size:1rem}
 .h-scene{grid-area:1/2/5/3;position:relative;margin:0 calc(-1*clamp(0px,(100vw - 1160px)/2 - 24px,260px)) 0 0}
 .gerai{position:absolute;inset:8px 0 0;width:100%;height:calc(100% - 8px)}
-.h-field{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px;border:1.5px solid #cbd5e1;border-radius:16px;background:#f8fafc}
-.h-field:focus-within{border-color:var(--action);background:#fff;box-shadow:0 0 0 3px rgba(11,79,227,.18)}
-.h-field input{border:0;background:transparent;min-height:48px;padding:0 12px;font-size:1.0625rem}.h-field input:focus{outline:0;box-shadow:none;background:transparent}
-.h-field .cta{min-height:48px;border-radius:11px;padding:0 22px}
 .h-days .wrap{gap:8px 10px;padding-top:4px;padding-bottom:18px}
+.hd-body{justify-content:flex-start;gap:18px}.hd-go{order:-1}
 .hd>button{justify-content:flex-start;gap:8px;min-height:48px;padding:0 14px;border-radius:14px;font-size:.9375rem}
-.hd>button[data-done="1"] .hd-tick{width:16px;height:16px;font-size:.6875rem;margin-left:2px}
 .hd>button span{display:inline;font-weight:600;font-size:.875rem;opacity:.85}.hd>button[aria-pressed=true] span{color:#334155;opacity:1}
-.hd-body{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:11px 16px}
-.ha-btn,.ha-go{min-height:36px;padding:0 12px;font-size:.8125rem}
-.ha-st{order:0;flex-basis:auto}
-.ha-go{margin-left:auto}
 html:not(.js) .h-days .wrap{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media(min-width:960px) and (max-width:1139px){.h-field{grid-template-columns:1fr}.hd>button span{display:none}}
-@media(prefers-reduced-motion:reduce){.hero .shut,.led,.plate,.hero.sheen-go .sign-sheen,.sb-ok,.sb-bad,.rk,.at,.sun,.cloud,.wheel{animation:none!important;transition:none!important}.wheel{transform:none!important}}
+@media(min-width:960px) and (max-width:1139px){.hd>button span{display:none}}
+@media(prefers-reduced-motion:reduce){.hero .shut,.led,.plate,.hero.sheen-go .sign-sheen,.sb-ok,.rk,.at,.sun,.cloud,.wheel{animation:none!important;transition:none!important}.wheel{transform:none!important}}
 .street{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
 @media(min-width:700px){.street{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1040px){.street{grid-template-columns:repeat(6,minmax(0,1fr));gap:0}}
 .street a{display:grid;gap:8px;color:var(--ink);text-decoration:none;text-align:center;font-weight:650;font-size:1rem;line-height:1.3}
