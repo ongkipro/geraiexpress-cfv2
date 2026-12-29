@@ -245,14 +245,14 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
   // A navigation from the header while searching (account menu) shows the new page, never a hidden one (codex R1).
   await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
   await page.getByRole("button", { name: /Menu akun/ }).click()
-  await page.getByRole("menuitem", { name: "Profil Saya" }).click()
+  await page.getByRole("menuitem", { name: "Akun Saya" }).click()
   await expect(page).toHaveURL(/\/akun/)
   await expect(page.locator("[data-phone-search]")).toHaveCount(0)
   await expect(page.locator("main")).toBeVisible()
   // The same link again from /akun changes no URL and still ends the search (codex R2).
   await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
   await page.getByRole("button", { name: /Menu akun/ }).click()
-  await page.getByRole("menuitem", { name: "Profil Saya" }).click()
+  await page.getByRole("menuitem", { name: "Akun Saya" }).click()
   await expect(page.locator("[data-phone-search]")).toHaveCount(0)
   await expect(page.locator("main")).toBeVisible()
   // Esc also works with Batal focused (codex R2).

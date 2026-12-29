@@ -240,6 +240,9 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
     if (n.children) for (const c of n.children) out.push({ label: c.label, description: n.label, group, to: c.to, icon: n.icon })
     else out.push({ label: n.label, group, to: n.to, icon: n.icon })
   }
+  if (menus.includes("kiriman")) for (const [tab, label] of [["belum-dibayar", "Belum Dibayar"], ["draf-qr", "Draf QR"], ["menunggu-saldo", "Menunggu Saldo"]]) out.push({ label: label!, description: "Kiriman", group: "Operasional", to: `/kiriman?tab=${tab}`, icon: TruckIcon })
+  // The `+ Buat` entries that are no menu of their own: Buat Tiket, Tambah Kontak.
+  for (const e of createEntriesFor(menus)) if (!out.some((c) => c.to === e.to)) out.push({ label: e.label, group: "Tugas", to: e.to, icon: e.icon })
   const settingsItems: Array<[string, string, boolean]> = [
     ["profil", "Profil Gerai", true],
     ["mini-site", "Situs Gerai & Domain", true],
@@ -400,6 +403,7 @@ export function AppShell() {
         ],
         attention: Boolean(unread) || opsNeedsAttention(ops),
         profileTo: "/akun",
+        profileLabel: "Akun Saya",
         helpTo: "/bantuan",
         // DEC-244: the gerai's customer-facing mini-site, on every screen size (the topbar pill is gone).
         externalLinks: [{ label: "Halaman Publik Gerai", sublabel: w.tenant.miniSiteHost, href: `https://${w.tenant.miniSiteHost}`, icon: GlobeIcon }],

@@ -263,7 +263,7 @@ export function AdminShell({
             <header className="sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
               <div
                 data-shell-topbar-inner
-                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(180px,340px)_auto] lg:gap-3 xl:px-4"
+                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_auto] lg:gap-3 xl:px-4"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />
@@ -275,7 +275,7 @@ export function AdminShell({
                   ref={searchBar}
                   data-shell-search
                   onClick={openSearch}
-                  className="group hidden h-9 w-full items-center gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
+                  className="group hidden h-9 w-full items-center overflow-hidden gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
                 >
                   <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
                   <span className="min-w-0 flex-1 truncate">{searchPlaceholder}</span>
@@ -659,6 +659,8 @@ export interface NavUserProps {
   status?: ReactNode
   onLogout: () => void
   profileTo?: string
+  /** The name of the page behind `profileTo`. */
+  profileLabel?: string
   helpTo?: string
   /** DEC-244: public pages opened in a new tab (Gerai: `Halaman Publik Gerai`). The console has none (DEC-246). */
   externalLinks?: Array<{ label: string; sublabel?: string; href: string; icon?: typeof UserIcon }>
@@ -681,7 +683,7 @@ const initials = (name: string) =>
     .join("") || "?"
 
 /** Top-right account chip (AdsBookCMS / TokoPhi): avatar + name/role; menu with profile, text size, wide mode, help and Keluar. */
-export function AccountMenu({ name, email, role, status, onLogout, profileTo, helpTo, externalLinks, phoneLinks, attention = false, labelFrom = "xl", wide = false, onWideChange }: NavUserProps & { wide?: boolean; onWideChange?: (wide: boolean) => void }) {
+export function AccountMenu({ name, email, role, status, onLogout, profileTo, profileLabel = "Profil Saya", helpTo, externalLinks, phoneLinks, attention = false, labelFrom = "xl", wide = false, onWideChange }: NavUserProps & { wide?: boolean; onWideChange?: (wide: boolean) => void }) {
   const [textSize, setTextSize] = useState<TextSize>(storedTextSize)
   useEffect(() => applyTextSize(textSize), [textSize])
   useEffect(() => {
@@ -752,7 +754,7 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
           ))}
           {profileTo ? (
             <DropdownMenuItem render={<Link to={profileTo} />}>
-              <UserIcon aria-hidden /> Profil Saya
+              <UserIcon aria-hidden /> {profileLabel}
             </DropdownMenuItem>
           ) : null}
           {helpTo ? (
