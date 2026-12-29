@@ -558,6 +558,13 @@ describe("Paket Massal", () => {
     expect(rows[2]!.contact).toBe(t.recipient)
   })
 
+  it("a district listed with a code that is not five digits brings none, and its row can still be created", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalkodeganjil")
+    await env.CACHE_KV.put("area:v2:dago giri", JSON.stringify([{ id: "5fc62f5df8f44b34aa4c0d8c", label: "Dago Giri, Coblong, Kota Bandung, Jawa Barat", postalCode: "0" }]))
+    const rows = await issuedRecipients(t, ["Dewi Lestari,081333334444,Jl. Dago Asri No. 3,Dago Giri,,Buku,500,,,,,,"])
+    expect(rows.map((r) => r.postal)).toEqual([null])
+  })
+
   it("an edited row keeps the postcode its district brought, and loses it with the district", async () => {
     const t = await checkoutGerai("massalubahkode")
     const id = await checkedRows(t, ['Dewi Lestari,081333334444,Jl. Dago Asri No. 3,"Dago, Coblong, Kota Bandung",,Buku,500,,,,,,'])
