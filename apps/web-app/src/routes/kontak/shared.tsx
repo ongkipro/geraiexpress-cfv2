@@ -87,6 +87,7 @@ export function RiskChip({
   stackOnTablet?: boolean
 }) {
   const stats = badge === "baru" ? null : `${delivered} sukses / ${rts} retur (${Math.round((rtsBps ?? 0) / 100)}%)`
+  // The table column is already headed `Riwayat COD`; everywhere else the figures say that they count COD only.
   if (stats && stackOnTablet) {
     return (
       <div className="flex flex-col items-start gap-0.5">
@@ -101,7 +102,7 @@ export function RiskChip({
   return (
     <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
       {RISK[badge].label}
-      {stats ? ` · ${stats}` : ""}
+      {stats ? ` · COD ${stats}` : ""}
     </StatusBadge>
   )
 }

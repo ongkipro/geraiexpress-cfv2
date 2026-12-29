@@ -44,7 +44,7 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await page.getByRole("link", { name: "Rina Kartika" }).first().click()
   await expect(page).toHaveURL(/\/kontak\/penerima\/.+/)
   await expect(page.getByText("No. HP: 085712348821")).toBeVisible()
-  await page.locator("main").getByRole("link", { name: "Buat Kiriman" }).click()
+  await page.locator("main").getByRole("link", { name: "Buat Kiriman" }).first().click()
   await expect(page).toHaveURL(/\/kasir\?penerima=/)
   // The counter loads on demand, so the contact page stays for a moment after the address changed.
   await expect(page.getByRole("heading", { name: "Rina Kartika" })).toHaveCount(0)
@@ -135,7 +135,7 @@ test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lag
     await expect(main.getByText("Data pribadi di kontak ini sudah dihapus permanen.")).toBeVisible()
     await expect(main).not.toContainText(c.name)
     await expect(main).not.toContainText(c.phone)
-    for (const name of ["Ubah Data", "Hapus Data Pribadi"]) await expect(page.getByRole("button", { name })).toHaveCount(0)
+    for (const name of ["Ubah", "Hapus Data Pribadi"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0)
     await expect(main.getByRole("link", { name: "Buat Kiriman" })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 

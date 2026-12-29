@@ -47,7 +47,7 @@ export async function contactOp(host: VaultHost, tenantId: string, op: ContactOp
       case "sender_history": {
         const exists = !!readSender(sql, op.id)
         if (!exists) {
-          out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
+          out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, lost: 0, failed: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
           return
         }
         out = { kind: "contact_history", found: true, ...contactShipmentHistory(sql, "sender", op.id, op.page ?? 1, op.limit ?? 20) }
@@ -56,7 +56,7 @@ export async function contactOp(host: VaultHost, tenantId: string, op: ContactOp
       case "recipient_history": {
         const exists = !!readRecipient(sql, op.id)
         if (!exists) {
-          out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
+          out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, lost: 0, failed: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
           return
         }
         out = { kind: "contact_history", found: true, ...contactShipmentHistory(sql, "recipient", op.id, op.page ?? 1, op.limit ?? 20) }

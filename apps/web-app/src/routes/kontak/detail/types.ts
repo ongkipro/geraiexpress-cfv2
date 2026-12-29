@@ -64,6 +64,8 @@ export interface HistorySummary {
   delivered: number
   rts: number
   cancelled: number
+  lost: number
+  failed: number
   total_due_idr: number
   last_shipment_at: number | null
 }
@@ -78,6 +80,7 @@ export interface HistoryResp {
 }
 
 export const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
+export const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 export const waHref = (phone: string) => {
   const digits = phone.replace(/\D/g, "")
   return digits ? `https://wa.me/62${digits.replace(/^(62|0)/, "")}` : null
