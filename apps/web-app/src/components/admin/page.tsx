@@ -94,6 +94,7 @@ export function MetricCard({
   value,
   trend,
   footer,
+  fullFooter,
   to,
   tone,
   icon: Icon,
@@ -104,6 +105,8 @@ export function MetricCard({
   value: ReactNode
   trend?: Trend | null
   footer?: ReactNode
+  /** Never cut the caption: its last words are a figure shown nowhere else. */
+  fullFooter?: boolean
   to?: string
   tone?: "warn"
   icon?: typeof ArrowUpRightIcon
@@ -145,7 +148,7 @@ export function MetricCard({
         {unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
         {value}
       </div>
-      {footer ? <div className="mt-1.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</div> : null}
+      {footer ? <div className={cn("mt-1.5 text-xs text-muted-foreground tabular-nums", !fullFooter && "line-clamp-2")}>{footer}</div> : null}
     </Card>
   )
   return to ? (

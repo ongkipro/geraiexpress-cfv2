@@ -223,7 +223,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
 
   if (!KNOWN_TYPES.has(type)) {
     state = "unknown_type"
-    finding("unknown_type", null, null, signedAmount, `Tipe ${type} belum dikenali${description ? `: ${description}` : ""}`)
+    finding("unknown_type", null, null, signedAmount, "Jenis mutasi ini belum dikenali. Cek di aplikasi Mengantar.")
   } else if (type === "typeReconciliation") {
     subs.forEach((s, i) => {
       const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: orderOf(s) })

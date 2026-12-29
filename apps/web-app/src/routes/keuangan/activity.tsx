@@ -51,7 +51,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
-      <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Yang tercatat di aplikasi menurut orang yang mencatat, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
+      <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Catatan di aplikasi, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
         <DataTableShell
           bare
           caption="Aktivitas per anggota"

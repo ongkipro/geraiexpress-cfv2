@@ -56,7 +56,7 @@ describe("finance sync", () => {
       return {
         ship: sql.exec<Record<string, number | null>>("SELECT slug, provider_reconciled_cost_idr, reconciled_provider_cod_credit_idr, reconciled_extra_adjustment_idr, quote_drift FROM shipments ORDER BY slug").toArray(),
         mirror: sql.exec<{ invoice_id: string; link_state: string; raw_json: string }>("SELECT invoice_id, link_state, raw_json FROM mengantar_invoice_mirror ORDER BY invoice_id").toArray(),
-        disc: sql.exec<{ kind: string; shipment_slug: string }>("SELECT kind, shipment_slug FROM finance_discrepancies ORDER BY kind").toArray(),
+        disc: sql.exec<{ kind: string; shipment_slug: string; detail: string }>("SELECT kind, shipment_slug, detail FROM finance_discrepancies ORDER BY kind").toArray(),
         bal: sql.exec<{ synced_balance_idr: number }>("SELECT synced_balance_idr FROM mengantar_connections").one().synced_balance_idr,
         feeText: sql.exec<{ cod_fee_raw_text: string }>("SELECT cod_fee_raw_text FROM mengantar_invoice_subitems WHERE invoice_id = 'inv03' AND idx = 0").one().cod_fee_raw_text,
       }
@@ -72,6 +72,8 @@ describe("finance sync", () => {
     const kinds = s.disc.map((d) => d.kind)
     expect(kinds).toContain("unknown_type")
     expect(kinds).toContain("unmatched")
+    // AGENTS.md §2: the owner reads no raw Mengantar type or description.
+    expect(s.disc.find((d) => d.kind === "unknown_type")!.detail).toBe("Jenis mutasi ini belum dikenali. Cek di aplikasi Mengantar.")
     // Re-sync is idempotent: same amounts, no new rows.
     const again = await t.vault.financeSync(t.tenantId, "cron")
     expect(again).toMatchObject({ ok: true, value: { newRows: 0, balance: 599000 } })
