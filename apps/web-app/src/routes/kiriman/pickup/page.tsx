@@ -10,6 +10,7 @@ import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
 import { sanitizePhone } from "../../../lib/input"
+import { prepareImage } from "../../../lib/prepare-image"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { PageNav } from "../../../components/admin/pagination"
@@ -416,7 +417,8 @@ function Handover({ batchId, slugs, busy, onDone }: { batchId: string; slugs: st
     setUploading(true)
     setFields((cur) => ({ ...cur, signature: "", photo: "" }))
     try {
-      const up = await fetch("/api/app/media?purpose=evidence", { method: "POST", credentials: "same-origin", headers: { "content-type": f.type || "image/jpeg" }, body: f })
+      const ready = await prepareImage(f)
+      const up = await fetch("/api/app/media?purpose=evidence", { method: "POST", credentials: "same-origin", headers: { "content-type": ready.type || "image/jpeg" }, body: ready })
       const j = (await up.json().catch(() => null)) as { ok: boolean; data?: { id: string }; error?: { message: string } } | null
       if (j?.ok) setPhoto({ id: j.data!.id, name: f.name, invs })
       else setFields((cur) => ({ ...cur, photo: j?.error?.message ?? "Foto gagal diunggah. Coba lagi." }))

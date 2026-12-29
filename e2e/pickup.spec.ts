@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures"
 import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
+const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64")
 const refused = (code: string, message: string) => ({ status: 409, json: { ok: false, error: { code, message, field_errors: {} } } })
 
 // TASK-403: Pickup & Manifest — start a J&T manifest, a SiCepat parcel is blocked with the red banner, the J&T parcel
@@ -147,14 +148,20 @@ test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halam
   expect(sent).toEqual(["SALAH1", "SPX0000002"])
 
   // A signature or photo covers the parcels listed when it was made: taking one out asks for it again, the driver stays.
-  await page.route("**/api/app/media?purpose=evidence", (r) => r.fulfill({ json: { ok: true, data: { id: "foto-1" } } }))
+  // The photo goes through the browser first, like every other evidence photo: what is not a small JPG or PNG becomes one.
+  const photos: Array<string | undefined> = []
+  await page.route("**/api/app/media?purpose=evidence", (r) => {
+    photos.push(r.request().headers()["content-type"])
+    return r.fulfill({ json: { ok: true, data: { id: "foto-1" } } })
+  })
   await page.route("**/api/app/pickup/b-spx/unscan", (r) => r.fulfill({ json: { ok: true, data: { batch: { ...batch, scanned_count: 1, items: items.slice(1) } } } }))
   await page.getByLabel("Nama kurir").fill("Budi Kurir")
-  await page.locator('input[type="file"]').setInputFiles({ name: "sj.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff]) })
-  await expect(page.getByText("Foto: sj.jpg")).toBeVisible()
+  await page.locator('input[type="file"]').setInputFiles({ name: "sj.webp", mimeType: "image/png", buffer: PNG_1PX })
+  await expect(page.getByText("Foto: sj.webp")).toBeVisible()
+  expect(photos).toEqual(["image/jpeg"])
   await page.getByRole("button", { name: "Keluarkan" }).first().click()
   await expect(page.getByRole("alert").filter({ hasText: "Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang." })).toBeVisible()
-  await expect(page.getByText("Foto: sj.jpg")).toHaveCount(0)
+  await expect(page.getByText("Foto: sj.webp")).toHaveCount(0)
   await expect(page.getByLabel("Nama kurir")).toHaveValue("Budi Kurir")
 })
 
