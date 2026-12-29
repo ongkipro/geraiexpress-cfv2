@@ -8,7 +8,7 @@ import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
-import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
+import { HUB_RANK, isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { quotaFor } from "../partner-quota"
@@ -3059,11 +3059,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // A change the webhook already delivered (same status, sent at or after this scan) is a projection
         // correction (DEC-261), not a missed scan.
         const viaWebhook = () => sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND source = 'webhook' AND (raw_category = ? OR mapped_status = ?) AND event_at >= ? LIMIT 1", slug, o.category, o.mapped, o.eventAt).toArray().length > 0
-        if (r.changed && exactTime && conn?.webhook_state === "active" && webhookSince !== null && o.eventAt >= webhookSince && o.eventAt < now - 2 * HOUR && !viaWebhook()) pausedWebhook = true
+        // Mengantar need not send a hub scan, so a change by one proves no missed webhook (`named`).
+        if (r.named && exactTime && conn?.webhook_state === "active" && webhookSince !== null && o.eventAt >= webhookSince && o.eventAt < now - 2 * HOUR && !viaWebhook()) pausedWebhook = true
       }
       for (const o of obs) if (o.eventAt !== null && (o.category || o.text)) observe({ ...o, eventAt: o.eventAt }, true)
-      const at = readShipment(sql, slug)?.provider_status ?? null
-      if (cur && currentKey && at !== cur.mapped && !(cur.mapped === "ready_for_pickup" && at) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
+      const at = readShipment(sql, slug)
+      if (cur && currentKey && (at?.provider_status !== cur.mapped || at.last_provider_rank === HUB_RANK) && !(cur.mapped === "ready_for_pickup" && at?.provider_status) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
       // `RETURN IN PROGRESS` and the final `RTS` are the same status here, so the end of a return is kept by its category:
       // claim and weight-appeal deadlines start there (`isReturnFinished`). Once, unless the parcel moved again since.

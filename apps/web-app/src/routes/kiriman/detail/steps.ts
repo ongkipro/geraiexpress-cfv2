@@ -1,3 +1,4 @@
+import { isHubScan } from "@gx/domain/status"
 import type { ShipmentEvent } from "./types"
 
 const FINAL = ["delivered", "undelivery_hold", "lost", "rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender"]
@@ -8,18 +9,20 @@ const FINAL = ["delivered", "undelivery_hold", "lost", "rts_in_transit", "provid
  * earlier failed delivery or the start of the return. null = the history does not say. Events are newest first.
  */
 export function stepTimes(events: ShipmentEvent[], createdAt: number | null, cur: number, status: string): Array<number | null> {
-  const first = (keys: string[]) => {
-    const hit = events.filter((e) => e.mapped_status && keys.includes(e.mapped_status)).at(-1)
+  const first = (keys: string[], or: (e: ShipmentEvent) => boolean = () => false) => {
+    const hit = events.filter((e) => (e.mapped_status ? keys.includes(e.mapped_status) : or(e))).at(-1)
     return hit ? Number(hit.event_at) : null
   }
-  const moving = first(["in_transit"])
+  const ended = first(FINAL)
+  // A hub scan has no mapped status but is on the way too, until the first result: after it the words mean the way back.
+  const moving = first(["in_transit"], (e) => isHubScan(e.raw_category) && (ended === null || Number(e.event_at) <= ended))
   // Custody recorded at the gerai carries its status in `raw_category`.
   const last = events.filter((e) => (e.mapped_status ?? e.raw_category) === status).at(-1)
   // The gerai's own handover has no mapped status; one that was taken back does not count.
   const desk = events.find((e) => e.raw_category === "handed_to_courier" || e.raw_category === "handover_undone")
   const handed = desk?.raw_category === "handed_to_courier" ? Number(desk.event_at) : null
   const pickedUp = moving !== null && handed !== null ? Math.min(moving, handed) : (moving ?? handed)
-  return [createdAt, cur > 1 ? pickedUp : first(["ready_for_pickup"]), cur > 2 ? first(FINAL) : moving, cur > 2 && last ? Number(last.event_at) : null]
+  return [createdAt, cur > 1 ? pickedUp : first(["ready_for_pickup"]), cur > 2 ? ended : moving, cur > 2 && last ? Number(last.event_at) : null]
 }
 
 export interface FinalStep { label: string; note: string; state: string; tone: "danger" | "neutral" | null }

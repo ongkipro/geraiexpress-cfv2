@@ -25,6 +25,14 @@ describe("stepTimes", () => {
     const back = newestFirst(...failed, ev(40, "RTS", "rts_in_transit"), ev(60, "rts_at_gerai", null, "local"), ev(70, "rts_returned_to_sender", null, "local"))
     expect(stepTimes(back, 5, 3, "rts_returned_to_sender")[3]).toBe(70)
   })
+  it("the first hub scan starts the way there; the same scan on the way back does not", () => {
+    const [hub, later] = [ev(20, "IN WAREHOUSE"), ev(25, "OUTGOING", null, "poll")]
+    expect(stepTimes(newestFirst(booked, hub, later), 5, 2, "in_transit")).toEqual([5, 20, 20, null])
+    expect(stepTimes(newestFirst(booked, hub, ev(30, "ON DELIVERY", "in_transit")), 5, 2, "in_transit")).toEqual([5, 20, 20, null])
+    // No transit category (a booking scan): only the courier's own status counts.
+    expect(stepTimes(newestFirst(booked, ev(15, "ON PROCESS"), ev(30, "ON DELIVERY", "in_transit")), 5, 2, "in_transit")).toEqual([5, 30, 30, null])
+    expect(stepTimes(newestFirst(booked, ev(40, "RTS", "rts_in_transit"), ev(50, "IN WAREHOUSE")), 5, 3, "rts_in_transit")).toEqual([5, null, 40, 40])
+  })
   it("says nothing when the history does not", () => expect(stepTimes([booked], null, 4, "delivered")).toEqual([null, null, null, null]))
 })
 

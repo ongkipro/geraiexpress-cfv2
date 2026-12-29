@@ -268,6 +268,21 @@ describe("cancel_unknown answered by the courier (webhook, poll and manual sync 
     expect(mockSeller.payUnpaidCalls).toBe(pays)
   })
 
+  it("a hub scan proves as much as a status: issued again, and a held one after the read-back it asks for", async () => {
+    const t = await checkoutGerai("jalanhub")
+    const slug = await issue(t)
+    await unknownCancel(t, slug)
+    await webhook(t, { cnote_no: orderOf(slug).cnote_no, status_category: "IN WAREHOUSE", status: "Di gudang" })
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "issued", status: "in_transit", provider_status: "in_transit" })
+    const kept = await held(t)
+    await unknownCancel(t, kept)
+    Object.assign(orderOf(kept), { cnote_no: "JT9999000780", isPaid: true, status: "IN WAREHOUSE", history: [{ date: wibNow(), code: "IN WAREHOUSE", desc: "Paket di gudang" }] })
+    await webhook(t, { order_id: orderOf(kept).ORDER_ID, status_category: "IN WAREHOUSE", status: "Di gudang" })
+    expect(await ship(t, kept)).toMatchObject({ dispatch_state: "cancel_unknown", awb_number: null })
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.runTimers(Date.now() + 1000))
+    expect(await ship(t, kept)).toMatchObject({ dispatch_state: "issued", status: "in_transit", awb_number: "JT9999000780" })
+  })
+
   it.each(names)("DEC-284: %s of CANCELED never finishes or drops the cancel", async (via) => {
     const t = await checkoutGerai(`batal${via}`)
     const slug = await issue(t)

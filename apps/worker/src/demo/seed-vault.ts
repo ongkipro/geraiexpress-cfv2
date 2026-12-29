@@ -611,7 +611,7 @@ export async function seedDemoVault(
           : plan.status === "undelivery_hold"
             ? 25
             : plan.status === "in_transit"
-              ? 20
+              ? 30
               : plan.status === "handed_to_courier"
                 ? 15
                 : 10

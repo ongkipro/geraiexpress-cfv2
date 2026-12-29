@@ -105,6 +105,29 @@ describe("Kendala & Klaim", () => {
     expect((await list(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: x.slug, status: "lost", last_scan_at: now - 40 * H }])
   })
 
+  it("the stuck mark goes by the rule that sets it: a late scan that is itself over 48 hours old leaves it, mapped or not", async () => {
+    const t = await checkoutGerai("kendalatanda")
+    const H = 3600_000
+    const now = Date.now()
+    for (const [arrives, marked] of [
+      [[["ON DELIVERY", 60]], true],
+      [[["OUTGOING", 60]], true],
+      [[["ON DELIVERY", 60], ["ON DELIVERY", 1]], false],
+      [[["UNDELIVERED", 60]], false],
+    ] as const) {
+      const x = await issued(t)
+      const mark = await runInDurableObject(t.vault, (_i, st) => {
+        const sql = st.storage.sql
+        const scan = (category: string, ago: number) => void recordProviderObservation(sql, { slug: x.slug, eventKey: `${x.slug}-${category}-${ago}`, source: "poll", rawCategory: category, mapped: mapMengantarCategory(category), eventAt: now - ago * H, eventAtText: null }, now)
+        scan("PICKED UP", 72)
+        flagStuck(sql, now)
+        for (const [category, ago] of arrives) scan(category, ago)
+        return sql.exec<{ v: number | null }>("SELECT stuck_attention_at AS v FROM shipments WHERE slug = ?", x.slug).one().v
+      })
+      expect([arrives, mark]).toEqual([arrives, marked ? now : null])
+    }
+  })
+
   it("history shows a step once when the webhook and the poll both report it; a different category stays", async () => {
     const t = await checkoutGerai("kendalariwayat")
     const x = await issued(t)
