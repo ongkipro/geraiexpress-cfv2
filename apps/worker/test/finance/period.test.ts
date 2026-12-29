@@ -310,6 +310,42 @@ describe("Keuangan period, pages and CSV", () => {
   })
 })
 
+describe("Selisih", () => {
+  it("the owner closes several with one reason, one audit row each; Kasir, another gerai's, closed and unknown ids change nothing", async () => {
+    const t = await seedConnected("selisihbanyak")
+    const other = await seedConnected("selisihlain")
+    const k = await member(t, "kasir.selisih@contoh.test", "Kasir Contoh")
+    const add = (g: T, ids: string[]) => sql(g, (s) => { for (const id of ids) s.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, created_at) VALUES (?1, ?1, 'unmatched', '', 1)", id) })
+    await add(t, ["s1", "s2", "s3", "s4"])
+    await add(other, ["x1"])
+    const open = (g: T) => sql(g, (s) => s.exec<{ id: string }>("SELECT id FROM finance_discrepancies WHERE resolved_at IS NULL ORDER BY id").toArray().map((r) => r.id))
+    const close = (b: unknown, cookie = t.cookie) => appPost("/finance/discrepancies/resolve", cookie, b)
+    const closeOne = (id: string) => appPost(`/finance/discrepancies/${id}/resolve`, t.cookie, { reason: "Sudah ditanyakan ke CS" })
+    const reason = "Sudah dicek di Mengantar"
+
+    expect((await close({ ids: ["s1"], reason }, k.cookie)).status).toBe(403)
+    for (const ids of [undefined, "s1", [], [1], Array.from({ length: 101 }, (_, i) => `s${i}`)]) expect((await close({ ids, reason })).status, JSON.stringify(ids)).toBe(422)
+    for (const short of [undefined, " abcd ", "a".repeat(201)]) expect((await close({ ids: ["s1"], reason: short })).status, short).toBe(422)
+    expect((await close({ ids: ["x1", "tidak-ada"], reason })).status).toBe(404)
+    expect(await open(t)).toEqual(["s1", "s2", "s3", "s4"])
+
+    const one = await closeOne("s1")
+    expect([one.status, await data(one)]).toEqual([200, { resolved: true }])
+    const many = await close({ ids: ["s1", "s2", "s2", "s3", "x1"], reason: ` ${reason} ` })
+    expect([many.status, await data(many)]).toEqual([200, { resolved: 2 }])
+    expect([await open(t), await open(other)]).toEqual([["s4"], ["x1"]])
+    // Closed already: neither route writes again.
+    expect([(await closeOne("s2")).status, (await close({ ids: ["s1", "s2", "s3"], reason })).status]).toEqual([404, 404])
+    const audit = await sql(t, (s) => s.exec<{ actor_id: string; metadata_json: string }>("SELECT actor_id, metadata_json FROM audit_logs WHERE action = 'finance.discrepancy_resolve'").toArray())
+    expect(audit.map((r) => [r.actor_id, JSON.parse(r.metadata_json)]).sort((a, b) => a[1].id.localeCompare(b[1].id))).toEqual([
+      [t.userId, { id: "s1", reason: "Sudah ditanyakan ke CS" }],
+      [t.userId, { id: "s2", reason }],
+      [t.userId, { id: "s3", reason }],
+    ])
+    expect(await sql(other, (s) => s.exec("SELECT 1 AS n FROM audit_logs WHERE action = 'finance.discrepancy_resolve'").toArray())).toEqual([])
+  })
+})
+
 type Activity = {
   people: Array<{ key: string; name: string; role: string | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", { count: number; idr: number }>; voids: { count: number; idr: number }; payouts: { count: number; idr: number }; payoutVoids: { count: number; idr: number } }>
   voids: Paged<{ id: string; kind: string; slug: string; at: number; name: string; amount_idr: number | null; method: string | null; reason: string | null }>

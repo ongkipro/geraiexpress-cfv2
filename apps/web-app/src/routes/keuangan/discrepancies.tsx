@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router"
 import { CircleCheckIcon, ScaleIcon, Undo2Icon } from "lucide-react"
 import { useState } from "react"
 import { DataTableShell } from "../../components/admin/data-table"
-import { SectionCard } from "../../components/admin/page"
+import { CheckboxField, SectionCard } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
+import { ReasonForm } from "../../components/admin/reason-form"
 import { Button } from "../../components/ui/button"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -19,15 +20,34 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
   const [done, setDone] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [closed, setClosed] = useState<number | null>(null)
   const open = rows.filter((x) => !done.has(x.id))
+  const note = closed === null ? null : <p role="status" className="px-4 py-3 text-base font-medium text-safe md:px-6 md:text-sm">{closed} Selisih diselesaikan.</p>
   if (!open.length) {
     return (
-      <SectionCard id="selisih" icon={ScaleIcon} title="Selisih">
-        <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." />
+      <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" flush>
+        {note}
+        {/* All of a full list closed: older ones may follow with the reload, so this is not "none" yet. */}
+        {rows.length < LIST_LIMIT ? <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." /> : null}
       </SectionCard>
     )
   }
   const paged = paginate(open, page, DEFAULT_PAGE_SIZE)
+  const shown = paged.items.map((x) => x.id)
+  // A chosen row that left the list (matched by a sync, or closed elsewhere) no longer counts.
+  const picked = open.filter((x) => chosen.has(x.id)).map((x) => x.id)
+  function choose(ids: string[], on: boolean) {
+    setClosed(null)
+    setChosen((c) => new Set(on ? [...c, ...ids] : [...c].filter((id) => !ids.includes(id))))
+  }
+  async function resolveChosen(why: string) {
+    const r = await api<{ resolved: number }>("/finance/discrepancies/resolve", { body: { ids: picked, reason: why } })
+    setDone((d) => new Set([...d, ...picked]))
+    setChosen(new Set())
+    setClosed(r.resolved)
+    onResolved()
+  }
   async function resolve(id: string) {
     if (pending) return
     setPending(true)
@@ -37,6 +57,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
       setDone((d) => new Set(d).add(id))
       setClosing(null)
       setReason("")
+      setClosed(1)
       onResolved()
     } catch (e) {
       setError(e instanceof ApiError ? e.body.message : "Gagal menyelesaikan selisih.")
@@ -46,24 +67,37 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
   }
   return (
     <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description={rows.length >= LIST_LIMIT ? `${LIST_LIMIT} selisih terbaru; yang lebih lama muncul setelah ini diselesaikan` : "Semua mutasi yang saat ini belum cocok dengan kiriman gerai"} flush>
+      {shown.length > 1 ? <CheckboxField className="border-b px-4 md:px-6" checked={shown.every((id) => chosen.has(id))} onCheckedChange={(on) => choose(shown, on)}>Pilih semua</CheckboxField> : null}
+      {picked.length ? (
+        <div className="border-b bg-slate-50 px-4 pt-3 md:px-6">
+          <p aria-live="polite" className="text-base font-medium tabular-nums md:text-sm">{picked.length} dipilih</p>
+          <ReasonForm title="Selesaikan Selisih yang dipilih" label="Alasan (dicatat)" submitLabel={`Selesaikan ${picked.length} Selisih`} cancelLabel="Batal" autoFocus={false} onSubmit={resolveChosen} onCancel={() => choose(picked, false)} />
+        </div>
+      ) : note}
       <ul className="divide-y">
         {paged.items.map((x) => (
           <li key={x.id} className="flex flex-col gap-2 px-4 py-3 text-base md:text-sm md:px-6">
-            <span className="font-medium">{KIND_LABEL[x.kind] ?? "Selisih"}{x.shipment_slug && !x.shipment_slug.startsWith("#") ? <> · <Link to="/kiriman/$slug" params={{ slug: x.shipment_slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">INV {x.shipment_slug.toUpperCase()}</Link></> : null}</span>
-            <span className="text-muted-foreground">{x.detail}{x.expected_idr !== null || x.actual_idr !== null ? ` · perkiraan ${x.expected_idr === null ? "—" : rp(x.expected_idr)}, tercatat ${x.actual_idr === null ? "—" : rp(x.actual_idr)}` : ""} · {when(x.created_at)}</span>
-            {closing === x.id ? (
-              <div className="flex flex-wrap items-end gap-2">
-                <Field className="min-w-0 flex-1">
-                  <FieldLabel htmlFor={`alasan-${x.id}`}>Alasan (dicatat, min. 5 karakter)</FieldLabel>
-                  <Input id={`alasan-${x.id}`} placeholder="Contoh: selisih pembulatan sudah dikonfirmasi CS Mengantar" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
-                </Field>
-                <Button variant="outline" disabled={pending} onClick={() => setClosing(null)}>Batal</Button>
-                <Button disabled={pending || reason.trim().length < 5} onClick={() => resolve(x.id)}>{pending ? "Menyimpan…" : "Tandai Selesai"}</Button>
-              </div>
-            ) : (
-              <div><Button variant="outline" onClick={() => { setClosing(x.id); setReason(""); setError(null) }}>Tandai Selesai</Button></div>
-            )}
-            {closing === x.id && error ? <p role="alert" className="text-danger">{error}</p> : null}
+            <CheckboxField align="start" className="py-0" checked={chosen.has(x.id)} onCheckedChange={(on) => choose([x.id], on)}>
+              <span className="flex flex-col gap-2">
+                <span className="font-medium">{KIND_LABEL[x.kind] ?? "Selisih"}{x.shipment_slug && !x.shipment_slug.startsWith("#") ? <> · <Link to="/kiriman/$slug" params={{ slug: x.shipment_slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">INV {x.shipment_slug.toUpperCase()}</Link></> : null}</span>
+                <span className="text-muted-foreground">{x.detail}{x.expected_idr !== null || x.actual_idr !== null ? ` · perkiraan ${x.expected_idr === null ? "—" : rp(x.expected_idr)}, tercatat ${x.actual_idr === null ? "—" : rp(x.actual_idr)}` : ""} · {when(x.created_at)}</span>
+              </span>
+            </CheckboxField>
+            <div className="flex flex-col gap-2 pl-8.5 md:pl-7">
+              {closing === x.id ? (
+                <div className="flex flex-wrap items-end gap-2">
+                  <Field className="min-w-0 md:flex-1">
+                    <FieldLabel htmlFor={`alasan-${x.id}`}>Alasan (dicatat, min. 5 karakter)</FieldLabel>
+                    <Input id={`alasan-${x.id}`} placeholder="Contoh: selisih pembulatan sudah dikonfirmasi CS Mengantar" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+                  </Field>
+                  <Button variant="outline" disabled={pending} onClick={() => setClosing(null)}>Batal</Button>
+                  <Button disabled={pending || reason.trim().length < 5} onClick={() => resolve(x.id)}>{pending ? "Menyimpan…" : "Tandai Selesai"}</Button>
+                </div>
+              ) : (
+                <div><Button variant="outline" onClick={() => { setClosing(x.id); setReason(""); setError(null) }}>Tandai Selesai</Button></div>
+              )}
+              {closing === x.id && error ? <p role="alert" className="text-danger">{error}</p> : null}
+            </div>
           </li>
         ))}
       </ul>

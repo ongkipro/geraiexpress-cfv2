@@ -91,6 +91,10 @@ keeps its own record.
 └──────────────────┴────────────────────────┴──────────────────────┴────────────────┴────────────────┘
 ```
 
+`Selisih`: each open row has a tick beside its own `Tandai Selesai`; `Pilih semua` ticks the rows of the page. While
+something is ticked, one bar above the list holds `n dipilih`, the reason, `Selesaikan n Selisih` and `Batal`. Nothing is
+ticked beforehand and no reason is suggested. Afterwards the bar gives way to `n Selisih diselesaikan.`
+
 ---
 
 ## 4. `Pengaturan` Tabs (`/pengaturan`) & Super Admin Key Screens (`owner.geraiexpress.com`)
