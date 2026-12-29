@@ -88,8 +88,8 @@ export function BatchPage() {
             <TabsTrigger value="ready">Siap ({ready.length})</TabsTrigger>
             <TabsTrigger value="fix">Perlu Diperbaiki ({fix.length})</TabsTrigger>
           </TabsList>
-          <TabsContent value="ready"><ReadyList batch={batch} rows={ready} owner={owner} editing={editing} onEdit={setEditing} onChange={updateView} /></TabsContent>
-          <TabsContent value="fix"><FixList batch={batch} rows={fix} onChange={updateView} /></TabsContent>
+          <TabsContent value="ready" className={tabChoice !== null ? "gx-swap" : undefined}><ReadyList batch={batch} rows={ready} owner={owner} editing={editing} onEdit={setEditing} onChange={updateView} /></TabsContent>
+          <TabsContent value="fix" className={tabChoice !== null ? "gx-swap" : undefined}><FixList batch={batch} rows={fix} onChange={updateView} /></TabsContent>
         </Tabs>
       ) : (
         <>

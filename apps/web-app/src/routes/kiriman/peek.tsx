@@ -53,10 +53,12 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
   const [loaded, setLoaded] = useState<string | null>(null)
   const [err, setErr] = useState<{ slug: string; msg: string } | null>(null)
   const [tab, setTab] = useState<"ringkasan" | "riwayat">("ringkasan")
+  const [tabSwitched, setTabSwitched] = useState(false)
   const [tabFor, setTabFor] = useState(slug)
   if (slug && slug !== tabFor) {
     setTabFor(slug)
     setTab("ringkasan")
+    setTabSwitched(false)
   }
   const gen = useRef(0)
   const load = useCallback(() => {
@@ -105,12 +107,12 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
         </SheetHeader>
         <div className="p-4">
           {error ? <ErrorState message={error} onRetry={load} /> : !ready || !s ? <LoadingState label="Memuat kiriman" rows={4} /> : (
-            <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+            <Tabs value={tab} onValueChange={(v) => { setTab(v as typeof tab); setTabSwitched(true) }}>
               <TabsList className="w-full">
                 <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
                 <TabsTrigger value="riwayat">Riwayat</TabsTrigger>
               </TabsList>
-              <TabsContent value="ringkasan" className="flex flex-col gap-3 pt-3">
+              <TabsContent value="ringkasan" className={`flex flex-col gap-3 pt-3 ${tabSwitched ? "gx-swap" : ""}`}>
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <CourierLogo code={s.courier_code} name={courierLabel(s.courier_code)} decorative className="size-9 shrink-0 p-1" />
@@ -145,7 +147,7 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                   {s.created_at ? <KeyValueRow label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></KeyValueRow> : null}
                 </KeyValueList>
               </TabsContent>
-              <TabsContent value="riwayat" className="pt-3">
+              <TabsContent value="riwayat" className={`pt-3 ${tabSwitched ? "gx-swap" : ""}`}>
                 {ready.events.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Belum ada kabar dari ekspedisi.</p>
                 ) : (

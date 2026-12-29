@@ -21,7 +21,7 @@ export function PaymentBadge({ payment, method }: { payment: string; method: str
 /** The last answer stays on screen when a refresh fails; this line says how old it is. */
 export function RefreshFailed({ at, retrying, onRetry }: { at: number | null; retrying: boolean; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn-bg/60 px-3.5 py-2.5 text-sm text-slate-800">
+    <div role="alert" className="gx-appear flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn-bg/60 px-3.5 py-2.5 text-sm text-slate-800">
       <span>Gagal memperbarui.{at ? ` Data terakhir ${readTime(at)}.` : ""}</span>
       <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying} className="bg-white">{retrying ? "Memuat…" : "Coba lagi"}</Button>
     </div>
@@ -283,6 +283,7 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
   const firstOpen = Math.max(0, open.findIndex((g) => g.items.length > 0))
   const [pick, setPick] = useState<number | null>(null)
+  const [switched, setSwitched] = useState(false)
   const sel = pick ?? firstOpen
   const total = open.reduce((a, g) => a + g.items.length, 0)
   const g = open[sel]!
@@ -312,7 +313,7 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
               const n = x.items.length
               const on = i === sel
               return (
-                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap max-[374px]:px-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
+                <button key={x.title} type="button" aria-pressed={on} onClick={() => { setPick(i); setSwitched(true) }} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap max-[374px]:px-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
                   <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on ? "bg-white" : GROUP_DOT[x.tone]}`} />
                   {x.title === "Menunggu orang lain" ? (
                     <>
@@ -327,9 +328,9 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
             })}
           </div>
           {g.items.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-center text-sm text-muted-foreground">Tidak ada</p>
+            <p key={g.title} className={`rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-center text-sm text-muted-foreground ${switched ? "gx-swap" : ""}`}>Tidak ada</p>
           ) : (
-            <ul className="flex flex-col gap-1.5">
+            <ul key={g.title} className={`flex flex-col gap-1.5 ${switched ? "gx-swap" : ""}`}>
               {g.items.map((x) => (
                 <li key={x.label}>
                   <Link {...(linkTo(x.to) as { to: string })} className={`flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors active:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${GROUP_AREA[g.tone]}`}>
