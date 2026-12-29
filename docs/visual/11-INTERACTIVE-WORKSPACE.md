@@ -135,8 +135,9 @@ Kiriman                                                                        [
 - **Bulk bar**: appears on first selection, shows the count, and offers only the non-money bulk action that already
   exists: `Cetak Resi` opens Cetak Massal with the selection preselected (`?pilih=<slug>,…`, at most 50). ✕ clears.
   Shift-click selects a range. Rows without a resi cannot be selected.
-- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` opens `Arti status` (a short Indonesian list of every
-  status this list can show). No hover-only information on touch.
+- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` (over a list: the link `Arti status` beside
+  `Diperbarui`) opens `Arti status` (a short Indonesian list of every status this list can show). No hover-only
+  information on touch.
 - **Back**: a detail page opened from a list goes back to the same tab, search, filters and page (Kiriman, Kontak); the
   Kontak search, filter and page are in the URL.
 - **Row actions**: visible `⋯` button on every row (touch-safe), status-dependent items.

@@ -440,8 +440,15 @@ export function KirimanPage() {
           <EmptyState who="i-point" title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
         )
       ) : (
-        <SectionCard id="daftar-kiriman" title={<span className="sr-only">Daftar kiriman</span>} description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined} flush>
-          <div className="px-4 pb-1 md:hidden"><ArtiStatus trigger="link" /></div>
+        <SectionCard
+          id="daftar-kiriman"
+          title={<span className="sr-only">Daftar kiriman</span>}
+          description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}
+          inlineAction
+          // Beside `Diperbarui` while the rows are a list: 35.5rem of header is 38rem of card, where the table brings its own ⓘ.
+          action={<span className="-mt-2 -mb-4 block md:@[35.5rem]/card-header:hidden"><ArtiStatus trigger="link" /></span>}
+          flush
+        >
           <div ref={tableRef} onClick={onTableClick} className="lg:[&_tbody_tr]:cursor-pointer">
           <DataTableShell
             bare
