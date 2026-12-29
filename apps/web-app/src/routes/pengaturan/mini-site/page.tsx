@@ -35,6 +35,7 @@ const PROOF_WHY: Record<OwnerProof["reason"], string> = {
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum")
 const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms)
+/** A record name in the short form of DNS panels: without the domain, `@` for the domain itself. */
 const label = (host: string, root: string) => (host === root ? "@" : host.endsWith(`.${root}`) ? host.slice(0, -root.length - 1) : host)
 
 function Copy({ text }: { text: string }) {
@@ -154,15 +155,16 @@ export function MiniSitePage() {
       <SectionCard
         icon={GlobeIcon} title="Domain Sendiri"
         description="Pakai domain toko Anda untuk situs gerai."
-        action={!v.pro ? <StatusBadge tone="muted">Paket Pro</StatusBadge> : primary ? <StatusBadge tone={tone(primary)}>{STATE[primary.state]?.label ?? primary.state}</StatusBadge> : null}
+        action={primary ? <StatusBadge tone={tone(primary)}>{STATE[primary.state]?.label ?? primary.state}</StatusBadge> : v.pro ? null : <StatusBadge tone="muted">Paket Pro</StatusBadge>}
       >
-        {!v.pro ? (
+        {/* A domain outlives the Pro switch: its owner can still see, repair and remove it. */}
+        {primary ? (
+          <DomainStatus v={v} pending={pending} tone={tone} onCheck={(method) => act("/custom-domain/check", method ? { method } : {}, method === "txt" ? "Verifikasi diganti ke TXT. Pasang record TXT di bawah." : "Pemeriksaan diulang.")} onRemove={(confirm) => act("/custom-domain/remove", { confirm }, "Domain dihapus. Situs gerai kembali memakai alamat bawaan.", true)} />
+        ) : !v.pro ? (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-muted-foreground">Domain sendiri tersedia untuk gerai Pro. Hubungi tim GeraiExpress lewat menu Bantuan untuk mengaktifkan.</p>
             <LinkButton variant="outline" size="sm" to="/bantuan">Buka Bantuan</LinkButton>
           </div>
-        ) : primary ? (
-          <DomainStatus v={v} pending={pending} tone={tone} onCheck={(method) => act("/custom-domain/check", method ? { method } : {}, method === "txt" ? "Verifikasi diganti ke TXT. Pasang record TXT di bawah." : "Pemeriksaan diulang.")} onRemove={(confirm) => act("/custom-domain/remove", { confirm }, "Domain dihapus. Situs gerai kembali memakai alamat bawaan.", true)} />
         ) : (
           <AddDomain pending={pending} hostnameError={fieldErrors.hostname} onAdd={(hostname, rootChoice) => act("/custom-domain", { hostname, rootChoice }, "Domain didaftarkan. Pasang record DNS di bawah.")} />
         )}
@@ -229,13 +231,13 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
   for (const d of v.domains) {
     dns.push({ type: "CNAME", name: label(d.hostname, root), value: v.cnameTarget })
     if (d.state !== "active") {
-      if (d.records?.ownership) dns.push({ type: "TXT", name: d.records.ownership.name, value: d.records.ownership.value })
-      if (d.sslMethod === "txt") for (const r of d.records?.ssl ?? []) if (r.txt_name && r.txt_value) dns.push({ type: "TXT", name: r.txt_name, value: r.txt_value })
+      if (d.records?.ownership) dns.push({ type: "TXT", name: label(d.records.ownership.name, root), value: d.records.ownership.value })
+      if (d.sslMethod === "txt") for (const r of d.records?.ssl ?? []) if (r.txt_name && r.txt_value) dns.push({ type: "TXT", name: label(r.txt_name, root), value: r.txt_value })
     }
   }
   // One proof stands for root + www. Gone once it was found.
   const proof = v.domains.map((d) => d.records?.owner_proof).find((p) => p && p.verified_at === null)
-  if (proof) dns.splice(1, 0, { type: "TXT", name: proof.name, value: proof.value, why: PROOF_WHY[proof.reason] })
+  if (proof) dns.splice(1, 0, { type: "TXT", name: label(proof.name, root), value: proof.value, why: PROOF_WHY[proof.reason] })
   const allActive = v.domains.every((d) => d.state === "active")
   const www = primary.state === "active" ? v.domains.find((d) => d.role === "redirect" && d.releaseAt) : undefined
   const remedy = v.domains.map((d) => d.remedy).find(Boolean) ?? null

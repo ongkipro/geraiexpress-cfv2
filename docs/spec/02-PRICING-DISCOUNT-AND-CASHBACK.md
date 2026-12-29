@@ -122,9 +122,10 @@ This specification defines exact integer arithmetic for weights, customer tariff
 - **Unread rate:** when the estimate for a weight failed, only the cards of that weight are unavailable (`Tarif kurir ini
   belum bisa diambil. Tekan Hitung Ulang.`) and freezing one answers `502 PROVIDER_UNAVAILABLE`, never `409`. The
   two public lists (mini-site, `quote_public_shipping_rates`) say that some rates could not be read and crown nobody; with
-  no rate left they answer the outage, never "no courier serves this route". In Paket
-  Massal a COD estimate that failed for a moment (no answer, `5xx`, `429`) leaves the row waiting for the next run; any
-  other `4xx` or a missing `codFee` marks that row only.
+  no rate at all, also for a gerai without a usable key, both say `Tarif belum bisa diambil. Coba lagi sebentar lagi atau
+  tanya gerai.` (`PROVIDER_UNAVAILABLE`), naming neither Mengantar nor the key, and never "no courier serves this route".
+  In Paket Massal a COD estimate that failed for a moment (no answer, `5xx`, `429`) leaves the row waiting for the next
+  run; any other `4xx` or a missing `codFee` marks that row only.
 - **Badges:** `Termurah` is the lowest amount paid: shipping, plus the COD fee on `cod_all_in`. With two or more cards and
   one equal value nobody gets the badge. `Cair Terbesar` exists only where the sender is paid (never on `dfod`).
 - **Estimate keys (DEC-238):** a `courier=all` estimate answers `SAP`/`SAPCargo` for the `Sap` services (normalised in
