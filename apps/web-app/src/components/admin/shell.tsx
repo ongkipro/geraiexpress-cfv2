@@ -244,18 +244,7 @@ export function AdminShell({
               {quickActions ? <div className="group-data-[collapsible=icon]:hidden">{quickActions}</div> : null}
             </SidebarHeader>
             <SidebarContent className="px-1 [scrollbar-color:rgb(203_213_225)_transparent]! [&::-webkit-scrollbar-thumb]:bg-slate-300!">
-              <nav aria-label={navLabel}>
-                {groups.map((g) => (
-                  <SidebarGroup key={g.label} className="py-1">
-                    <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
-                    <SidebarMenu className="gap-0.5">
-                      {g.items.map((n) => (
-                        <NavItem key={n.key} item={n} />
-                      ))}
-                    </SidebarMenu>
-                  </SidebarGroup>
-                ))}
-              </nav>
+              <SidebarNav label={navLabel} groups={groups} href={href} />
             </SidebarContent>
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
           </Sidebar>
@@ -325,6 +314,40 @@ export function AdminShell({
       <CommandPalette open={searchOpen && !phone} onOpenChange={(o) => (o ? openSearch() : closeSearch(true))} search={search} placeholder={searchPlaceholder} />
       <Toaster position="bottom-center" />
     </TooltipProvider>
+  )
+}
+
+/** The menu can be taller than the window: the current entry stays in sight, and only the menu scrolls for it. */
+function SidebarNav({ label, groups, href }: { label: string; groups: ShellNavGroup[]; href: string }) {
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const show = () => {
+      const box = nav.current?.parentElement
+      const at = nav.current?.querySelector('[aria-current="page"]')
+      if (!box || !at) return
+      const b = box.getBoundingClientRect()
+      const a = at.getBoundingClientRect()
+      if (a.top < b.top) box.scrollTop -= b.top - a.top + 8
+      else if (a.bottom > b.bottom) box.scrollTop += a.bottom - b.bottom + 8
+    }
+    show()
+    // Again when a submenu that opened for this page has its full height.
+    const t = window.setTimeout(show, 250)
+    return () => window.clearTimeout(t)
+  }, [href])
+  return (
+    <nav ref={nav} aria-label={label}>
+      {groups.map((g) => (
+        <SidebarGroup key={g.label} className="py-1">
+          <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
+          <SidebarMenu className="gap-0.5">
+            {g.items.map((n) => (
+              <NavItem key={n.key} item={n} />
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
+      ))}
+    </nav>
   )
 }
 

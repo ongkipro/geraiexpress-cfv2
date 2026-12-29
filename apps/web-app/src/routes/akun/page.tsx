@@ -241,7 +241,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
       flush
     >
       <ul className="divide-y divide-slate-100">
-        {sessions.map((s) => (
+        {[...sessions.filter((s) => s.current), ...others].map((s) => (
           <li key={s.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
             <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><MonitorSmartphoneIcon className="size-4" /></span>
             <span className="flex min-w-0 flex-1 flex-col">

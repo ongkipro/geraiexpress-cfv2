@@ -129,8 +129,7 @@ export function RiskChip({
     return (
       <div className="flex flex-col items-start gap-0.5">
         <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
-          {RISK[badge].label}
-          <span className="hidden @[56rem]:inline"> · {stats}</span>
+          <span>{RISK[badge].label}<span className="hidden @[56rem]:inline"> · {stats}</span></span>
         </StatusBadge>
         <span className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">{stats}</span>
       </div>

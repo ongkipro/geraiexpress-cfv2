@@ -169,6 +169,15 @@ test("sidebar: Buat Kiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the 
   await page.goto(`${APP}/kiriman?tab=belum-dibayar`)
   await expect(nav.getByRole("link", { name: "Daftar Kiriman" })).toHaveAttribute("aria-current", "page")
 
+  // The menu can be taller than the window: the current entry is in sight on load and after a tab in the page.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 640 })
+  await page.goto(`${APP}/keuangan?tab=laba`)
+  await expect(nav.getByRole("link", { name: "Laba per Kiriman" })).toBeInViewport({ ratio: 0.9 })
+  await page.getByRole("tab", { name: "Cadangan Retur" }).click()
+  await expect(nav.getByRole("link", { name: "Cadangan Retur" })).toBeInViewport({ ratio: 0.9 })
+  await page.setViewportSize(size)
+
   // Kiriman Satuan chosen again while a shipment is half filled starts the next customer on a blank form.
   await page.goto(`${APP}/kasir`)
   const isi = page.getByLabel("Isi paket", { exact: true })
