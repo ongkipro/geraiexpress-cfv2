@@ -390,7 +390,7 @@ export function ChoiceGroup<V extends string>({
       value={value ?? ""}
       onValueChange={(v) => onValueChange(v as V)}
       className={cn(
-        layout === "row" ? "flex flex-wrap gap-2" : layout === "grid" ? "grid gap-2 sm:grid-cols-2" : seg ? "inline-flex w-auto gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5" : "flex flex-col gap-2",
+        layout === "row" ? "flex flex-wrap gap-2" : layout === "grid" ? "grid grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))] gap-2" : seg ? "inline-flex w-auto gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5" : "flex flex-col gap-2",
         className,
       )}
     >

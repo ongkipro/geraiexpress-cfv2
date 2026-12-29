@@ -176,11 +176,14 @@ export function PengaturanEkspedisiPage() {
             {rows.map((r) => {
               const id = `kurir-${r.courierCode}`
               return (
-                <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-3.5 md:px-5 @[40rem]:grid-cols-[minmax(0,1fr)_auto_auto] @[40rem]:items-center", !r.enabled && "bg-slate-50/60")}>
-                  <div className="flex min-w-0 items-start gap-3">
-                    <CourierLogo code={r.courierCode} name={r.name} decorative className={cn(!r.enabled && "opacity-60")} />
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                      <span className={cn("text-sm font-semibold text-slate-950", !r.enabled && "text-muted-foreground")}>{r.name}</span>
+                <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-3.5 md:px-5 @[40rem]:grid-cols-[minmax(0,1fr)_auto_auto]", !r.enabled && "bg-slate-50/60")}>
+                  <div className="contents @[40rem]:flex @[40rem]:min-w-0 @[40rem]:items-start @[40rem]:gap-3">
+                    <div className="flex min-w-0 items-center gap-3 @[40rem]:shrink-0 @[40rem]:items-start">
+                      <CourierLogo code={r.courierCode} name={r.name} decorative className={cn(!r.enabled && "opacity-60")} />
+                      <span className={cn("truncate text-sm font-semibold text-slate-950 @[40rem]:hidden", !r.enabled && "text-muted-foreground")}>{r.name}</span>
+                    </div>
+                    <div className="col-span-2 flex min-w-0 flex-col gap-1.5 @[40rem]:col-span-1 @[40rem]:flex-1">
+                      <span className={cn("hidden text-sm font-semibold text-slate-950 @[40rem]:block", !r.enabled && "text-muted-foreground")}>{r.name}</span>
                       <span className="flex flex-wrap gap-1.5">
                         {r.services.map((s) => (
                           <span key={s.serviceCode} className="inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs leading-5 text-slate-700">
