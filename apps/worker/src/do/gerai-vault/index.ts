@@ -54,7 +54,7 @@ import { newPathToken } from "../../webhooks/verify"
 import { sandboxEnv } from "../../lib/sandbox"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, openOrders, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
@@ -279,7 +279,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const now = Date.now()
     const encrypted = step.apiKey ? await encryptString(this.env.KEK_SECRET, step.apiKey, `seller-key:${tenantId}`) : undefined
-    // Checked at commit time (after the await above, with no await until the write): a new key never lands during a
+    const oldKey = encrypted && step.state === "byok_connected" ? await this.sellerKey(tenantId) : null
+    // Mengantar replaces the Webhook Secret with the key (a delivery that still verifies makes the webhook active again).
+    const keyReplaced = oldKey !== null && oldKey.key !== step.apiKey
+    // Checked at commit time (after the awaits above, with no await until the write): a new key never lands during a
     // seller-key rotation, and BYOK never overwrites a Partner-connected seller.
     const cur = readConnection(this.ctx.storage.sql)
     if (step.apiKey && cur && cur.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
@@ -295,7 +298,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         onboarding_state: step.state,
         ...(step.sellerId !== undefined ? { seller_id: step.sellerId } : {}),
         ...(step.externalUserId !== undefined ? { external_user_id: step.externalUserId } : {}),
-        ...(encrypted ? { encrypted_api_key: encrypted, key_version: (cur?.key_version ?? 0) + 1, webhook_state: cur?.webhook_state === "active" ? "active" : "awaiting_seller_setup" } : {}),
+        ...(encrypted ? { encrypted_api_key: encrypted, key_version: (cur?.key_version ?? 0) + 1, webhook_state: cur?.webhook_state !== "active" ? "awaiting_seller_setup" : keyReplaced ? "secret_mismatch" : "active" } : {}),
       },
       now,
     )
@@ -314,6 +317,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       now,
       JSON.stringify({ state: step.state, sellerId: step.sellerId ?? null, keyStored: !!encrypted }),
     )
+    if (keyReplaced) {
+      // Until the webhook is proven again, the hourly check replaces the daily one.
+      if (pollCandidates(this.ctx.storage.sql, 1).length > 0) setTimer(this.ctx.storage.sql, "status_poll", now + POLL_INTERVAL_INACTIVE_MS, "earliest")
+      await this.armAlarm()
+    }
     if (step.state === "provider_restricted") {
       // From here on the finance cron leaves this gerai out (`financeRun`).
       this.scheduleFinanceSync(now)
@@ -479,6 +487,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch (err) {
       return { ok: true, value: isKeyRejected(err) ? "rejected" : "unknown" }
     }
+  }
+
+  /** What a key of another Mengantar account would leave behind (`assertSameAccount`). */
+  async openOrders(tenantId: string): Promise<VaultResult<ReturnType<typeof openOrders>>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: openOrders(this.ctx.storage.sql) }
   }
 
   async receiverScore(tenantId: string, rawPhone: unknown, now: number = Date.now()): Promise<VaultResult<ReceiverScoreView>> {
@@ -1413,8 +1428,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Cancel before pickup (spec 03 §1.1): a paid INV needs its payment voided first; issued orders go through
-   * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back. Mengantar no longer lists a
-   * deleted order, so an empty read-back after an attempted delete is the proof (unknown → `cancel_unknown`).
+   * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back by order number, which answers a
+   * deleted order with `isDeleted: true` or not at all: after an attempted delete that is the proof (unknown →
+   * `cancel_unknown`).
    */
   async cancelShipment(tenantId: string, slug: string, actorId: string, reason: string, now: number = Date.now()): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
@@ -1543,6 +1559,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let unlisted = false
     try {
       item = await client.getOrder({ orderId: String(s.mengantar_order_code) })
+      // A deleted order still answers this read, with its old status and AWB: it is gone all the same.
+      if (item?.isDeleted === true) item = null
       unlisted = item === null
     } catch {
       item = null
@@ -3962,8 +3980,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch {
       return "READ_FAILED"
     }
-    if (!item) {
-      // Mengantar does not list a deleted order (DEC-284).
+    if (!item || item.isDeleted === true) {
+      // A deleted order is not listed (DEC-284), or answers only this read by its number, marked as deleted.
       if (["cancelled", "cancel_unknown"].includes(s.dispatch_state)) return null
       // Mengantar has forgotten the key by now and shows no order: the normal read-back returns the INV to draft.
       if (!s.mengantar_order_code && now - journal!.created_at >= 24 * HOUR) return null

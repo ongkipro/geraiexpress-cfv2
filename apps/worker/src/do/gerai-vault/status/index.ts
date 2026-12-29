@@ -413,6 +413,20 @@ export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
     .toArray()
 }
 
+/** The newest orders still running at Mengantar (three at most), and whether the outcome of any INV is unknown there. */
+export function openOrders(sql: SqlStorage): { orderIds: string[]; unresolved: boolean } {
+  return {
+    orderIds: sql
+      .exec<{ id: string }>(
+        `SELECT mengantar_order_code AS id FROM shipments WHERE mengantar_order_code IS NOT NULL AND dispatch_state IN ('issued','provider_unpaid_hold')
+           AND status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender') ORDER BY created_at DESC LIMIT 3`,
+      )
+      .toArray()
+      .map((r) => r.id),
+    unresolved: sql.exec("SELECT 1 FROM shipments WHERE dispatch_state IN ('issuing_in_flight','reconciliation_needed','cancel_in_flight','cancel_unknown') LIMIT 1").toArray().length > 0,
+  }
+}
+
 // ---- named timers (one DO alarm serves the outbox and these) ----------------------------------------------------
 
 export type TimerName = "status_poll" | "inbox_sweep" | "key_rotation_check" | "daily_stats" | "finance_sync" | "claim_expiry" | "ticket_sync"
