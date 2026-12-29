@@ -186,8 +186,8 @@ List full width; selecting a ticket opens the conversation as a right `Sheet` (o
 └────────────────────────────┘
 ```
 
-Tabs scroll horizontally with the active one kept in view (also in the desktop pane); every target ≥ 44 px; the
-conversation is a route (`/tiket/:ticketId`), so Back works.
+Tabs scroll horizontally with the active one kept in view (in the desktop pane they wrap, §5.1); every target ≥ 44 px;
+the conversation is a route (`/tiket/:ticketId`), so Back works.
 
 ### 5.4 `Buat Tiket` sheet (desktop right sheet 480 px, phone full-height sheet)
 
