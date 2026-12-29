@@ -23,11 +23,14 @@ export function stepTimes(events: ShipmentEvent[], createdAt: number | null, cur
 }
 
 export interface FinalStep { label: string; note: string; state: string; tone: "danger" | "neutral" | null }
-/** The last step by the shown status; `tone: null` = an ordinary step (delivered, or not there yet). */
-export function finalStep(status: string, returnElsewhere = false): FinalStep {
+/**
+ * The last step by the shown status; `tone: null` = an ordinary step (delivered, or not there yet). `returnFinished`: the
+ * courier says the return is over although the status still reads as under way.
+ */
+export function finalStep(status: string, returnElsewhere = false, returnFinished = false): FinalStep {
   const retur = (note: string, over: Partial<FinalStep> = {}): FinalStep => ({ label: "Retur", state: "Retur", tone: "danger", note: returnElsewhere ? "Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai." : note, ...over })
   switch (status) {
-    case "rts_in_transit": return retur("Paket sedang kembali ke gerai.")
+    case "rts_in_transit": return retur(returnFinished ? "Terima paket di Meja Retur." : "Paket sedang kembali ke gerai.")
     case "provider_returned": return retur("Terima paket di Meja Retur.")
     case "rts_at_gerai": return retur("Paket di gerai, menunggu diambil pengirim.")
     case "rts_returned_to_sender": return retur("Paket sudah diambil pengirim.", { state: "Selesai", tone: "neutral" })

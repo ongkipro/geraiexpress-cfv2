@@ -8,7 +8,6 @@ import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
-import { isReturnFinished } from "@gx/domain/claims"
 import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
@@ -41,8 +40,8 @@ import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { bookedPickup, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { returnRecord, type ReturnError } from "./returns"
-import { courierCancel, expireClaims, isReportedLost, needsActionCount, type ExceptionError } from "./exceptions"
+import { returnFinished, returnRecord, type ReturnError } from "./returns"
+import { courierCancel, expireClaims, isReportedLost, needsActionCount, returnStandsFinished, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -828,6 +827,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         ...causeFields(sql, slug),
         ...courierCancel(sql, slug),
         return_elsewhere: returnElsewhere(s0),
+        return_finished: returnFinished(sql, { slug, status: String(s0.status), courier_code: String(s0.courier_code) }),
         pickup: bookedPickup(sql, slug),
         events: shownEvents(sql, slug, 50),
       },
@@ -3066,9 +3066,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (cur && currentKey && at !== cur.mapped && !(cur.mapped === "ready_for_pickup" && at) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
       // `RETURN IN PROGRESS` and the final `RTS` are the same status here, so the end of a return is kept by its category:
-      // claim and weight-appeal deadlines start there (`isReturnFinished`).
+      // claim and weight-appeal deadlines start there (`isReturnFinished`). Once, unless the parcel moved again since.
       const courier = readShipment(sql, slug)?.courier_code ?? ""
-      if (cur && currentKey && isReturnFinished(courier, { mapped: cur.mapped, category: cur.category, text: null }) && sql.exec<{ m: string | null; c: string | null; t: string | null }>("SELECT mapped_status AS m, raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local'", slug).toArray().every((e) => !isReturnFinished(courier, { mapped: e.m, category: e.c, text: e.t })))
+      if (cur && currentKey && !returnStandsFinished(sql, slug, courier) && returnStandsFinished(sql, slug, courier, { mapped: cur.mapped, category: cur.category, text: null, at: cur.eventAt }))
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, false)
       // `PARCEL LOST` / `MISSING` change no status, so nothing above kept them; the claim list reads them from the history.
       if (polled.loss && lossKey && sql.exec<{ c: string | null; t: string | null }>("SELECT raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local' AND event_at >= ?", slug, polled.loss.eventAt).toArray().every((e) => !isLossReport(e.c, e.t)))

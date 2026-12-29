@@ -208,8 +208,9 @@ provider reports it (custody wins, combine table below).
      **The end of a return is read per courier.** Category `RTS` maps to `rts_in_transit` for every courier, and the
      Saldo Aman reserve depends on that. Claim and weight-appeal deadlines use `isReturnFinished` instead: a
      `provider_returned` event, or category `RTS` for SPX, iDexpress, Anteraja and Lion (their sheet has a separate
-     category for a return in progress), or status text exactly `RTS` for JNE. A poll keeps the first `RTS` of the order
-     itself although the mapped status does not change.
+     category for a return in progress), or status text exactly `RTS` for JNE. A poll keeps the `RTS` of the order itself
+     although the mapped status does not change. That end stands until a later event names another status; the claim
+     windows, `Meja Retur` and Detail Kiriman (`return_finished`) read this one rule.
 
      | Rank | Provider status |
      |---:|---|

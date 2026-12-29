@@ -132,9 +132,13 @@ function lossReportedAt(ev: Ev[]): number | null {
 
 /** As `firstAt`, unless a later event of another status took it back (a false `DELIVERED`): then the next one, or none. */
 function standingAt(ev: Ev[], is: (e: Ev) => boolean, undoes: (e: Ev) => boolean): number | null {
-  const undone = ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).at(-1)?.at ?? 0
+  const undone = Math.max(0, ...ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).map((e) => e.at))
   return firstAt(ev, (e) => is(e) && e.at >= undone)
 }
+/** When the courier reported the return as finished, unless it named another status since. */
+const returnedAtOf = (ev: Ev[], courier: string): number | null => standingAt(ev, (e) => isReturnFinished(courier, e), (e) => !isDelivered(e))
+/** The return stands as finished, by its history and `also` this event. */
+export const returnStandsFinished = (sql: SqlStorage, slug: string, courier: string, ...also: Ev[]): boolean => returnedAtOf([...courierEvents(sql, slug), ...also], courier) !== null
 
 const newestAt = (s: Ship, ev: Ev[]): number | null => Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
 /**
@@ -156,7 +160,7 @@ function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
     pickedUpAt: pickedUp ?? firstAt(ev, (e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && e.mapped !== "cancelled"),
     deliveredAt: standingAt(ev, isDelivered, () => true),
     returnStartedAt: firstAt(ev, (e) => e.mapped === "rts_in_transit" || e.mapped === "provider_returned"),
-    returnedAt: standingAt(ev, (e) => isReturnFinished(s.courier_code, e), (e) => !isDelivered(e)),
+    returnedAt: returnedAtOf(ev, s.courier_code),
   }
 }
 

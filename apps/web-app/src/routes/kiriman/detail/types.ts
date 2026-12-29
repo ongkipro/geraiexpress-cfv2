@@ -34,6 +34,8 @@ export interface Detail {
   cancel_refused?: boolean
   /** Its return goes to a separate address, not to the gerai. */
   return_elsewhere?: boolean
+  /** The courier reports the return as finished, also while the status still reads as under way. */
+  return_finished?: boolean
   /** While it waits for the courier: the booked slot, or brought to an agent. */
   pickup?: { drop_off: boolean; slot_at: number | null } | null
 }

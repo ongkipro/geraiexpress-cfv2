@@ -32,6 +32,9 @@ describe("finalStep", () => {
   it("asks to receive the parcel only when it is back, and nothing once the sender has it", () => {
     expect(finalStep("rts_in_transit").note).toBe("Paket sedang kembali ke gerai.")
     expect(finalStep("provider_returned").note).toBe("Terima paket di Meja Retur.")
+    // SPX, iDexpress, Anteraja and Lion end a return in the same status: the server says that it is over.
+    expect(finalStep("rts_in_transit", false, true)).toEqual(finalStep("provider_returned"))
+    expect(finalStep("rts_in_transit", true, true).note).toMatch(/alamat retur terpisah/)
     expect(finalStep("rts_returned_to_sender")).toMatchObject({ state: "Selesai", tone: "neutral", note: "Paket sudah diambil pengirim." })
     expect(finalStep("provider_returned", true).note).toMatch(/alamat retur terpisah/)
     expect(finalStep("lost").label).toBe("Hilang")

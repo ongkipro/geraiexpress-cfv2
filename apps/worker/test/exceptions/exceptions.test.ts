@@ -612,7 +612,24 @@ it("poll: a found parcel in a transit category clears the loss, and `RTS` after 
   await poll(b.slug, { status: "RTS", history: back })
   await poll(b.slug, { status: "RTS", history: back })
   expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: at + 14 * DAY }])
-  expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND raw_category = 'RTS'", b.slug).toArray().length)).toBe(1)
+  const ends = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND raw_category = 'RTS'", b.slug).toArray().length)
+  expect(await ends()).toBe(1)
+  // The courier sends it on after all and ends it later: that end counts, and is recorded once too.
+  const on = [...back, { date: wib(at + HOUR), desc: "Paket dikirim ulang ke gerai", code: "R11" }]
+  await poll(b.slug, { status: "SHIPMENT RETURN", history: on })
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: null }])
+  await poll(b.slug, { status: "RTS", history: on })
+  await poll(b.slug, { status: "RTS", history: on })
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: at + HOUR + 14 * DAY }])
+  expect(await ends()).toBe(2)
+
+  // A webhook of the running return that came after its end: an order that still reads the same adds nothing.
+  const c = await issued(t)
+  await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET courier_code = 'spx' WHERE slug = ?", c.slug))
+  await says(t, c.slug, "RTS", at + HOUR)
+  await says(t, c.slug, "RETURN IN PROGRESS", at + 2 * HOUR)
+  await poll(c.slug, { status: "RETURN IN PROGRESS", history: back })
+  expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT source, raw_category AS c FROM shipment_events WHERE slug = ? AND source != 'local' AND raw_category LIKE 'R%' ORDER BY event_at", c.slug).toArray())).toEqual([{ source: "poll", c: "RETURN IN PROGRESS" }, { source: "webhook", c: "RTS" }, { source: "webhook", c: "RETURN IN PROGRESS" }])
 })
 
 describe("the return anchor and working days (FACTS-15, FACTS-02, FACTS-03, FACTS-09)", () => {
