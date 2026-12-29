@@ -336,10 +336,51 @@ galat konsol, tanpa gambar rusak.
 - **Tinjau Tarif Loket (DEC-341):** berat 1/2/3 kg (Reguler) atau 12/20 kg (Kargo); baris kurir bisa dipilih dan menampilkan total serta langkah kasir. Kurir dari adegan memakai tujuan dan berat yang sama (Tebet, 1 kg). Angka tetap `Data contoh`.
 - **Alamat yang terbaca:** begitu nama diketik, baris "Halaman gerai Anda: `nama.geraimitra.com`" muncul di bawah tombol (aturan slug sama dengan `/daftar`), karena tulisan di papan terlalu kecil di ponsel. Di ponsel adegan selebar `62vw` supaya judul, gerai, dan langkah yang sedang dikerjakan muat di satu layar; isian dan tombol ikut terlihat di 390×844, dan di 360×740 tombolnya sedikit di bawah layar (tombol `Daftar` di header tetap ada).
 - **Nama sampai di Daftar (DEC-329):** `nama` dikeluarkan dari alamat sebelum formulir tampil, jadi tidak tersimpan di riwayat peramban dan muat ulang tidak mengembalikannya. Nama itu mengganti nama pendaftaran yang masih di langkah 1 dengan alamat saran; pendaftaran yang sudah di langkah 2, alamat yang diketik sendiri, atau pemohon yang sudah masuk tidak diubah. Anggota gerai aktif diarahkan ke ruang kerja dan nama itu dibuang; sesi demo publik diakhiri lalu pendaftaran dibuka dengan nama itu (DEC-330). Karakter yang tidak terlihat (kontrol, lebar-nol, pembalik arah, pemilih variasi, pengisi kosong) dibuang dan huruf dengan aksen terpisah disatukan; karakter terlihat yang ditolak server tetap tampil dan langkah 1 menyebut karakter yang boleh.
-- **Orang:** `pemilik-gerai.webp`, `pelanggan-gerai.webp`, `kurir-gerai.webp` dibuat untuk kita, bukan orang sungguhan, tanpa merek ekspedisi. Dua yang terakhir dimuat setelah halaman selesai.
+- **Orang (diganti DEC-342):** gambar SVG di `/tokoh/`, lihat §9. Pelanggan dan kurir di adegan dimuat setelah halaman selesai.
 - **Logo teks:** `logo-teks.svg` di folder ini, dari `wordmark.ts`. Huruf `E` = tiga bilah lambang GE, titik `i` biru langit. Di atas latar gelap semua huruf putih. Tinggi minimum 20 px. Kontur huruf dari Plus Jakarta Sans (SIL OFL 1.1).
 - **Header:** mulai 1100 px lima menu + `Lainnya` + Masuk + Daftar Gerai; di bawahnya `Daftar`, ikon Masuk, menu (masing-masing 44 px; `Daftar` hilang di bawah 360 px).
 - **Footer:** `#0a1a52` di bawah tenda; tautan 44 px di ponsel. Baris terakhir: hak cipta di kiri, Ketentuan Layanan · Kebijakan Privasi · Pengaduan Konsumen di kanan; baris badan hukum 12 px di bawahnya.
 - **Seksi jalan toko** (`.street`): enam toko, tiap toko menaut ke bagiannya di `/jenis-usaha`.
 - **Data terstruktur:** `SoftwareApplication` memuat `offers` Rp 0 tanpa `aggregateRating` maupun `review`, karena belum ada ulasan asli. Hasil kaya *Software App* di Google mensyaratkan salah satunya, jadi Search Console akan melaporkan item ini tidak memenuhi syarat. Itu sudah diperkirakan dan tidak memengaruhi indeks; jangan menambah rating karangan.
 - **Gambar bagikan** `og-geraiexpress.png` diambil dari adegan yang sama (yang lama masih menulis "10+ kurir").
+
+---
+
+## 9. DEC-342 — Loket yang menjawab (semua halaman)
+
+Bila berbeda dengan §4.2, §6.1, atau §6.2, bagian ini yang berlaku. Fakta, URL, `title`, `description`, dan `h1` tidak berubah.
+
+### 9.1 Kata
+
+- Judul bagian paling banyak enam kata, lalu paling banyak satu kalimat. Beranda ≤ 380 kata yang terlihat; batas halaman lain ada di `brand.test.ts`.
+- Kalimat lengkap (syarat, pengecualian, tabel) tetap di halaman yang sama dalam `Rincian`, tertutup. Yang dipendekkan tidak boleh mengubah arti: diskon selalu "sampai 25%", untung selalu contoh, saldo dipotong hanya untuk Non-COD, biaya COD dipotong Mengantar dari dana tagihan.
+- Jawaban Tanya Jawab ≤ 40 kata dan dimulai dari jawabannya.
+
+### 9.2 Permukaan
+
+- Tidak ada kotak di dalam kotak dan tidak ada garis antarbagian. Bagian disambung warna: langit pagi di hero, pita biru muda (`.band`), tenda toko, lalu malam `#0a1a52` untuk penutup dan footer.
+- Garis hanya pada isian, pilihan, dan fokus.
+
+### 9.3 Tokoh, benda, toko, ikon
+
+| Berkas | Isi |
+| --- | --- |
+| `/tokoh/p.svg`, `i.svg`, `k.svg` + `poses.json` | Bapak dan Ibu penjaga toko, kurir. Bagian tubuh punya `data-pivot`; pose di `poses.json`. |
+| `/tokoh/k-full.svg`, `c-full.svg` | Kurir dan pelanggan berdiri, untuk adegan hero. |
+| `/tokoh/<tokoh>-<pose>.svg` | Satu pose diam, untuk aplikasi (Masuk, Daftar, keadaan kosong). |
+| `/benda/*.svg`, `/toko/*.svg` | 20 benda di meja, enam toko. |
+| `icons.ts` | Ikon Lucide yang dipakai, dibuat `scripts/brand/icons.mjs`. |
+
+Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip menolak SVG yang memuat skrip, teks, atau tautan luar. Tokoh selalu `aria-hidden`: artinya ada di kalimat di sampingnya. Tidak memakai merek ekspedisi.
+
+### 9.4 Komponen (`apps/worker/src/brand/stage.ts`)
+
+- `flow()` — gambar di atas, satu ikon per langkah, satu kalimat, `Lanjut`. Dipakai Beranda, Fitur, Cara Kerja. `poses` mengatur sikap, `then` untuk paruh kedua langkah (paket berpindah tangan).
+- `tabs()` — satu pilihan, satu jawaban: jalur uang, siapa mengerjakan apa.
+- `marks()` — ikon dan beberapa kata. `benda()`, `tokoh()`, `AWNING`.
+- `/tokoh.js` menggerakkan semuanya sebagai jawaban atas tekanan. Tanpa JavaScript semua langkah tampil sebagai daftar; pada `prefers-reduced-motion` sikap berganti tanpa gerak. Jangkar lama (`/fitur#retur`, `/cara-kerja#langkah-4`) membuka langkahnya.
+
+### 9.5 Isi tiap halaman
+
+- **Beranda:** hero (DEC-341) → Berapa untungnya? → sembilan ekspedisi → Cocok untuk toko Anda → Begini cara kerjanya → Mulai Rp 0 → Masih ragu? → penutup.
+- **Fitur:** enam langkah + Dipakai setiap hari. **Cara Kerja:** lima langkah, Uangnya ke mana?, Alat di meja loket. **Biaya:** geser jumlah paket, dua cara bermitra. **Ekspedisi:** pilih jenis kiriman, kurir yang menerima tetap menyala. **Jenis Usaha:** enam toko, dua kelebihan, satu hal yang perlu diperhatikan. **Tentang:** empat pihak. **Hubungi:** dua pintu. **Panduan:** isi §7 tetap.

@@ -388,7 +388,6 @@ html:not(.js) .gtools,html:not(.js) .gfab,html:not(.js) .glight{display:none!imp
 .e-pick{margin-top:10px;padding:12px;border-radius:12px;background:var(--tile);display:grid;gap:6px}
 .rates-pop{animation:e-pop .2s var(--ease)}@keyframes e-pop{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
 html:not(.js) .h-wt{display:none}
-html:not(.js) .e-pick{display:none}
 @media(max-width:420px){#h-list .h-rate{grid-template-columns:56px minmax(0,1fr) auto;gap:8px;padding:8px 4px}#h-list .clogo{width:56px;height:32px;padding:4px}#h-list .clogo img{max-width:48px;max-height:20px}#h-list .rate-name{white-space:normal;line-height:1.25}}
 @media(prefers-reduced-motion:reduce){.rates-pop{animation:none!important}}
 `

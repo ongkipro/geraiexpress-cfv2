@@ -68,6 +68,7 @@ export const STAGE_CSS = `.ic{flex-shrink:0}
 .flow-on .fl-steps button{grid-row:1}.flow-on .fl-steps button[aria-pressed=true]{background:var(--action);color:#fff}
 .flow-on .fl-say{grid-row:2;grid-column:1/-1;min-height:3em;padding:8px 8px 0}
 .flow-on .fl-next{display:inline-flex;align-items:center;justify-self:center;min-height:44px;padding:0 24px;border:0;border-radius:999px;background:#fff;color:var(--action);font:inherit;font-weight:700;cursor:pointer}.fl-next:hover{background:var(--tint)}
+.layar{display:block;width:100%;height:auto;border-radius:16px;box-shadow:0 18px 50px rgba(1,38,118,.16)}
 .marks{list-style:none;margin:0;padding:0;display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .marks li{display:flex;align-items:center;gap:12px;font-weight:650;line-height:1.35}.marks .ic{color:var(--action)}
 .est-grid{display:grid;gap:20px}.est-grid h2{margin:0}
@@ -82,7 +83,7 @@ export const STAGE_CSS = `.ic{flex-shrink:0}
 .partners{margin-top:44px}
 .price h2 strong{color:var(--action)}
 .closing{padding:0 0 28px;background:#0a1a52;color:#fff}.closing .callout{background:none;padding:28px 0 8px;gap:4px}
-.closing h2{color:#fff}.closing p{color:#c9d4f5}.close-cast{display:flex;justify-content:center;height:190px;margin-top:-26px}.close-cast .tk{height:100%}
+.closing h2{color:#fff}.closing p{color:#c9d4f5}.close-cast{display:flex;justify-content:center;height:min(190px,46vw);margin-top:-26px}.close-cast .tk{height:100%}
 .closing .cta.ghost{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}.closing .cta.ghost:hover{background:rgba(255,255,255,.2)}
 main:has(>.closing:last-child)+.ftr .awn{display:none}
 .band{padding-bottom:56px!important}section.sec.band{padding-top:56px}section.sec+section.sec.band{padding-top:56px}section.band+section.sec{padding-top:64px!important}

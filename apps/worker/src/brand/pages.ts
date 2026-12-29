@@ -310,6 +310,10 @@ const FITUR_STEPS: FlowStep[] = [
 export function renderFitur(app: string): string {
   return `${pageHead("Fitur kasir loket, cetak resi &amp; keuangan agen", "Tekan satu ikon untuk melihat kerjanya.", null)}
 <section class="sec band pertama" aria-label="Enam fitur utama"><div class="wrap">${flow("Enam fitur utama", FITUR_STEPS, "six")}</div></section>
+<section class="sec" aria-labelledby="layar-title"><div class="wrap">
+<h2 id="layar-title">Ini layar kasirnya</h2>
+<img class="layar" src="${PRODUCT_SHOT.src}" alt="${PRODUCT_SHOT.alt}" width="1440" height="900" loading="lazy" decoding="async">
+</div></section>
 <section class="sec" aria-labelledby="harian-title"><div class="wrap">
 <h2 id="harian-title">Dipakai setiap hari</h2>
 ${marks([["print", "Label 100 mm dan struk 58 mm"], ["lock", "Modal dan laba hanya untuk Pemilik"], ["monitor", "Layar Pelanggan dengan QRIS"], ["contact", "Buku alamat langganan"], ["history", "Riwayat COD penerima"], ["code", "API toko dan konektor MCP"]])}
