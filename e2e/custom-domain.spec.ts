@@ -34,7 +34,7 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   // The queue creates the hostname at the (fake) Cloudflare; Periksa Lagi shows the ownership TXT.
   await expect(async () => {
     await page.getByRole("button", { name: "Periksa Lagi" }).click()
-    await expect(page.locator("code:visible", { hasText: `_cf-custom-hostname.${domain}` }).first()).toBeVisible({ timeout: 1500 })
+    await expect(page.locator("code:visible", { hasText: /^_cf-custom-hostname$/ })).toBeVisible({ timeout: 1500 })
   }).toPass({ timeout: 20_000 })
   // Evidence shots only on request (GX_EVIDENCE=1), so a gate run never rewrites tracked files.
   if (process.env.GX_EVIDENCE) await page.screenshot({ path: `docs/evidence/TASK-505/domain-e2e-${info.project.name}.png`, fullPage: true })
@@ -101,7 +101,8 @@ test("Domain Sendiri: nama bekas gerai lain meminta bukti TXT di tabel record", 
   await page.goto(`${APP}/pengaturan/mini-site`)
   await page.getByLabel("Domain").fill(domain)
   await page.getByRole("button", { name: "Tambah Domain" }).click()
-  await expect(page.locator("code:visible", { hasText: `_geraiexpress.${domain}` })).toBeVisible()
+  // Every record name in the same short form, without the domain.
+  for (const name of [/^kirim$/, /^_geraiexpress\.kirim$/]) await expect(page.locator("code:visible", { hasText: name })).toBeVisible()
   await expect(page.locator("code:visible", { hasText: "geraiexpress-verify=" })).toBeVisible()
   await expect(page.getByText("Bukti domain ini milik Anda. Diminta karena nama ini pernah dipakai gerai lain.").filter({ visible: true })).toBeVisible()
   await expect(page.getByText("Pasang semua record di tabel, termasuk TXT _geraiexpress sebagai bukti domain ini milik Anda, lalu tekan Periksa Lagi.")).toBeVisible()
