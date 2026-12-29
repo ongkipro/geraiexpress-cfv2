@@ -66,7 +66,7 @@ export function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: Li
             { key: "jenis", header: "Jenis", cell: (m) => <span className="font-medium">{m.type_label}</span> },
             { key: "ref", header: "Referensi", wrap: true, cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{invs(m) ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">{invs(m)}</span> : null}<span className="block text-xs">{toggle(m)}</span></span> },
             { key: "status", header: "Status", cell: (m) => <><StatusBadge tone={m.status === "statusFailed" ? "danger" : !m.settled ? "muted" : unmatched(m) ? "warn" : "safe"}>{m.settled && unmatched(m) ? "Belum cocok semua" : m.status_label}</StatusBadge>{noEffect(m) ? <span className="mt-1 block text-xs text-muted-foreground">tidak mengubah saldo</span> : null}</> },
-            { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <Amount v={m.amount_idr} settled={m.settled} /> },
+            { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <><Amount v={m.amount_idr} settled={m.settled} /><span className="block text-xs text-muted-foreground lg:hidden">Saldo {m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)}</span></> },
             { key: "saldo", header: "Saldo", align: "right", wide: true, cell: (m) => (m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)) },
           ]}
           mobile={(m) => (

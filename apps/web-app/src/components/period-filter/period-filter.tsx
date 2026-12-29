@@ -10,10 +10,10 @@ import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { sanitizeDateDmy } from "../../lib/input"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 
 // `PeriodFilter` (DEC-221, visual 08 §1): WIB presets apply at once; a custom range needs `Terapkan`. Desktop =
-// popover with preset list + two-month calendar. Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
+// popover with preset list + two-month calendar (one month on tablets, where enlarged text left no room for two). Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
 // (each with its dates) plus `Tanggal tertentu…`, which unfolds a one-month range `Calendar` in place with `Terapkan`
 // (no second layer, no platform date input). No future days, max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
 const toDate = (day: string) => new Date(`${day}T00:00:00`)
@@ -40,6 +40,7 @@ const ALL_TIME = "Semua waktu"
 
 export function PeriodFilter({ value, onChange, allTime }: { value: Period; onChange: (p: Period) => void; allTime?: AllTime }) {
   const mobile = useIsMobile()
+  const tablet = useIsTablet()
   const [open, setOpen] = useState(false)
   const preset = PRESETS.find((x) => x.id === value.preset)
   const aria = allTime?.active ? `Periode: ${ALL_TIME}` : `Periode: ${preset ? `${preset.label}, ` : ""}${rangeLabel(value, true)}`
@@ -57,14 +58,15 @@ export function PeriodFilter({ value, onChange, allTime }: { value: Period; onCh
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger()} />
       <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] p-0">
-        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} onCancel={() => setOpen(false)} months={2} />
+        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} onCancel={() => setOpen(false)} months={tablet ? 1 : 2} />
       </PopoverContent>
     </Popover>
   )
 }
 
 function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onChange: (p: Period) => void; label: string; allTime?: AllTime }) {
-  const [now] = useState(() => Date.now())
+  // Read again when the list opens: the page may have been open since yesterday.
+  const [now, setNow] = useState(() => Date.now())
   const today = wibDay(now)
   const rangeOf = (p: Period): DateRange => ({ from: toDate(p.from), to: toDate(p.to) })
   // The calendar is a draft: open only while dates are being chosen, closed again by `Terapkan` (owner 2026-12-09:
@@ -116,6 +118,7 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
         // The list and the calendar are never open together: opening the list closes the draft.
         onOpenChange={(o) => {
           if (!o) return
+          setNow(Date.now())
           setCustom(false)
           setRange(rangeOf(value))
           setMonth(toDate(value.to))
@@ -142,7 +145,7 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
           <SelectValue className="min-w-0 text-left">
             {(v: string) => {
               const p = PRESETS.find((x) => x.id === v)
-              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : v === "all" ? ALL_TIME : rangeLabel(value)
+              return p ? `${p.label} · ${rangeLabel(p.id === value.preset ? value : resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : v === "all" ? ALL_TIME : rangeLabel(value)
             }}
           </SelectValue>
         </SelectTrigger>
@@ -234,7 +237,7 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
     // ~31 px day cells (fixed: the shared Calendar stretches `w-full` cells to the column), 12 px numbers, 11 px weekday
     // heads; one footer row: Dari – Sampai · Batal Terapkan.
     <div className="flex flex-col gap-2.5 p-2.5">
-      <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={prevMonthStart(value.to)} disabled={{ after: toDate(today) }} className="p-1.5 [--cell-size:1.95rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-xs [&_.rdp-month]:w-auto [&_.rdp-months]:gap-3 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
+      <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={months === 1 ? toDate(value.to) : prevMonthStart(value.to)} disabled={{ after: toDate(today) }} className="p-1.5 [--cell-size:1.95rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-xs [&_.rdp-month]:w-auto [&_.rdp-months]:gap-3 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
       <div className="flex flex-wrap items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
         <div className="flex items-end gap-1.5">{fields}</div>
         <div className="flex items-center gap-1.5">

@@ -100,6 +100,13 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await shot("laba")
 
+  // Left open past midnight WIB: the dates move with the next reading.
+  const label = await main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ }).getAttribute("aria-label")
+  await page.clock.setFixedTime(Date.now() + 86_400_000)
+  await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
+  await expect(main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ })).not.toHaveAttribute("aria-label", label!)
+  await page.clock.setFixedTime(Date.now())
+
   await main.getByRole("link", { name: "Aktivitas Anggota" }).click()
   await expect(main.getByText("Bu Periode").filter({ visible: true }).first()).toBeVisible()
   await expect(main.getByText("Tidak tercatat")).toHaveCount(0)

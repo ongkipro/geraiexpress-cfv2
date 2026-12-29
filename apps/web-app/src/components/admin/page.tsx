@@ -133,12 +133,12 @@ export function MetricCard({
       </div>
       <div
         className={cn(
-          "mt-3 tracking-[-0.02em] break-words tabular-nums md:truncate",
+          "mt-3 tracking-[-0.02em] break-words tabular-nums",
           unavailable
             ? "inline-flex items-center gap-1.5 text-sm leading-8 font-semibold text-muted-foreground"
             : isPrimary
-              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px] md:leading-none"
-              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl md:leading-none",
+              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px]"
+              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl",
           tone === "warn" && !unavailable && "text-warn",
         )}
       >
@@ -168,6 +168,7 @@ export function TrendBadge({ trend }: { trend: Trend }) {
         "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
         good === true ? "bg-safe-bg text-safe" : good === false ? "bg-danger-bg text-danger" : "bg-slate-100 text-muted-foreground",
       )}
+      title={trend.label}
       aria-label={`${trend.value > 0 ? "naik" : trend.value < 0 ? "turun" : "tetap"} ${Math.abs(trend.value)}% ${trend.label}`}
     >
       <Icon aria-hidden className="size-3" />
@@ -179,10 +180,11 @@ export function TrendBadge({ trend }: { trend: Trend }) {
 
 /**
  * DEC-277 segmented stat strip (volum-admin): MetricCards share one bordered panel split by 1 px rules (the panel's
- * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), `cols` on wide screens.
+ * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), `cols` on wide screens
+ * (four columns by the strip's own width in rem, so enlarged text keeps amounts whole).
  */
 export function MetricGrid({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) {
-  return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div>
+  return <div className="@container"><div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "@[54rem]:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div></div>
 }
 
 const DOT = { safe: "bg-safe", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted-foreground", primary: "bg-primary", violet: "bg-violet" } as const
@@ -231,15 +233,15 @@ export function LoadingState({ label = "Memuat…", rows = 3 }: { label?: string
   )
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({ message, onRetry, pending }: { message: string; onRetry?: () => void; pending?: boolean }) {
   return (
     <Alert variant="destructive">
       <AlertCircleIcon aria-hidden />
       <AlertTitle>{message}</AlertTitle>
       {onRetry ? (
         <AlertDescription>
-          <Button variant="outline" onClick={onRetry} className="mt-2">
-            Coba lagi
+          <Button variant="outline" onClick={onRetry} disabled={pending} className="mt-2">
+            {pending ? "Memuat…" : "Coba lagi"}
           </Button>
         </AlertDescription>
       ) : null}
