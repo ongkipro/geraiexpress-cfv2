@@ -277,11 +277,14 @@ function Manifest({ batch }: { batch: string }) {
   const reloadClosed = (err: unknown) => {
     if (err instanceof ApiError && err.body.code === "BATCH_CLOSED") load()
   }
-  /** The messages above the list are about the list before this change; a running queue keeps its own. */
+  /**
+   * The messages above the list are about the list before this change. Those of a running queue stay, and those that came
+   * in after the button was pressed: nobody has seen them yet.
+   */
   const clearScans = () => {
     if (queue.current.length) return
-    setRefused([])
-    setLast(null)
+    setRefused((x) => (x === refused ? [] : x))
+    setLast((x) => (x === last ? null : x))
   }
   /** Every scan is taken at once and sent in order: a scanner does not wait for the answer to the parcel before. */
   async function scan(e: FormEvent) {
