@@ -403,7 +403,7 @@ function ShipmentPicker({ value, onChange }: { value: TicketShipment | null; onC
                   type="button"
                   disabled={!h.awb_number}
                   onClick={() => onChange({ slug: h.slug, courier: h.courier_code, trackingId: h.awb_number })}
-                  className="flex min-h-11 w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex min-h-11 w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-row-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()} · {courierLabel(h.courier_code)}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{h.awb_number ?? "Belum ada resi"}{h.recipient ? ` · ${h.recipient}` : ""}</span>

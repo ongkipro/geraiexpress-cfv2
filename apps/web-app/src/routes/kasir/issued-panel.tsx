@@ -161,7 +161,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
                 type="button"
                 onClick={() => go(s.target)}
                 aria-current={current ? "step" : undefined}
-                className={`flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 lg:w-full lg:justify-center ${s.done ? "bg-safe-bg text-safe" : current ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                className={`flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 lg:w-full lg:justify-center ${s.done ? "bg-safe-bg text-safe" : current ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-brand-tint hover:text-primary"}`}
               >
                 <span aria-hidden className={`grid size-5 place-items-center rounded-full text-xs font-semibold ${s.done ? "bg-safe text-white" : current ? "bg-white text-primary" : "bg-white text-slate-500"}`}>{s.done ? <CheckIcon className="size-3" strokeWidth={3} /> : i + 1}</span>
                 {s.label}

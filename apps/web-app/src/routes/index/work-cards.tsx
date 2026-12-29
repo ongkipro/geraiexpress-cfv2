@@ -124,7 +124,7 @@ export function FirstShipmentCard({ data }: { data: FirstShipment }) {
           return (
             <li key={x.id}>
               {x.done ? <div className={row}>{body}</div> : (
-                <Link {...(linkTo(x.to) as { to: string })} className={`${row} group transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}>
+                <Link {...(linkTo(x.to) as { to: string })} className={`${row} group transition-colors hover:bg-row-hover active:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}>
                   {body}
                   <span className="hidden shrink-0 text-sm font-medium text-primary md:inline">{x.ctaLabel}</span>
                   <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />

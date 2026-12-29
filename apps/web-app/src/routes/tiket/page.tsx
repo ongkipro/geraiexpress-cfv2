@@ -352,7 +352,7 @@ function TicketItem({ t, tab, active, now }: { t: TicketRow; tab: TicketTab; act
         aria-current={active ? "true" : undefined}
         className={cn(
           "flex min-h-11 flex-col gap-0.5 rounded-lg border px-3 py-2.5 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-          active ? "border-primary/40 bg-brand-tint/70" : "border-slate-200 bg-white hover:bg-slate-50 md:border-transparent md:bg-transparent",
+          active ? "border-primary/40 bg-brand-tint/70" : "border-slate-200 bg-white hover:bg-row-hover md:border-transparent md:bg-transparent",
         )}
       >
         <span className="flex items-center gap-2">

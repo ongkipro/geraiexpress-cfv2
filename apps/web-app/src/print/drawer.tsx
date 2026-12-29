@@ -246,7 +246,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
                     role="radio"
                     aria-checked={active}
                     onClick={() => setFormat(f)}
-                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:bg-brand-tint/60"}`}
                   >
                     <span className="flex w-full items-start justify-between gap-1.5 text-sm font-semibold leading-snug">
                       <span>{FORMAT_LABEL[f]}</span>

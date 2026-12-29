@@ -202,7 +202,7 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
             <legend className="mb-2 text-sm font-medium">Izin</legend>
             <div className="grid gap-2 @sm:grid-cols-2">
               {scopes.map((s) => (
-                <CheckboxField key={s} align="start" className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-brand-tint/70 md:py-2.5" checked={picked.has(s)} onCheckedChange={(on) => setPicked((p) => { const n = new Set(p); if (on) n.add(s); else n.delete(s); return n })}>
+                <CheckboxField key={s} align="start" className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:border-primary/40 hover:bg-brand-tint/50 has-data-checked:border-primary has-data-checked:bg-brand-tint/70 md:py-2.5" checked={picked.has(s)} onCheckedChange={(on) => setPicked((p) => { const n = new Set(p); if (on) n.add(s); else n.delete(s); return n })}>
                   <span className="flex flex-col gap-0.5"><span className="font-medium">{SCOPE_LABEL[s] ?? s}</span>{SCOPE_HINT[s] ? <span className="text-xs text-muted-foreground">{SCOPE_HINT[s]}</span> : null}</span>
                 </CheckboxField>
               ))}

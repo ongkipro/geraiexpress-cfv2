@@ -201,7 +201,7 @@ export function CekResiPage() {
             <ul className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-3">
               {COURIER_TRACK.map((c) => (
                 <li key={c.key}>
-                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white pr-3 pl-1.5 text-base font-medium transition-colors outline-none hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm">
+                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white pr-3 pl-1.5 text-base font-medium transition-colors outline-none hover:border-primary/40 hover:bg-brand-tint/60 focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm">
                     <CourierLogo code={c.key} name={c.name} decorative className="border-0" />
                     <span className="min-w-0 flex-1 truncate">{c.name}</span>
                     <ExternalLinkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

@@ -46,7 +46,7 @@ function PayForm({ slug, dueIdr, busy, error, onClose, onConfirm }: Props) {
             <Input id="pay-dialog-cash" inputMode="numeric" className="tabular-nums" value={cash} onChange={(e) => setCash(money(e.target.value))} />
             <div className="flex flex-wrap gap-1.5">
               {quick.map((v) => (
-                <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:px-2.5 md:text-xs">
+                <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 tabular-nums hover:border-primary/40 hover:bg-brand-tint hover:text-primary md:h-9 md:px-2.5 md:text-xs">
                   {v === dueIdr ? "Uang pas" : rp(v)}
                 </button>
               ))}
