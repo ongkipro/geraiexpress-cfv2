@@ -25,7 +25,7 @@ import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, 
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { openShiftOf, type ShiftError } from "./shift"
 import { displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, shownSender, totalsOf, type BatchList, type BulkError, type BulkRow, type RowCheck, type ShownBatch, type ShownSender } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
@@ -2563,7 +2563,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { id: b.id } }
   }
 
-  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null } | null>> {
+  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: ShownBatch; sender: ShownSender | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -2598,7 +2598,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       return { ...r, ...why, recent_slug: recent.get(r.row_no) ?? null, same_as_row: repeated.get(r.row_no) ?? null }
     })
-    return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
+    return { ok: true, value: { ...shownSender(sql, batch, sender), rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
   }
 
   /** What the Non-COD rows about to be created will debit, against the balance (spec 09 §3.1). An unknown cost is not 0. */
@@ -2626,7 +2626,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: claimLostSteps(this.ctx.storage.sql, Date.now()) }
   }
 
-  async bulkList(tenantId: string): Promise<VaultResult<BatchListRow[]>> {
+  async bulkList(tenantId: string): Promise<VaultResult<BatchList>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: listBatches(this.ctx.storage.sql) }

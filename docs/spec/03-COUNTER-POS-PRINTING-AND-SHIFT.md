@@ -124,11 +124,13 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    The quota left is what today's issued parcels and the masked parcels of batches still being issued leave (DEC-329):
    a slot is taken per parcel at issue, so a second batch is measured against the first one's waiting rows. A waiting
    row whose price ran out is not issued as it stands, so it holds no place until it is priced again.
-2. **Rows:** add rows manually (destination search, recipient name/phone/address, weight in gram, item, COD amount),
+2. **Rows:** add rows manually (destination search, recipient name/phone/address, weight in gram, item, COD amount,
+   goods value of a Non-COD row; the district picked there is used as it is, without a text match),
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,
      `Alamat`, `Kecamatan/Kota`, `Kode Pos`, `Isi Paket`, `Berat (gram)`, `Panjang`, `Lebar`, `Tinggi`, `COD (Rp)`,
-     `Nilai Barang (Rp)`, `Catatan`. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
+     `Nilai Barang (Rp)`, `Catatan`. The template's example row (same name, phone and address) is skipped. A comma is
+     read only before one or two decimal zeros (`150000,00`); `10,000` is an error on the row. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
      that parcel's `deliveryInstruction`, for a new and a known recipient; it is not saved on the contact.
    - A row with a COD amount is sent as COD even when the batch mode is `Tanpa COD`: the buyer then pays the COD fee.
      The upload screen says so and the batch totals show who pays it (`Biaya COD`).
@@ -136,14 +138,16 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
      library. Upload accepts `.csv` and `.xlsx`; an `.xlsx` file is converted to CSV in the browser by the in-repo,
      zero-dependency reader `apps/web-app/src/lib/xlsx-reader.ts` (DEC-251).
    - Destination text is matched to a Mengantar `area_id` per row; ambiguous matches become `Perlu Diperbaiki` with a
-     picker, never a guess. The area chosen there, from the list or by search, brings its own postal code to the row
+     picker, never a guess. So does a row whose typed words fit no area in full (another city), or whose postal code
+     differs from the only match in its first two digits. Words such as `Kota`, `Kab` and `Kec` are left out of the match. The area chosen there, from the list or by search, brings its own postal code to the row
      (none when the area has none).
 3. **Check:** the server quotes rows in batches through a Queue (respecting `PartnerQuotaDO`/provider limits), and the
    screen splits rows into tabs `Siap (n)` and `Perlu Diperbaiki (n)` with the reason per row (`Kecamatan tidak
    ditemukan`, `Berat kosong`, `COD di luar batas`, `Kurir tidak melayani rute`). Rows are editable or removable inline, also when
    `Siap`: an edit drops the row's quote, and the row is ready again only after a new area match and quote. An answer
    computed from the row before the edit is dropped. While a ready row is being edited, `Buat n Kiriman` waits.
-   Totals show ongkir, COD collected, fee COD, sender payable, and (owner only) margin.
+   Totals show ongkir, COD collected, fee COD, sender payable, and (owner only) margin. A batch charges no counter
+   service fee or packing; when the gerai has the fee on, one line under the totals says so for Non-COD rows.
    A row whose recipient already has such an INV (same rule as at the counter, §1.2 step 3; INVs of this batch left out)
    or repeats an earlier row's recipient phone carries a note, and the panel with `Buat n Kiriman` counts them. The marks
    are computed when the batch is opened, are not stored, never block, and are not part of the API v1 response.
@@ -167,9 +171,12 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    another pickup area is over in the same way as soon as the outlet moves, for the payment, the issue and a batch.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
-6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with
+6. **History:** `Kiriman › Riwayat Massal` lists the newest 200 batches, and says so when there are more (date, sender, rows, ready/failed, total, status) with
    payment shown from the batch's own INVs, also when paid one by one; `Lihat`, `Cetak Semua` and `Batalkan yang Belum Terbit` (counts and cancels only draft and refused INVs; a held or unknown one exists at Mengantar and is cancelled on its own page; issued ones follow the normal
    cancel rules with read-back).
+
+Once an INV of a masked batch is issued, the batch page and the history show only the sender name printed on its labels
+(`Pengirim disamarkan` without one), never the contact id, true name or phone (ADR-0005).
 
 Data: `bulk_import_batches`, `bulk_import_rows` and the atomic batch payment are defined in spec 01 §2.5.
 
