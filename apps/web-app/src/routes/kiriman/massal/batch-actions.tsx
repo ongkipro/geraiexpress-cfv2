@@ -22,7 +22,7 @@ export const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Dit
 
 export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   const t = v.totals
-  const fee = usePosConfig()?.serviceFeeIdr
+  const fee = usePosConfig().pos?.serviceFeeIdr
   const hasCod = v.rows.some((r) => r.cod_goods_idr > 0)
   const item = (label: string, value: number, highlight = false) => (
     <div className={highlight ? "flex flex-col rounded-lg bg-brand-tint px-3 py-2" : "flex flex-col py-1"}>

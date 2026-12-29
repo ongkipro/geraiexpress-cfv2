@@ -64,7 +64,7 @@ export function KeuanganPage() {
   // `error` stays until a finance sync succeeds; the hourly status poll overwrites `status`.
   const syncFailed = !!d && (!!d.summary.lastSync.error || d.summary.lastSync.status === "error")
   const header = (
-    <PageTitle title="Keuangan" description={d ? syncedLabel(d.summary.lastSync.at, asOf) : undefined}>
+    <PageTitle title="Keuangan" description={d ? syncedLabel(d.summary.lastSync.at, loadedAt ?? wibStartMs(today)) : undefined}>
       <Button onClick={sync} disabled={syncing}><RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : "Sinkronkan Sekarang"}</Button>
     </PageTitle>
   )
