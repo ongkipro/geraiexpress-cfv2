@@ -1,10 +1,14 @@
 // TASK-740: a working Mengantar key is replaced only with the code sent to the owner's login email; a key Mengantar
 // already refuses is replaced without one; a pasted key Mengantar refuses is never kept.
 import { env } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { localMailbox } from "../../src/email/mailer"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
+import { checkoutGerai, readyInv } from "../dispatch/helpers"
+import { configureWebhook, deliver } from "../webhooks/helpers"
 import { adminSession, appPost, ownerPost, submit } from "./helpers"
 
 beforeEach(() => resetMock())
@@ -27,6 +31,25 @@ async function lastCode(): Promise<string> {
 }
 
 const errCode = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code
+
+const OLD = "KUNCI-LAMA-1234"
+/** A gerai that ships with its own key: one parcel issued on that Mengantar account. */
+async function shippingGerai(slug: string) {
+  const t = await checkoutGerai(slug)
+  await run(t, "UPDATE mengantar_connections SET onboarding_state = 'existing_account_required', seller_id = NULL, external_user_id = NULL")
+  expect((await appPost("/onboarding/byok", t.cookie, { apiKey: OLD })).status).toBe(200)
+  const inv = await readyInv(t)
+  expect((await appPost(`/shipments/${inv}/dispatch`, t.cookie, {})).status).toBe(200)
+  return { ...t, order: [...mockCreated.values()].find((o) => o.destinationMark === inv.toUpperCase())! }
+}
+const run = <R extends Record<string, SqlStorageValue>>(t: Pick<Awaited<ReturnType<typeof checkoutGerai>>, "vault">, sql: string, ...params: SqlStorageValue[]) =>
+  runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<R>(sql, ...params).toArray())
+/** `Ubah API Key` up to the code in the mail: the body that saves `apiKey` with it. */
+async function withCode(cookie: string, apiKey: string) {
+  const { otpId } = ((await (await appPost("/settings/mengantar/key-change", cookie, {})).json()) as { data: { otpId: string } }).data
+  return { apiKey, otpId, code: await lastCode() }
+}
+const answer = async (r: Response) => [r.status, r.ok ? "ok" : await errCode(r)]
 
 describe("Mengantar API key change", () => {
   it("first connection needs no code, but a pasted key Mengantar refuses is not kept", async () => {
@@ -92,5 +115,29 @@ describe("Mengantar API key change", () => {
     expect((await ws()).mengantarSetup).toBe("byok")
     expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BENAR-1234" })).status).toBe(200)
     expect((await ws()).mengantarSetup).toBeNull()
+  })
+})
+
+describe("a new key while parcels are running", () => {
+  const save = async (t: { cookie: string }, body: object) => answer(await appPost("/onboarding/byok", t.cookie, body))
+  it("replaces the Webhook Secret too: an active webhook asks for it and the hourly check takes over; the same key changes nothing", async () => {
+    const t = await shippingGerai("kuncihook")
+    const { url } = await configureWebhook(t.cookie)
+    expect((await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })).status).toBe(200)
+    const daily = Date.now() + 24 * 3600_000
+    await run(t, "INSERT INTO vault_timers (name, due_at) VALUES ('status_poll', ?1) ON CONFLICT (name) DO UPDATE SET due_at = ?1", daily)
+    const state = async () => ({
+      hook: (await run<{ v: string }>(t, "SELECT webhook_state AS v FROM mengantar_connections"))[0]!.v,
+      poll: (await run<{ v: number }>(t, "SELECT due_at AS v FROM vault_timers WHERE name = 'status_poll'"))[0]!.v,
+    })
+    expect(await save(t, await withCode(t.cookie, OLD))).toEqual([200, "ok"])
+    expect(await state()).toEqual({ hook: "active", poll: daily })
+    expect(await save(t, await withCode(t.cookie, "KUNCI-BARU-5678"))).toEqual([200, "ok"])
+    const after = await state()
+    expect(after.hook).toBe("secret_mismatch")
+    expect(after.poll).toBeLessThanOrEqual(Date.now() + 3600_000)
+    // Should the old secret still fit after all, the next delivery says so.
+    expect((await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })).status).toBe(200)
+    expect((await state()).hook).toBe("active")
   })
 })

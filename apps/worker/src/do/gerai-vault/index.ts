@@ -278,7 +278,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const now = Date.now()
     const encrypted = step.apiKey ? await encryptString(this.env.KEK_SECRET, step.apiKey, `seller-key:${tenantId}`) : undefined
-    // Checked at commit time (after the await above, with no await until the write): a new key never lands during a
+    const oldKey = encrypted && step.state === "byok_connected" ? await this.sellerKey(tenantId) : null
+    // Mengantar replaces the Webhook Secret with the key (a delivery that still verifies makes the webhook active again).
+    const keyReplaced = oldKey !== null && oldKey.key !== step.apiKey
+    // Checked at commit time (after the awaits above, with no await until the write): a new key never lands during a
     // seller-key rotation, and BYOK never overwrites a Partner-connected seller.
     const cur = readConnection(this.ctx.storage.sql)
     if (step.apiKey && cur && cur.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
@@ -294,7 +297,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         onboarding_state: step.state,
         ...(step.sellerId !== undefined ? { seller_id: step.sellerId } : {}),
         ...(step.externalUserId !== undefined ? { external_user_id: step.externalUserId } : {}),
-        ...(encrypted ? { encrypted_api_key: encrypted, key_version: (cur?.key_version ?? 0) + 1, webhook_state: cur?.webhook_state === "active" ? "active" : "awaiting_seller_setup" } : {}),
+        ...(encrypted ? { encrypted_api_key: encrypted, key_version: (cur?.key_version ?? 0) + 1, webhook_state: cur?.webhook_state !== "active" ? "awaiting_seller_setup" : keyReplaced ? "secret_mismatch" : "active" } : {}),
       },
       now,
     )
@@ -313,6 +316,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       now,
       JSON.stringify({ state: step.state, sellerId: step.sellerId ?? null, keyStored: !!encrypted }),
     )
+    if (keyReplaced) {
+      // Until the webhook is proven again, the hourly check replaces the daily one.
+      if (pollCandidates(this.ctx.storage.sql, 1).length > 0) setTimer(this.ctx.storage.sql, "status_poll", now + POLL_INTERVAL_INACTIVE_MS, "earliest")
+      await this.armAlarm()
+    }
     if (step.state === "provider_restricted") {
       // From here on the finance cron leaves this gerai out (`financeRun`).
       this.scheduleFinanceSync(now)
