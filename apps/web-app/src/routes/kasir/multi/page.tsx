@@ -331,14 +331,14 @@ export function PaketMassalPage() {
               <Button variant="ghost" onClick={() => setFile(null)}>Pakai isian manual</Button>
             </div>
           ) : (
-            <ol className="flex flex-col divide-y border-y">
+            <ol className="@container flex flex-col divide-y border-y">
               {rows.map((r, i) => (
-                <li key={r.id} className="grid gap-3 py-4 sm:grid-cols-2 lg:grid-cols-6">
-                  <p className="text-base md:text-sm font-medium sm:col-span-2 lg:col-span-6">Baris {i + 1}</p>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`k${r.id}`}>Kecamatan/Kota</FieldLabel><Input id={`k${r.id}`} maxLength={120} value={r.areaText} onChange={(e) => set(i, "areaText", e.target.value)} /></Field>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
+                <li key={r.id} className="grid gap-3 py-4 sm:grid-cols-2 @[36rem]:grid-cols-6">
+                  <p className="text-base md:text-sm font-medium sm:col-span-2 @[36rem]:col-span-6">Baris {i + 1}</p>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`k${r.id}`}>Kecamatan/Kota</FieldLabel><Input id={`k${r.id}`} maxLength={120} value={r.areaText} onChange={(e) => set(i, "areaText", e.target.value)} /></Field>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
                   <Field><FieldLabel htmlFor={`i${r.id}`}>Isi paket</FieldLabel><Input id={`i${r.id}`} value={r.content} placeholder="Pakaian" maxLength={60} onChange={(e) => set(i, "content", e.target.value)} /></Field>
                   <Field><FieldLabel htmlFor={`b${r.id}`}>Berat (gram)</FieldLabel><Input id={`b${r.id}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={r.weightGram} onChange={(e) => set(i, "weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
                   <Field><FieldLabel htmlFor={`c${r.id}`}>COD (Rp)</FieldLabel><Input id={`c${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={mode === "none" || !!codLock} placeholder={mode === "none" || codLock ? "Non-COD" : "0"} value={mode === "none" || codLock ? "" : r.codIdr} onChange={(e) => set(i, "codIdr", sanitizeDigits(e.target.value, 9))} /></Field>

@@ -75,6 +75,7 @@ export function RiwayatMassalPage() {
                     {when(b.created_at)}
                   </Link>
                   <span className="text-xs text-muted-foreground">{b.sender_name ?? "—"}</span>
+                  {b.failed_count ? <span className="text-xs text-danger tabular-nums lg:hidden">{b.failed_count} perlu diperbaiki</span> : null}
                 </div>
               ),
             },

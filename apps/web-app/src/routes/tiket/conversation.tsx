@@ -404,7 +404,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
             }}
           />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <span id={`${fieldId}-count`} className={cn("text-xs tabular-nums", counter > 0 && counter < REPLY_MIN ? "text-warn" : "text-muted-foreground")}>
             {counter.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")}
             {counter < REPLY_MIN ? ` · min. ${REPLY_MIN} karakter` : ""}
