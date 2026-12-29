@@ -283,9 +283,11 @@ test("Detail Gerai: a failed reload after an action keeps the page, says so and 
   await signIn(page, request)
   expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: {} })).status()).toBe(201)
   let down = false
-  await page.route("**/api/owner/gerai/demo", (r) =>
-    down ? r.fulfill({ status: 503, json: { ok: false, error: { code: "UNAVAILABLE", message: "Server sedang sibuk.", field_errors: {} } } }) : r.fallback(),
-  )
+  let held: Promise<void> | null = null
+  await page.route("**/api/owner/gerai/demo", async (r) => {
+    await held
+    return down ? r.fulfill({ status: 503, json: { ok: false, error: { code: "UNAVAILABLE", message: "Server sedang sibuk.", field_errors: {} } } }) : r.fallback()
+  })
   await page.route("**/api/owner/gerai/demo/custom-domain", (r) => {
     down = true
     return r.fulfill({ json: { ok: true, data: { customDomainEnabled: false } } })
@@ -308,6 +310,20 @@ test("Detail Gerai: a failed reload after an action keeps the page, says so and 
   if (isPhone(info)) expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("detail-gagal-muat.png") })
+  // What gets keyboard focus is never scrolled under the line (DEC-280).
+  await expect(action).toHaveCSS("scroll-margin-top", "192px")
+  // The line is away while a retry runs: a masking dialog opened then cannot be sent once the retry has failed.
+  let fail!: () => void
+  held = new Promise<void>((done) => (fail = done))
+  await again.click()
+  await quota.click()
+  const masking = page.getByRole("dialog", { name: "Ubah kuota" })
+  const save = masking.getByRole("button", { name: "Simpan kuota" })
+  await masking.getByLabel(/Alasan/).fill("permintaan pemilik gerai")
+  await expect(save).toBeEnabled()
+  fail()
+  await expect(save).toBeDisabled()
+  await masking.getByRole("button", { name: "Batal" }).click()
   down = false
   await again.click()
   await expect(notice).toHaveCount(0)
