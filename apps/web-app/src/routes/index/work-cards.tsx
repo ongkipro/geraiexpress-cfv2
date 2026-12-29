@@ -400,7 +400,7 @@ export function FigureRail({ label, primary, items }: { label: string; primary?:
               {x.footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
             </>
           )
-          const cls = `block h-full min-h-[88px] w-40 rounded-xl border p-3 ${x.warn ? "border-warn/25 bg-warn-bg" : x.primary ? "border-primary/30 bg-white" : "border-slate-200 bg-white"}`
+          const cls = `block h-full min-h-[88px] w-max min-w-40 max-w-[16rem] rounded-xl border p-3 ${x.warn ? "border-warn/25 bg-warn-bg" : x.primary ? "border-primary/30 bg-white" : "border-slate-200 bg-white"}`
           return (
             <li key={x.label} className="shrink-0 snap-start">
               {x.to ? <Link {...(figureLink(x.to) as { to: string })} className={`${cls} active:border-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}>{body}</Link> : <div className={cls}>{body}</div>}
