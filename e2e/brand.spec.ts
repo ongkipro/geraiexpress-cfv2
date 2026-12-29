@@ -73,7 +73,7 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
   await expect(page.locator("#h-url")).toBeVisible() // the same address in readable text: the sign is too small to read on a phone
   await expect(page.locator("#h-url")).toHaveText("berkahjayacell.geraimitra.com")
   await expect(page.locator(".lamp.on")).toHaveCount(9)
-  for (const [part, words] of [["Siang", "Harga contoh, tujuan Tebet 1 kg"], ["Sore", "Kurir menjemput"], ["Malam", "catatan Mengantar"]] as const) {
+  for (const [part, words] of [["Siang", "JNE ke Tebet"], ["Sore", "Kurir menjemput"], ["Malam", "catatan Mengantar"]] as const) {
     const b = page.getByRole("button", { name: new RegExp(`^${part}`) })
     await b.click()
     await expect(b).toHaveAttribute("aria-pressed", "true")
@@ -105,11 +105,11 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   const np = await nojs.newPage()
   await np.goto(`${APP.replace("app.", "")}/`)
   // All four day summaries and the four SSR estimate rows stay readable without JS; JS-only controls stay hidden.
-  for (const words of ["Cukup HP atau laptop", "Harga contoh, tujuan Tebet 1 kg", "Kurir menjemput", "catatan Mengantar"]) {
+  for (const words of ["Cukup HP atau laptop", "JNE ke Tebet", "Kurir menjemput", "catatan Mengantar"]) {
     await expect(np.locator(".hd p").filter({ hasText: words })).toBeVisible()
   }
   await expect(np.locator("#h-list li")).toHaveCount(4)
-  await expect(np.locator(".hd-act").first()).toBeHidden()
+  await expect(np.locator(".hd-go").first()).toBeHidden()
   await expect(np.locator("#h-wt")).toBeHidden()
   // The example is answered by the server; every step of the day at the counter is a plain list with its sentence.
   await expect(np.locator("#h-picked")).toContainText("Rp 2.625")
@@ -124,14 +124,11 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   const sp = await still.newPage()
   await sp.goto(`${APP.replace("app.", "")}/`)
   expect(await sp.locator(".shut").evaluate((el) => [getComputedStyle(el).animationName, new DOMMatrix(getComputedStyle(el).transform).m42])).toEqual(["none", -410])
-  await sp.locator("#h-open-btn").click()
-  expect(await sp.locator(".shut").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42)).toBe(-135)
-  await sp.locator("#h-open-btn").click()
-  expect(await sp.locator(".shut").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42)).toBe(-410)
+  await expect(sp.locator('[data-act="pagi"]')).toHaveText("Lanjut") // already open, so the button leads on
   await still.close()
 })
 
-test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir salah ditolak, cocokkan kas malam", async ({ page }, info) => {
+test("Brand hero interaktif: satu tombol dari buka loket sampai cocokkan kas", async ({ page }, info) => {
   const apex = APP.replace("app.", "")
   await page.goto(`${apex}/`)
   const hero = page.locator(".hero")
@@ -152,64 +149,48 @@ test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir s
     expect(sign.y).toBeGreaterThanOrEqual(0)
     expect(work.y + work.height).toBeLessThanOrEqual(page.viewportSize()!.height)
   }
-  // Pagi: starts partly closed with JS + normal motion; clicking Buka loket rolls shutter up and flips plate.
+  // DEC-344: one button per part of the day. It does the work, then leads on; the last one starts the day again.
+  const go = page.locator(".hd-go:visible")
   await expect(hero).toHaveAttribute("data-open", "0")
-  const openBtn = page.locator("#h-open-btn")
-  if (isPhone(info)) expect((await openBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await openBtn.click()
+  await expect(go).toHaveCount(1)
+  await expect(go).toHaveText("Buka loket")
+  expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await go.click()
   await expect(hero).toHaveAttribute("data-open", "1")
-  await expect(openBtn).toHaveText("Tutup loket")
-  await expect(live).toContainText("Loket dibuka")
+  await expect(live).toContainText("Loket buka")
   await expect.poll(() => page.locator(".shut").evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42))).toBe(-410)
-  await expect(page.locator('[data-d="pagi"]')).toHaveAttribute("data-done", "1")
+  await expect(go).toHaveText("Lanjut")
 
-  // Siang: keyboard step move + pick Lion Parcel -> label prints with LION and carries over to Sore & Malam.
-  await page.locator('[data-go="siang"]').focus()
+  // The keyboard stays on the button through the whole day.
+  await go.focus()
   await page.keyboard.press("Enter")
   await expect(hero).toHaveAttribute("data-day", "siang")
-  const lionBtn = page.locator('[data-h-k="lion"]')
-  if (isPhone(info)) expect((await lionBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await lionBtn.click()
+  await expect(go).toBeFocused()
+  await page.keyboard.press("Enter")
   await expect(hero).toHaveAttribute("data-printed", "1")
-  await expect(page.locator("#h-lbl-kurir")).toHaveText("LION")
-  await expect(page.locator("#h-siang-st")).toContainText("Lion Parcel")
-  await expect(live).toContainText("Lion Parcel")
-
-  // Sore: matching parcel follows Siang's courier; wrong courier (SPX) is refused.
-  await page.locator('[data-go="sore"]').click()
-  await expect(hero).toHaveAttribute("data-day", "sore")
-  const scanOk = page.locator("#h-scan-ok")
-  const scanBad = page.locator("#h-scan-bad")
-  await expect(scanOk).toContainText("Lion Parcel")
-  await scanOk.click()
+  await expect(page.locator("#hd-siang")).toHaveText("Label tercetak, tinggal tempel.")
+  await page.keyboard.press("Enter")
+  await expect(go).toHaveText("Pindai paket")
+  await page.keyboard.press("Enter")
   await expect(hero).toHaveAttribute("data-sore-ok", "1")
-  await expect(page.locator("#h-sore-st")).toContainText("Surat Jalan Lion Parcel")
-  await scanBad.click()
-  await expect(hero).toHaveAttribute("data-sore-bad", "1")
-  await expect(page.locator("#h-sore-st")).toContainText("ditolak")
-
-  // Malam: Row 1 matches; Row 2 (COD) stays marked as waiting for Mengantar mutation.
-  await page.locator('[data-go="malam"]').click()
-  await expect(hero).toHaveAttribute("data-day", "malam")
-  await expect(page.locator("#h-rk1-t")).toContainText("Lion Parcel")
-  await page.locator("#h-match-ok").click()
-  await expect(hero).toHaveAttribute("data-m-ok", "1")
-  await expect(page.locator("#h-malam-st")).toContainText("cocok 1:1")
-  await page.locator("#h-match-miss").click()
-  await expect(hero).toHaveAttribute("data-m-miss", "1")
-  await expect(page.locator("#h-malam-st")).toContainText("belum cocok")
-  await expect(page.locator("#h-malam-st")).toContainText("Mengantar")
-  await expect(page.locator("#h-rk-sum")).toHaveText("1 cocok · 1 ditandai")
+  await expect(page.locator("#hd-sore")).toHaveText("Cocok dengan JNE, masuk Surat Jalan.")
+  await page.keyboard.press("Enter")
+  await expect(go).toHaveText("Cocokkan kas")
+  await page.keyboard.press("Enter")
+  // The COD row is never shown as settled: it waits for Mengantar.
+  await expect(page.locator("#hd-malam")).toContainText("Paket COD menunggu Mengantar")
+  await expect(page.locator("#h-rk-sum")).toHaveText("1 cocok · 1 menunggu")
+  await expect(go).toHaveText("Ulangi")
+  await go.click()
+  await expect(hero).toHaveAttribute("data-day", "pagi")
+  await expect(hero).toHaveAttribute("data-open", "0")
+  await expect(go).toHaveText("Buka loket")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 
-  // Any order / skip: jump directly to Sore without opening Pagi -> shutter still opens automatically.
-  await page.goto(`${apex}/`)
-  await expect(hero).toHaveAttribute("data-open", "0")
+  // Any order: straight to Sore, the shutter is open there without Pagi.
   await page.getByRole("button", { name: /^Sore/ }).click()
   await expect(hero).toHaveAttribute("data-day", "sore")
   await expect.poll(() => page.locator(".shut").evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42))).toBe(-410)
-  await page.locator("#h-scan-ok").click()
-  await expect(page.locator("#h-sore-st")).toContainText("JNE")
 })
 
 test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan sinkron dengan hero", async ({ page }, info) => {
@@ -253,15 +234,15 @@ test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan 
   await page.locator('[data-hw="20"]').click()
   await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 20 kg")
 
-  // A courier picked in the hero (Tebet, 1 kg) shows the same destination, weight and price here.
+  // The parcel labelled in the hero (JNE, Tebet, 1 kg) shows the same destination, weight and price here.
   await page.click('#h-city')
   await page.keyboard.press("Home")
   await page.keyboard.press("Enter")
   await page.locator('.hd>button[data-d="siang"]').click()
-  await page.locator('[data-h-k="sicepat"]').click()
+  await page.locator('[data-act="siang"]').click()
   await expect(page.locator("#h-qmeta")).toContainText("Tebet · Reguler 1 kg")
   await expect(page.locator("#h-city-val")).toContainText("Tebet")
-  await expect(page.locator("#h-picked")).toContainText("Rp 13.000")
+  await expect(page.locator("#h-picked")).toContainText("Rp 12.000")
 
   // At 360 px the name card keeps its margin on both sides.
   await page.setViewportSize({ width: 360, height: 740 })
@@ -478,8 +459,8 @@ test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua uk
   await expect.poll(bar).toBe("#ffffff")
   await expect(page.locator(".hdr .brand-by")).not.toHaveCSS("color", "rgb(255, 255, 255)")
 
-  // 390x664 is what Safari leaves visible on a 390x844 iPhone; 844x340 is a phone on its side.
-  for (const [width, height] of [[390, 664], [390, 844], [430, 932], [768, 954], [844, 340], [1280, 720], [1920, 1000]] as const) {
+  // 390x664 is what Safari leaves visible on a 390x844 iPhone, 360x640 a small Android; 844x340 is a phone on its side.
+  for (const [width, height] of [[360, 640], [390, 664], [390, 844], [430, 932], [768, 954], [844, 340], [1280, 720], [1920, 1000]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(`${APP.replace("app.", "")}/`)
     const at = `${width}x${height}`

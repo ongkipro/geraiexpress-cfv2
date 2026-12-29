@@ -218,6 +218,7 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-843 (home hero: one strip, one sentence with one button, one field, R1; DEC-344) — BUILT 2026-12-29.**
 - **TASK-842 (home: header in the sky of the hero, hero one visible screen high on phones, in-app browsers and iOS, R1; DEC-343) —
   BUILT 2026-12-29:** seven screen sizes in `e2e/brand.spec.ts`; Safari's engine runs in hosted CI only. Not seen on a real iPhone yet.
 - **TASK-841 (all public pages of `geraiexpress.com`: fewer words and lines, pictures that answer, one family of people, R2; DEC-342) —
