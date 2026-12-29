@@ -260,10 +260,12 @@ export function AdminShell({
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
           </Sidebar>
           <SidebarInset className="min-w-0 border-slate-200 bg-background md:border md:shadow-none">
-            <header className="sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
+            {/* From 1024 px the search is a field where the header itself is 44rem or wider. Large text beside the open
+                sidebar leaves less: the header then stays as on a tablet, with the search as an icon button. */}
+            <header className="@container sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
               <div
                 data-shell-topbar-inner
-                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_max-content] lg:gap-3 xl:px-4"
+                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:@[44rem]:grid lg:@[44rem]:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_max-content] lg:@[44rem]:gap-3 xl:px-4"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />
@@ -275,13 +277,13 @@ export function AdminShell({
                   ref={searchBar}
                   data-shell-search
                   onClick={openSearch}
-                  className="group hidden h-9 w-full items-center overflow-hidden gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
+                  className="group hidden h-9 w-full items-center overflow-hidden gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:@[44rem]:flex"
                 >
                   <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
                   <span className="min-w-0 flex-1 truncate">{searchPlaceholder}</span>
                   <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-xs font-medium text-slate-500">{shortcutLabel()}</kbd>
                 </button>
-                <div className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1 md:gap-1.5 lg:ml-0">
+                <div className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1 md:gap-1.5 lg:@[44rem]:ml-0">
                   <button
                     ref={searchButton}
                     type="button"
@@ -289,7 +291,7 @@ export function AdminShell({
                     aria-label={searchPlaceholder.replace(/…$/, "")}
                     aria-expanded={phone ? phoneSearch : undefined}
                     aria-controls={phoneSearch ? "phone-search" : undefined}
-                    className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:hidden"
+                    className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:@[44rem]:hidden"
                   >
                     <SearchIcon aria-hidden className="size-[18px]" />
                   </button>
