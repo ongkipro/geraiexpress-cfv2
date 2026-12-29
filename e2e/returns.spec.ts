@@ -29,6 +29,7 @@ test("Meja Retur: terima → Kode Ambil → serahkan", async ({ page, context, r
   const link = page.getByRole("link", { name: "Buka WhatsApp" })
   await expect(link).toHaveAttribute("href", /^https:\/\/wa\.me\/6281234567890\?text=/)
   const text = decodeURIComponent((await link.getAttribute("href"))!.split("text=")[1]!)
+  expect(text).toContain("Ambil paling lambat ")
   const code = /Kode Ambil: (\d{4})/.exec(text)![1]!
   await page.getByLabel("Kode Ambil").fill(code)
   await page.getByRole("button", { name: "Serahkan ke Pengirim" }).click()
@@ -55,7 +56,6 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
     const create = (slug: string) => item(slug).getByRole("button", { name: "Buat Tiket" })
     await expect(item("aaaaaa2").getByRole("link", { name: "Buka Bisa Klaim" })).toHaveAttribute("href", "/kiriman?tab=kendala&bucket=bisa_klaim")
-    await expect(item("aaaaaa2").getByText("Keputusan klaim ada di Mengantar dan ekspedisi.")).toBeVisible()
     await expect(item("aaaaaa7").getByRole("link", { name: "Buka Bisa Klaim" })).toHaveCount(0)
     await expect(item("aaaaaa6").getByRole("link", { name: "Lihat Tiket · Perlu Dibalas" })).toHaveAttribute("href", "/tiket/TK0000002")
     for (const slug of ["aaaaaa3", "aaaaaa4", "aaaaaa5", "aaaaaa7"]) await expect(create(slug)).toHaveCount(0)
@@ -161,6 +161,10 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     await expect(page.getByText("RESI-2")).toBeVisible()
     const close = page.getByRole("button", { name: "Diterima di Alamat Retur Lain" })
     await expect(close).toHaveCount(role === "gerai_admin" ? 1 : 0)
+    // Both roles read that the courier is done with it: the desk has to look for the parcel.
+    const done = "Kurir: sudah diantar kembali"
+    await expect(page.locator("li", { hasText: "BBBBBB2" }).getByText(done)).toBeVisible()
+    await expect(page.locator("li", { hasText: "BBBBBB3" }).getByText(done)).toHaveCount(0)
     if (role === "cashier") return
     await expect(page.locator("li", { hasText: "BBBBBB2" }).getByRole("button", { name: "Diterima di Alamat Retur Lain" })).toBeVisible()
     if (info.project.name === "phone-390") expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -206,3 +210,71 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     }
   })
 }
+
+// TASK-1235: a parcel kept past its storage date is not asked for "before" a day that is over, a refused code says so in its
+// own row, and a refresh that fails keeps the parcel being received.
+test("Meja Retur: lewat batas simpan, gagal kirim kode di barisnya, dan gagal memperbarui tidak menghapus isian", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const row = (slug: string, storage_deadline_at: number) => ({ slug, awb_number: `RESI-${slug.toUpperCase()}`, courier_code: "JT", condition: "baik", note: null, has_photo: false, intake_at: storage_deadline_at - 14 * 86_400_000, storage_deadline_at, code_issued_at: null, handback_at: null, handback_method: null, claim_offered: 0, conflict: 0, cod: 0, tickets: [], sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika" })
+  const open = [row("aaaaaa2", Date.UTC(2026, 11, 1, 3)), row("aaaaaa3", Date.now() + 5 * 86_400_000)]
+  const coming = (slug: string) => ({ slug, awb_number: `RESI-${slug.toUpperCase()}`, courier_code: "JT", status: "rts_in_transit", finished: false, sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika" })
+  let down = false
+  await page.route("**/api/app/returns?*", (r) => {
+    if (down) return r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui.", field_errors: {} } } })
+    const asked = Number(new URL(r.request().url()).searchParams.get("page"))
+    return r.fulfill({ json: { ok: true, data: { kind: "desk", open, returned: [], incoming: [coming(asked === 2 ? "bbbbbb3" : "bbbbbb2")], incomingPage: { page: asked, pageSize: 20, total: 21, totalPages: 2 } } } })
+  })
+  let codes = 0
+  await page.route("**/api/app/returns/aaaaaa2/code", (r) =>
+    ++codes === 1 ? r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Kode belum bisa dibuat.", field_errors: {} } } }) : r.fulfill({ json: { ok: true, data: { code: "4821" } } }),
+  )
+  await page.route("**/api/app/shipments/aaaaaa2/reveal-sender", (r) => r.fulfill({ json: { ok: true, data: { name: "Ibu Siti", phone: "08xx-xxxx-7890", brand: null } } }))
+  const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
+  }
+
+  await page.goto(`${APP}/kiriman?tab=retur`)
+  const late = item("aaaaaa2")
+  await expect(late.getByText("Lewat batas simpan 1 Des 2026")).toBeVisible()
+  await expect(item("aaaaaa3").getByText(/^Simpan sampai /)).toBeVisible()
+  await late.getByRole("button", { name: "Kirim Kode Ambil" }).click()
+  await expect(late.getByRole("alert")).toHaveText("Kode belum bisa dibuat.")
+  await late.getByRole("button", { name: "Kirim Kode Ambil" }).click()
+  const link = late.getByRole("link", { name: "Buka WhatsApp" })
+  await expect(link).toBeVisible()
+  await expect(late.getByRole("alert")).toHaveCount(0)
+  const text = decodeURIComponent((await link.getAttribute("href"))!.split("text=")[1]!)
+  expect(text).toContain("Segera ambil dengan menyebutkan Kode Ambil: 4821.")
+  expect(text).not.toContain("paling lambat")
+  await late.getByRole("button", { name: "Tanpa kode (cek KTP)" }).click()
+  if (info.project.name === "phone-390") expect((await late.getByLabel(/^Identitas yang dicek/).boundingBox())!.width).toBeGreaterThan(240)
+  await shot("retur-lewat-batas")
+
+  const scan = page.getByLabel("Pindai resi atau INV")
+  await scan.fill("RESI-9")
+  await page.getByRole("radio", { name: "Baik" }).click()
+  down = true
+  await page.getByRole("button", { name: "Perbarui", exact: true }).click()
+  const stale = page.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(stale).toBeVisible()
+  await expect(scan).toHaveValue("RESI-9")
+  await expect(page.getByRole("radio", { name: "Baik" })).toBeChecked()
+  await shot("retur-gagal-memperbarui")
+  down = false
+  await stale.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(stale).toHaveCount(0)
+
+  // A page that could not be read is asked for again by the same button.
+  const next = page.getByRole("button", { name: "Halaman berikutnya" })
+  down = true
+  await next.click()
+  await expect(stale).toBeVisible()
+  await expect(item("bbbbbb2")).toBeVisible()
+  down = false
+  await next.click()
+  await expect(item("bbbbbb3")).toBeVisible()
+  await expect(stale).toHaveCount(0)
+  await expect(scan).toHaveValue("RESI-9")
+})

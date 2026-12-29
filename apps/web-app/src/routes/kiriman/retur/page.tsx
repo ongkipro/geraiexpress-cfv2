@@ -11,6 +11,7 @@ import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { useIsMobile } from "../../../hooks/use-mobile"
+import { useWibDay } from "../../../hooks/use-wib-day"
 import { api, ApiError } from "../../../lib/api"
 import { prepareImage } from "../../../lib/prepare-image"
 import { courierLabel } from "../../../lib/status"
@@ -18,9 +19,11 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { ChoiceGroup, EmptyState, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
+import { RefreshFailed } from "../../index/work-cards"
 import { shownStatus, type TicketType } from "../../tiket/model"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
 import { COND_LABEL, CONDITION, CONDITION_NOTICE } from "./condition"
+import { day, isPastStorage, pickupMessage, when } from "./notice"
 
 // `Meja Retur` (spec 04 §2, ADR-0005, visual 07 `/kiriman/retur/:awb`): scan arriving return → condition + photo →
 // true sender revealed (audited) → `Kirim Kode Ambil` via WhatsApp → handback by code (or owner ID check).
@@ -30,8 +33,6 @@ interface Row extends Parties { slug: string; awb_number: string | null; courier
 interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string; finished: boolean }>; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } }
 type Intake = { slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
 const parties = (r: Parties) => `${r.sender_brand ?? r.sender ?? "—"} → ${r.recipient ?? "—"}`
-const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
-const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(ms)
 const wa = (phone: string) => {
   const digits = phone.replace(/\D/g, "")
   return digits ? `62${digits.replace(/^(62|0)/, "")}` : ""
@@ -66,7 +67,8 @@ export function MejaRetur() {
   const [incomingPage, setIncomingPage] = useState(1)
   const [returnedPage, setReturnedPage] = useState(1)
   const [error, setError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
   const [last, setLast] = useState<Intake | null>(null)
   const { loadedAt, mark } = useLoadedAt()
   const gen = useRef(0)
@@ -76,26 +78,33 @@ export function MejaRetur() {
       .then((x) => {
         if (mine !== gen.current) return
         setError(null)
+        setRetrying(false)
         setD(x)
         mark()
       })
       .catch((e) => {
-        if (mine === gen.current) setError(e instanceof ApiError ? e.body.message : "Meja Retur tidak dapat dimuat.")
+        if (mine !== gen.current) return
+        setError(e instanceof ApiError ? e.body.message : "Meja Retur tidak dapat dimuat.")
+        setRetrying(false)
       })
   }, [mark, incomingPage])
   useEffect(load, [load])
   useTabReturnReload(load, loadedAt)
-  if (error) return <ErrorState message={error} onRetry={load} />
-  if (!d) return <LoadingState label="Memuat Meja Retur" />
+  const retry = () => {
+    setRetrying(true)
+    load()
+  }
+  // A failed refresh keeps the desk: the operator may be halfway through a parcel, with its photo taken.
+  if (!d) return error ? <ErrorState message={error} onRetry={retry} pending={retrying} /> : <LoadingState label="Memuat Meja Retur" />
   const openPaged = paginate(d.open, openPage, DEFAULT_PAGE_SIZE)
   const returnedPaged = paginate(d.returned, returnedPage, DEFAULT_PAGE_SIZE)
   return (
     <div className="mb-6 flex flex-col gap-6">
-      <FreshLine at={loadedAt} onRefresh={load} />
+      {error ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : <FreshLine at={loadedAt} onRefresh={load} />}
       {d.incomingPage.total > 0 ? <ElsewhereBanner owner={isOwner(w)} /> : null}
       <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
       {last ? <LastIntake r={last} /> : null}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base font-medium text-safe md:text-sm">{msg}</p> : null}
       <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`}>
         {d.open.length === 0 ? <EmptyState icon={PackageCheckIcon} title="Tidak ada paket retur yang menunggu." /> : (
           <div className="flex flex-col gap-3">
@@ -115,7 +124,7 @@ export function MejaRetur() {
                 i={i}
                 owner={isOwner(w)}
                 onClosed={() => {
-                  setMsg({ tone: "safe", text: `INV ${i.slug.toUpperCase()} dicatat diterima di alamat retur lain.` })
+                  setMsg(`INV ${i.slug.toUpperCase()} dicatat diterima di alamat retur lain.`)
                   // The last row of a page takes its page with it.
                   if (d.incoming.length === 1 && incomingPage > 1) setIncomingPage(incomingPage - 1)
                   else load()
@@ -124,7 +133,8 @@ export function MejaRetur() {
             ))}
           </ul>
           <div className="border-t border-slate-100 px-4 py-3 md:px-5">
-            <PageNav {...d.incomingPage} onPageChange={setIncomingPage} itemLabel="retur berjalan" />
+            {/* A page that could not be read is still the asked one: the same button asks for it again. */}
+            <PageNav {...d.incomingPage} onPageChange={(p) => (p === incomingPage ? load() : setIncomingPage(p))} itemLabel="retur berjalan" />
           </div>
         </SectionCard>
       ) : null}
@@ -159,6 +169,7 @@ function IncomingRow({ i, owner, onClosed }: { i: Desk["incoming"][number]; owne
         <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: i.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-0">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} /></span>
         {" · "}{courierLabel(i.courier_code)}{i.awb_number ? ` · ${i.awb_number}` : ""}
         <span className="block text-sm text-muted-foreground">{parties(i)}</span>
+        {i.finished ? <StatusBadge tone="warn" className="mt-1">Kurir: sudah diantar kembali</StatusBadge> : null}
       </span>
       {owner && i.finished && !closing ? <Button variant="outline" size="sm" onClick={() => setClosing(true)}>Diterima di Alamat Retur Lain</Button> : null}
       {closing ? (
@@ -350,26 +361,24 @@ function DamagedClaim({ r, owner }: { r: Row; owner: boolean }) {
   const damaged = r.tickets.find((t) => t.type === "damaged")
   const rts = r.tickets.find((t) => t.type === "rts")
   return (
-    <div className="flex flex-col gap-2 border-l-4 border-warn pl-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {damaged ? (
-          <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(damaged).label}</LinkButton>
-        ) : (
-          <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline" size="sm">Buka Bisa Klaim</LinkButton>
-        )}
-        {owner && r.awb_number && r.cod && r.courier_code !== "spx" && !rts ? (
-          <>
-            <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
-            <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier_code, trackingId: r.awb_number }} suggested={{ type: "rts" }} />
-          </>
-        ) : null}
-      </div>
-      <p className="text-base text-muted-foreground md:text-sm">Keputusan klaim ada di Mengantar dan ekspedisi.</p>
+    <div className="flex flex-wrap items-center gap-2 border-l-4 border-warn pl-3">
+      {damaged ? (
+        <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(damaged).label}</LinkButton>
+      ) : (
+        <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline" size="sm">Buka Bisa Klaim</LinkButton>
+      )}
+      {owner && r.awb_number && r.cod && r.courier_code !== "spx" && !rts ? (
+        <>
+          <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
+          <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier_code, trackingId: r.awb_number }} suggested={{ type: "rts" }} />
+        </>
+      ) : null}
     </div>
   )
 }
 
-function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m: { tone: "safe" | "danger"; text: string }) => void }) {
+function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (done: string) => void }) {
+  const today = useWibDay()
   const [code, setCode] = useState("")
   const [reason, setReason] = useState("")
   const [override, setOverride] = useState(false)
@@ -382,19 +391,20 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
     // One request at a time: a double tap would issue a second code and void the one already sent.
     if (busy) return
     setBusy(true)
+    setFieldErr(null)
     try {
       const x = await api<{ code: string }>(`/returns/${r.slug}/code`, { body: {} })
       const sender = await api<{ name: string; phone: string; brand: string | null }>(`/shipments/${r.slug}/reveal-sender`, { body: { reason: "Kirim Kode Ambil retur" } })
       setShare({ phone: wa(sender.phone), name: sender.brand ?? sender.name, pickupCode: x.code })
       setCopied(false)
     } catch (e) {
-      onChange({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Gagal membuat Kode Ambil." })
+      setFieldErr(e instanceof ApiError ? e.body.message : "Gagal membuat Kode Ambil.")
     } finally {
       setBusy(false)
     }
   }
   // Built while showing, so it always names the condition as it is now.
-  const shareUrl = share?.phone ? `https://wa.me/${share.phone}?text=${encodeURIComponent(`Halo ${share.name}, paket retur ${courierLabel(r.courier_code)} resi ${r.awb_number} (INV ${r.slug.toUpperCase()}) sudah tiba di gerai dalam kondisi ${COND_LABEL[r.condition]?.toLowerCase() ?? r.condition}. Ambil sebelum ${day(r.storage_deadline_at)} dengan menyebutkan Kode Ambil: ${share.pickupCode}. Jangan bagikan kode ini ke orang lain.`)}` : null
+  const shareUrl = share?.phone ? `https://wa.me/${share.phone}?text=${encodeURIComponent(pickupMessage(r, share.name, share.pickupCode, today))}` : null
   async function handback(e: FormEvent) {
     e.preventDefault()
     if (busy) return
@@ -402,7 +412,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
     setFieldErr(null)
     try {
       await api(`/returns/${r.slug}/handback`, { body: override ? { override: { reason } } : { code } })
-      onChange({ tone: "safe", text: `INV ${r.slug.toUpperCase()} sudah diserahkan ke pengirim.` })
+      onChange(`INV ${r.slug.toUpperCase()} sudah diserahkan ke pengirim.`)
     } catch (err) {
       setFieldErr(err instanceof ApiError ? err.body.message : "Gagal menyerahkan paket.")
     } finally {
@@ -422,7 +432,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
       <p className="text-base md:text-sm font-medium break-words">{parties(r)}</p>
       <div className="flex flex-wrap items-center gap-2 text-base md:text-sm">
         <StatusBadge tone={r.condition === "baik" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
-        <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>
+        {isPastStorage(r.storage_deadline_at, today) ? <StatusBadge tone="warn">Lewat batas simpan {day(r.storage_deadline_at)}</StatusBadge> : <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>}
         {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
       </div>
       {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
@@ -449,10 +459,10 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
           </Button>
         ) : null}
       </div>
-      {editing ? <EditCondition r={r} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onChange({ tone: "safe", text: "Kondisi paket diperbarui." }) }} /> : null}
+      {editing ? <EditCondition r={r} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onChange("Kondisi paket diperbarui.") }} /> : null}
       <form onSubmit={handback} className="flex flex-wrap items-end gap-2" noValidate>
         {override ? (
-          <Field className="min-w-0 flex-1"><FieldLabel htmlFor={`alasan-${r.slug}`}>Identitas yang dicek dan alasan (min. 5 karakter)</FieldLabel><Input id={`alasan-${r.slug}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
+          <Field className="min-w-0 flex-1 max-md:basis-full"><FieldLabel htmlFor={`alasan-${r.slug}`}>Identitas yang dicek dan alasan (min. 5 karakter)</FieldLabel><Input id={`alasan-${r.slug}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
         ) : (
           <Field className="w-40"><FieldLabel htmlFor={`kode-${r.slug}`}>Kode Ambil</FieldLabel><Input id={`kode-${r.slug}`} inputMode="numeric" maxLength={4} className="tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
         )}

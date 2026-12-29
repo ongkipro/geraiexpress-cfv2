@@ -46,6 +46,8 @@ export type ExceptionRow = {
   /** Filing deadline of a weight appeal; only in the `selisih_berat` bucket. */
   weight_appeal: WeightAppeal | null
   conflict_note: string | null
+  /** `failed`, `reconciliation_needed` and `cancel_unknown` are why such an INV is in `perlu_tindakan`. */
+  dispatch_state: string
   /** Why a `perlu_tindakan` row needs a person when its dispatch state does not say so. */
   needs: "paid_unissued" | "cancelled_after_handover" | null
   /** The courier cancelled it before pickup and the cancel at Mengantar still has to be finished (spec 04 §3). */
@@ -326,9 +328,9 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
   const aged = bucket === "tidak_bergerak" && age ? age : null
   const onlyFiling = bucket === "bisa_klaim" && filing
   const found = sql
-    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram" | "needs"> & { first_failed_at: number | null; cancel_waits: number | null; cod_fee_mode: string | null; last_scan_at: number | null; moved_at: number | null }>(
+    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram" | "dispatch_state" | "needs"> & { first_failed_at: number | null; cancel_waits: number | null; cod_fee_mode: string | null; last_scan_at: number | null; moved_at: number | null }>(
       `SELECT ${SHIP_COLUMNS}, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, ${bucket === "gagal_antar" ? FIRST_FAILED_AT : "NULL"} AS first_failed_at,
-              CASE WHEN ${PAID_DRAFT} THEN 'paid_unissued' WHEN ${CANCELLED_AFTER_HANDOVER} THEN 'cancelled_after_handover' END AS needs,
+              s.dispatch_state, CASE WHEN ${PAID_DRAFT} THEN 'paid_unissued' WHEN ${CANCELLED_AFTER_HANDOVER} THEN 'cancelled_after_handover' END AS needs,
               ${CANCEL_WAITS} AS cancel_waits, s.cod_fee_mode, ${LAST_SCAN_SQL} AS last_scan_at, ${LAST_MOVED_SQL} AS moved_at
        FROM shipments s WHERE ${onlyFiling ? CLAIM_UNFILED : BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(first_failed_at, moved_at, s.issued_at, s.created_at)${bucket === "bisa_klaim" ? "" : ` LIMIT ${ROW_LIMIT}`}`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
@@ -373,6 +375,7 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       billable_weight_gram: s.billable_weight_gram,
       weight_appeal: bucket === "selisih_berat" ? weightAppealOf(sql, s, now) : null,
       conflict_note: s.conflict_note,
+      dispatch_state: s.dispatch_state,
       needs: s.needs,
       courier_cancelled: s.cancel_waits === 1,
       cod: (s.cod_fee_mode ?? "none") !== "none",
