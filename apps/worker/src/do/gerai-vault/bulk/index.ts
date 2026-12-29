@@ -187,9 +187,11 @@ export function editRow(sql: SqlStorage, batchId: string, rowNo: number, r: { ra
   const b = readBatch(sql, batchId)
   if (!b) return err(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
   if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman Paket Massal ini sudah dibuat; baris tidak bisa diubah.")
-  const cur = sql.exec<{ state: string }>("SELECT state FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
+  const cur = sql.exec<{ state: string; area_id: string | null; postal_code: string | null }>("SELECT state, area_id, postal_code FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
   if (!cur || cur.state === "created" || cur.state === "removed") return err(404, "ROW_NOT_FOUND", "Baris tidak ditemukan.")
   insertRow(sql, batchId, rowNo, r, area)
+  // The form sends the cells of the file: a postal code the district brought is not among them and stays with it.
+  if (area && area.id === cur.area_id) sql.exec("UPDATE bulk_import_rows SET postal_code = COALESCE(postal_code, ?) WHERE batch_id = ? AND row_no = ?", cur.postal_code, batchId, rowNo)
   refreshCounts(sql, batchId, now)
   return { ok: true }
 }
@@ -205,7 +207,7 @@ export function removeRow(sql: SqlStorage, batchId: string, rowNo: number, now: 
 
 /** Result of server-side area match + quote for one pending row. */
 export type RowCheck =
-  | { kind: "ready"; areaId: string; areaLabel: string; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
+  | { kind: "ready"; areaId: string; areaLabel: string; postalCode?: string | null; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
   | { kind: "needs_fix"; errors: string[]; candidates?: Array<{ id: string; label: string; postalCode: string | null }> }
 
 export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: RowCheck, seen: Pick<BulkRow, "raw_json" | "area_id">, now: number): void {
@@ -214,10 +216,11 @@ export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: R
   if (!sql.exec("SELECT 1 FROM bulk_import_rows WHERE batch_id = ? AND row_no = ? AND state = 'pending' AND raw_json = ? AND area_id IS ?", batchId, rowNo, seen.raw_json, seen.area_id).toArray().length) return
   if (c.kind === "ready") {
     sql.exec(
-      `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,
+      `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, postal_code = COALESCE(postal_code, ?), service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,
          counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?, quote_json = ?, quoted_at = ? WHERE batch_id = ? AND row_no = ? AND state = 'pending'`,
       c.areaId,
       c.areaLabel,
+      c.postalCode ?? null,
       c.serviceCode,
       c.P,
       c.F,

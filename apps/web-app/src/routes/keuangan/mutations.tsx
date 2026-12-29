@@ -63,10 +63,10 @@ export function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: Li
           footer={<PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={onPage} itemLabel="mutasi" loading={stale} />}
           columns={[
             { key: "waktu", header: "Waktu", cell: (m) => <span className="tabular-nums">{when(m.provider_created_at)}</span> },
-            { key: "jenis", header: "Jenis", cell: (m) => <span className="font-medium">{m.type_label}</span> },
-            { key: "ref", header: "Referensi", wrap: true, cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{invs(m) ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">{invs(m)}</span> : null}<span className="block text-xs">{toggle(m)}</span></span> },
-            { key: "status", header: "Status", cell: (m) => <><StatusBadge tone={m.status === "statusFailed" ? "danger" : !m.settled ? "muted" : unmatched(m) ? "warn" : "safe"}>{m.settled && unmatched(m) ? "Belum cocok semua" : m.status_label}</StatusBadge>{noEffect(m) ? <span className="mt-1 block text-xs text-muted-foreground">tidak mengubah saldo</span> : null}</> },
-            { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <><Amount v={m.amount_idr} settled={m.settled} /><span className="block text-xs text-muted-foreground lg:hidden">Saldo {m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)}</span></> },
+            { key: "jenis", header: "Jenis", className: "whitespace-normal", cell: (m) => <span className="font-medium">{m.type_label}</span> },
+            { key: "ref", header: "Referensi", wrap: true, cell: (m) => <span className="tabular-nums"><span className="wrap-anywhere">{m.inv_number ?? m.invoice_id}</span>{invs(m) ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">{invs(m)}</span> : null}<span className="block text-xs">{toggle(m)}</span></span> },
+            { key: "status", header: "Status", className: "whitespace-normal", cell: (m) => <><StatusBadge tone={m.status === "statusFailed" ? "danger" : !m.settled ? "muted" : unmatched(m) ? "warn" : "safe"} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{m.settled && unmatched(m) ? "Belum cocok semua" : m.status_label}</StatusBadge>{noEffect(m) ? <span className="mt-1 block text-xs text-muted-foreground">tidak mengubah saldo</span> : null}</> },
+            { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <><Amount v={m.amount_idr} settled={m.settled} /><span className="block text-xs text-muted-foreground @[56rem]:hidden">Saldo {m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)}</span></> },
             { key: "saldo", header: "Saldo", align: "right", wide: true, cell: (m) => (m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)) },
           ]}
           mobile={(m) => (
@@ -103,11 +103,11 @@ export function MutationLines({ name, settled, data: d, stale, error, onRetry, o
           { key: "inv", header: "INV", cell: (x) => inv(x) },
           { key: "resi", header: "Resi", cell: (x) => <span className="tabular-nums">{x.awb_number ?? "—"}</span> },
           { key: "cod", header: "Nilai COD", align: "right", cell: (x) => money(x.cod_amount_idr) },
-          { key: "potongan", header: "Potongan Mengantar", align: "right", cell: (x) => money(x.estimated_special_price_idr) },
+          { key: "potongan", header: <span className="whitespace-normal">Potongan Mengantar</span>, align: "right", cell: (x) => money(x.estimated_special_price_idr) },
           { key: "jumlah", header: "Jumlah", align: "right", cell: (x) => <Amount v={x.amount_idr} settled={settled} /> },
         ]}
         mobile={(x) => (
-          <div className="flex flex-col gap-1 text-base">
+          <div className="flex flex-col gap-1 text-base md:text-sm">
             <span className="flex items-center justify-between gap-2">{inv(x, true)}<span className="tabular-nums"><Amount v={x.amount_idr} settled={settled} /></span></span>
             <span className="text-muted-foreground tabular-nums">Resi {x.awb_number ?? "—"}</span>
             <span className="text-muted-foreground tabular-nums">Nilai COD {money(x.cod_amount_idr)} · Potongan Mengantar {money(x.estimated_special_price_idr)}</span>

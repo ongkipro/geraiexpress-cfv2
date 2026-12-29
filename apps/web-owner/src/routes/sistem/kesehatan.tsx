@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { CircleCheckIcon, GaugeIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleCheckIcon, GaugeIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { formatDate, HashTarget, ONBOARDING_LABEL, RecheckButton } from "../../components/page"
 import type { AlertGroup } from "../../lib/alerts"
 import type { ApiHealth } from "../../lib/api-health"
-import { OWNER_OPS_KEY } from "../../lib/ops-status"
+import { healthLook, OWNER_OPS_KEY } from "../../lib/ops-status"
 import { useApi } from "../../lib/use-api"
 import { ApiMengantar } from "./api-mengantar"
 import { EmailWeek, type EmailGroup } from "./email"
@@ -29,11 +29,12 @@ const SIG: Record<Signal["state"], { tone: "safe" | "warn" | "danger" | "muted";
   unknown: { tone: "muted", label: "Belum ada data", rank: 2, cardClass: "border-slate-200 bg-white" },
   healthy: { tone: "safe", label: "Sehat", rank: 3, cardClass: "border-slate-200 bg-white" },
 }
-/** The banner: work for today is amber here, though the topbar icon counts faults only (`overall.tone`). */
+/** The banner, by `healthLook`. */
 const VERDICT = {
-  problem: { box: "border-danger/40 bg-danger-bg/50", icon: "bg-danger-bg text-danger" },
-  attention: { box: "border-warn/40 bg-warn-bg/50", icon: "bg-warn-bg text-warn" },
-  healthy: { box: "border-safe/40 bg-safe-bg/50", icon: "bg-safe-bg text-safe" },
+  problem: { box: "border-danger/40 bg-danger-bg/50", tile: "bg-danger-bg text-danger", icon: TriangleAlertIcon },
+  attention: { box: "border-warn/40 bg-warn-bg/50", tile: "bg-warn-bg text-warn", icon: TriangleAlertIcon },
+  unknown: { box: "border-slate-200 bg-white", tile: "bg-brand-tint text-primary", icon: ShieldCheckIcon },
+  healthy: { box: "border-safe/40 bg-safe-bg/50", tile: "bg-safe-bg text-safe", icon: CircleCheckIcon },
 }
 
 const SIGNAL_LINK: Record<string, { to: string; search?: Record<string, string>; hash?: string; label: string }> = {
@@ -68,7 +69,7 @@ export function Health() {
   if ((error || !data) && !d) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
   const h = d!
   const ready = !alerts.loading && !calls.loading && !mails.loading
-  const verdict = VERDICT[h.overall.tone === "problem" ? "problem" : h.signals.some((s) => s.state === "attention") ? "attention" : "healthy"]
+  const verdict = VERDICT[healthLook(h.overall.tone, h.signals.map((s) => s.state))]
   const sortedSignals = [...h.signals].sort((a, b) => SIG[a.state].rank - SIG[b.state].rank)
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -77,9 +78,7 @@ export function Health() {
         className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 md:p-5 ${verdict.box}`}
       >
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${verdict.icon}`}>
-            {verdict !== VERDICT.healthy ? <TriangleAlertIcon className="size-5" /> : <CircleCheckIcon className="size-5" />}
-          </span>
+          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${verdict.tile}`}><verdict.icon className="size-5" /></span>
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id="sys-verdict" className="text-base font-semibold text-slate-950">{h.overall.title}</h2>
             <p className="text-xs text-muted-foreground">Diperiksa {formatDate(h.overall.checkedAt)}</p>

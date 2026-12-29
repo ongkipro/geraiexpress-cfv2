@@ -193,7 +193,7 @@ async function openDetail(page: Page, role: "gerai_admin" | "cashier", over: { s
   const data = { shipment, quote, sender: null, recipient: null, receipts: over.receipts ?? [], return_intake: over.return_intake ?? null, events: [], serverNow: Date.now() }
   await page.route(`**/api/app/shipments/${DETAIL}`, (r) => r.fulfill({ json: { ok: true, data } }))
   await page.goto(`${APP}/kiriman/${DETAIL}`)
-  await expect(page.locator("main").getByText("RESI-CONTOH").first()).toBeVisible()
+  await expect(page.locator("main").getByText(String(shipment.awb_number ?? `INV ${DETAIL.toUpperCase()}`)).first()).toBeVisible()
 }
 const paidIn = (shift_id: string | null) => [{ id: "r1", event: "mark_paid", amount_idr: 15500, method: "cash", created_at: Date.UTC(2026, 11, 20, 4), shift_id, voids_receipt_id: null }]
 async function detailShot(page: Page, name: string) {
@@ -267,6 +267,86 @@ test("Detail Kiriman: dibatalkan ekspedisi, langkah berikutnya jelas dan label t
   await expect(page.getByText(/^Diterima .* WIB · Kondisi Baik$/)).toBeVisible()
   await expect(page.getByText(/^Ekspedisi membatalkan kiriman ini/)).toHaveCount(0)
   await onlyVoid()
+
+  // Cancelled while it still waited for its resi: nothing to pay, here or at Mengantar, only our own cancel is left.
+  await openDetail(page, "gerai_admin", { shipment: { status: "provider_unpaid_hold", provider_status: "cancelled", dispatch_state: "provider_unpaid_hold", awb_number: null, counter_payment_status: "unpaid" } })
+  await expect(page.getByText("Kurir membatalkan kiriman ini. Tekan Batalkan Kiriman untuk menyelesaikannya di Mengantar, lalu buat kiriman baru.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Tandai Lunas|Terbitkan Resi|Periksa Lagi|Cek Saldo/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Batalkan kiriman…" }).click()
+  await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toBeVisible()
+})
+
+// The server refuses to cancel a parcel that left the desk: the page offers only what still works.
+test("Detail Kiriman: paket yang sudah berjalan tidak menawarkan Batalkan kiriman", async ({ page }) => {
+  const links = page.getByRole("button", { name: /^Batalkan/ })
+  const delivered = { status: "delivered", provider_status: "delivered", custody_stage: "handed_to_courier" }
+  await openDetail(page, "gerai_admin", { shipment: { ...delivered, counter_payment_status: "unpaid" } })
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toBeVisible()
+  await expect(links).toHaveCount(0)
+  await openDetail(page, "gerai_admin", { shipment: { status: "in_transit", provider_status: "in_transit", counter_payment_status: "unpaid" } })
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toBeVisible()
+  await expect(links).toHaveCount(0)
+  await openDetail(page, "gerai_admin", { shipment: delivered, receipts: paidIn(null) })
+  await expect(links).toHaveText(["Batalkan pembayaran…"])
+  await links.click()
+  await expect(page.getByRole("button", { name: "Batalkan Pembayaran", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toHaveCount(0)
+})
+
+test("Detail Kiriman: Buka Kendala & Klaim membuka daftar yang memuat INV ini", async ({ page }) => {
+  const link = page.getByRole("link", { name: "Buka Kendala & Klaim" })
+  for (const [shipment, bucket] of [
+    [{ status: "undelivery_hold", provider_status: "undelivery_hold" }, "gagal_antar"],
+    [{ status: "lost", provider_status: "lost" }, "bisa_klaim"],
+    [{ status: "rts_at_gerai", custody_stage: "rts_at_gerai", provider_status: "delivered", provider_status_conflict_at: 5 }, "bertentangan"],
+  ] as const) {
+    await openDetail(page, "gerai_admin", { shipment })
+    await expect(link).toHaveAttribute("href", `/kiriman?tab=kendala&bucket=${bucket}`)
+  }
+  // The owner settled the conflict: nothing is left to open.
+  await openDetail(page, "gerai_admin", { shipment: { status: "rts_at_gerai", custody_stage: "rts_at_gerai", provider_status: "delivered", provider_status_conflict_at: 5, conflict_resolved_at: 9 } })
+  await expect(page.getByRole("link", { name: "Buka Meja Retur" })).toBeVisible()
+  await expect(link).toHaveCount(0)
+})
+
+test("Detail Kiriman: COD yang hilang atau retur tidak menawarkan pencairan", async ({ page }, info) => {
+  const cod = { status: "lost", provider_status: "lost", custody_stage: "handed_to_courier", cod_fee_mode: "buyer_bears_fee", counter_payment_status: "not_required", counter_due_idr: 0, cod_collection_total_idr: 517_500, sender_cod_payable_idr: 500_000, sender_cod_paid_idr: 50_000, cod_credit_settled: false }
+  await openDetail(page, "gerai_admin", { shipment: cod })
+  await expect(page.getByText("COD tidak cair, tidak ada hak pengirim. Sudah dibayar Rp 50.000, tagih kembali ke pengirim.")).toBeVisible()
+  await expect(page.getByText(/hak COD/i)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Bayar Lebih Dulu|Cairkan ke Pengirim/ })).toHaveCount(0)
+  await detailShot(page, `detail-cod-hilang-${info.project.name}`)
+  // The COD came in before the parcel came back: Keuangan still lists it, so the balance stays, without a form.
+  await openDetail(page, "gerai_admin", { shipment: { ...cod, status: "provider_returned", provider_status: "provider_returned", cod_credit_settled: true } })
+  await expect(page.getByText("Hak COD pengirim Rp 500.000 · sudah dibayar Rp 50.000 · sisa Rp 450.000")).toBeVisible()
+  await expect(page.getByText("Retur atau hilang, periksa dulu", { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Nominal pencairan")).toHaveCount(0)
+})
+
+test("Detail Kiriman: Tandai Lunas terkunci selama disimpan dan tertutup bila ekspedisi membatalkan INV", async ({ page }) => {
+  await openDetail(page, "gerai_admin", { shipment: { counter_payment_status: "unpaid" } })
+  let answer = () => {}
+  const held = new Promise<void>((r) => (answer = r))
+  await page.route(`**/api/app/shipments/${DETAIL}/payment`, async (r) => {
+    await held
+    return r.fulfill({ status: 409, json: { ok: false, error: { code: "COURIER_CANCELLED", message: "Ekspedisi membatalkan kiriman ini.", field_errors: {} } } })
+  })
+  await page.getByRole("button", { name: "Tandai Lunas", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: /^Tandai Lunas INV/ })
+  await dialog.getByRole("button", { name: "Tunai" }).click()
+  const cash = dialog.getByLabel("Uang diterima")
+  // A scanned resi stays a readable amount.
+  await cash.fill("12345678901234567890")
+  await expect(cash).toHaveValue("123.456.789")
+  await dialog.getByRole("button", { name: "Uang pas" }).click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  for (const name of ["QRIS", "Tunai", "Transfer", "Uang pas"]) await expect(dialog.getByRole("button", { name, exact: true })).toBeDisabled()
+  await expect(cash).toBeDisabled()
+  // The page reads the INV again after the refusal: the courier cancelled it meanwhile, so nothing is left to pay.
+  await page.route(`**/api/app/shipments/${DETAIL}`, async (r) => r.fulfill({ json: { ok: true, data: { shipment: { slug: DETAIL, status: "cancelled", provider_status: "cancelled", dispatch_state: "issued", custody_stage: "none", counter_payment_status: "unpaid", counter_due_idr: 15500, awb_number: "RESI-CONTOH", courier_code: "JT", cod_fee_mode: "none", publish_shipping_idr: 12500, packing_addon_idr: 3000, cod_collection_total_idr: 0, sender_cod_payable_idr: 0, dispatch_error: null, content_declaration_text: "Pakaian", prohibited_ack_at: 1, mask_preset: "standar_gerai", mask_snapshot_json: null, print_count: 0 }, quote: null, sender: null, recipient: null, receipts: [], events: [], serverNow: Date.now() } } }))
+  answer()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toHaveCount(0)
 })
 
 // PRD-02: a pre-booking made on the mini-site is visible to the gerai before its QR is scanned.

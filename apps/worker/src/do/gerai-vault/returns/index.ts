@@ -2,8 +2,8 @@
 // the true sender is revealed with an audit row; a 4-digit `Kode Ambil` is shown once to the counter for the WhatsApp
 // message and stored only as a salted SHA-256; the condition can be corrected until handback; handback by code (5 wrong → 15 min lock) or owner ID override with a
 // reason records custody `rts_returned_to_sender`. Contradicting provider data surfaces as `Status Bertentangan`.
-import { isReturnFinished } from "@gx/domain/claims"
 import { normalizeSlug } from "@gx/domain/slug"
+import { returnStandsFinished } from "../exceptions"
 import { SENDER_COLUMNS } from "../listing"
 import { recordCustody } from "../status"
 import { ticketsOf, type TicketRef } from "../tickets"
@@ -176,13 +176,8 @@ export async function handback(
 }
 
 /** Mengantar reports the return as finished: its own status, or the last category that courier uses (`isReturnFinished`). */
-function returnFinished(sql: SqlStorage, s: { slug: string; status: string; courier_code: string }): boolean {
-  if (s.status !== "rts_in_transit") return s.status === "provider_returned"
-  return sql
-    .exec<{ mapped: string | null; category: string | null; text: string | null }>("SELECT mapped_status AS mapped, raw_category AS category, status_text AS text FROM shipment_events WHERE slug = ? AND source != 'local'", s.slug)
-    .toArray()
-    .some((e) => isReturnFinished(s.courier_code, e))
-}
+export const returnFinished = (sql: SqlStorage, s: { slug: string; status: string; courier_code: string }): boolean =>
+  s.status === "provider_returned" || (s.status === "rts_in_transit" && returnStandsFinished(sql, s.slug, s.courier_code))
 
 /**
  * `Diterima di Alamat Retur Lain` (owner): a return Mengantar reports as finished that never came to the gerai leaves

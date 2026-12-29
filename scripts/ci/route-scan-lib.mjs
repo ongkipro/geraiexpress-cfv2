@@ -64,6 +64,8 @@ export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   "connectionView",
   // TASK-740: read-only check whether Mengantar still accepts the stored key (one area search, nothing written).
   "probeKey",
+  // read-only: order numbers of running parcels, asked when the gerai owner replaces the API key (nothing written, no upstream call).
+  "openOrders",
   "migrate",
   "schemaState",
   "recordOnboarding",

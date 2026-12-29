@@ -35,7 +35,7 @@ async function inv(t: T, o: { cod?: boolean; paid?: boolean } = {}): Promise<Ref
   if (o.paid !== false) await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `r-${slug}`)
   await post(`/shipments/${slug}/dispatch`, t.cookie, {})
   return run(t, (s) => {
-    s.exec("UPDATE shipments SET created_at = 1 WHERE slug = ?", slug) // an INV is never younger than its own money
+    s.exec("UPDATE dispatch_journal SET created_at = 1 WHERE slug = ?", slug) // an order is never younger than its own money
     if (!o.cod) s.exec("UPDATE shipments SET counter_due_idr = 15500 WHERE slug = ?", slug)
     return s.exec<Ref>("SELECT slug, awb_number AS awb, mengantar_order_code AS \"order\" FROM shipments WHERE slug = ?", slug).one()
   })

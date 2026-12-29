@@ -1,6 +1,6 @@
 import { resolvePreset } from "@gx/domain/period"
 import { describe, expect, it } from "vitest"
-import { counterWork, dashboardState, ownerWork, shownPeriod, type OwnerData, type Resp } from "./types"
+import { counterWork, dashboardState, ownerWork, shownPeriod, shownTime, type OwnerData, type Resp } from "./types"
 
 const actions: OwnerData["actions"] = { unpaid: 1, unpaidHold: 1, stuck: 2, stuck2to4: 1, stuck5plus: 1, failed: 1, deliveryFailed: 1, claimable: 1, variance: 1, readyForPickup: 1, ticketsReplied: 1, claimsOpen: 1 }
 const labels = (groups: ReturnType<typeof ownerWork>, title: string) => groups.find((g) => g.title === title)?.items.map((x) => x.label)
@@ -21,6 +21,14 @@ describe("Beranda refresh", () => {
     expect(dashboardState("periode=7d", "periode=30d", failed)).toEqual({ fresh: false, error: "Gagal.", refreshFailed: false, loading: false })
     expect(dashboardState("periode=30d", "periode=7d", failed)).toEqual({ fresh: false, error: null, refreshFailed: false, loading: true })
     expect(dashboardState("periode=7d", "periode=7d", null)).toEqual({ fresh: true, error: null, refreshFailed: false, loading: false })
+  })
+  it("names the time of the data on screen, and none above the error of another period", () => {
+    const at = Date.parse("2026-12-28T13:00:00Z")
+    const failed = { qs: "periode=7d", msg: "Gagal." }
+    expect(shownTime(dashboardState("periode=7d", "periode=30d", failed), at)).toBeNull()
+    expect(shownTime(dashboardState("periode=7d", "periode=7d", failed), at)).toBe(at)
+    // The figures of the previous period stay on screen while the new ones load.
+    expect(shownTime(dashboardState("periode=30d", "periode=7d", null), at)).toBe(at)
   })
   it("open past midnight WIB: the dates are those of the figures, not of the clock on this device", () => {
     const before = resolvePreset("today", Date.parse("2026-12-28T13:00:00Z")) // 28 Dec 20.00 WIB

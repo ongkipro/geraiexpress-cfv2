@@ -147,7 +147,7 @@ export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }
           ) : null}
           {prepareError ? <FieldError>{prepareError}</FieldError> : null}
           <div className="flex flex-wrap items-center gap-2">
-            {canSend ? <Button type="button" disabled={preparing} onClick={() => void prepare()}><SendHorizontalIcon aria-hidden /> {preparing ? "Menyiapkan bukti…" : "Siapkan Klaim ke Mengantar"}</Button> : null}
+            {canSend ? <Button type="button" className="h-auto min-h-11 max-w-full py-2 whitespace-normal md:min-h-9" disabled={preparing} onClick={() => void prepare()}><SendHorizontalIcon aria-hidden /> {preparing ? "Menyiapkan bukti…" : "Siapkan Klaim ke Mengantar"}</Button> : null}
             <Button type="button" variant="outline" onClick={copy}>{copied === "ya" ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Paket Klaim</>}</Button>
             <span role="status" className="text-sm text-muted-foreground">{copied === "gagal" ? "Tidak bisa menyalin otomatis. Blok teks di atas lalu salin." : !owner ? "Klaim dikirim pemilik gerai." : p.evidence.length ? "Tempel di Pesan pada Buat Tiket (khusus pemilik gerai) dan lampirkan fotonya. Tautan lampiran berlaku 10 menit." : "Tempel di Pesan pada Buat Tiket (khusus pemilik gerai)."}</span>
           </div>

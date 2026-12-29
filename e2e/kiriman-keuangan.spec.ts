@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test"
 
 // ORDER-13 (a parcel the courier cancelled), ORDER-01 (`Lihat Bukti Terima`), ORDER-06 (failed pickup), ORDER-09
@@ -278,4 +278,52 @@ test("Mutasi: jenis, rincian per kiriman, dan mutasi yang tidak mengubah saldo",
   await noSideScroll(page)
   await main.getByRole("button", { name: "Halaman 2" }).filter({ visible: true }).click()
   await expect(see(/JX00000020$/)).toBeVisible()
+})
+
+// The width of the card decides between table and list, not the screen: beside the sidebar a 1024 px screen leaves 44rem,
+// and 31.5rem at Ukuran Teks 125%. Every fact shows once and inside the card, with the longest labels too.
+test("Kiriman dan Mutasi: status dan jumlah di dalam kartu pada setiap lebar, tanpa fakta ganda", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "sets its own widths")
+  await stubWorkspace(page, "gerai_admin")
+  const at = Date.UTC(2026, 11, 20, 3)
+  const shipment = { slug: "aaaaaa2", created_at: at, courier_code: "JT", service_code: "JT", awb_number: "JX0000000001", print_count: 1, sender: "Ibu Siti Rahmawati", sender_brand: null, recipient: "Rina Kartika Wulandari", recipient_area: "Tebet Barat, Tebet", cod_fee_mode: "sender_bears_fee", counter_due_idr: 15_500, cod_collection_total_idr: 155_000, counter_payment_status: "unpaid", counter_payment_method: null, status: "ready_for_pickup", dispatch_state: "issued", courier_refused: 0, is_issued: 1, estimated_margin_idr: 5_500 }
+  const mutation = { invoice_id: "KLAIM", inv_number: "MGT-KLAIM", type: "typeRefund", type_label: "Klaim retur disetujui", status: "statusCleared", status_label: "Selesai", settled: true, amount_idr: 2_500_000, balance_amount_idr: 10_528_100, provider_created_at: at, link_state: "partial", slugs: ["aaaaaa2", "aaaaaa3", "aaaaaa4"], slug_count: 41, order_count: 42 }
+  const summary = { balance: 200_000, safeBalance: 200_000, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 5_500, cash_profit_idr: null, lastSync: { at, status: "ok", error: null } }
+  const one = { total: 1, page: 1, pageSize: 20, totalPages: 1 }
+  await page.route("**/api/app/shipments?*", (r) => r.fulfill({ json: { ok: true, data: { ...one, items: [shipment], counts: { semua: 1 }, nextCursor: null } } }))
+  await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], cashProfitPending: 0, reserve: [], codPaidOutToday: null } } }))
+  await page.route("**/api/app/finance/rows?*", (r) => r.fulfill({ json: { ok: true, data: { ...one, items: [mutation], orderLines: 42 } } }))
+
+  // Stored from a loaded page, and read at the next load: several init scripts would have no defined order.
+  await page.goto(`${APP}/kiriman`)
+  for (const [width, text, tables] of [[390, "normal", 0], [1024, "normal", 1], [1024, "sangat-besar", 0], [1280, "normal", 1]] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate((v) => localStorage.setItem("gx-text-size", v), text)
+    for (const [path, name, facts] of [
+      ["/kiriman", "Daftar kiriman", ["Rina Kartika Wulandari", "Rp 15.500", "Belum dibayar", "Siap dijemput"]],
+      ["/keuangan?tab=mutasi", "Mutasi Mengantar", ["Klaim retur disetujui", "Belum cocok semua", "+Rp 2.500.000", "Rp 10.528.100"]],
+    ] as const) {
+      await page.goto(`${APP}${path}`)
+      const card = page.getByRole("region", { name })
+      await expect(card).toBeVisible()
+      await expect(card.getByRole("table"), `${name} ${width}px ${text}`).toHaveCount(tables)
+      const frame = (await card.boundingBox())!
+      for (const fact of facts) {
+        const shown = card.getByText(fact).filter({ visible: true })
+        await expect(shown, `${fact} ${width}px ${text}`).toHaveCount(1)
+        const box = (await shown.boundingBox())!
+        expect(box.x + box.width, `${fact} ${width}px ${text}`).toBeLessThanOrEqual(frame.x + frame.width)
+      }
+      await noSideScroll(page)
+      await shot(page, info, `${name}-${width}-${text}`)
+      if (path !== "/kiriman") continue
+      // `Arti status` is there once: beside the time over a list, in the Status header of a table.
+      const meaning = card.getByRole("button", { name: "Arti status" })
+      await expect(meaning).toHaveCount(1)
+      if (tables) continue
+      const [link, time] = [(await meaning.boundingBox())!, (await card.getByText(/^Diperbarui \d{2}\.\d{2} WIB$/).boundingBox())!]
+      expect(Math.abs(link.y + link.height / 2 - (time.y + time.height / 2))).toBeLessThanOrEqual(3)
+      if (width === 390) expect(link.height).toBeGreaterThanOrEqual(44)
+    }
+  }
 })

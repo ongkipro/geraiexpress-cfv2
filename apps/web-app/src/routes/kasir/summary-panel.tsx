@@ -7,9 +7,10 @@ import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { CheckboxField, KeyValueList, KeyValueRow, Panel } from "../../components/admin/page"
 import { CourierLogo } from "../../components/admin/courier-logo"
+import { FormAlert } from "../../components/auth/auth-card"
 import { BalanceAdvice, type BalanceInfo } from "../../components/balance-advice"
 import type { Contact } from "../kiriman/detail"
-import { StepTitle, rp, type QuoteCard, type QuoteRequest } from "./quote-panel"
+import { StepTitle, money, rp, type QuoteCard, type QuoteRequest } from "./quote-panel"
 import { SummaryCheck } from "./issued-panel"
 import { contentReady, type Method, type Recipient } from "./types"
 
@@ -47,7 +48,7 @@ export function SummaryPanel({
 }: {
   card: QuoteCard | null
   sel: { req: QuoteRequest; card: QuoteCard } | null
-  frozen: { slug: string; sig: string; card: QuoteCard; paid: boolean } | null
+  frozen: { slug: string; sig: string; card: QuoteCard; paid: boolean; sent: boolean } | null
   sender: Contact | null
   recipient: Recipient | null
   areaLabel: string | null | undefined
@@ -78,7 +79,7 @@ export function SummaryPanel({
 }) {
   return (
     <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
-      <Panel className="flex flex-col gap-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
+      <Panel className="flex flex-col gap-4 transition-colors focus-within:border-primary/50 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
         <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" done={!!card && ack} action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
 
         {/* Compact live checklist so operator immediately sees what is filled */}
@@ -127,10 +128,10 @@ export function SummaryPanel({
                   {sel.req.mode !== "dfod" ? <KeyValueRow label="Estimasi cair ke pengirim" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.senderCodPayableIdr)}</KeyValueRow> : null}
                 </>
               ) : null}
-              {/* DEC-280: the amount to collect is the one brand-blue figure on the counter. */}
-              <div className="mt-1.5 flex items-baseline justify-between gap-3 rounded-lg bg-brand-tint px-3 py-2.5">
-                <dt className="text-sm font-semibold text-primary">Bayar di loket</dt>
-                <dd className="text-2xl font-bold text-primary">{rp(due)}</dd>
+              {/* DEC-365: the amount to collect is the one marked figure of the counter; on phones the bar below carries the mark. */}
+              <div className="mt-1.5 flex items-baseline justify-between gap-3 rounded-lg bg-slate-100 px-3 py-2.5 text-slate-950">
+                <dt className="text-sm font-semibold">Bayar di loket</dt>
+                <dd className={`text-2xl font-bold ${due > 0 && !alreadyPaid ? "lg:gx-stabilo" : ""}`}>{rp(due)}</dd>
               </div>
             </KeyValueList>
 
@@ -147,7 +148,7 @@ export function SummaryPanel({
 
             <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-3.5 border-t border-slate-100 p-0 pt-3.5">
               {alreadyPaid ? (
-                <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</p>
+                <FormAlert tone="safe" filled>Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</FormAlert>
               ) : due > 0 ? (
                 <div className="flex flex-col gap-2.5">
                   <span className="text-xs font-medium text-slate-700">Cara bayar</span>
@@ -160,10 +161,10 @@ export function SummaryPanel({
                   {method === "tunai" ? (
                     <Field data-invalid={errors.cashReceivedIdr ? true : undefined}>
                       <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
-                      <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="tabular-nums" />
+                      <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(money(e.target.value))} className="tabular-nums" />
                       <div className="flex flex-wrap gap-1.5">
                         {[due, Math.ceil(due / 10000) * 10000, Math.ceil(due / 50000) * 50000, 100000].filter((v, i, a) => v >= due && a.indexOf(v) === i).slice(0, 3).map((v) => (
-                          <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:text-xs">
+                          <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-700 tabular-nums transition-colors hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong md:h-9 md:text-xs">
                             {v === due ? "Uang pas" : rp(v)}
                           </button>
                         ))}
@@ -181,8 +182,8 @@ export function SummaryPanel({
                 {sel.req.dangerousGoods ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
               </CheckboxField>
               {errors.prohibitedAck ? <p role="alert" className="text-xs text-danger">{errors.prohibitedAck}</p> : null}
-              {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
-              {locked ? <p role="alert" className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</p> : null}
+              {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : frozen.sent ? " · diproses" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
+              {locked ? <FormAlert tone="warn" filled>Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</FormAlert> : null}
               {bar ? null : message}
               <Button className="hidden w-full lg:inline-flex" size="lg" onClick={submit} disabled={disabled}>
                 <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}

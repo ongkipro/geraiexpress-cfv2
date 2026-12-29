@@ -28,7 +28,7 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 ```
 
 ### Key Sub-Tabs Inside `Kiriman`:
-- **Tab `Pickup & Manifest`:** groups the 18 ready parcels by courier (`J&T: 11`, `SiCepat: 5`, `JNE: 2` + `🚐 Mobil` hint, the next booked slot, missed and drop-off parcels apart), opens barcode scan-into-sack mode (loud red alert on wrong courier), captures courier finger signature or `Foto Surat Jalan` of the signed print, or records `Diantar Sendiri ke Agen`.
+- **Tab `Pickup & Manifest`:** groups the 18 ready parcels by courier (`J&T: 11`, `SiCepat: 5`, `JNE: 2` + `🚐 Mobil` hint, the next booked slot, missed and drop-off parcels apart), opens barcode scan-into-sack mode (loud red alert on wrong courier), captures courier finger signature or `Foto Surat Jalan` of the signed print, or records `Diantar Sendiri ke Agen` (not for Anteraja).
 - **Tab `Kendala & Klaim`:** filters `Tidak Bergerak (48 jam–4 hari | 5–14 hari | 15–30 hari | >30 hari)`, `Gagal Antar`, `Selisih Berat / Cordest` (the Mengantar `penyesuaian` amount per INV; the appeal deadline chip and `Ajukan Banding`, which unfolds the Live Chat text in the row, spec 04 §3.3; no counter scale photo is captured), `Bisa Klaim` with live filing countdowns, and `Status Bertentangan` (owner: Mengantar status contradicts verified outlet custody, spec 01 §3 / spec 04 §3).
 - **Tab `Meja Retur`:** scans arriving RTS AWBs, reveals `true_sender_json`, logs box condition + R2 photo, sends 1-click WhatsApp **4-digit `Kode Ambil`**, and verifies handover back to the true sender.
 
@@ -91,6 +91,10 @@ keeps its own record.
 └──────────────────┴────────────────────────┴──────────────────────┴────────────────┴────────────────┘
 ```
 
+`Selisih`: each open row has a tick beside its own `Tandai Selesai`; `Pilih semua` ticks the rows of the page. While
+something is ticked, one bar above the list holds `n dipilih`, the reason, `Selesaikan n Selisih` and `Batal`. Nothing is
+ticked beforehand and no reason is suggested. Afterwards the bar gives way to `n Selisih diselesaikan.`
+
 ---
 
 ## 4. `Pengaturan` Tabs (`/pengaturan`) & Super Admin Key Screens (`owner.geraiexpress.com`)
@@ -134,7 +138,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │   TK-0001102  Klaim Retur · Disetujui   │               Paket tertahan di gudang transit, …      │
 │   INV P9W4LKC · SPX           12 Des    │ ────────────────────────────────────────────────────── │
 │ …                                       │ [Tulis balasan…                                ]       │
-│ [‹] Halaman 1 dari 3 [›]                │ [📎 Lampiran 0/9] [Template]         [Kirim Balasan]   │
+│ 1–20 dari 48 tiket      [‹] [1] 2 3 [›] │ [📎 Lampiran 0/9] [Template]         [Kirim Balasan]   │
 └─────────────────────────────────────────┴────────────────────────────────────────────────────────┘
 ```
 
@@ -186,8 +190,8 @@ List full width; selecting a ticket opens the conversation as a right `Sheet` (o
 └────────────────────────────┘
 ```
 
-Tabs scroll horizontally with the active one kept in view (also in the desktop pane); every target ≥ 44 px; the
-conversation is a route (`/tiket/:ticketId`), so Back works.
+Tabs scroll horizontally with the active one kept in view (in the desktop pane they wrap, §5.1); every target ≥ 44 px;
+the conversation is a route (`/tiket/:ticketId`), so Back works.
 
 ### 5.4 `Buat Tiket` sheet (desktop right sheet 480 px, phone full-height sheet)
 

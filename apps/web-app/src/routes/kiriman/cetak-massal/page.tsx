@@ -19,6 +19,7 @@ import { SkippedLabels } from "../massal/batch-actions"
 import { QuickPeek } from "../quick-peek"
 import { CheckboxField, SectionCard, StickyActionBar, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
+import { FormAlert } from "../../../components/auth/auth-card"
 
 // `Cetak Resi Massal` (visual 07, DEC-225/229): filter by print status, courier and period, select up to 50 with a live
 // counter, one merged exact-size PDF; reprints require a reason. `?pilih=<slug>,…` (the Kiriman bulk bar, DEC-276) opens
@@ -36,8 +37,8 @@ export function CetakMassalPage() {
   const search = useSearch({ strict: false }) as Record<string, unknown> & { periode?: string; dari?: string; sampai?: string }
   const navigate = useNavigate()
   const [mountedAt] = useState(() => Date.now())
-  // Read once: the preselection applies to the first list only; later loads (after printing) clear as before.
-  const [wanted] = useState(() => (search.pilih === undefined || search.pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
+  // The preselection applies to the next list only; later loads (after printing) clear as before.
+  const [wanted, setWanted] = useState(() => (search.pilih === undefined || search.pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
   const pre = useRef(wanted.length > 0)
   const [status, setStatus] = useState<Status>(search.status === "belum" || search.status === "sudah" || search.status === "semua" ? search.status : wanted.length ? "semua" : "belum")
   const [courier, setCourier] = useState(typeof search.kurir === "string" ? search.kurir : "")
@@ -129,6 +130,13 @@ export function CetakMassalPage() {
       load()
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal mencetak." })
+      if (e instanceof PrintError && e.code === "REPRINT_REASON_REQUIRED") {
+        // Counted without this page knowing (the answer of an earlier press got lost): the same ticks again, now with
+        // their print count, so the reason can be typed.
+        pre.current = true
+        setWanted([...sel])
+        refilter(() => setStatus("semua"))
+      }
     } finally {
       setPending(false)
     }
@@ -241,7 +249,7 @@ export function CetakMassalPage() {
           <FieldDescription>Minimal 3 karakter untuk mengaktifkan cetak ulang.</FieldDescription>
         </Field>
       ) : null}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`mt-4 border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : "border-danger text-danger"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone} className="mt-4">{msg.text}</FormAlert> : null}
       <SkippedLabels items={skipped} />
       <StickyActionBar mode="responsive" className="justify-between gap-3 px-4 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <span className="text-base md:text-sm tabular-nums">{sel.size} / {MAX} dipilih</span>

@@ -523,19 +523,23 @@ describe("cancellation", () => {
     expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "failed", status: "draft", awb_number: null })
   })
 
-  it("an order already deleted at Mengantar is cancelled by the empty read-back; a refused DELETE with an empty one stays unknown", async () => {
+  it("an order already deleted at Mengantar is cancelled by the read-back, listed as deleted or not at all; after a refused DELETE it stays unknown", async () => {
     const t = await checkoutGerai("batalkosong")
     const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
     const a = await readyInv(t)
     await post(`/shipments/${a}/dispatch`, t.cookie, {})
-    orderOf(a).isDeleted = true // deleted in Mengantar's own dashboard
-    expect(((await (await post(`/shipments/${a}/cancel`, t.cookie, { reason: "batal" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    orderOf(a).isDeleted = true // deleted in Mengantar's own dashboard: the read by its number still lists it
+    expect(await (await post(`/shipments/${a}/cancel`, t.cookie, { reason: "batal" })).json()).toMatchObject({ data: { state: "cancelled" } })
+    const gone = await readyInv(t)
+    await post(`/shipments/${gone}/dispatch`, t.cookie, {})
+    mockCreated.delete(orderOf(gone).ORDER_ID) // not listed at all, as the docs say
+    expect(await (await post(`/shipments/${gone}/cancel`, t.cookie, { reason: "batal" })).json()).toMatchObject({ data: { state: "cancelled" } })
     const b = await readyInv(t)
     await post(`/shipments/${b}/dispatch`, t.cookie, {})
     orderOf(b).isDeleted = true
     mockFaults.deleteOrder = "refused"
     expect(((await (await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })).json()) as { error: { code: string } }).error.code).toBe("CANCEL_UNKNOWN")
-    // The refused DELETE is sent again; now nothing matches and nothing is listed: deleted.
+    // The refused DELETE is sent again; now nothing matches and the order reads as deleted.
     const calls = mockSeller.deleteCalls
     expect(((await (await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
     expect(mockSeller.deleteCalls).toBe(calls + 1)

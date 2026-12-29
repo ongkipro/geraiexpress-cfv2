@@ -5,7 +5,7 @@ import { CourierLogo } from "../../components/admin/courier-logo"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { LinkButton } from "../../components/admin/link-button"
-import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge } from "../../components/admin/page"
+import { EmptyState, ErrorState, LoadingState, PageHeader, PartDot, SectionCard, ShareBar, SplitBar, StatusBadge } from "../../components/admin/page"
 import { readTime } from "../../components/balance-advice"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { useIsMobile } from "../../hooks/use-mobile"
@@ -114,7 +114,7 @@ export function OwnerDashboard() {
             empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
             columns={[
               { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
-              { key: "kurir", header: "Ekspedisi", cell: (r) => <>{courierLabel(r.courier)}{/* 768–1023 px: the Penerima column is hidden. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground lg:hidden">{r.recipient ?? "—"}</span></> },
+              { key: "kurir", header: "Ekspedisi", cell: (r) => <>{courierLabel(r.courier)}{/* Below 56rem of card the Penerima column is hidden. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{r.recipient ?? "—"}</span></> },
               { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true, wrap: true },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => rp(r.due) },
               { key: "bayar", header: "Pembayaran", cell: (r) => <PaymentBadge payment={r.payment} method={r.method} /> },
@@ -147,16 +147,19 @@ export function OwnerDashboard() {
                 key: "kurir",
                 header: "Kurir",
                 cell: (c) => (
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
-                    <span>{courierLabel(c.courier)}</span>
+                  <span className="flex min-w-36 flex-col gap-1.5 font-medium">
+                    <span className="inline-flex items-center gap-2">
+                      <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
+                      <span>{courierLabel(c.courier)}</span>
+                    </span>
+                    <SplitBar total={c.shipments} parts={[{ value: c.delivered, tone: "safe" }, { value: c.rts, tone: "violet" }]} />
                   </span>
                 ),
               },
               { key: "paket", header: "Paket", align: "right", cell: (c) => nf.format(c.shipments) },
               { key: "laba", header: "Estimasi Laba", align: "right", cell: (c) => rp(c.estimated_margin_idr) },
-              { key: "terkirim", header: "Terkirim", align: "right", cell: (c) => nf.format(c.delivered) },
-              { key: "retur", header: "Retur", align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
+              { key: "terkirim", header: <><PartDot tone="safe" />Terkirim</>, align: "right", cell: (c) => nf.format(c.delivered) },
+              { key: "retur", header: <><PartDot tone="violet" />Retur</>, align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
             ]}
             mobile={(c) => (
               <div className="flex flex-col gap-1.5 text-sm">
@@ -167,10 +170,11 @@ export function OwnerDashboard() {
                   </span>
                   <span className="font-semibold tabular-nums">{nf.format(c.shipments)} paket</span>
                 </div>
+                <SplitBar total={c.shipments} parts={[{ value: c.delivered, tone: "safe" }, { value: c.rts, tone: "violet" }]} />
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
                   <span>Estimasi Laba {rp(c.estimated_margin_idr)}</span>
-                  <span>Terkirim {nf.format(c.delivered)}</span>
-                  <span>Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
+                  <span><PartDot tone="safe" />Terkirim {nf.format(c.delivered)}</span>
+                  <span><PartDot tone="violet" />Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
                 </div>
               </div>
             )}
@@ -220,13 +224,13 @@ export function OwnerDashboard() {
           label="Ringkasan periode"
           primary={[
             { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, trend: shipTrend === null ? null : { value: shipTrend, label: vs }, footer: `Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`, to: inPeriod("/kiriman?terbit=1") },
-            { icon: BanknoteIcon, label: "Tercatat dibayar", value: rp(k.paidIdr), trend: paidTrend === null ? null : { value: paidTrend, label: vs }, footer: mobilePaidFooter, to: inPeriod("/keuangan?tab=aktivitas") },
+            { icon: BanknoteIcon, tone: "safe", label: "Tercatat dibayar", value: rp(k.paidIdr), trend: paidTrend === null ? null : { value: paidTrend, label: vs }, footer: mobilePaidFooter, to: inPeriod("/keuangan?tab=aktivitas") },
           ]}
           items={[
             { icon: ReceiptIcon, label: "Belum dibayar", value: rp(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar&terbit=1") : undefined, warn: k.unpaidCount > 0 },
             { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : rp(k.balance.safe_balance_idr), to: "/keuangan", unavailable: k.balance.safe_balance_idr === null },
             { icon: ChartColumnIcon, label: "Estimasi Laba", value: estLaba, to: inPeriod("/keuangan?tab=laba") },
-            { icon: CircleCheckIcon, label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba"), unavailable: k.cash_profit_idr === null, footer: pendingInv },
+            { icon: CircleCheckIcon, tone: "safe", label: "Laba Kas", value: labaKas, to: inPeriod("/keuangan?tab=laba"), unavailable: k.cash_profit_idr === null, footer: pendingInv },
           ]}
         />
         <Shortcuts items={OWNER_SHORTCUTS} />
@@ -247,7 +251,7 @@ export function OwnerDashboard() {
         primary={
           <>
             <Figure tier="primary" icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`${shipTrend === null ? "" : `${vs} · `}Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to={inPeriod("/kiriman?terbit=1")} />
-            <Figure tier="primary" icon={BanknoteIcon} label="Tercatat dibayar" value={rp(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to={inPeriod("/keuangan?tab=aktivitas")} />
+            <Figure tier="primary" icon={BanknoteIcon} tone="safe" label="Tercatat dibayar" value={rp(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to={inPeriod("/keuangan?tab=aktivitas")} />
           </>
         }
       >
@@ -260,7 +264,7 @@ export function OwnerDashboard() {
           to="/keuangan"
         />
         <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={estLaba} footer="Selisih tarif saat resi terbit" to={inPeriod("/keuangan?tab=laba")} />
-        <Figure icon={CircleCheckIcon} label="Laba Kas" value={labaKas} unavailable={k.cash_profit_idr === null} footer={[pendingInv, k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur, hilang, atau batal` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
+        <Figure icon={CircleCheckIcon} tone="safe" label="Laba Kas" value={labaKas} unavailable={k.cash_profit_idr === null} footer={[pendingInv, k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur, hilang, atau batal` : ""].filter(Boolean).join(" · ") || "Setelah ongkir retur dan penyesuaian"} to={inPeriod("/keuangan?tab=laba")} />
       </Figures>
       {rest}
     </div>

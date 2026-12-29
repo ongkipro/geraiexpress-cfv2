@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { syncedLabel, syncMessage, when } from "./model"
+import { heldAdvice, syncedLabel, syncMessage, when } from "./model"
 
 const NOW = Date.UTC(2026, 11, 29, 8) // 29 Des 2026, 15.00 WIB
 
@@ -16,6 +16,13 @@ describe("Keuangan times", () => {
     // 31 Dec 2025 18.00 UTC is already 1 Jan 2026 in WIB.
     expect(when(Date.UTC(2025, 11, 31, 18), NOW)).not.toMatch(/202[56]/)
     expect(when(null, NOW)).toBe("—")
+  })
+})
+
+describe("heldAdvice", () => {
+  it("asks for a top-up only when the balance is short or either figure is unknown, and promises no resi when it covers", () => {
+    for (const [balance, held] of [[36_000, 36_000], [10_528_100, 36_000], [0, 0]] as const) expect(heldAdvice(balance, held)).toBe("Saldo cukup. Tekan Sinkronkan Sekarang untuk melanjutkan kiriman yang tertahan.")
+    for (const [balance, held] of [[35_999, 36_000], [null, 36_000], [10_528_100, null]] as const) expect(heldAdvice(balance, held)).toContain("Isi saldo di aplikasi Mengantar")
   })
 })
 

@@ -230,9 +230,43 @@ describe("status combine in the object (spec 01 §3.6, both orders and after res
     expect(k4.status).toBe("cancelled")
   })
 
+  it("a hub scan puts a waiting INV on its way and gives way to every status the courier names, whatever the times, order and source", { timeout: 60_000 }, async () => {
+    const t = await seedConnected("hub")
+    const noon = Date.parse("2026-11-15T12:00:00+07:00")
+    const H = 3600_000
+    let n = 0
+    const next = async () => {
+      const slug = `hub${String(n++).padStart(4, "0")}`
+      await addShipment(t.vault, t.tenantId, slug, `AWB-${slug}`)
+      return slug
+    }
+    for (const [category, at, status] of [
+      ["PENDING PICKUP", noon + H, "in_transit"],
+      ["PICKED UP", noon - H, "in_transit"],
+      ["UNDELIVERED", noon - H, "undelivery_hold"],
+      ["RTS", noon - H, "rts_in_transit"], // the same words on the way back
+    ] as const)
+      for (const source of ["webhook", "poll"] as const)
+        for (const hubFirst of [true, false]) {
+          const slug = await next()
+          const scans = [() => obs(t.vault, slug, `hub-${slug}`, "IN WAREHOUSE", noon, source), () => obs(t.vault, slug, `named-${slug}`, category, at, source)]
+          for (const scan of hubFirst ? scans : scans.reverse()) await scan()
+          expect([category, source, hubFirst, (await shipment(t.vault, slug)).status]).toEqual([category, source, hubFirst, status])
+        }
+    const [hub, booked] = [await next(), await next()]
+    await obs(t.vault, hub, "h1", "IN WAREHOUSE", noon)
+    await obs(t.vault, hub, "h2", "OUTGOING", noon + H)
+    expect(await shipment(t.vault, hub)).toMatchObject({ status: "in_transit", provider_status: "in_transit", last_provider_rank: 20, last_provider_event_at: noon + H })
+    expect((await eventsOf(t.vault, hub)).map((e) => [e.raw_category, e.mapped_status])).toEqual([["IN WAREHOUSE", null], ["OUTGOING", null]])
+    // SiCepat files its booking scan under `ON PROCESS`: the parcel may still be at the gerai.
+    await obs(t.vault, booked, "b1", "PENDING PICKUP", noon)
+    await obs(t.vault, booked, "b2", "ON PROCESS", noon + H)
+    expect(await shipment(t.vault, booked)).toMatchObject({ status: "ready_for_pickup", last_provider_event_at: noon })
+  })
+
   it("permutation property: random arrival orders of mixed observations and restarts give one stored status", { timeout: 60_000 }, async () => {
     const t = await seedConnected("permutasi")
-    const cats = ["PENDING PICKUP", "ON DELIVERY", "UNDELIVERED", "RTS", "RETURNED", "DELIVERED", "CANCELED", "LOST"]
+    const cats = ["PENDING PICKUP", "IN WAREHOUSE", "OUTGOING", "ON DELIVERY", "UNDELIVERED", "RTS", "RETURNED", "DELIVERED", "CANCELED", "LOST"]
     const base = Date.parse("2026-11-15T09:00:00+07:00")
     for (let round = 0; round < 6; round++) {
       const seq = Array.from({ length: 5 }, (_, i) => ({ key: `r${round}-${i}`, cat: cats[crypto.getRandomValues(new Uint8Array(1))[0]! % cats.length]!, at: base + (crypto.getRandomValues(new Uint16Array(1))[0]! % 300) * 1000 }))
@@ -448,6 +482,98 @@ describe("polled order in the live shape (production 2026-12-24)", () => {
     await t.vault.pollStatus(t.tenantId)
     expect((await shipment(t.vault, "b7b7b7b")).status).toBe("delivered")
     expect(await webhookState(t.cookie)).toBe("active")
+  })
+})
+
+describe("what the poll may correct (DEC-261)", () => {
+  /** A gerai whose webhook has been delivering since before the scans of these tests. */
+  const active = async (slug: string) => {
+    const t = await seedConnected(slug)
+    const { url } = await configureWebhook(t.cookie)
+    await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    await deliveringSince(t.vault, "2026-10-20T00:00:00Z")
+    return t
+  }
+  const at = (hm: string) => Date.parse(`2026-11-15T${hm}:00+07:00`)
+  /** Webhooks in the order they arrived; the last one `minutesAgo`. */
+  const sent = (vault: ReturnType<typeof vaultFor>, slug: string, hooks: ReadonlyArray<readonly [string, string]>, minutesAgo = 60) =>
+    runInDurableObject(vault, async (_i: GeraiVaultDO, st) => {
+      const { recordProviderObservation } = await import("../../src/do/gerai-vault/status")
+      const { mapMengantarCategory } = await import("@gx/domain/status")
+      st.storage.transactionSync(() => {
+        for (const [category, hm] of hooks) recordProviderObservation(st.storage.sql, { slug, eventKey: `${slug}-${category}-${hm}`, source: "webhook", rawCategory: category, mapped: mapMengantarCategory(category), eventAt: at(hm), eventAtText: null }, Date.now() - minutesAgo * 60_000)
+      })
+    })
+  const order = (slug: string, courier: string, status: string, scans: ReadonlyArray<readonly [string, string]>) =>
+    mockOrders.set(`AWB-${slug}`, { cnote_no: `AWB-${slug}`, ORDER_ID: `ORD-${slug}`, status, history: scans.map(([category, hm]) => mockScan(courier, category, `15-11-2026 ${hm}`)) })
+  const sync = async (cookie: string, slug: string) => ((await (await appPost(`/shipments/${slug}/sync`, cookie, {})).json()) as { data: { synced: boolean; changed: boolean; status: string; eventsAdded: number } }).data
+
+  it("a hub scan never pauses the webhook, which need not send one; a status that was missed does, also behind a hub scan", async () => {
+    const t = await active("hubpoll")
+    await addShipment(t.vault, t.tenantId, "h1h1h1h", "AWB-h1h1h1h")
+    order("h1h1h1h", "JT", "IN WAREHOUSE", [["PENDING PICKUP", "08:00"], ["OUTGOING", "12:00"], ["IN WAREHOUSE", "14:00"]])
+    await t.vault.pollStatus(t.tenantId)
+    expect(await shipment(t.vault, "h1h1h1h")).toMatchObject({ status: "in_transit", last_provider_event_at: at("14:00") })
+    expect(await webhookState(t.cookie)).toBe("active")
+    // The pickup scan is listed later under its own time: the INV reads the same, but the webhook did not bring it.
+    order("h1h1h1h", "JT", "IN WAREHOUSE", [["PENDING PICKUP", "08:00"], ["PICKED UP", "10:00"], ["OUTGOING", "12:00"], ["IN WAREHOUSE", "14:00"]])
+    await t.vault.pollStatus(t.tenantId)
+    expect(await shipment(t.vault, "h1h1h1h")).toMatchObject({ status: "in_transit", last_provider_rank: 30, last_provider_event_at: at("10:00") })
+    expect(await webhookState(t.cookie)).toBe("paused")
+    // The order names a status that none of its scans carries: kept too, although the INV already reads the same.
+    await addShipment(t.vault, t.tenantId, "h2h2h2h", "AWB-h2h2h2h")
+    order("h2h2h2h", "JT", "ON DELIVERY", [["OUTGOING", "12:00"]])
+    await t.vault.pollStatus(t.tenantId)
+    expect(await shipment(t.vault, "h2h2h2h")).toMatchObject({ status: "in_transit", last_provider_rank: 30 })
+    expect((await eventsOf(t.vault, "h2h2h2h")).map((e) => e.raw_category).sort()).toEqual(["ON DELIVERY", "OUTGOING"])
+  })
+
+  it("a webhook sent long after its scan hid a newer status: Sinkronkan Status shows that one again, once, and keeps the history as it came", async () => {
+    const t = await active("telat")
+    for (const [slug, hooks, before, status, scans, after] of [
+      // ON DELIVERY of 09.00 was sent again at 15.00.
+      ["t1t1t1t", [["UNDELIVERED", "14:00"], ["ON DELIVERY", "15:00"]], "in_transit", "UNDELIVERED", [["ON DELIVERY", "09:00"], ["UNDELIVERED", "13:50"]], "undelivery_hold"],
+      // UNDELIVERED of 09.00 came late and the webhook of the return never.
+      ["t2t2t2t", [["UNDELIVERED", "15:00"]], "undelivery_hold", "RTS", [["UNDELIVERED", "09:00"], ["RTS", "13:50"]], "rts_in_transit"],
+    ] as const) {
+      await addShipment(t.vault, t.tenantId, slug, `AWB-${slug}`)
+      await sent(t.vault, slug, hooks)
+      expect((await shipment(t.vault, slug)).status).toBe(before)
+      order(slug, "JT", status, scans)
+      expect(await sync(t.cookie, slug)).toMatchObject({ synced: true, changed: true, status: after, eventsAdded: 2 })
+      expect(await shipment(t.vault, slug)).toMatchObject({ status: after, provider_status: after, last_provider_event_at: at("13:50") })
+      const history = await eventsOf(t.vault, slug)
+      expect(history).toHaveLength(hooks.length + scans.length)
+      expect(await sync(t.cookie, slug)).toMatchObject({ changed: false, status: after, eventsAdded: 0 })
+      expect(await eventsOf(t.vault, slug)).toEqual(history)
+      // What comes next counts from there.
+      await sent(t.vault, slug, [["ON DELIVERY", "16:00"]])
+      expect((await shipment(t.vault, slug)).status).toBe("in_transit")
+    }
+    expect(await webhookState(t.cookie)).toBe("active")
+  })
+
+  it("a poll that runs behind a newer webhook, or cannot prove that it was late, changes nothing", async () => {
+    const t = await active("tertinggal")
+    for (const [slug, minutesAgo, courier, scans] of [
+      // It came in five minutes ago, so Mengantar's own list may not have it yet.
+      ["v1v1v1v", 5, "JT", [["ON DELIVERY", "09:00"], ["UNDELIVERED", "13:50"]]],
+      // The list has it, as the newest scan.
+      ["v2v2v2v", 60, "JT", [["ON DELIVERY", "09:00"], ["UNDELIVERED", "13:50"], ["ON DELIVERY", "14:55"]]],
+      // JNE lists its own codes, which say nothing about the category of that webhook.
+      ["v3v3v3v", 60, "JNE", [["ON DELIVERY", "09:00"], ["UNDELIVERED", "13:50"]]],
+    ] as const) {
+      await addShipment(t.vault, t.tenantId, slug, `AWB-${slug}`)
+      await sent(t.vault, slug, [["UNDELIVERED", "14:00"], ["ON DELIVERY", "15:00"]], minutesAgo)
+      order(slug, courier, "UNDELIVERED", scans)
+      expect([slug, (await sync(t.cookie, slug)).changed]).toEqual([slug, false])
+      expect(await shipment(t.vault, slug)).toMatchObject({ status: "in_transit", last_provider_event_at: at("15:00") })
+    }
+    // A final status is never taken back this way.
+    await addShipment(t.vault, t.tenantId, "v4v4v4v", "AWB-v4v4v4v")
+    await sent(t.vault, "v4v4v4v", [["DELIVERED", "15:00"]])
+    order("v4v4v4v", "JT", "RTS", [["DELIVERED", "09:00"], ["RTS", "13:50"]])
+    expect(await sync(t.cookie, "v4v4v4v")).toMatchObject({ changed: false, status: "delivered" })
   })
 })
 

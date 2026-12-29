@@ -3,7 +3,7 @@ import { geraiHost } from "../../lib/gerai-host"
 import { ArrowLeftIcon, ExternalLinkIcon, FileTextIcon, ShieldCheckIcon } from "lucide-react"
 import { LinkButton } from "@shared/components/admin/link-button"
 import { ErrorState, KeyValueList, KeyValueRow, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
-import { formatDate } from "../../components/page"
+import { formatDate, ReloadFailed } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -34,7 +34,7 @@ export function PengajuanPage() {
     void router.invalidate()
   }
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Detail Pengajuan" /><LoadingState /></div>
-  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title="Detail Pengajuan" /><ErrorState message={error ?? "Pengajuan tidak ditemukan."} onRetry={reload} /></div>
+  if (!data) return <div className="flex flex-col gap-4"><PageHeader title="Detail Pengajuan" /><ErrorState message={error ?? "Pengajuan tidak ditemukan."} onRetry={reload} /></div>
   const decided = data.state !== "submitted"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -44,6 +44,7 @@ export function PengajuanPage() {
         </LinkButton>
         {decided ? <StatusBadge tone={data.state === "approved" ? "safe" : "danger"}>{data.state === "approved" ? "Disetujui" : "Ditolak"}</StatusBadge> : <StatusBadge tone="warn">Menunggu ditinjau</StatusBadge>}
       </PageHeader>
+      <ReloadFailed error={error} onRetry={reload} />
       <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
         <SectionCard icon={FileTextIcon} title="Data pengajuan">
           <KeyValueList className="divide-y divide-slate-100">

@@ -654,6 +654,7 @@ describe("brand /panduan user guide", () => {
       ["kendala", "kiriman/kendala/page", ["Tandai Sudah Dibayar", "Tutup, Tidak Diklaim"]],
       ["tiket", "tiket/conversation", ["Tidak Perlu Dibalas"]],
       ["situs-gerai", "pengaturan/mini-site/page", ["TXT", "Periksa Lagi"]],
+      ["situs-gerai", "kasir/scan-box", ["QR atau INV"]],
     ]
     for (const [id, screen, labels] of uses) {
       // A screen is its file and the section files in its folder.

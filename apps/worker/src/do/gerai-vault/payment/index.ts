@@ -29,13 +29,16 @@ export interface Receipt {
 
 const err = (status: number, code: string, message: string): { ok: false; error: PaymentError } => ({ ok: false, error: { status, code, message } })
 
+/** The INV has an order at Mengantar, or may have one. Back in draft it keeps the `provider_status` of an order that is gone. */
+const HAS_ORDER = ["issued", "provider_unpaid_hold", "reconciliation_needed"]
+/** The courier refused the order for good, or cancelled it (alias `a`): no parcel leaves under it, so nothing is owed. */
+export const courierRefusedWhere = (a: string) =>
+  `((${a}.dispatch_state = 'failed' AND ${a}.mengantar_order_code IS NOT NULL) OR (${a}.dispatch_state IN (${HAS_ORDER.map((s) => `'${s}'`).join(",")}) AND ${a}.provider_status IS 'cancelled'))`
 /**
  * What a payment at the counter may be recorded for (alias `a`; `markPaid` enforces it, lists and batch bills use it):
  * not a cancelled INV, not one whose cancel is still running or unknown, not one the courier refused for good or cancelled.
  */
-export const payableWhere = (a: string) =>
-  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown') AND NOT (${a}.dispatch_state = 'failed' AND ${a}.mengantar_order_code IS NOT NULL)
-    AND NOT (${a}.dispatch_state = 'issued' AND ${a}.provider_status IS 'cancelled'))`
+export const payableWhere = (a: string) => `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown') AND NOT ${courierRefusedWhere(a)})`
 
 function existing(sql: SqlStorage, key: string): Receipt | null {
   return (sql.exec("SELECT * FROM counter_receipts WHERE idempotency_key = ?", key).toArray()[0] as unknown as Receipt) ?? null
@@ -70,7 +73,7 @@ export function markPaid(
   }
   if (s.counter_payment_status !== "unpaid") return err(409, "NOT_UNPAID", s.counter_payment_status === "paid" ? "Kiriman ini sudah lunas." : "Kiriman ini tidak perlu dibayar di loket.")
   // The parcel will not travel under this resi, so nothing is owed for it.
-  if (s.dispatch_state === "issued" && s.provider_status === "cancelled") return err(409, "COURIER_CANCELLED", "Ekspedisi sudah membatalkan kiriman ini. Pembayaran tidak dicatat.")
+  if (HAS_ORDER.includes(s.dispatch_state) && s.provider_status === "cancelled") return err(409, "COURIER_CANCELLED", "Ekspedisi sudah membatalkan kiriman ini. Pembayaran tidak dicatat.")
   // The amount the operator saw and collected: a re-quote from another screen may have changed the bill meanwhile.
   if (p.expectedDueIdr !== undefined && p.expectedDueIdr !== s.counter_due_idr) return err(409, "AMOUNT_CHANGED", `Tagihan INV ${p.slug.toUpperCase()} sudah berubah, pembayaran belum dicatat. Buka halaman kiriman dan periksa tagihan terbaru.`)
   const method = p.method as PayMethod

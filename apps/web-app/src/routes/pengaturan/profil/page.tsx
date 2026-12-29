@@ -3,6 +3,7 @@ import { ImageIcon, ImageUpIcon, MapPinIcon, StoreIcon, Trash2Icon } from "lucid
 import { PreciseAreaPicker, type Area } from "../../../components/area-picker"
 import { LocationPinPicker } from "../../../components/location-pin-picker"
 import { SectionCard } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -174,7 +175,7 @@ function LogoCard({ outletName }: { outletName: string }) {
           <Button type="button" variant="outline" size="sm" onClick={load}>Coba Lagi</Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-5 @sm:flex-row @sm:items-start">
           {/* Live multi-context preview: 1:1 logo tile + mini-site browser favicon tab */}
           <div className="flex shrink-0 flex-col items-start gap-3">
             <div className="grid size-28 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -220,13 +221,13 @@ function LogoCard({ outletName }: { outletName: string }) {
                 <ImageUpIcon aria-hidden /> {pending ? "Mengunggah…" : logo?.hasLogo ? "Ganti Logo" : "Unggah Logo"}
               </Button>
               {logo?.hasLogo ? (
-                <Button type="button" variant="outline" className="text-danger" onClick={() => setConfirm(true)} disabled={pending}>
+                <Button type="button" variant="outline" className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger" onClick={() => setConfirm(true)} disabled={pending}>
                   <Trash2Icon aria-hidden /> Hapus
                 </Button>
               ) : null}
             </div>
 
-            {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={msg.tone === "danger" ? "text-sm font-medium text-danger" : "text-sm font-medium text-safe"}>{msg.text}</p> : null}
+            {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
           </div>
         </div>
       )}
@@ -236,7 +237,7 @@ function LogoCard({ outletName }: { outletName: string }) {
             <AlertDialogTitle>Hapus logo gerai?</AlertDialogTitle>
             <AlertDialogDescription>Situs gerai, layar pelanggan, dan label kembali memakai inisial nama gerai.</AlertDialogDescription>
           </AlertDialogHeader>
-          {delErr ? <p role="alert" className="text-sm font-medium text-danger">{delErr}</p> : null}
+          {delErr ? <FormAlert>{delErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove} disabled={pending}>{pending ? "Menghapus…" : "Ya, Hapus"}</AlertDialogAction>
@@ -270,7 +271,7 @@ export function ProfilGeraiPage() {
     <SettingsLayout title="Profil Gerai">
       <LogoCard outletName={f.name} />
       <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan situs gerai.">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @sm:grid-cols-2">
           {field("name", "Nama gerai", "Boleh huruf dan angka, contoh: Gerai Express 88.", { maxLength: 80 })}
           {field("whatsapp", "WhatsApp gerai", undefined, { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}
           {field("openingHours", "Jam buka", "Contoh: Senin–Sabtu 08.00–21.00", { maxLength: 80 })}

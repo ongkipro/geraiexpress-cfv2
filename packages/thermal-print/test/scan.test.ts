@@ -33,7 +33,8 @@ describe.skipIf(!hasGs || !existsSync(py))("print scan (Ghostscript 203 dpi + zx
     expect(codes).toContain(d.awb)
     expect(codes).toContain(d.inv.toUpperCase())
     const qrs = decoded.filter(([f]) => f === "QRCode").map(([, t]) => t)
-    if (format !== "label_10x10") expect(qrs.length).toBeGreaterThanOrEqual(1)
+    // The strip of `10×15 · Paket saja` names the gerai, so a label without its branding has no QR.
+    expect(qrs.length > 0).toBe(format === "label_10x15_with_stub" || (format === "label_10x15" && d.outlet !== null))
     for (const t of qrs) expect(t).toBe(`https://${d.trackingUrl}`)
   })
 })

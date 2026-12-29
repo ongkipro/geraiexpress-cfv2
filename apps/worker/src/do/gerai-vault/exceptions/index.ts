@@ -46,6 +46,8 @@ export type ExceptionRow = {
   /** Filing deadline of a weight appeal; only in the `selisih_berat` bucket. */
   weight_appeal: WeightAppeal | null
   conflict_note: string | null
+  /** `failed`, `reconciliation_needed` and `cancel_unknown` are why such an INV is in `perlu_tindakan`. */
+  dispatch_state: string
   /** Why a `perlu_tindakan` row needs a person when its dispatch state does not say so. */
   needs: "paid_unissued" | "cancelled_after_handover" | null
   /** The courier cancelled it before pickup and the cancel at Mengantar still has to be finished (spec 04 §3). */
@@ -87,10 +89,11 @@ export const isReportedLost = (sql: SqlStorage, slug: string): boolean => sql.ex
 
 /**
  * Newest courier scan of `shipments s`: the winning status event, or a later one that changes no status (transit
- * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan:
- * a waiting or failed pickup, a loss report, and before the pickup every code that is no transit category.
+ * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan,
+ * neither as an event nor as that key: a waiting or failed pickup and a loss report. Before the pickup also no code that
+ * is no transit category.
  */
-const LAST_SCAN_SQL = `NULLIF(MAX(COALESCE(s.last_provider_event_at, 0), COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
+const LAST_SCAN_SQL = `NULLIF(MAX(CASE WHEN s.provider_status NOT IN ('ready_for_pickup','lost') THEN COALESCE(s.last_provider_event_at, 0) ELSE 0 END, COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
   WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status IS NOT 'ready_for_pickup' AND ${upper("e.raw_category")} NOT IN ('PICKUP_FAILED_API','ERROR') AND NOT ${LOSS_EVENT}
     AND (e.mapped_status IS NOT NULL OR ${upper("e.raw_category")} IN (${quoted(FOUND_CATEGORIES)}) OR COALESCE(s.provider_status, 'ready_for_pickup') != 'ready_for_pickup')), 0)), 0)`
 /** Since when a parcel stands still: its newest scan, or the handover when that is later. */
@@ -131,9 +134,13 @@ function lossReportedAt(ev: Ev[]): number | null {
 
 /** As `firstAt`, unless a later event of another status took it back (a false `DELIVERED`): then the next one, or none. */
 function standingAt(ev: Ev[], is: (e: Ev) => boolean, undoes: (e: Ev) => boolean): number | null {
-  const undone = ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).at(-1)?.at ?? 0
+  const undone = Math.max(0, ...ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).map((e) => e.at))
   return firstAt(ev, (e) => is(e) && e.at >= undone)
 }
+/** When the courier reported the return as finished, unless it named another status since. */
+const returnedAtOf = (ev: Ev[], courier: string): number | null => standingAt(ev, (e) => isReturnFinished(courier, e), (e) => !isDelivered(e))
+/** The return stands as finished, by its history and `also` this event. */
+export const returnStandsFinished = (sql: SqlStorage, slug: string, courier: string, ...also: Ev[]): boolean => returnedAtOf([...courierEvents(sql, slug), ...also], courier) !== null
 
 const newestAt = (s: Ship, ev: Ev[]): number | null => Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
 /**
@@ -155,7 +162,7 @@ function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
     pickedUpAt: pickedUp ?? firstAt(ev, (e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && e.mapped !== "cancelled"),
     deliveredAt: standingAt(ev, isDelivered, () => true),
     returnStartedAt: firstAt(ev, (e) => e.mapped === "rts_in_transit" || e.mapped === "provider_returned"),
-    returnedAt: standingAt(ev, (e) => isReturnFinished(s.courier_code, e), (e) => !isDelivered(e)),
+    returnedAt: returnedAtOf(ev, s.courier_code),
   }
 }
 
@@ -326,9 +333,9 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
   const aged = bucket === "tidak_bergerak" && age ? age : null
   const onlyFiling = bucket === "bisa_klaim" && filing
   const found = sql
-    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram" | "needs"> & { first_failed_at: number | null; cancel_waits: number | null; cod_fee_mode: string | null; last_scan_at: number | null; moved_at: number | null }>(
+    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram" | "dispatch_state" | "needs"> & { first_failed_at: number | null; cancel_waits: number | null; cod_fee_mode: string | null; last_scan_at: number | null; moved_at: number | null }>(
       `SELECT ${SHIP_COLUMNS}, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, ${bucket === "gagal_antar" ? FIRST_FAILED_AT : "NULL"} AS first_failed_at,
-              CASE WHEN ${PAID_DRAFT} THEN 'paid_unissued' WHEN ${CANCELLED_AFTER_HANDOVER} THEN 'cancelled_after_handover' END AS needs,
+              s.dispatch_state, CASE WHEN ${PAID_DRAFT} THEN 'paid_unissued' WHEN ${CANCELLED_AFTER_HANDOVER} THEN 'cancelled_after_handover' END AS needs,
               ${CANCEL_WAITS} AS cancel_waits, s.cod_fee_mode, ${LAST_SCAN_SQL} AS last_scan_at, ${LAST_MOVED_SQL} AS moved_at
        FROM shipments s WHERE ${onlyFiling ? CLAIM_UNFILED : BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(first_failed_at, moved_at, s.issued_at, s.created_at)${bucket === "bisa_klaim" ? "" : ` LIMIT ${ROW_LIMIT}`}`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
@@ -373,6 +380,7 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       billable_weight_gram: s.billable_weight_gram,
       weight_appeal: bucket === "selisih_berat" ? weightAppealOf(sql, s, now) : null,
       conflict_note: s.conflict_note,
+      dispatch_state: s.dispatch_state,
       needs: s.needs,
       courier_cancelled: s.cancel_waits === 1,
       cod: (s.cod_fee_mode ?? "none") !== "none",

@@ -128,15 +128,19 @@ Kiriman                                                                        [
                  └──────────────────────────────────────────────┘
 ```
 
-- **Side panel** (≥ 1024 px, 480 px wide, right): header (INV, status pill, `Buka halaman penuh ↗`, ✕), tabs
-  `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it can be shared and Back closes it; Esc
-  closes it and returns focus to the row. The panel reads the existing detail endpoint. Payment, cancel and re-issue
-  stay on the full page (a button there, not in the panel).
+- **Width**: from 768 px the card decides, not the screen, because the sidebar and `Ukuran Teks` take their share of it:
+  a table from 38 rem, its secondary columns from 56 rem, below that the stacked list phones always show. What the row
+  needs from a hidden column stands as a small line in another cell, never in both places.
+- **Side panel** (≥ 1024 px, 480 px wide, right; a row of the stacked list opens the full page): header (INV, status
+  pill, `Buka halaman penuh ↗`, ✕), tabs `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it
+  can be shared and Back closes it; Esc closes it and returns focus to the row. The panel reads the existing detail
+  endpoint. Payment, cancel and re-issue stay on the full page (a button there, not in the panel).
 - **Bulk bar**: appears on first selection, shows the count, and offers only the non-money bulk action that already
   exists: `Cetak Resi` opens Cetak Massal with the selection preselected (`?pilih=<slug>,…`, at most 50). ✕ clears.
   Shift-click selects a range. Rows without a resi cannot be selected.
-- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` opens `Arti status` (a short Indonesian list of every
-  status this list can show). No hover-only information on touch.
+- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` (over a list: the link `Arti status` beside
+  `Diperbarui`) opens `Arti status` (a short Indonesian list of every status this list can show). No hover-only
+  information on touch.
 - **Back**: a detail page opened from a list goes back to the same tab, search, filters and page (Kiriman, Kontak); the
   Kontak search, filter and page are in the URL.
 - **Row actions**: visible `⋯` button on every row (touch-safe), status-dependent items.
@@ -147,9 +151,10 @@ Kiriman                                                                        [
 |---|---|
 | Undo toast | ~10 s, only for reversible local actions (mark read, hide). Never for money or provider calls. |
 | Inline edit | Local metadata only (contact name/phone, internal note). Enter saves, Esc cancels, failure rolls back with a message. |
-| Freshness | `Diperbarui HH.mm` on Beranda and list headers; re-read on tab return when older than 5 min. |
+| Freshness | `Diperbarui HH.mm` on Beranda and list headers, only for the data on screen; re-read on tab return when older than 5 min. When that fails on Beranda or Kontak the data stays, with its time and `Coba lagi`; another period, search, filter or page that fails shows its error alone. |
 | Keyboard | ⌘K, Esc, Enter, ↑↓ everywhere; `?` cheat sheet. No single letters. |
-| Motion | 150–200 ms opacity/translate for panel, pop-over and bulk bar; none under `prefers-reduced-motion`. |
+| Motion | Opacity, translate and a small scale only, with the tokens of `styles/theme.css`. Dialogs and sheets 200 ms in, 140 ms out; menus and pop-overs 150 and 120 ms; sidebar groups open by height in 200 ms. A closing overlay never takes a click. On pages three classes: `gx-appear` (a message that just arrived, 150 ms), `gx-mark` (a row whose value just changed, a tint that fades in 1.2 s), `gx-swap` (what a tab shows, 120 ms). Nothing for typing, paging, ⌘K, money or charts. Under `prefers-reduced-motion` only colour and opacity change. |
+| Messages | One look for what an action answered (`FormAlert`): icon and words in the tone's colour, beside the button that caused it. `filled`, dark words on the tint, for a notice that stands on its own. No coloured bar. |
 | Targets | Phones ≥ 44 px; desktop 36 px controls (DEC-239). |
 
 ## 6. Rejected (research §6)

@@ -4,6 +4,7 @@ import { ExternalLinkIcon, MonitorIcon, UnplugIcon } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { CopyField } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { api, ApiError } from "../../lib/api"
 import { createPublisher, DISPLAY_CHANNEL, type DisplayHint } from "./display-sync"
 
@@ -178,10 +179,9 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
           ) : (
             <div className="flex flex-col gap-3">
               {paired ? (
-                <p role="status" className="flex items-center gap-2 rounded-lg border border-safe/25 bg-safe-bg px-3 py-2 text-sm text-safe">
-                  <span aria-hidden className="size-2 shrink-0 rounded-full bg-safe" />
+                <FormAlert tone="safe" filled>
                   Layar pelanggan terhubung{until ? ` sampai ${until}` : ""}{display.status?.shiftBound ? " atau sampai shift ditutup" : ""}.
-                </p>
+                </FormAlert>
               ) : (
                 <p className="text-sm text-muted-foreground">Belum ada layar yang terhubung. Buat kode baru untuk memasangkan layar.</p>
               )}
@@ -195,9 +195,9 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
               {owner ? <> Unggah di <Link to="/pengaturan/printer" className="font-medium text-primary underline-offset-4 hover:underline">Pengaturan › Printer &amp; Struk</Link>.</> : " Minta pemilik mengunggahnya."}
             </p>
           ) : null}
-          {msg ? <p role="alert" className="text-sm text-danger">{msg}</p> : null}
+          {msg ? <FormAlert>{msg}</FormAlert> : null}
           {paired ? (
-            <Button type="button" variant="outline" onClick={unpair} disabled={pending} className="text-danger">
+            <Button type="button" variant="outline" onClick={unpair} disabled={pending} className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger">
               <UnplugIcon aria-hidden /> Putuskan Layar
             </Button>
           ) : null}

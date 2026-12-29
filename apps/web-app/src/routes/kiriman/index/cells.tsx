@@ -15,7 +15,8 @@ export function ListStatus({ dispatchState, status }: { dispatchState: string; s
   return <StatusBadge tone={shipmentColour(dispatchState, status)} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
 }
 
-export const kg = (r: Row) => `${((r.booking_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg`
+/** An unknown weight is not 0 kg. */
+export const kg = (r: Pick<Row, "booking_weight_gram">) => (r.booking_weight_gram == null ? "—" : `${(r.booking_weight_gram / 1000).toLocaleString("id-ID")} kg`)
 export const BookingParties = ({ r }: { r: Row }) => <>{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</>
 export const BookingStatus = ({ r }: { r: Row }) =>
   r.booking_claimed_at ? (
@@ -44,7 +45,7 @@ export function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: 
   )
 }
 
-/** `Arti status`: the header `ⓘ` (tablet/desktop) or a text link above the cards (phones) opens the explainer. */
+/** `Arti status`: the `ⓘ` in the table's Status header, or a text link in the card header while the rows are a list, opens the explainer. */
 export function ArtiStatus({ trigger }: { trigger: "icon" | "link" }) {
   return (
     <Dialog>

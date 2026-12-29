@@ -378,6 +378,21 @@ describe("a seller Mengantar restricted", () => {
     expect(await synced).toMatchObject({ status: 200, code: undefined })
   })
 
+  it("an INV reads as being issued from the first lookup on, so a lost answer never looks like a draft", async () => {
+    const t = await checkoutGerai("sedangsiap")
+    const slug = await readyInv(t)
+    let go!: () => void
+    mockFaults.addressGate = new Promise<void>((r) => (go = r))
+    const state = async () => ((await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: { shipment: { dispatch_state: string } } }).data.shipment.dispatch_state
+    expect(await state()).toBe("draft")
+    const issuing = answer(post(`/shipments/${slug}/dispatch`, t.cookie, {}))
+    await vi.waitFor(() => expect(mockLog.some((c) => c.path === "/address")).toBe(true), { timeout: 5_000 })
+    expect(await state()).toBe("issuing_in_flight")
+    go()
+    expect(await issuing).toMatchObject({ state: "issued" })
+    expect(await state()).toBe("issued")
+  })
+
   it("a restriction that lands while an issue is being prepared sends no order", async () => {
     const t = await checkoutGerai("batastengah")
     const slug = await readyInv(t)

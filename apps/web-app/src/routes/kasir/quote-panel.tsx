@@ -8,6 +8,7 @@ import { useQuoteForm, type QuoteCard, type QuoteInitial, type QuoteRequest } fr
 export {
   AUTO_QUOTE_MS,
   cardWeightAdvisory,
+  money,
   pickupNote,
   priceOf,
   rp,

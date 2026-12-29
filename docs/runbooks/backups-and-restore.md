@@ -158,7 +158,7 @@ is finished first, and its result is the answer.
 | `READ_FAILED` | Mengantar did not answer; repeat `repair` |
 | `NO_KEY` | the gerai has no usable Mengantar key; solve that first |
 | `ORDER_PENDING` | Mengantar has the order without a final answer; repeat later |
-| `ORDER_NOT_FOUND` | a create was sent and no order shows; repeat later. After 24 hours it counts as never created |
+| `ORDER_NOT_FOUND` | a create was sent and no order shows; repeat later. After 24 hours it counts as never created. An INV that has its order number was deleted there: a person checks it |
 | `STILL_ACTIVE` | cancelled here, active at Mengantar; a person checks it there |
 | `AWB_DIFFERS` | the airway bill differs from Mengantar's; a person checks it there |
 | `NO_INV_ROW` | a provider call exists without its INV; a person checks it at Mengantar |

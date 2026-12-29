@@ -1,7 +1,7 @@
 // Shipment status inside the tenant object (spec 01 §2.7, §3). Synchronous SQL helpers: callers run them inside
 // `transactionSync` so the observation, the history row, the projection and the `shipment_index` outbox row commit
 // together.
-import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, FOUND_CATEGORIES, isLossReport, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
+import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, HUB_RANK, FOUND_CATEGORIES, isHubScan, isLossReport, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import type { OrderItem } from "@gx/mengantar-sdk"
 import { redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting } from "../../../notifications"
@@ -259,6 +259,12 @@ function project(sql: SqlStorage, before: ShipmentRow, next: Pick<ShipmentRow, "
   return { changed, status }
 }
 
+/** Pre-issue dispatch states own `status` (a held or unresolved order is not "ready for pickup" yet), see `setDispatchStatus`. */
+const PRE_ISSUE = ["draft", "issuing_in_flight", "reconciliation_needed", "provider_unpaid_hold"]
+/** The provider projection as stored; its event time is the start of the minute, so compare keys, not raw instants. */
+const projected = (s: ShipmentRow): ProviderObservation | null => (s.provider_status && s.last_provider_event_at !== null ? { status: s.provider_status, eventAt: s.last_provider_event_at, hub: s.last_provider_rank === HUB_RANK } : null)
+const columnsOf = (o: ProviderObservation) => ({ provider_status: o.status, last_provider_event_at: Math.floor(o.eventAt / 60_000) * 60_000, last_provider_rank: keyOf(o).rank })
+
 /**
  * Records one provider observation (history always; projection only when it wins the ordering key). Idempotent by
  * `eventKey`: a repeated observation is a no-op. A parcel that becomes lost, also by a report that maps to no terminal
@@ -278,9 +284,9 @@ function observe(
   sql: SqlStorage,
   input: Observation,
   now: number,
-): { recorded: boolean; changed: boolean; previousStatus: string | null; status: string | null } {
+): { recorded: boolean; changed: boolean; /** A status the courier named changed the INV, or took over from the hub scan that had. */ named: boolean; previousStatus: string | null; status: string | null } {
   const s = readShipment(sql, input.slug)
-  if (!s) return { recorded: false, changed: false, previousStatus: null, status: null }
+  if (!s) return { recorded: false, changed: false, named: false, previousStatus: null, status: null }
   const text = typeof input.statusText === "string" && input.statusText.trim() ? input.statusText.trim().slice(0, 240) : null
   const inserted = sql
     .exec(
@@ -300,59 +306,72 @@ function observe(
   if (!inserted && text) {
     sql.exec("UPDATE shipment_events SET status_text = COALESCE(status_text, ?) WHERE event_key = ?", text, input.eventKey)
   }
-  // A scan that maps to no status moves the parcel too: it clears the "stuck" flag by the rule that sets it.
-  if (inserted && !input.mapped) sql.exec(`UPDATE shipments AS s SET stuck_attention_at = NULL WHERE s.slug = ? AND s.stuck_attention_at IS NOT NULL AND ${LAST_MOVED_SQL} >= ?`, input.slug, now - STUCK_MS)
-  if (!inserted || !input.mapped) return { recorded: inserted > 0, changed: false, previousStatus: s.status, status: s.status }
-  // Pre-issue dispatch states own `status` (a held/unresolved order is not "ready for pickup" yet): record the
-  // provider status for later, but leave `status` until `markIssued` projects it.
-  if (["draft", "issuing_in_flight", "reconciliation_needed", "provider_unpaid_hold"].includes(s.status)) {
-    const incoming0: ProviderObservation = { status: input.mapped, eventAt: input.eventAt }
-    const current0: ProviderObservation | null = s.provider_status && s.last_provider_event_at !== null ? { status: s.provider_status, eventAt: s.last_provider_event_at } : null
-    if (!current0 || compareKeys(keyOf(incoming0), keyOf(current0)) > 0) {
-      sql.exec("UPDATE shipments SET provider_status = ?, last_provider_event_at = ?, last_provider_rank = ?, updated_at = ? WHERE slug = ?", input.mapped, Math.floor(input.eventAt / 60_000) * 60_000, PROVIDER_RANK[input.mapped], now, input.slug)
+  const same = { recorded: inserted > 0, changed: false, named: false, previousStatus: s.status, status: s.status }
+  if (!inserted) return same
+  // A hub scan maps to no status, yet the parcel has left the gerai (DEC-261): the row keeps `mapped_status` NULL.
+  const incoming: ProviderObservation | null = input.mapped ? { status: input.mapped, eventAt: input.eventAt } : isHubScan(input.rawCategory) ? { status: "in_transit", eventAt: input.eventAt, hub: true } : null
+  const current = projected(s)
+  const wins = incoming !== null && (!current || compareKeys(keyOf(incoming), keyOf(current)) > 0)
+  // Before the issue: record the provider status for later, but leave `status` until `markIssued` projects it.
+  if (PRE_ISSUE.includes(s.status)) {
+    if (wins) {
+      const c = columnsOf(incoming)
+      sql.exec("UPDATE shipments SET provider_status = ?, last_provider_event_at = ?, last_provider_rank = ?, updated_at = ? WHERE slug = ?", c.provider_status, c.last_provider_event_at, c.last_provider_rank, now, input.slug)
     }
     // A held order whose cancel is unknown and that the courier moved was paid meanwhile: read it back now for its AWB.
-    if ((s as ShipmentRow & { dispatch_state: string }).dispatch_state === "cancel_unknown" && movedByCourier(input.mapped)) {
+    if (incoming && (s as ShipmentRow & { dispatch_state: string }).dispatch_state === "cancel_unknown" && movedByCourier(incoming.status)) {
       sql.exec("UPDATE shipments SET last_polled_at = NULL WHERE slug = ?", input.slug)
       setTimer(sql, "status_poll", now, "earliest")
     }
-    return { recorded: true, changed: false, previousStatus: s.status, status: s.status }
+    return same
   }
-  const incoming: ProviderObservation = { status: input.mapped, eventAt: input.eventAt }
-  const current: ProviderObservation | null = s.provider_status && s.last_provider_event_at !== null ? { status: s.provider_status, eventAt: s.last_provider_event_at } : null
-  // Stored event time is the bucket start, so compare keys (bucket-based), not raw instants.
-  const wins = !current || compareKeys(keyOf(incoming), keyOf(current)) > 0
-  const bucketStart = Math.floor(input.eventAt / 60_000) * 60_000
-  const r = project(
-    sql,
-    s,
-    {
-      provider_status: wins ? input.mapped : s.provider_status,
-      last_provider_event_at: wins ? bucketStart : s.last_provider_event_at,
-      last_provider_rank: wins ? PROVIDER_RANK[input.mapped] : s.last_provider_rank,
-      custody_stage: s.custody_stage,
-      custody_at: s.custody_at,
-      // Any newer observation clears the derived "stuck" flag (spec 01 §3.5), except a booking-stage one that lost to
-      // a collected status (DEC-261): it is no sign the parcel moved.
-      stuck_attention_at: (s.last_provider_event_at === null || input.eventAt >= s.last_provider_event_at) && !(current && keyOf(incoming).collected < keyOf(current).collected) ? null : s.stuck_attention_at,
-    },
-    now,
-  )
+  const r = wins || input.mapped ? project(sql, s, wins ? { ...s, ...columnsOf(incoming) } : s, now) : same
+  // A booking event is no sign that the parcel moved (DEC-261).
+  if (input.mapped !== "ready_for_pickup") clearStuck(sql, input.slug, now)
   settleMovedCancel(sql, input.slug, now)
-  return { recorded: true, changed: r.changed, previousStatus: s.status, status: r.status }
+  return { ...same, changed: r.changed, named: input.mapped !== null && (r.changed || (wins && current?.hub === true)), status: r.status }
+}
+
+/** Under way by a status of the courier: neither waiting for the pickup nor finished. */
+const isUnderWay = (p: ProviderStatus | null): p is ProviderStatus => p !== null && !["ready_for_pickup", "cancelled", "lost", "delivered"].includes(p)
+/** A read this long after a webhook no longer runs behind it. */
+const LATE_AFTER_MS = 10 * 60_000
+/**
+ * A webhook counts from when it was sent, so one sent long after its scan hides the status that came between. The poll
+ * proves it when every polled scan of that webhook's category is older than the order's own status: the projection then
+ * follows the order (the one step that is no maximum, DEC-261) and the history stays as it came. A courier whose history
+ * names no categories (most JNE, iDexpress) proves nothing. Null = nothing to correct.
+ */
+export function correctLateWebhook(sql: SqlStorage, slug: string, polled: PolledOrder, now: number): { changed: boolean; status: string } | null {
+  const s = readShipment(sql, slug)
+  const cur = polled.current
+  if (!s || !cur || PRE_ISSUE.includes(s.status) || cur.mapped === s.provider_status || !isUnderWay(cur.mapped) || !isUnderWay(s.provider_status)) return null
+  const winners = sql
+    .exec<{ source: string; category: string; recorded_at: number }>("SELECT source, UPPER(TRIM(raw_category)) AS category, recorded_at FROM shipment_events WHERE slug = ?1 AND source != 'local' AND mapped_status = ?2 AND event_at >= ?3 AND event_at < ?3 + 60000", slug, s.provider_status, s.last_provider_event_at)
+    .toArray()
+  const late = winners.every((w) => {
+    const scans = polled.entries.filter((e) => e.eventAt !== null && e.category?.toUpperCase() === w.category)
+    return w.source === "webhook" && w.recorded_at < now - LATE_AFTER_MS && scans.length > 0 && scans.every((e) => e.eventAt! < cur.eventAt)
+  })
+  if (!winners.length || !late) return null
+  const r = project(sql, s, { ...s, ...columnsOf({ status: cur.mapped, eventAt: cur.eventAt }) }, now)
+  clearStuck(sql, slug, now)
+  return r
 }
 
 export type ShownEvent = { source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }
 /**
- * History as people read it, newest first. A webhook and a poll report the same step with two times (sent, scanned):
- * the webhook row is left out when a polled one has the same category at most 2 hours before it. Both stay stored.
+ * `shipment_events e` is a webhook of a step the poll recorded too (sent and scanned: two times): a polled row has the
+ * same category at most 2 hours before it. Whoever shows the history leaves such a row out; both stay stored. A row with
+ * a status is never left out for one without (a "delivered" the order itself does not confirm).
  */
+export const POLLED_TOO_SQL = `(e.source = 'webhook' AND EXISTS (SELECT 1 FROM shipment_events p WHERE p.slug = e.slug AND p.source = 'poll' AND (p.mapped_status IS NOT NULL OR e.mapped_status IS NULL)
+  AND UPPER(TRIM(p.raw_category)) = UPPER(TRIM(e.raw_category)) AND p.event_at BETWEEN e.event_at - ${2 * 3600_000} AND e.event_at))`
+/** History as people read it, newest first, each step once. */
 export const shownEvents = (sql: SqlStorage, slug: string, limit: number): ShownEvent[] =>
   sql
     .exec<ShownEvent>(
-      `SELECT e.source, e.raw_category, e.mapped_status, e.status_text, e.event_at, e.event_at_text FROM shipment_events e WHERE e.slug = ?
-         AND NOT (e.source = 'webhook' AND EXISTS (SELECT 1 FROM shipment_events p WHERE p.slug = e.slug AND p.source = 'poll'
-           AND UPPER(TRIM(p.raw_category)) = UPPER(TRIM(e.raw_category)) AND p.event_at BETWEEN e.event_at - ${2 * 3600_000} AND e.event_at))
+      `SELECT e.source, e.raw_category, e.mapped_status, e.status_text, e.event_at, e.event_at_text FROM shipment_events e WHERE e.slug = ? AND NOT ${POLLED_TOO_SQL}
        ORDER BY e.event_at DESC, e.recorded_at DESC LIMIT ?`,
       slug,
       limit,
@@ -398,6 +417,10 @@ export function flagStuck(sql: SqlStorage, now: number): number {
   return sql.exec(`UPDATE shipments AS s SET stuck_attention_at = ? WHERE s.status = 'in_transit' AND s.stuck_attention_at IS NULL AND ${LAST_MOVED_SQL} < ? RETURNING slug`, now, now - STUCK_MS).toArray().length
 }
 
+/** Every scan clears the flag by the rule that sets it: a delayed one that is itself older than 48 h does not. */
+const clearStuck = (sql: SqlStorage, slug: string, now: number): void =>
+  void sql.exec(`UPDATE shipments AS s SET stuck_attention_at = NULL WHERE s.slug = ? AND s.stuck_attention_at IS NOT NULL AND (s.status != 'in_transit' OR ${LAST_MOVED_SQL} >= ?)`, slug, now - STUCK_MS)
+
 /** PR-02b polling floor while the webhook is not active. */
 export const POLL_INTERVAL_INACTIVE_MS = 3600_000
 
@@ -411,6 +434,20 @@ export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
       limit,
     )
     .toArray()
+}
+
+/** The newest orders still running at Mengantar (three at most), and whether the outcome of any INV is unknown there. */
+export function openOrders(sql: SqlStorage): { orderIds: string[]; unresolved: boolean } {
+  return {
+    orderIds: sql
+      .exec<{ id: string }>(
+        `SELECT mengantar_order_code AS id FROM shipments WHERE mengantar_order_code IS NOT NULL AND dispatch_state IN ('issued','provider_unpaid_hold')
+           AND status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender') AND return_closed_elsewhere_at IS NULL ORDER BY created_at DESC LIMIT 3`,
+      )
+      .toArray()
+      .map((r) => r.id),
+    unresolved: sql.exec("SELECT 1 FROM shipments WHERE dispatch_state IN ('issuing_in_flight','reconciliation_needed','cancel_in_flight','cancel_unknown') LIMIT 1").toArray().length > 0,
+  }
 }
 
 // ---- named timers (one DO alarm serves the outbox and these) ----------------------------------------------------

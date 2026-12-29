@@ -12,7 +12,7 @@ const toggleVariants = cva(
         default: "bg-transparent",
         // Selected = tint, not a filled primary: a choice must not compete with the page's one primary action. The
         // inset line redraws the edge that joined groups (spacing 0) drop with `border-l-0`.
-        outline: "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)] aria-pressed:hover:border-primary aria-pressed:hover:bg-primary/15 aria-pressed:active:bg-primary/20",
+        outline: "border border-slate-200 bg-white hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)] aria-pressed:hover:border-primary aria-pressed:hover:bg-primary/15 aria-pressed:active:bg-primary/20",
       },
       size: {
         default:

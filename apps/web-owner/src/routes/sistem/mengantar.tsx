@@ -9,7 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/compone
 import { Input } from "@shared/components/ui/input"
 import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
-import { formatDate } from "../../components/page"
+import { formatDate, ReloadFailed } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { loadOwnerOps, OWNER_OPS_KEY } from "../../lib/ops-status"
 import { stepUp } from "../../lib/step-up"
@@ -44,8 +44,13 @@ const SOURCE_LABEL: Record<MengantarConfigData["partnerSecretSource"], string> =
 export function MengantarConfig() {
   const { data, error, loading, reload } = useApi<MengantarConfigData>("/sistem/mengantar")
   if (loading) return <LoadingState label="Memuat konfigurasi Mengantar" />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat konfigurasi Mengantar."} onRetry={reload} />
-  return <MengantarConfigForm key={data.updatedAt ?? 0} data={data} onSaved={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat konfigurasi Mengantar."} onRetry={reload} />
+  return (
+    <>
+      <ReloadFailed error={error} onRetry={reload} />
+      <MengantarConfigForm key={data.updatedAt ?? 0} data={data} onSaved={reload} />
+    </>
+  )
 }
 
 function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onSaved: () => void }) {

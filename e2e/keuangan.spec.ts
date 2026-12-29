@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures"
 import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-401: Keuangan — issue an INV, Mengantar mutations appear after `Sinkronkan Sekarang`, the INV is linked, an
-// unknown type lands in `Selisih`, a second tap within 30 s is refused politely.
+// unknown type lands in `Selisih`, a second tap within 30 s is refused politely; the owner closes the Selisih by its tick.
 test("Keuangan: sinkronkan mutasi Mengantar, Selisih", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-uang")
   const api = context.request
@@ -28,6 +28,14 @@ test("Keuangan: sinkronkan mutasi Mengantar, Selisih", async ({ page, context, r
   await expect(page.getByText("Tipe belum dikenali")).toBeVisible()
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText("Sinkronisasi baru saja dijalankan. Coba lagi dalam 30 detik.")).toBeVisible()
+  const main = page.getByRole("main")
+  await main.getByRole("checkbox", { name: /Tipe belum dikenali/ }).check()
+  await main.getByLabel("Alasan (dicatat)").fill("Sudah dicek di Mengantar")
+  await main.getByRole("button", { name: "Selesaikan 1 Selisih" }).click()
+  await expect(main.getByText("1 Selisih diselesaikan.")).toBeVisible()
+  await expect(main.getByText("Tidak ada selisih")).toBeVisible()
+  await page.reload()
+  await expect(main.getByText("Tidak ada selisih")).toBeVisible()
 })
 
 // TASK-1225: the period moves the profit summary, both lists and their CSV; pages come from the server; Aktivitas
@@ -252,4 +260,72 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
   await expect(row("aaaaaa5")).toContainText("Tagihan ongkir retur, belum dipotong Mengantar")
   await expect(main.getByText(/paling lama 14 hari/)).toBeVisible()
   await done("cadangan-kembali")
+})
+
+// The held parcels ask for a top-up only while the balance is short (DEC-352, as in Pengaturan › Mengantar), a refresh
+// that fails keeps the figures and says how old they are, and several Selisih close with one reason, inline above the
+// list. Stubbed answers; the route is proven in test/finance/period.test.ts.
+test("Keuangan: saldo cukup, gagal memperbarui, dan beberapa Selisih dengan satu alasan", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const at = Date.now() - 3_600_000
+  const summary = { balance: 200_000, safeBalance: 200_000, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 2, amount: 36_000 }, payableToSenders: 0, estimated_margin_idr: 5_500, cash_profit_idr: 4_500, lastSync: { at, status: "ok", error: null } }
+  let open = ["s1", "s2", "s3"].map((id) => ({ id, kind: "unmatched", invoice_id: id, shipment_slug: null, expected_idr: null, actual_idr: -9_000, detail: `Mutasi contoh ${id}`, created_at: at }))
+  let failing = false
+  const sent: unknown[] = []
+  await page.route(/\/api\/app\/finance(\?|$)/, (r) =>
+    failing
+      ? r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui.", field_errors: {} } } })
+      : r.fulfill({ json: { ok: true, data: { summary, discrepancies: open, discrepancyCount: open.length, cashProfitPending: 0, reserve: [], codPaidOutToday: null } } }),
+  )
+  await page.route("**/api/app/finance/sync", (r) => r.fulfill({ json: { ok: true, data: { newRows: 2, error: null } } }))
+  await page.route("**/api/app/finance/discrepancies/resolve", (r) => {
+    const body = r.request().postDataJSON() as { ids: string[]; reason: string }
+    sent.push(body)
+    open = open.filter((x) => !body.ids.includes(x.id))
+    return r.fulfill({ json: { ok: true, data: { resolved: body.ids.length } } })
+  })
+  const main = page.getByRole("main")
+  const done = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
+  }
+  await page.goto(`${APP}/keuangan`)
+  await expect(main.getByText("Saldo cukup. Tekan Sinkronkan Sekarang untuk melanjutkan kiriman yang tertahan.")).toBeVisible()
+  await expect(main.getByText(/Isi saldo di aplikasi Mengantar/)).toHaveCount(0)
+
+  // The sync worked, the read after it did not: the profit figures wait for the new answer (DEC-346), the rest stays.
+  failing = true
+  await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
+  const notice = main.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(notice).toBeVisible()
+  await expect(main.getByText("Sinkron selesai: 2 mutasi baru.")).toBeVisible()
+  await expect(main.getByText("Rp 200.000", { exact: true }).first()).toBeVisible()
+  await expect(main.getByText("Rp 5.500", { exact: true })).toHaveCount(0)
+  await done("gagal-memperbarui")
+  failing = false
+  await notice.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(main.getByText("Rp 5.500", { exact: true })).toBeVisible()
+
+  await main.getByRole("link", { name: /^Selisih/ }).click()
+  const all = main.getByRole("checkbox", { name: "Pilih semua" })
+  const finish = main.getByRole("button", { name: /^Selesaikan \d+ Selisih$/ })
+  await expect(main.getByRole("checkbox", { checked: true })).toHaveCount(0)
+  await expect(finish).toHaveCount(0)
+  await all.check()
+  await expect(main.getByText("3 dipilih")).toBeVisible()
+  await main.getByRole("checkbox", { name: /Mutasi contoh s3/ }).uncheck()
+  await expect(main.getByText("2 dipilih")).toBeVisible()
+  await expect(all).not.toBeChecked()
+  await expect(finish).toBeDisabled()
+  const reason = main.getByLabel("Alasan (dicatat)")
+  await reason.fill("Sudah dicek di Mengantar")
+  if (isPhone(info)) for (const target of [finish, main.getByRole("button", { name: "Batal" }), reason]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await done("selisih-dipilih")
+  await finish.click()
+  await expect(main.getByText("2 Selisih diselesaikan.")).toBeVisible()
+  expect(sent).toEqual([{ ids: ["s1", "s2"], reason: "Sudah dicek di Mengantar" }])
+  await expect(main.getByText(/Mutasi contoh s[12]/)).toHaveCount(0)
+  await expect(main.getByRole("checkbox")).toHaveCount(1)
+  await expect(main.getByRole("checkbox")).not.toBeChecked()
 })

@@ -1,6 +1,7 @@
 import { mapMengantarCategory } from "@gx/domain/status"
 import { AlertTriangleIcon, CheckCircle2Icon, CheckIcon, ClockIcon, ExternalLinkIcon, PackageIcon, RotateCcwIcon, TruckIcon } from "lucide-react"
 import { useState } from "react"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
 import { eventLabel } from "../../../lib/status"
@@ -9,9 +10,9 @@ import { finalStep, stepTimes } from "./steps"
 import { Fact } from "./summary"
 import { type Detail, type ShipmentEvent, fmtWib } from "./types"
 
-export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere, pickup }: { returnElsewhere?: boolean; pickup?: Detail["pickup"]; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
+export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere, returnFinished, pickup }: { returnElsewhere?: boolean; returnFinished?: boolean; pickup?: Detail["pickup"]; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
-  const last = finalStep(status, returnElsewhere)
+  const last = finalStep(status, returnElsewhere, returnFinished)
   const booked = bookedPickupText(pickup)
   const steps = [
     { key: "created", label: "Dibuat & Resi", icon: PackageIcon, note: "INV dibuat di gerai dan resi diterbitkan lewat Mengantar." },
@@ -126,7 +127,7 @@ export function SimulateStatus({ slug, reload }: { slug: string; reload: () => v
         <Button variant="outline" disabled={pending} onClick={() => go("DELIVERED")}>Terkirim</Button>
         <Button variant="outline" disabled={pending} onClick={() => go("RTS")}>Retur</Button>
       </div>
-      {msg ? <p role="alert" className="text-base md:text-sm text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
     </div>
   )
 }

@@ -280,7 +280,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
           }
           rowKey={(a) => a.id}
           columns={[
-            { key: "aksi", header: "Aksi", wrap: true, className: "max-w-48 lg:max-w-xs whitespace-normal", cell: (a) => <><ActionCell code={a.action} /><Detail row={a} /></> },
+            { key: "aksi", header: "Aksi", wrap: true, className: "max-w-48 @[56rem]:max-w-xs whitespace-normal", cell: (a) => <><ActionCell code={a.action} />{reasonText(a) ? <span className="block text-xs text-muted-foreground @[56rem]:hidden">“{reasonText(a)}”</span> : null}<Detail row={a} /></> },
             { key: "pelaku", header: "Pelaku", cell: actorText },
             { key: "gerai", header: "Gerai", cell: (a) => (a.tenant_slug ? <GeraiLink slug={a.tenant_slug} name={a.tenant_slug} /> : "—") },
             { key: "alasan", header: "Alasan", wrap: true, wide: true, cell: (a) => <span className="block max-w-xs whitespace-normal break-words text-muted-foreground">{reasonText(a) ?? "—"}</span> },

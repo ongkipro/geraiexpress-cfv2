@@ -1,7 +1,7 @@
 import { lazy, useSyncExternalStore } from "react"
 
 // `Kiriman` (visual 06 §1, visual 07 `/kiriman`, DEC-213/220): tabs with counts → search + period + courier + print
-// filters → table (cards under 768 px) with `Pembayaran` and the `Tandai Lunas` row action. Specialist tabs
+// filters → table (a list on phones and in a narrow card) with `Pembayaran` and the `Tandai Lunas` row action. Specialist tabs
 // (Pickup, Kendala, Retur, Draf QR) list their INVs here; their own screens arrive with their tasks.
 export interface Row {
   slug: string

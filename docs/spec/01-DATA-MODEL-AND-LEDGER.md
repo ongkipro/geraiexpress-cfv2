@@ -130,6 +130,7 @@ tenants (Gerai — identified publicly by `slug`, e.g., `berkahjaya`)
 - **Ingest:** `hooks.` hashes the path token → D1 lookup → unknown/revoked → `404` with no body. Known → the request (raw body, headers) is passed to that tenant's `GeraiVaultDO.ingestWebhook` RPC, which checks `x-signature = HMAC_SHA256("{x-timestamp}.{rawBody}")` with the encrypted secret and the ±5-minute window and then, **in the same object transaction, inserts the verified raw body into the tenant-local `webhook_inbox`** (`event_key` PK = SHA-256 of `x-timestamp` + raw body, `provider_timestamp_raw` (*the verified `x-timestamp` header as received, stored as text — kept for signature audit*), `provider_event_at` (*the same instant normalised to UTC epoch **milliseconds***), `received_at`, `raw_body`, `state` (`received | applied | rejected`), `applied_at`, `error`). A duplicate `event_key` is a no-op. Only after that commit is the Queue message `{ tenant_id, event_key }` (tenant id from D1, never from the body) enqueued and `200` returned.
 - **Apply:** the Queue consumer calls `GeraiVaultDO.applyWebhook(event_key)`, which reads the stored body and `provider_event_at`, applies the status transition idempotently with the shared ordering rule of §3 and marks the row `applied` in one transaction; re-delivery of an applied key is a no-op. The object's `inbox_sweep` timer (armed 10 minutes after each ingest; every 10 minutes while a row is still `received`, daily otherwise) re-enqueues rows still `received` after 10 minutes (lost Queue message or failed enqueue) and deletes `applied` and `rejected` rows older than 30 days. Tests: restart between ingest and consumption, duplicate delivery, enqueue failure after commit, and two events consumed in reverse order after a restart (stale non-terminal ignored for status, terminal never regresses).
 - **Rotation:** a new token row is `active` while the old one is `rotating` for 24 h (both verify against their own secret version), then `revoked`.
+- **Own key replaced (`byok_connected`):** a new API key brings a new Webhook Secret (Public API docs, Webhook › Rotating the secret; spec 10 §4.2 for the Partner route), so storing a different key turns an `active` webhook into `secret_mismatch` and the hourly poll takes over from the daily one. The next delivery that verifies makes it `active` again. Storing the same key changes nothing. While Mengantar still accepts the stored key, the new one must first read one of the three newest running orders, a deleted one too: none is `409 KEY_OTHER_ACCOUNT` (their status, cancel and read-back would ask an account that does not know them), a failed read is `503`, and without such an order an INV whose outcome is unknown is `409 SHIPMENT_UNRESOLVED`. Once the stored key is refused, nothing else can finish those parcels and any key Mengantar accepts is stored.
 - **Partner webhook (DEC-271):** `POST hooks./webhooks/mengantar/partner` carries the updates of every Partner-registered seller, signed with the platform `MENGANTAR_PARTNER_WEBHOOK_SECRET` (same HMAC as above, verified in the Worker; absent secret → `404`). `x-webhook-test: true` is verified and answered `200` without storing. The body's `externalUserId` names the tenant; `GeraiVaultDO.ingestPartnerWebhook` stores the body in `webhook_inbox` only when its connection is `connected` or `provider_restricted` with the same `seller_id`, else the Worker answers `200` and stores nothing. Apply is unchanged. BYOK sellers never arrive here. `MENGANTAR_PARTNER_WEBHOOK_SECRET_PREVIOUS` is accepted too while the secret is being replaced; a refused delivery that looks real alerts `partner_webhook_rejected`. A seller key change never touches `webhook_state` of these gerai, and their owners get no webhook warning.
 
 ---
@@ -180,21 +181,38 @@ provider reports it (custody wins, combine table below).
      not say the same. Only `date`, `code` and `desc` (phone numbers and the receiver's name removed) are kept; names,
      phones and notes of the history are never stored or returned; its proof links are never stored and are returned
      only by the live `Lihat Bukti Terima` read (spec 05 §3). A polled change marks an active webhook
-     `paused` only when it happened after the webhook began delivering and no webhook brought that status. Key =
+     `paused` only when it happened after the webhook began delivering and no webhook brought that status; a hub scan
+     (below) never does, because Mengantar need not send one. Key =
      `(is_terminal, collected, minute_bucket = floor(event_at / 60000), rank)`, compared left to right, where
-     `collected` = 0 for `ready_for_pickup` and 1 for every other provider status; `provider_status` = the
-     observation with the largest key (a maximum over a total order, so arrival order does not matter; polling's
-     minute precision is why the bucket is used).
+     `collected` = 0 for `ready_for_pickup`, 1 for a hub scan and 2 for every other provider status;
+     `provider_status` = the observation with the largest key (a maximum over a total order, so arrival order does not
+     matter; polling's minute precision is why the bucket is used).
 
      **Collection is one-way (DEC-261).** Because `collected` precedes the minute bucket, an observation that maps to
      `ready_for_pickup` (`PENDING PICKUP`, `ACTIVE`, `ACTIVE/WAITING NEXT PROCESS`, `PICKUP FAILED`) never replaces
      `in_transit` or any later provider status, even when its `event_at` is newer: the webhook `event_at` is the send
      time (`x-timestamp`), not the scan time, so a late-sent booking event would otherwise win by time. It is still
      stored in history, and it does not change `last_provider_event_at`. `collected` is an ordering bit, not proof of
-     a pickup (`cancelled` also carries 1). The rule applies to observations folded from now on: a shipment the old
+     a pickup (`cancelled` also carries 2). The rule applies to observations folded from now on: a shipment the old
      key had already pulled back is corrected by its next new courier event (stored projections are not rewritten). Between `ready_for_pickup` observations, and
      between collected statuses (`in_transit`, `undelivery_hold`, `rts_in_transit`, `provider_returned`, terminals),
      the order is unchanged: terminal, then minute, then rank.
+
+     **A hub scan proves the collection.** A courier can leave out its pickup scan, and the parcel then stayed in the
+     pickup queue. A scan with a hub category (`isHubScan`: `OUTGOING`, `INCOMING`, `IN WAREHOUSE`, `ON TRANSIT`, `GATEWAY
+     PROCESS`, `INBOUND PROCESS`) therefore counts as `in_transit`, on both paths, but gives way to every status the
+     courier names, whatever the times, because the same words occur on the return leg. Its history row keeps
+     `mapped_status` null, and `last_provider_rank` = 20 marks an `in_transit` that rests on hub scans only. `ON PROCESS`
+     is no hub scan: SiCepat files its booking scan `MANIFESTED` there, and a parcel that is still at the gerai must stay
+     in the queue. Scans recorded before this rule move nothing.
+
+     **A webhook that was sent late.** A webhook counts from when it was sent, so one sent long after its scan hides the
+     status that came between. The poll then puts the projection back on the order's own status and time
+     (`correctLateWebhook`, the one step that is no maximum) when it proves the delay: both statuses are under way
+     (neither `ready_for_pickup` nor terminal), the shown one came by webhook more than 10 minutes before the read, and
+     every polled scan of that webhook's category is older than the order's own status. The history stays as it came and
+     the webhook is not marked `paused`. A courier whose history names no categories (most JNE scans, iDexpress) proves
+     nothing; its next event corrects the status.
 
      **A reported loss is not a status.** Mengantar's public Order Status Reference Sheet (read 2026-12-25) has no
      `LOST`: a loss is status text `PARCEL LOST` or `MISSING` under category `UNDELIVERED`, or category `MISSING` (Lion).
@@ -208,12 +226,14 @@ provider reports it (custody wins, combine table below).
      **The end of a return is read per courier.** Category `RTS` maps to `rts_in_transit` for every courier, and the
      Saldo Aman reserve depends on that. Claim and weight-appeal deadlines use `isReturnFinished` instead: a
      `provider_returned` event, or category `RTS` for SPX, iDexpress, Anteraja and Lion (their sheet has a separate
-     category for a return in progress), or status text exactly `RTS` for JNE. A poll keeps the first `RTS` of the order
-     itself although the mapped status does not change.
+     category for a return in progress), or status text exactly `RTS` for JNE. A poll keeps the `RTS` of the order itself
+     although the mapped status does not change. That end stands until a later event names another status; the claim
+     windows, `Meja Retur` and Detail Kiriman (`return_finished`) read this one rule.
 
      | Rank | Provider status |
      |---:|---|
      | 10 | `ready_for_pickup` (provider has the order, not yet collected) |
+     | 20 | `in_transit` that rests on hub scans only |
      | 30 | `in_transit` |
      | 40 | `undelivery_hold` |
      | 50 | `rts_in_transit` (a return follows a failed delivery) |
@@ -227,8 +247,8 @@ provider reports it (custody wins, combine table below).
      (SAP), plus `ON DELIVERY` and `DELIVERY COURIER` → `in_transit`; `RTS`, `RETURN IN PROGRESS`, `PREPARING FOR
      RTS`, `DELIVERY RETURN`, `SHIPMENT RETURN` (order status seen in production) → `rts_in_transit`. Middle-mile names shared by both legs (`OUTGOING`, `INCOMING`,
      `IN WAREHOUSE`, `ON TRANSIT`, `ON PROCESS`, `GATEWAY PROCESS`, `INBOUND PROCESS`) and problem categories, except `DELIVERY PROBLEM` (JNE, Lion, Anteraja: a failed
-     delivery, `undelivery_hold` like `UNDELIVERED`), stay history-only (`null`): because the key orders by minute before rank, mapping them would pull a returning parcel
-     back to `in_transit`.
+     delivery, `undelivery_hold` like `UNDELIVERED`), map to no status (`null`): because the key orders by minute before rank, mapping them would pull a returning parcel
+     back to `in_transit`. They stay history-only, except that a hub scan ends the wait for pickup (above).
 
   2. **Custody projection** (`custody_stage`), from verified local actions only, monotone (never decreases):
      `none` 0 → `handed_to_courier` 1 (manifest handover, spec 04) → `rts_at_gerai` 2 (Meja Retur intake) →
@@ -255,14 +275,15 @@ provider reports it (custody wins, combine table below).
      in history and surfaces as a `provider_status_conflict` item in `Kiriman › Kendala & Klaim` for the owner. An
      item the owner resolved opens again when a different provider status contradicts custody; its note is kept.
   4. Stored: `provider_status`, `last_provider_event_at` (bucket start of the winning provider key),
-     `last_provider_rank`, `custody_stage`, `custody_at`, effective `status`. Within one minute a lower-rank provider
+     `last_provider_rank` (20 = a hub scan), `custody_stage`, `custody_at`, effective `status`. Within one minute a lower-rank provider
      event after a higher one does not move `provider_status` back; the next minute corrects it when `is_terminal` and
      `collected` are equal (accepted trade-off).
   5. `stuck_attention` is **not** a status: a derived alert flag (`stuck_attention_at`) set by the sweep (> 48 h
-     without a courier scan while `in_transit`) and cleared by any newer scan, except a
-     `ready_for_pickup` one that lost to a collected status (DEC-261: no sign the parcel moved). A history-only scan
-     (`OUTGOING`) counts as a scan here and in `Tidak Bergerak`; a loss report does not. `last_provider_event_at` stays the
-     ordering key and is not moved by it. Pre-issue states
+     without a courier scan while `in_transit`) and cleared by the same rule: when the INV leaves `in_transit`, or when
+     its newest scan is less than 48 h old, so a late one that is itself older leaves it. A `ready_for_pickup` event that
+     lost to a collected status never clears it (DEC-261: no sign the parcel moved). A history-only scan (`OUTGOING`)
+     counts as a scan here and in `Tidak Bergerak`; the booking and a loss report do not. `last_provider_event_at` is the
+     ordering key, not the last scan. Pre-issue states
      (`draft`, `issuing_in_flight`, `reconciliation_needed`, `provider_unpaid_hold`) belong to ADR-0004 dispatch, not
      to this rule.
   6. Required tests (both arrival orders and after restart): webhook `in_transit` 10:15:40 vs poll `rts_in_transit`
@@ -270,11 +291,13 @@ provider reports it (custody wins, combine table below).
      Meja Retur intake then later provider `in_transit` → `rts_at_gerai`; verified handback then later provider
      `delivered` → `rts_returned_to_sender` + conflict; read-back-confirmed local cancel → effective `cancelled`, still blocked
      from manifest handover after restart; `PENDING PICKUP` / `PICKUP FAILED` with a newer `event_at` after `in_transit`
-     → `in_transit` (DEC-261); random permutation property test over mixed observations; an undone handover against a
-     courier scan in both orders, then a second handover.
+     → `in_transit` (DEC-261); a hub scan before and after every named status, as webhook and as poll (`in_transit` only
+     over `ready_for_pickup`; `ON PROCESS` moves nothing; the webhook stays active); random permutation property test over
+     mixed observations, hub scans included; a late webhook that the poll corrects once, and one it cannot prove late; an
+     undone handover against a courier scan in both orders, then a second handover.
 - `provider_unpaid_hold` models Mengantar's verified behavior where `POST /order` succeeds with `isPaid: false, cnote_no: null` when the seller balance is low on a **Non-COD** order, awaiting top-up + `POST /order/pay-unpaid` using the 24-hex `mengantar_batch_object_id`. Only `isPaid: false` on a Non-COD order is this state; a COD order is not charged at creation and is never held for balance (spec 09 §3). An order with `status: "error"` was refused by the courier: the INV becomes `failed`, keeps the Mengantar order id (reason in the journal only), cannot be issued or paid at the counter (alone or in a Paket Massal, whose total leaves it out; `Belum Dibayar` and its Beranda count leave it out too) and leaves through `Batalkan`. A COD order without an AWB, and any order with neither an AWB, `isPaid: false` nor `error`, stays `reconciliation_needed` and is read back.
-- **Cancel (`DELETE /order`):** `deletedCount` ≥ 1 is the proof. `deletedCount: 0` or a 4xx is a refusal: the INV keeps its state. Any other answer is read back: Mengantar does not list deleted orders, so an empty 200 after a delete that was not refused means deleted, while a failed read leaves `cancel_unknown`. An order still listed as `CANCELED` was canceled by the courier and is not refunded yet: it never finishes the cancel, and the next `Batalkan` sends `DELETE` again.
+- **Cancel (`DELETE /order`):** `deletedCount` ≥ 1 is the proof. `deletedCount: 0` or a 4xx is a refusal: the INV keeps its state. Any other answer is read back by order number: after a delete that was not refused, an order marked `isDeleted: true` (Mengantar still lists a deleted order there, with its AWB and an unchanged status) or an empty 200 means deleted, while a failed read leaves `cancel_unknown`. An order still listed as `CANCELED` was canceled by the courier and is not refunded yet: it never finishes the cancel, and the next `Batalkan` sends `DELETE` again.
 - **Cancel refusals:** what refuses the cancel for good is said before the payment is mentioned: `DISPATCH_UNRESOLVED` (the issue is still running or unknown) and `CANNOT_CANCEL` (handed over, or moved by the courier) come before `CANCEL_TOO_EARLY` and `VOID_PAYMENT_FIRST`, so nobody voids the payment of a parcel that stays live. An Anteraja order is not deletable until 5 minutes after its create (Mengantar `delete-orders`), so within that time the app answers `CANCEL_TOO_EARLY` with the WIB time, before `VOID_PAYMENT_FIRST` and without a call; the clock is the recorded answer of the `create_order` journal, not `issued_at`. After any other refusal the order read back decides the copy: still in a deletable status means the courier did not take the cancel yet (try later, then `Buat Tiket`), else it may be past pickup. The journal keeps `NOT_DELETED`, followed by the courier's `errorMessages` redacted and bounded. A refused account (`KEY_REJECTED`, `ACCESS_BLOCKED`) deletes nothing and fails the read-back too: the INV keeps its state, unless its cancel was already unknown. An order known only by its `ORDER_ID` is sent as `orderIds`.
-- **An unknown cancel (`cancel_unknown`)** ends in one of three ways. (1) The order is unlisted, or a `DELETE` is accepted: cancelled. (2) The courier moved the parcel (any provider status except `ready_for_pickup` and `cancelled`), seen by webhook, poll or manual sync alike: the INV is `issued` again and the cancel journal row fails. An INV without an AWB (held, then paid at Mengantar) is read back and takes the AWB of that answer; a webhook body alone never issues it. The poll therefore also reads every INV in this state, except one the courier reports `CANCELED`. (3) The operator checks it and the order is still listed: back to `issued` or `provider_unpaid_hold` (a COD order without an AWB: `reconciliation_needed`). While a cancel is running or unknown the INV takes no counter payment (`CANCEL_UNRESOLVED`), alone or in a Paket Massal, and is not in `Belum Dibayar`; it is not issued either (same code, no call), because the order may still exist at Mengantar. An INV that keeps the number of a refused order is never issued again, which is checked once more when the create is journaled. If a payment is already on record, the check only reads back: a live order keeps the payment, and an order that is gone asks for the void first (`VOID_PAYMENT_FIRST`), so a cancelled INV never holds an open receipt.
+- **An unknown cancel (`cancel_unknown`)** ends in one of three ways. (1) The order is marked deleted or unlisted, or a `DELETE` is accepted: cancelled. (2) The courier moved the parcel (any provider status except `ready_for_pickup` and `cancelled`), seen by webhook, poll or manual sync alike: the INV is `issued` again and the cancel journal row fails. An INV without an AWB (held, then paid at Mengantar) is read back and takes the AWB of that answer; a webhook body alone never issues it. The poll therefore also reads every INV in this state, except one the courier reports `CANCELED`. (3) The operator checks it and the order is still listed: back to `issued` or `provider_unpaid_hold` (a COD order without an AWB: `reconciliation_needed`). While a cancel is running or unknown the INV takes no counter payment (`CANCEL_UNRESOLVED`), alone or in a Paket Massal, and is not in `Belum Dibayar`; it is not issued either (same code, no call), because the order may still exist at Mengantar. An INV that keeps the number of a refused order is never issued again, which is checked once more when the create is journaled. If a payment is already on record, the check only reads back: a live order keeps the payment, and an order that is gone asks for the void first (`VOID_PAYMENT_FIRST`), so a cancelled INV never holds an open receipt.
 - **Interrupted requests:** the DO alarm also follows every create or cancel in flight. 90 seconds after the claim, a request whose object stopped becomes the unknown outcome (`reconciliation_needed` or `cancel_unknown`) and its read-back is armed, also when nobody opens the INV and also on an object that had no alarm.
 - **Payment keys:** a repeated `mark_paid` key returns its first receipt; once that receipt was voided the key answers `PAYMENT_VOIDED` and records nothing.
