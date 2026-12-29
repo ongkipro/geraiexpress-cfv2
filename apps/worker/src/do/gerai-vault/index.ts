@@ -2745,9 +2745,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       let created = 0
       const createdSlugs: Array<{ slug: string; amount: number }> = []
       for (const r of rows) {
+        // The label prints the contact's name, so another name at the same phone and address is another contact.
         const existing = sql
-          .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.area_id, r.street)
+          .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND name = ? COLLATE NOCASE AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.recipient_name, r.area_id, r.street)
           .toArray()[0]
+        if (existing && r.postal_code) sql.exec("UPDATE recipient_contacts SET postal_code = ?, updated_at = ? WHERE id = ? AND postal_code IS NULL", r.postal_code, now, existing.id)
         const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code }, now)
         // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. It is checked again
         // here for rows stored before the 120-character limit.

@@ -234,6 +234,50 @@ test("Detail Kiriman: closing the payment dialog before the re-read still retire
   expect(new Set(keys).size).toBe(2)
 })
 
+// The server counts a print when it hands out the label. When the printer stops or the answer gets lost after that, the
+// sheet must offer the reason that the next print needs.
+for (const [what, tag] of [["stops halfway", "e2e-printerputus"], ["never gets the label", "e2e-labelhilang"]] as const) {
+  test(`Cetak: a Bluetooth printer that ${what} can print again, with a reason`, async ({ page }) => {
+    const { api, slug } = await seeded(page, tag)
+    const lost = tag === "e2e-labelhilang"
+    await page.addInitScript((broken) => {
+      let n = 0
+      const ch = { writeValueWithoutResponse: () => (broken && n++ === 0 ? Promise.reject(new Error("GATT Server is disconnected.")) : Promise.resolve()) }
+      const server = { getPrimaryService: () => Promise.resolve({ getCharacteristic: () => Promise.resolve(ch) }) }
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: () => Promise.resolve({ gatt: { connect: () => Promise.resolve(server) } }) } })
+    }, !lost)
+    let drop = lost
+    await page.route("**/api/app/print", async (route) => {
+      if (!drop || (route.request().postDataJSON() as { preview?: boolean }).preview) return route.continue()
+      drop = false
+      await route.fetch()
+      return route.abort()
+    })
+    const count = async () => ((await (await api.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: { print_count: number } } }).data.shipment.print_count
+    await page.goto(`${APP}/kiriman/${slug}`)
+    await page.getByRole("button", { name: "Cetak Label" }).click()
+    // The preview comes after the gerai's saved format, which would replace a paper picked earlier.
+    await expect(page.getByTitle("Pratinjau label")).toBeVisible()
+    await page.getByRole("radio", { name: /Roll 58 mm/ }).click()
+    const print = page.getByRole("button", { name: /^Cetak (Ulang )?Bluetooth$/ })
+    await print.click()
+    await expect(page.getByText("Gagal mencetak. Coba lagi.")).toBeVisible()
+    // The page cannot know that a lost answer was counted: the next press finds out.
+    if (lost) {
+      await print.click()
+      await expect(page.getByText("Kiriman ini sudah pernah dicetak. Tulis alasan cetak ulang.")).toBeVisible()
+    }
+    const reason = page.getByLabel("Alasan cetak ulang (dicatat)")
+    await expect(reason).toBeVisible()
+    await expect(print).toBeDisabled()
+    expect(await count()).toBe(1)
+    await reason.fill("kertas macet")
+    await print.click()
+    await expect.poll(count).toBe(2)
+    await expect(page.getByText("Gagal mencetak. Coba lagi.")).toHaveCount(0)
+  })
+}
+
 test("Kasir: a new round after Cek Ongkir Cepat opens blank", async ({ page }) => {
   await seeded(page, "e2e-kosong")
   await page.goto(`${APP}/kasir?tujuan=${AREA}&wilayah=Tebet%20Barat&berat=2000&mode=buyer_bears_fee&cod=150000&layanan=JT`)

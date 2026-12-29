@@ -182,7 +182,8 @@ Cair setelah paket diterima
 > 5. **Parties** — two columns `Dari:` | `Kepada:` with no boxes or divider. The street carries the saved `Patokan`
 >    and the area ends with the postcode, which stays when a long area is cut.
 > 6. **Contents** — `ISI PAKET:` (with dimensions and insurance), `CATATAN:`, then `Order ID` with a Code 128 of the
->    INV. Only `10×15 · Paket saja` adds a `LACAK & BUKTI DIGITAL` strip with a QR; the compact parcel label has no QR.
+>    INV. Only `10×15 · Paket saja` adds a `LACAK & BUKTI DIGITAL` strip with a QR, and not on a Dropship label: the
+>    address would name the gerai. The compact parcel label has no QR.
 >
 > The cut line of `10×15 · Paket + Bukti` prints `POTONG DI SINI` without a scissor glyph. The 100 mm label prints
 > the billable weight in kg only; the actual gram weight appears on the 58 mm roll. The outlet logo is never printed

@@ -1,5 +1,6 @@
 // Shared Paket Massal types and labels (spec 03 §1.3).
 import type { BalanceInfo } from "../../../components/balance-advice"
+import type { PosConfig } from "../../../lib/pos-config"
 
 /**
  * The postal code a listed district match brings to its row: its own, none when the area is known to have none (as
@@ -84,3 +85,34 @@ export function rowsSummary(b: Pick<Batch, "state" | "ready_count" | "failed_cou
 }
 export const MASKED_SENDER = "Pengirim disamarkan"
 export const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)
+
+/**
+ * The totals hold no counter fee or packing for a Non-COD row, and say so unless the gerai is known to charge no fee.
+ * `pos` is null until the settings are read and after a failed read: an unknown fee is not "no fee" (DEC-346).
+ */
+export const feeLeftOut = (pos: Pick<PosConfig, "serviceFeeIdr"> | null, rows: Array<Pick<BulkRow, "cod_goods_idr" | "state">>): boolean =>
+  (pos === null || !!pos.serviceFeeIdr) && rows.some((r) => r.cod_goods_idr === 0 && (r.state === "ready" || r.state === "created"))
+
+/** The server's limit per file. */
+const LABELS_PER_PRINT = 50
+/**
+ * What one press of the batch's print button prints: at most 50 labels, because a browser shows one print dialog at a
+ * time and a label counts as printed once its file is fetched. `chosen` is the part the last press left to print; without
+ * one it is the part of the first label not printed yet (a cancelled INV never is). Only a part with a printed label
+ * needs a reprint reason.
+ */
+export function labelPart(rows: Array<Pick<BulkRow, "awb_number" | "shipment_slug" | "print_count" | "dispatch_state">>, chosen: number | null) {
+  const issued = rows.filter((r) => r.awb_number)
+  const last = Math.max(0, Math.ceil(issued.length / LABELS_PER_PRINT) - 1)
+  const unprinted = Math.max(0, issued.findIndex((r) => !r.print_count && r.dispatch_state === "issued"))
+  const index = Math.min(chosen ?? Math.floor(unprinted / LABELS_PER_PRINT), last)
+  const from = index * LABELS_PER_PRINT
+  const part = issued.slice(from, from + LABELS_PER_PRINT)
+  return {
+    index,
+    next: index < last ? index + 1 : null,
+    slugs: part.map((r) => r.shipment_slug!),
+    reprint: part.some((r) => (r.print_count ?? 0) > 0),
+    label: last === 0 ? `Cetak Semua (${issued.length})` : `Cetak ${from + 1}${part.length > 1 ? `–${from + part.length}` : ""}`,
+  }
+}

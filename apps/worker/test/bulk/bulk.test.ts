@@ -520,6 +520,64 @@ describe("Paket Massal", () => {
     expect((JSON.parse(again.quote_json!) as { publish_shipping_idr: number }).publish_shipping_idr).toBe(again.publish_shipping_idr)
   })
 
+  /** A batch made and checked in the object, so no queue message races the test. */
+  async function checkedRows(t: Awaited<ReturnType<typeof checkoutGerai>>, lines: string[]) {
+    const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, parseRows({ csv: [CSV.split("\r\n")[0]!, ...lines].join("\r\n") }).rows)
+    if (!made.ok) throw new Error("bulkCreate failed")
+    await checkBatch(env, t.tenantId, made.value.id)
+    return made.value.id
+  }
+  /** The same batch issued: what the label of each row says of its recipient. */
+  async function issuedRecipients(t: Awaited<ReturnType<typeof checkoutGerai>>, lines: string[]) {
+    const id = await checkedRows(t, lines)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: lines.length } })
+    expect(await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })).toMatchObject({ ok: true, value: { issued: lines.length } })
+    return runInDurableObject(t.vault, (_i, s) =>
+      s.storage.sql
+        .exec<{ name: string; postal: string | null; contact: string }>("SELECT json_extract(s.true_recipient_json, '$.name') AS name, json_extract(s.true_recipient_json, '$.postal') AS postal, s.recipient_contact_id AS contact FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ? ORDER BY r.row_no", id)
+        .toArray(),
+    )
+  }
+
+  it("two people at one address and phone keep their own names; the same name in other capitals is one contact", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalnama")
+    const rows = await issuedRecipients(t, ["Budi Santoso", "Siti Aminah", "BUDI SANTOSO"].map((name) => `${name},081298765432,Jl. Dago Asri No. 3,Dago,40135,Buku,500,,,,,,`))
+    expect(rows.map((r) => r.name)).toEqual(["Budi Santoso", "Siti Aminah", "Budi Santoso"])
+    expect(rows[2]!.contact).toBe(rows[0]!.contact)
+    expect(rows[1]!.contact).not.toBe(rows[0]!.contact)
+  })
+
+  it("a row without Kode Pos prints the code of its district, also for a recipient known without one; a typed code stays", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalkodepos")
+    const rows = await issuedRecipients(t, [
+      'Dewi Lestari,081333334444,Jl. Dago Asri No. 3,"Dago, Coblong, Kota Bandung",,Buku,500,,,,,,',
+      'Siti Aminah,081311112222,Jl. Dago Asri No. 5,"Dago, Coblong, Kota Bandung",40132,Buku,500,,,,,,',
+      "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,,Pakaian,1000,,,,,150000,",
+    ])
+    expect(rows.map((r) => r.postal)).toEqual(["40135", "40132", "12810"])
+    expect(rows[2]!.contact).toBe(t.recipient)
+  })
+
+  it("an edited row keeps the postcode its district brought, and loses it with the district", async () => {
+    const t = await checkoutGerai("massalubahkode")
+    const id = await checkedRows(t, ['Dewi Lestari,081333334444,Jl. Dago Asri No. 3,"Dago, Coblong, Kota Bandung",,Buku,500,,,,,,'])
+    const row = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ state: string; raw_json: string; area_id: string; area_label: string; postal_code: string | null }>("SELECT state, raw_json, area_id, area_label, postal_code FROM bulk_import_rows WHERE batch_id = ?", id).one())
+    const ready = await row()
+    expect(ready).toMatchObject({ state: "ready", postal_code: "40135" })
+    // The form sends the cells of the file, whose `Kode Pos` is empty, with the district as it is.
+    const cells = JSON.parse(ready.raw_json) as Record<string, unknown>
+    const edit = async (change: Record<string, string>, area: { id: string; label: string }) => {
+      expect(await t.vault.bulkEditRow(t.tenantId, id, 1, parseRow({ ...cells, ...change }, 1), area)).toEqual({ ok: true })
+      await checkBatch(env, t.tenantId, id)
+      return row()
+    }
+    const same = { id: ready.area_id, label: ready.area_label }
+    expect(await edit({ weightGram: "0" }, same)).toMatchObject({ state: "needs_fix", postal_code: "40135" })
+    expect(await edit({ weightGram: "3000" }, same)).toMatchObject({ state: "ready", postal_code: "40135" })
+    expect(await edit({ postalCode: "40132" }, same)).toMatchObject({ state: "ready", postal_code: "40132" })
+    expect((await edit({ areaText: "Panjunan" }, { id: "5fc6474ff8f44b34aa4cdea5", label: "PANJUNAN, SUKODONO, SIDOARJO, JAWA TIMUR" })).postal_code).toBeNull()
+  })
+
   it("rows refused while creating stay in the batch with their reason, and a batch left without a ready row is not `ready`", async () => {
     const t = await checkoutGerai("massaltertinggal")
     const id = await seedBatch(t)
