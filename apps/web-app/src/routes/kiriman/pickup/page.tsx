@@ -60,7 +60,7 @@ function Missed({ rows, courier, label, badge }: { rows: Late[]; courier: string
           {rows.map((r) => (
             <li key={r.slug} className="flex flex-wrap items-center justify-between gap-x-3 py-1">
               <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center text-base font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-8 md:text-sm">INV {r.slug.toUpperCase()}</Link>
-              <StatusBadge tone="warn">{badge} · {pickupTime(r.at)}</StatusBadge>
+              <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{badge} · {pickupTime(r.at)}</StatusBadge>
             </li>
           ))}
         </ul>
@@ -80,12 +80,7 @@ export function PickupQueue() {
   const [starting, setStarting] = useState<string | null>(null)
   const [actErr, setActErr] = useState<string | null>(null)
   const { loadedAt, mark } = useLoadedAt()
-  // The remaining time to a booked slot keeps counting while the queue stays open on the desk.
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(t)
-  }, [])
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
@@ -106,6 +101,15 @@ export function PickupQueue() {
       })
   }, [mark, histPage])
   useEffect(load, [load])
+  // The remaining time keeps counting while the queue stays open on the desk; a slot that passes is read again as missed.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const at = Date.now()
+      setNow(at)
+      if (groups?.some((g) => g.next_slot_at !== null && g.next_slot_at < at)) load()
+    }, 30_000)
+    return () => clearInterval(t)
+  }, [groups, load])
   useTabReturnReload(load, loadedAt)
   async function start(courier: string) {
     if (starting) return
@@ -230,7 +234,7 @@ export function ManifestPage() {
   const [errState, setErrState] = useState<{ batch: string; msg: string } | null>(null)
   const [code, setCode] = useState("")
   const [last, setLast] = useState<Scanned | null>(null)
-  // Refused scans of the running queue: a later good scan never hides one before it was seen.
+  // Refused scans of the running queue, each with its parcel: a later good scan never hides one before it was seen.
   const [refused, setRefused] = useState<string[]>([])
   const queue = useRef<string[]>([])
   const [scanning, setScanning] = useState(false)
@@ -275,12 +279,12 @@ export function ManifestPage() {
         const r = await api<{ scan: ScanRes; batch: Batch }>(`/pickup/${batch}/scan`, { body: { code: next } })
         const { scan } = r
         setB(r.batch)
-        if (scan.result === "blocked") setRefused((x) => [...x, scan.message])
+        if (scan.result === "blocked") setRefused((x) => [...x, `${scan.message} (${scan.slug ? `INV ${scan.slug.toUpperCase()}` : next})`])
         else setLast(scan)
         beep(scan.result !== "blocked")
       } catch (err) {
         const why = err instanceof ApiError ? err.body.message : "Gagal memindai."
-        setRefused((x) => [...x, `${next}: ${why}`])
+        setRefused((x) => [...x, `${why} (${next})`])
         beep(false)
       }
       queue.current.shift()

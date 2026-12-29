@@ -27,7 +27,7 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket mas
   const box = page.getByLabel("Pindai barcode resi atau QR INV")
   await box.fill(sc)
   await box.press("Enter")
-  await expect(page.getByRole("alert")).toHaveText("SALAH KURIR! Paket ini milik SiCepat, bukan J&T Express.")
+  await expect(page.getByRole("alert")).toHaveText(/^SALAH KURIR! Paket ini milik SiCepat, bukan J&T Express\. \(INV [0-9A-Z]{7}\)$/)
   await box.fill(jt)
   await box.press("Enter")
   // Issued without counter payment → added with the amber warning (never blocked, DEC-220).
@@ -141,6 +141,6 @@ test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halam
     await box.press("Enter")
   }
   await expect(page.getByText("Masuk Surat Jalan: SPX0000002")).toBeVisible()
-  await expect(page.getByRole("alert")).toHaveText("Paket ini tidak terdaftar di gerai ini.")
+  await expect(page.getByRole("alert")).toHaveText("Paket ini tidak terdaftar di gerai ini. (SALAH1)")
   expect(sent).toEqual(["SALAH1", "SPX0000002"])
 })
