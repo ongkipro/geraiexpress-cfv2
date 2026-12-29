@@ -218,7 +218,7 @@ describe("Kendala & Klaim", () => {
     await observe(t, x.slug, "rts_in_transit", Date.now() + 60_000)
     await post("/returns/intake", t.cookie, { code: x.awb, condition: "baik" })
     await observe(t, x.slug, "delivered", Date.now() + 120_000)
-    expect((await list(t.cookie, "bertentangan")).rows.map((r) => r.slug)).toEqual([x.slug])
+    expect((await list(t.cookie, "bertentangan")).rows).toMatchObject([{ slug: x.slug, status: "rts_at_gerai", provider_status: "delivered" }])
     expect((await post(`/shipments/${x.slug}/conflict-note`, t.cookie, { note: "ok" })).status).toBe(422)
     expect((await post(`/shipments/${x.slug}/conflict-note`, t.cookie, { note: "Kurir J&T konfirmasi paket ada di gerai", resolve: true })).status).toBe(200)
     expect((await list(t.cookie, "bertentangan")).counts.bertentangan).toBe(0)
@@ -241,6 +241,18 @@ describe("Kendala & Klaim", () => {
     expect(ex.data.rows.map((r) => r.slug)).toEqual([slug])
     const sum = Object.values(ex.data.counts).reduce((a, b) => a + b, 0)
     expect(list.data.counts.kendala).toBe(sum)
+  })
+
+  it("a refused or uncertain INV in Perlu Tindakan has no scan to show, so its row carries the dispatch state, for the Kasir too", async () => {
+    const t = await checkoutGerai("kendalakeadaan")
+    const slug = await readyInv(t)
+    mockFaults.order = "validation_error"
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.keadaan@contoh.test")
+    for (const state of ["failed", "reconciliation_needed", "cancel_unknown"]) {
+      if (state !== "failed") await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET dispatch_state = ? WHERE slug = ?", state, slug))
+      for (const cookie of [t.cookie, kasir.cookie]) expect((await list(cookie, "perlu_tindakan")).rows, state).toMatchObject([{ slug, dispatch_state: state, needs: null, last_scan_at: null }])
+    }
   })
 
   it("badge and bucket share the live 48 h stuck rule; claim evidence excludes logos; an idle draft claim expires by its own timer (Sol delta C-5)", { timeout: 30_000 }, async () => {
