@@ -104,6 +104,7 @@ Kembali              Rp   23.000
   (100 characters is five lines at most); the quantity joins the last line or takes its own. The recipient's name,
   street with landmark, area and courier note wrap the same way; text beyond the row limit ends in `...`.
 - **The Bluetooth barcode fits 384 dots:** digit runs of the resi are sent in Code 128 subset C, as on the 100 mm label.
+- **`Tanggal` is the issue date**, also on a reprint. Without a sorting code the black bar shows kecamatan and postcode.
 - **Tracking on the parcel half.** With outlet branding the label ends with `Lacak paket ini:` and the gerai's
   tracking address, so the recipient reaches the gerai's own page. A Dropship label never prints it (the address
   names the gerai to the reseller's customer); the receipt half always does.
@@ -174,9 +175,10 @@ Cair setelah paket diterima
 > 2. **Carrier band** — vector courier mark on the left; `Nomor Resi` Code 128 with the grouped AWB on the right.
 > 3. **Service line** — inverted service pill, optional `KARGO` and `DG` badges, `<KURIR> · Berat: <billable kg>`,
 >    `INV` at the right.
-> 4. **Destination** — full-width black bar `DESTINASI : <kecamatan · kota · kode pos> (<sorting code>)`; on COD an
+> 4. **Destination** — full-width black bar `DESTINASI : <kelurahan, kecamatan, kota, provinsi> (<sorting code>)`; on COD an
 >    outlined notice `Dilarang buka paket sebelum bayar kurir · Konfirmasi pengirim sebelum retur`.
-> 5. **Parties** — two columns `Dari:` | `Kepada:` with no boxes or divider.
+> 5. **Parties** — two columns `Dari:` | `Kepada:` with no boxes or divider. The street carries the saved `Patokan`
+>    and the area ends with the postcode, which stays when a long area is cut.
 > 6. **Contents** — `ISI PAKET:` (with dimensions and insurance), `CATATAN:`, then `Order ID` with a Code 128 of the
 >    INV. Only `10×15 · Paket saja` adds a `LACAK & BUKTI DIGITAL` strip with a QR; the compact parcel label has no QR.
 >
@@ -236,7 +238,7 @@ block is identical in all three; only what surrounds it changes.
   touches the barcode or the stub text.
 - **Bottom 100×50 mm (`Bukti Kirim`, for the sender):** INV, AWB, courier + destination city, billed weight and
   charges, **payment status line** (`LUNAS · QRIS GERAI` / `LUNAS · TUNAI` / `LUNAS · TRANSFER` /
-  inverted `BELUM DIBAYAR Rp …`, `DEC-220`), tracking URL + QR, outlet WhatsApp. Masking presets apply to the stub
+  inverted `BELUM DIBAYAR Rp …`, `DEC-220`), tracking URL + QR, `Diterima <issue date>` (always), outlet WhatsApp when it fits. Masking presets apply to the stub
   as well (Dropship Toko prints the reseller brand, never the outlet, on both parts).
 - The specimen above is one consistent INV: `Dropship Toko` preset + COD Barang `buyer_bears_fee` (spec 02 §3.4): the stub
   shows the reseller brand (never the outlet), what the courier collects, what was paid at the counter, and the sender

@@ -255,6 +255,29 @@ describe("ESC/POS barcode width", () => {
   })
 })
 
+describe("receipt date and destination", () => {
+  const long = { ...nonCodStandard, destinationFallback: "TANJUNG PRIOK 14310", recipient: { ...nonCodStandard.recipient, name: "Muhammad Contoh" } }
+  it("receipt, stub and proof carry the issue date; the print date stays on the parcel part", () => {
+    expect(rollText(nonCodStandard)).toContain("Tanggal  : 14/11/2026 14:22 WIB ")
+    const big = { ...codDropship, trackingUrl: "tokosembakoberkahjayamakmurabcd.geraimitra.com/lacak/8k4m2p7", stub: { ...codDropship.stub, packingIdr: 5000, serviceFeeIdr: 200000, promoIdr: 2000 } }
+    for (const d of [nonCodStandard, codDropship, big]) {
+      const line = proofPage(d).ops.find((o) => o.kind === "text" && o.text === "Diterima 14/11/2026 14:22 WIB · simpan untuk klaim")
+      expect(line && "y" in line && line.y).toBeLessThanOrEqual(49)
+    }
+    expect(texts0(proofPage(nonCodStandard))).toContain("WA gerai: 0812-1111-2222")
+    expect(texts0(labelPage(nonCodStandard, "label_10x10"))).toContain("Cetak 20/11 09:10")
+  })
+  it("58 mm `Tujuan` never cuts the postcode: a long area takes its own row", () => {
+    const t = rollText(long).map((l) => l.trimEnd())
+    const at = t.indexOf("Tujuan   : Muhammad Contoh")
+    expect(t[at + 1]).toBe("           (TANJUNG PRIOK 14310)")
+  })
+  it("100 mm: an area too long for its lines keeps the postcode", () => {
+    const area = "Sukamaju Permai Selatan, Kecamatan Contoh Panjang Sekali, Kabupaten Contoh Barat Daya, Jawa Barat 40999"
+    for (const f of ["label_10x10", "label_10x15"] as const) expect(texts0(labelPage({ ...long, recipient: { ...long.recipient, area } }, f)).some((x) => x.endsWith("… 40999")), f).toBe(true)
+  })
+})
+
 describe("58 mm word wrap", () => {
   it("the longest allowed name, street, area and courier note print whole; longer text ends in `...`", () => {
     const words = (n: number, w: string) => Array.from({ length: Math.floor(n / (w.length + 3)) }, (_, i) => `${w}${String(i).padStart(2, "0")}`).join(" ")

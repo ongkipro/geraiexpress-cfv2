@@ -144,18 +144,22 @@ export function receiptLines(d: LabelData): RollLine[] {
   t(center("STRUK BUKTI TERIMA KIRIMAN"))
   t(rule())
   t(kv("INV ID   :", d.inv.toUpperCase() + (d.stub.reprint ? " (ULANG)" : "")).replace(/:\s+/, ": ").padEnd(COLS))
-  t(pad(`Tanggal  : ${d.printedAt} WIB`))
+  t(pad(`Tanggal  : ${d.issuedAt} WIB`))
   wrapWords(`${d.courierName} ${d.serviceName}`, COLS - 11, 2).forEach((r, k) => t(pad(`${k === 0 ? "Kurir    : " : " ".repeat(11)}${r}`)))
   t(pad(`No. Resi : ${d.awb}`))
   {
-    // `Tujuan   : Rina K. (COBLONG 40132)` — shorten the name, never cut the area or the closing bracket.
+    // `Tujuan   : Rina K. (COBLONG 40132)` — shorten the name, never cut the area or the closing bracket. When the
+    // first name does not fit beside the area, the area takes its own row(s).
     const area = ` (${ascii(d.destinationFallback)})`
-    const room = COLS - "Tujuan   : ".length - area.length
     const parts = ascii(d.recipient.name).split(" ")
+    const beside = COLS - 11 - area.length
+    const own = (parts[0] ?? "").length > beside
+    const room = own ? COLS - 11 : beside
     let name = ascii(d.recipient.name)
     if (name.length > room && parts.length > 1) name = `${parts[0]} ${parts[1]![0]}.`
-    if (name.length > room) name = (parts[0] ?? name).slice(0, Math.max(1, room)).trimEnd()
-    t(pad(`Tujuan   : ${name}${area}`.slice(0, COLS)))
+    if (name.length > room) name = (parts[0] ?? name).slice(0, room)
+    const rows = own ? [name, ...wrapWords(area, room, 2)] : [`${name}${area}`]
+    rows.forEach((r, k) => t(pad(`${k === 0 ? "Tujuan   : " : " ".repeat(11)}${r}`)))
   }
   t(pad(`Berat    : ${d.actualWeightGram.toLocaleString("id-ID")} g`))
   const vol = volumeMath(d)
