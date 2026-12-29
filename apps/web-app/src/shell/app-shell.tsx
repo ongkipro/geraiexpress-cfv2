@@ -518,7 +518,7 @@ function CreateMenu({ entries, primary, path }: { entries: CreateEntry[]; primar
         Buat
         <ChevronDownIcon aria-hidden data-icon="inline-end" className="size-3.5 opacity-70" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className="w-56 duration-150 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none">
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56">
         <DropdownMenuGroup>
           {entries.map((e) => (
             <DropdownMenuItem key={e.to} render={<Link {...(linkTo(e.to) as { to: string })} />} onClick={() => onCreatePick(e, path)} className="min-h-11 md:min-h-9">
@@ -559,13 +559,13 @@ function BottomBar({ path, menus, creates, kiriman, tiket }: { path: string; men
   ].filter(Boolean)
   return (
     <>
-      <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur in-data-kb:hidden md:hidden">
+      <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white pb-[env(safe-area-inset-bottom)] in-data-kb:hidden md:hidden">
         <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
           {cells}
         </div>
       </nav>
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)] motion-reduce:transition-none">
+        <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
           <SheetHeader className="pr-14 pb-2">
             <SheetTitle>Buat baru</SheetTitle>
             <SheetDescription className="sr-only">Pilih yang ingin dibuat.</SheetDescription>

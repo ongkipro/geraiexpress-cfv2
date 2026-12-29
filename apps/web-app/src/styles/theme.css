@@ -137,6 +137,9 @@
   --t-release: 180ms;
   --t-glide: 200ms;
   --t-arrive: 200ms;
+  --t-exit: 140ms;
+  --t-swap: 120ms;
+  --t-mark: 1200ms;
   --pressed: #e4e4e7;
 }
 
@@ -201,6 +204,33 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   }
 }
 
+@keyframes gx-appear {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes gx-mark {
+  from { background-color: var(--color-brand-tint); }
+}
+@keyframes gx-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@layer utilities {
+  /* Result message or notice that just arrived (opacity + 4 px rise, mount only). */
+  .gx-appear {
+    animation: gx-appear var(--t-hover) var(--ease-out) 1 both;
+  }
+  /* Table row or card whose value just changed (pale tint fade, once, no size change). */
+  .gx-mark {
+    animation: gx-mark var(--t-mark) var(--ease-out) 1;
+  }
+  /* Content of a tab or a refreshed panel (opacity only). */
+  .gx-swap {
+    animation: gx-fade var(--t-swap) var(--ease-out) 1 both;
+  }
+}
+
 /* Tactile press (clinic-dashboard pattern, zero layout shift): 0 ms in on press, smooth colour/border release. */
 @layer components {
   [data-slot="button"] {
@@ -210,14 +240,82 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   [data-slot="button"]:active:not(:disabled) {
     transition-duration: 0s;
   }
+  /* Command palette (⌘K) stays instant with no animation (high-frequency keyboard action). */
+  [data-slot="dialog-content"]:has(#cmdk-list),
+  [data-slot="dialog-overlay"]:has(+ [data-slot="dialog-content"] #cmdk-list) {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-admin-shell] *,
-  [data-admin-shell] *::before,
-  [data-admin-shell] *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"],
+  [data-slot="tooltip-content"],
+  [data-slot="collapsible-content"] {
+    transition-property: opacity !important;
+    transition-duration: var(--t-swap) !important;
+  }
+  [data-slot="sheet-overlay"],
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"] {
+    transition-duration: var(--t-swap) !important;
+  }
+  [data-slot="sheet-content"][data-starting-style],
+  [data-slot="sheet-content"][data-ending-style],
+  [data-slot="popover-content"][data-starting-style],
+  [data-slot="popover-content"][data-ending-style],
+  [data-slot="dropdown-menu-content"][data-starting-style],
+  [data-slot="dropdown-menu-content"][data-ending-style],
+  [data-slot="dropdown-menu-sub-content"][data-starting-style],
+  [data-slot="dropdown-menu-sub-content"][data-ending-style],
+  [data-slot="select-content"][data-starting-style],
+  [data-slot="select-content"][data-ending-style],
+  [data-slot="combobox-content"][data-starting-style],
+  [data-slot="combobox-content"][data-ending-style],
+  [data-slot="tooltip-content"][data-starting-style],
+  [data-slot="tooltip-content"][data-ending-style] {
+    translate: none !important;
+    scale: none !important;
+    transform: none !important;
+  }
+  /* Keep Dialog / AlertDialog centering translate (-50% -50%); remove scale only. */
+  [data-slot="dialog-content"][data-starting-style],
+  [data-slot="dialog-content"][data-ending-style],
+  [data-slot="alert-dialog-content"][data-starting-style],
+  [data-slot="alert-dialog-content"][data-ending-style] {
+    scale: none !important;
+  }
+  [data-slot="collapsible-content"][data-starting-style],
+  [data-slot="collapsible-content"][data-ending-style] {
+    height: auto !important;
+  }
+  [data-slot="sidebar-container"],
+  [data-slot="switch-thumb"],
+  [data-slot="select-trigger"] svg {
+    transition: none !important;
+  }
+  [data-slot="sidebar-group-label"] {
+    transition-property: opacity !important;
+    transition-duration: var(--t-swap) !important;
+  }
+  [data-slot="sidebar-menu-button"] {
+    transition-property: color, background-color !important;
+  }
+  [data-slot="sidebar-menu-action"] {
+    transition-property: color, background-color, opacity !important;
+  }
+  .gx-appear {
+    animation-name: gx-fade;
+    animation-duration: var(--t-swap);
+  }
+  .animate-spin {
+    animation: none !important;
   }
 }
 
