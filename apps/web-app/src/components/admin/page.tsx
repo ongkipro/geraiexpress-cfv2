@@ -524,7 +524,7 @@ export function TabStrip({
     nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
   }, [activeId])
   return (
-    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0", className)}>
+    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0", className)}>
       <ul className="flex w-max gap-0.5 rounded-lg bg-slate-200/70 p-1 md:w-fit md:max-w-full md:flex-wrap">
         {items.map((t) => {
           const active = t.id === activeId

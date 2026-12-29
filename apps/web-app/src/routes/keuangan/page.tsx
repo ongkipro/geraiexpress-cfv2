@@ -88,7 +88,7 @@ export function KeuanganPage() {
       <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${tab === "ringkasan" ? "" : "max-md:hidden"}`}>
         <MetricGrid>
           <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
-          <MetricCard icon={ShieldCheckIcon} tone="safe" label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>
+          <MetricCard icon={ShieldCheckIcon} tone="safe" label="Saldo aman" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>
             {s.balance !== null && s.balance > 0 ? <SplitBar className="mt-0.5 mb-2" total={s.balance} parts={[{ value: s.safeBalance ?? 0, tone: "safe" }, { value: s.reserve, tone: "warn" }]} /> : null}
             <PartDot tone="warn" />Cadangan retur <span className="whitespace-nowrap">{rp(s.reserve)}</span>
           </>} />
