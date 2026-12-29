@@ -419,7 +419,6 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}
-                    {!event && ev.raw_category && ev.status_text && ev.raw_category !== ev.status_text ? ` (${known(ev.raw_category)})` : ""}
                   </p>
                   </div>
                 </li>
