@@ -63,7 +63,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
           ]}
           mobile={(p) => (
-            <div className="flex flex-col gap-2 text-base">
+            <div className="flex flex-col gap-2 text-base md:text-sm">
               {who(p)}
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 tabular-nums">
                 {[
@@ -98,7 +98,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
                 cell: (v) => (
                   <>
                     <span>{v.name}</span>
-                    {v.reason ? <span className="mt-0.5 block text-xs text-muted-foreground lg:hidden">{v.reason}</span> : null}
+                    {v.reason ? <span className="mt-0.5 block text-xs text-muted-foreground @[56rem]:hidden">{v.reason}</span> : null}
                   </>
                 ),
               },
@@ -106,7 +106,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
               { key: "jumlah", header: "Jumlah", align: "right", cell: (v) => (v.amount_idr === null ? "—" : rp(v.amount_idr)) },
             ]}
             mobile={(v) => (
-              <div className="flex flex-col gap-1 text-base">
+              <div className="flex flex-col gap-1 text-base md:text-sm">
                 <span className="flex items-center justify-between gap-2"><InvLink slug={v.slug} phone /><span className="text-muted-foreground tabular-nums">{when(v.at)}</span></span>
                 <span className="flex flex-wrap justify-between gap-x-3"><span className="font-medium">{what(v)}</span>{v.amount_idr === null ? null : <span className="tabular-nums">{rp(v.amount_idr)}</span>}</span>
                 <span className="break-words text-muted-foreground">{v.name}{v.reason ? ` · ${v.reason}` : ""}</span>
@@ -147,7 +147,7 @@ export function AccessLog({ qs }: { qs: string }) {
               cell: (x) => (
                 <>
                   <span>{x.name}</span>
-                  {x.reason ? <span className="mt-0.5 block text-xs text-muted-foreground lg:hidden">{x.reason}</span> : null}
+                  {x.reason ? <span className="mt-0.5 block text-xs text-muted-foreground @[56rem]:hidden">{x.reason}</span> : null}
                 </>
               ),
             },
@@ -156,7 +156,7 @@ export function AccessLog({ qs }: { qs: string }) {
             { key: "alasan", header: "Alasan", wide: true, cell: (x) => x.reason ?? "-", wrap: true },
           ]}
           mobile={(x) => (
-            <div className="flex flex-col gap-1 text-base">
+            <div className="flex flex-col gap-1 text-base md:text-sm">
               <span className="flex items-center justify-between gap-2"><InvLink slug={x.slug} phone /><span className="text-muted-foreground tabular-nums">{when(x.at)}</span></span>
               <span className="font-medium">{ACCESS_LABEL[x.action]}</span>
               <span className="break-words text-muted-foreground">{x.name} · {x.reason ?? "-"}</span>

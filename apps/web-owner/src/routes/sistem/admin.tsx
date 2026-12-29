@@ -113,7 +113,7 @@ function AdminList({ data, refreshing, reload }: { data: AdminData; refreshing: 
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{a.name}{a.user_id === data.me ? " (Anda)" : ""}</span>
                   <span className="truncate text-xs text-muted-foreground">{a.email}</span>
-                  <span className="mt-1 flex flex-wrap gap-1 lg:hidden">
+                  <span className="mt-1 flex flex-wrap gap-1 @[56rem]:hidden">
                     <StatusBadge tone={a.totp_state === "active" ? "safe" : "warn"}>{a.totp_state === "active" ? "TOTP aktif" : "TOTP belum aktif"}</StatusBadge>
                     <StatusBadge tone={a.risk_review ? "primary" : "muted"}>{a.risk_review ? "Boleh lihat" : "Tidak"}</StatusBadge>
                   </span>

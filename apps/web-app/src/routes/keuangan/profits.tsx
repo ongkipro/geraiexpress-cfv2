@@ -29,14 +29,14 @@ export function Profits({ qs, page, onPage, periodLabel }: ListProps) {
           empty={<EmptyState icon={PackageIcon} title="Tidak ada kiriman" body={`Tidak ada resi yang terbit pada ${periodLabel}. Laba per kiriman muncul setelah resi terbit.`} />}
           footer={<PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={onPage} itemLabel="kiriman" loading={stale} />}
           columns={[
-            { key: "inv", header: "INV", cell: (p) => <><InvLink slug={p.slug} /><span className="block max-w-44 text-xs lg:hidden"><ProfitNotes p={p} /></span></> },
+            { key: "inv", header: "INV", cell: (p) => <><InvLink slug={p.slug} /><span className="block max-w-44 text-xs @[56rem]:hidden"><ProfitNotes p={p} /></span></> },
             { key: "terbit", header: "Terbit", cell: (p) => <span className="tabular-nums">{when(p.issued_at)}</span> },
             { key: "estimasi", header: "Estimasi", align: "right", cell: (p) => (p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)) },
             { key: "kas", header: "Laba Kas", align: "right", cell: (p) => (p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : <span className="whitespace-normal text-muted-foreground">{p.cod_lost_label ?? "menunggu"}</span>) },
             { key: "catatan", header: "Catatan", wide: true, cell: (p) => (p.quote_drift || p.deductions.length ? <ProfitNotes p={p} /> : <span className="text-muted-foreground">—</span>) },
           ]}
           mobile={(p) => (
-            <div className="flex flex-col gap-1 text-base">
+            <div className="flex flex-col gap-1 text-base md:text-sm">
               <span className="flex items-center justify-between gap-2"><InvLink slug={p.slug} phone /><span className="text-muted-foreground tabular-nums">{when(p.issued_at)}</span></span>
               <span className="flex flex-wrap justify-between gap-x-3 tabular-nums"><span className="text-muted-foreground">Estimasi {p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)}</span>{p.cod_lost_label ? <span className="text-muted-foreground">{p.cod_lost_label}</span> : <span className="font-medium">Laba Kas {p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : "menunggu"}</span>}</span>
               <ProfitNotes p={p} />

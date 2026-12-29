@@ -62,7 +62,7 @@ export function ApiMengantar({ calls, ready }: { calls: ReturnType<typeof useApi
                 { key: "jam", header: "1 jam", align: "right", cell: (g) => nf.format(g.hour.total) },
                 { key: "gagal", header: "Tidak dijawab atau 5xx", align: "right", cell: (g) => nf.format(failedCalls(g.hour)) },
                 { key: "hari", header: "24 jam", align: "right", cell: (g) => nf.format(g.day.total) },
-                { key: "gagal24", header: "Tidak dijawab atau 5xx, 24 jam", align: "right", wide: true, cell: (g) => nf.format(failedCalls(g.day)) },
+                { key: "gagal24", header: "Tidak dijawab atau 5xx, 24 jam", align: "right", className: "whitespace-normal", cell: (g) => nf.format(failedCalls(g.day)) },
               ]}
               mobile={(g) => (
                 <div className="flex flex-col gap-1 text-sm">

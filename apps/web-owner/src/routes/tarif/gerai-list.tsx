@@ -64,7 +64,6 @@ export function GeraiList() {
       key: "total",
       header: "Total layanan",
       align: "right",
-      wide: true,
       cell: (g) => <span className="tabular-nums text-muted-foreground">{g.total}</span>,
     },
     {

@@ -344,6 +344,16 @@ test("Beranda: gagal memperbarui tidak menghapus data; tanggal ikut data yang di
   await notice.getByRole("button", { name: "Coba lagi" }).click()
   await expect(notice).toHaveCount(0)
   await expect(field).toHaveAttribute("aria-label", label(day(0)))
+
+  // Another period that cannot be read shows its error, without the time of the figures it took the place of.
+  const time = page.getByRole("main").getByText(/Diperbarui \d{2}\.\d{2}/)
+  await expect(time.first()).toBeVisible()
+  mode = "fail"
+  await field.click()
+  if (isPhone(info)) await page.getByRole("option", { name: /^7 hari terakhir/ }).click()
+  else await page.getByRole("button", { name: /^7 hari terakhir/ }).first().click()
+  await expect(page.getByText("Data gerai sedang diperbarui.")).toBeVisible()
+  await expect(time).toHaveCount(0)
 })
 
 // TASK-839: `Ukuran Teks` 125% on a phone. Figures of a busy gerai, the period and the three queues are read in full;

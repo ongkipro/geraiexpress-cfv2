@@ -135,7 +135,7 @@ export function ApiMcpPage() {
             columns={[
               { key: "nama", header: "Nama", cell: (k) => <span className="flex flex-col"><span className="font-medium">{k.name}</span><span className="font-mono text-xs text-muted-foreground">{k.token_prefix}…</span></span> },
               { key: "izin", header: "Izin", cell: (k) => <ScopeList k={k} /> },
-              { key: "pakai", header: "Terakhir dipakai", cell: (k) => <span className="text-muted-foreground">{when(k.last_used_at)}</span>, wide: true },
+              { key: "pakai", header: "Terakhir dipakai", className: "whitespace-normal", cell: (k) => <span className="text-muted-foreground">{when(k.last_used_at)}</span> },
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", cell: (k) => <Button variant="outline" size="sm" onClick={() => setConfirm(k.id)}>Cabut</Button> },
             ]}
             mobile={(k) => (

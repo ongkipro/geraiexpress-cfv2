@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { FROM_LIST } from "../../lib/use-back-to-list"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
@@ -17,7 +16,8 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
+import { RefreshFailed } from "../index/work-cards"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactList, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
 import { SectionCard, TabStrip } from "../../components/admin/page"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
@@ -43,32 +43,8 @@ export function PenerimaPage() {
   const { search, q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/penerima")
   // Archived contacts: the way to `Hapus Data Pribadi`, which only the owner has.
   const archived = owner && search.jenis === "arsip"
-  const [data, setData] = useState<RecipientsResp | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { data, load, loading, error, refreshFailed, loadedAt } = useContactList<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}${archived ? "&jenis=arsip" : ""}`, "Daftar penerima tidak dapat dimuat.")
   const [editing, setEditing] = useState<Recipient | "new" | null>(null)
-  const gen = useRef(0)
-  const { loadedAt, mark } = useLoadedAt()
-  const load = useCallback(() => {
-    const mine = ++gen.current
-    setLoading(true)
-    api<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}${archived ? "&jenis=arsip" : ""}`)
-      .then((d) => {
-        if (mine !== gen.current) return
-        setError(null)
-        setData(d)
-        mark()
-      })
-      .catch((e) => mine === gen.current && setError(e instanceof ApiError ? e.body.message : "Daftar penerima tidak dapat dimuat."))
-      .finally(() => {
-        if (mine === gen.current) setLoading(false)
-      })
-  }, [urlQ, page, archived, mark])
-  useTabReturnReload(load, loadedAt)
-  useEffect(() => {
-    const t = setTimeout(load, 0)
-    return () => clearTimeout(t)
-  }, [load])
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageTitle title="Penerima" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
@@ -96,6 +72,7 @@ export function PenerimaPage() {
           type="search"
         />
       </div>
+      {refreshFailed ? <RefreshFailed at={loadedAt} retrying={loading} onRetry={load} /> : null}
       <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" flush>
         {error ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
@@ -132,7 +109,7 @@ export function PenerimaPage() {
                 key: "nama",
                 header: "Nama & nomor HP",
                 wrap: true,
-                className: "min-w-0 lg:min-w-36",
+                className: "min-w-0 @[56rem]:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline">
@@ -146,7 +123,7 @@ export function PenerimaPage() {
                 key: "alamat",
                 header: "Kecamatan & alamat",
                 wrap: true,
-                className: "min-w-0 lg:min-w-36",
+                className: "min-w-0 @[56rem]:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <span>{r.subdistrict_name ?? "—"}{r.postal_code ? ` ${r.postal_code}` : ""}</span>
@@ -158,7 +135,6 @@ export function PenerimaPage() {
                 key: "kiriman",
                 header: "Kiriman",
                 align: "right",
-                wide: true,
                 cell: (r) => (
                   <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
                     {r.shipments_count ?? 0}

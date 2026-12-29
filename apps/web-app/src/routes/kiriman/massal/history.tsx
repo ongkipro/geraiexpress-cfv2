@@ -76,7 +76,6 @@ export function RiwayatMassalPage() {
                     {when(b.created_at)}
                   </Link>
                   <span className="text-xs text-muted-foreground">{senderOf(b)}</span>
-                  {b.failed_count ? <span className="text-xs text-danger tabular-nums lg:hidden">{b.failed_count} perlu diperbaiki</span> : null}
                 </div>
               ),
             },
@@ -84,13 +83,12 @@ export function RiwayatMassalPage() {
               key: "baris",
               header: "Baris",
               align: "right",
-              wide: true,
               cell: (b) => b.row_count,
             },
             {
               key: "ringkasan",
               header: "Ringkasan",
-              wide: true,
+              wrap: true,
               cell: (b) => {
                 const s = rowsSummary(b)
                 if (!s) return "—"
