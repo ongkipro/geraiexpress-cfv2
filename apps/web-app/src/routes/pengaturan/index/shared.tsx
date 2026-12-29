@@ -97,7 +97,7 @@ function SettingsRail() {
   const owner = isOwner(w)
   const path = useRouterState({ select: (s) => s.location.pathname })
   return (
-    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
+    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:scroll-fade-y lg:pr-1">
       <Card className="gap-0 p-1.5 md:p-1.5">
         <nav aria-label="Menu pengaturan">
           {visibleGroups(owner).map((g) => (

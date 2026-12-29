@@ -41,7 +41,7 @@ export function PackingPage() {
         ) : (
           <>
             {/* Where the table has room: one header row instead of a label on every field. */}
-            <div className="hidden @[26rem]:block">
+            <div className="hidden @[32rem]:block">
               <Table>
                 <caption className="sr-only">Daftar item packing</caption>
                 <TableHeader>
@@ -71,7 +71,7 @@ export function PackingPage() {
               </Table>
             </div>
             {/* Phones and a narrow column: one compact card per item. */}
-            <ul className="flex flex-col divide-y divide-slate-100 @[26rem]:hidden">
+            <ul className="flex flex-col divide-y divide-slate-100 @[32rem]:hidden">
               {f.items.map((it, i) => (
                 <li key={it.id ?? `m-${i}`} className="flex flex-col gap-3 px-4 py-3 md:px-5">
                   <Field data-invalid={err(`items.${i}.name`) ? true : undefined}>
