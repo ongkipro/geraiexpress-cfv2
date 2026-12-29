@@ -577,7 +577,12 @@ export function PengaturanMengantarPage() {
                     size="sm"
                     className="shrink-0"
                     aria-expanded={showWebhookForm}
-                    onClick={() => setWebhookExpanded((v) => !v)}
+                    onClick={() => {
+                      // A saved or refused secret holds the form open too: `Tutup` lets go of both.
+                      setSaved(false)
+                      setFieldError(undefined)
+                      setWebhookExpanded(!showWebhookForm)
+                    }}
                   >
                     {showWebhookForm ? "Tutup" : "Atur Webhook"}
                     <ChevronDownIcon aria-hidden className={`transition-transform ${showWebhookForm ? "rotate-180" : ""}`} />

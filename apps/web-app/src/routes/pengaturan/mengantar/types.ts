@@ -188,10 +188,11 @@ export function nextStepMeta(data: Settings, bal: BalanceSummary | null, current
   if (data.onboardingState === "registration_unknown" || data.onboardingState === "registration_pending") {
     return connectWaitText(data.connectWait ?? "retrying")
   }
-  if (data.webhookState === "secret_mismatch") {
+  // The webhook of a partner-registered gerai is not the owner's to set (its card is not shown either).
+  if (!data.partnerWebhook && data.webhookState === "secret_mismatch") {
     return "Salin ulang Webhook Secret terbaru dari Mengantar lalu simpan di bagian Webhook di bawah."
   }
-  if (data.webhookState === "paused") {
+  if (!data.partnerWebhook && data.webhookState === "paused") {
     return "Aktifkan lagi di Mengantar › Pengaturan › Integrasi, tab Webhook."
   }
   if (!connected) {

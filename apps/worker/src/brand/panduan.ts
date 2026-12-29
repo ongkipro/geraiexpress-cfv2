@@ -130,7 +130,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Profil gerai dan pin lokasi jemput",
         steps: [
-          s(`Buka ${b("Pengaturan")} lalu ${b("Profil Gerai")}. Anda bisa mengunggah ${b("Logo & Ikon Gerai")} dan mengisi ${b("Jam buka")} supaya tampil di situs gerai dan struk pelanggan.`),
+          s(`Buka ${b("Pengaturan")} lalu ${b("Profil Gerai")}. Anda bisa mengunggah ${b("Logo gerai")} dan mengisi ${b("Jam buka")} supaya tampil di situs gerai dan struk pelanggan.`),
           s(`Di bagian ${b("Alamat jemput")}, tekan ${b("Pakai lokasi saya")} saat berada di toko atau geser pin di peta agar kurir (termasuk Pos Indonesia) mendapat titik jemput yang tepat, lalu tekan ${b("Simpan")}.`),
         ],
         shot: shot("siap-0-profil", "Halaman Profil Gerai: logo, identitas toko, kolom Kecamatan dan Kelurahan, tombol Pakai lokasi saya, dan peta titik jemput", "Titik pin di peta membantu kurir menemukan lokasi toko tanpa salah alamat."),

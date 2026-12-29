@@ -15,4 +15,9 @@ describe("nextStepMeta with held parcels", () => {
     expect(nextStepMeta(settings, held(null), 10_000_000)).toBe(TOP_UP)
     expect(nextStepMeta(settings, held(36_000), null)).toBe(TOP_UP)
   })
+  it("sends only the owner of a webhook to the webhook settings", () => {
+    const paused = { ...settings, webhookState: "paused" } as Settings
+    expect(nextStepMeta(paused, held(36_000), 0)).toContain("tab Webhook")
+    expect(nextStepMeta({ ...paused, partnerWebhook: true }, held(36_000), 0)).toBe(TOP_UP)
+  })
 })
