@@ -200,11 +200,11 @@ provider reports it (custody wins, combine table below).
 
      **A hub scan proves the collection.** A courier can leave out its pickup scan, and the parcel then stayed in the
      pickup queue. A scan with a hub category (`isHubScan`: `OUTGOING`, `INCOMING`, `IN WAREHOUSE`, `ON TRANSIT`, `GATEWAY
-     PROCESS`, `INBOUND PROCESS`) therefore counts as `in_transit`, on both paths, but gives way to every status the
-     courier names, whatever the times, because the same words occur on the return leg. Its history row keeps
-     `mapped_status` null, and `last_provider_rank` = 20 marks an `in_transit` that rests on hub scans only. `ON PROCESS`
-     is no hub scan: SiCepat files its booking scan `MANIFESTED` there, and a parcel that is still at the gerai must stay
-     in the queue. Scans recorded before this rule move nothing.
+     PROCESS`, `INBOUND PROCESS`) therefore counts as `in_transit`, on both paths, but gives way to every status past
+     `ready_for_pickup` that the courier names, whatever the times, because the same words occur on the return leg. Its
+     history row keeps `mapped_status` null, and `last_provider_rank` = 20 marks an `in_transit` that rests on hub scans
+     only. `ON PROCESS` is no hub scan: SiCepat files its booking scan `MANIFESTED` there, and a parcel that is still at
+     the gerai must stay in the queue. Scans recorded before this rule move nothing.
 
      **A webhook that was sent late.** A webhook counts from when it was sent, so one sent long after its scan hides the
      status that came between. The poll then puts the projection back on the order's own status and time
@@ -265,9 +265,9 @@ provider reports it (custody wins, combine table below).
 
      | `custody_stage` | Effective status | `provider_status_conflict` raised when |
      |---|---|---|
-     | `rts_returned_to_sender` / `cancelled_local` | `rts_returned_to_sender` / **`cancelled`** (the custody value `cancelled_local` is never shown as a status; every `cancelled` guard applies, e.g. the spec 04 manifest block) | provider is `delivered` or `lost`; for `cancelled_local` also any provider rank ≥ 30 |
+     | `rts_returned_to_sender` / `cancelled_local` | `rts_returned_to_sender` / **`cancelled`** (the custody value `cancelled_local` is never shown as a status; every `cancelled` guard applies, e.g. the spec 04 manifest block) | provider is `delivered` or `lost`; for `cancelled_local` any status except `ready_for_pickup` and `cancelled` |
      | `rts_at_gerai` | `rts_at_gerai` | provider is `delivered` or `lost` |
-     | `handed_to_courier` | `provider_status` when its rank ≥ 30, else `handed_to_courier` | — |
+     | `handed_to_courier` | `provider_status` once it is past `ready_for_pickup`, also by a hub scan, else `handed_to_courier` | — |
      | `none` | `provider_status` | — |
 
      Both inputs are maxima and `combine` is a pure function, so the effective status is the same in every arrival
