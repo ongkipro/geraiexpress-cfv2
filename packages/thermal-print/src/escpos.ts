@@ -1,9 +1,28 @@
 // ESC/POS bytes for 58 mm printers (Web Bluetooth / USB raw). Native Code 128 (GS k 73) and QR (GS ( k) commands, so
 // the printer renders bars at its own resolution; text is ASCII, 32 columns (Font A).
+import { code128Values } from "./code128"
 import type { RollLine } from "./roll58"
 
 const ESC = 0x1b
 const GS = 0x1d
+
+/**
+ * `GS k 73` data for a barcode: the same subset B/C switching as `code128Values`, so digits take half the width. In
+ * subset B alone a resi of 15 characters or more is wider than the 384 dots of a 58 mm head.
+ */
+function code128Data(text: string): number[] {
+  const out: number[] = []
+  let c = false
+  for (const v of code128Values(text).slice(0, -2)) {
+    const toC = v === 105 || (!c && v === 99)
+    if (toC || v === 104 || (c && v === 100)) {
+      c = toC
+      out.push(0x7b, c ? 0x43 : 0x42) // {C or {B
+    } else if (c) out.push(v)
+    else out.push(v + 32, ...(v + 32 === 0x7b ? [0x7b] : [])) // a literal `{` is sent twice
+  }
+  return out
+}
 
 export function escposBytes(lines: RollLine[], density: "normal" | "tebal" = "normal"): Uint8Array {
   const out: number[] = [ESC, 0x40] // init
@@ -23,7 +42,7 @@ export function escposBytes(lines: RollLine[], density: "normal" | "tebal" = "no
     }
     out.push(ESC, 0x45, 0, GS, 0x42, 0, ESC, 0x61, 1) // reset style, centre
     if ("barcode" in l) {
-      const data = [0x7b, 0x42, ...[...l.barcode].map((c) => c.charCodeAt(0))] // {B + data
+      const data = code128Data(l.barcode)
       out.push(GS, 0x68, 80) // height 80 dots ≈ 10 mm
       out.push(GS, 0x77, 2) // module width 2 dots
       out.push(GS, 0x48, 0) // no HRI (the grouped AWB is printed as text)

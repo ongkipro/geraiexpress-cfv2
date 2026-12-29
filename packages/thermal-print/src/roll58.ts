@@ -51,22 +51,8 @@ export function wrapWords(text: string, room: number, lines: number): string[] {
   return rows
 }
 
-/** Word wrap to 32 columns, max `lines` lines. */
-export function wrap32(s: string, lines = 3): string[] {
-  const words = ascii(s).replace(/\s+/g, " ").trim().split(" ")
-  const out: string[] = []
-  let cur = ""
-  for (const w of words) {
-    if (!cur) cur = w.slice(0, COLS)
-    else if (cur.length + 1 + w.length <= COLS) cur += ` ${w}`
-    else {
-      out.push(cur)
-      cur = w.slice(0, COLS)
-    }
-  }
-  if (cur) out.push(cur)
-  return out.slice(0, lines).map(pad)
-}
+/** `wrapWords` over the full 32 columns, padded: text past `lines` rows ends in `...`, never cut without a mark. */
+export const wrap32 = (s: string, lines = 3): string[] => wrapWords(s, COLS, lines).map(pad)
 
 /** Splits a tracking URL so no line passes column 32 (visual 04 §1.4): host on line(s), `/lacak/<slug>` last. */
 export function splitUrl(url: string): string[] {
@@ -105,11 +91,12 @@ export function rollLines(d: LabelData): RollLine[] {
   } else t(center("NON-COD"), { bold: true })
   t(rule())
   t(pad("PENERIMA:"))
-  t(pad(d.recipient.name.toUpperCase()), { bold: true })
+  // The roll has no fixed length: the longest allowed name (80), street with landmark (403), area and note (120) all fit.
+  for (const l of wrap32(d.recipient.name.toUpperCase(), 3)) t(l, { bold: true })
   t(pad(d.recipient.phone))
-  for (const l of wrap32(d.recipient.street, 3)) t(l)
-  for (const l of wrap32(d.recipient.area.toUpperCase(), 2)) t(l)
-  if (d.deliveryInstruction) for (const l of wrap32(`Catatan: ${d.deliveryInstruction}`, 2)) t(l)
+  for (const l of wrap32(d.recipient.street, 16)) t(l)
+  for (const l of wrap32(d.recipient.area.toUpperCase(), 4)) t(l)
+  if (d.deliveryInstruction) for (const l of wrap32(`Catatan: ${d.deliveryInstruction}`, 5)) t(l)
   t(rule())
   t(pad("PENGIRIM:"))
   // Name on its own line(s), cut at words; the phone shares a line with INV, the area follows (visual 04 §2.1a, §4).

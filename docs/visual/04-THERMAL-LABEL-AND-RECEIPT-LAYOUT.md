@@ -17,7 +17,7 @@ This specification refines **both** the physical paper typography of our thermal
 3. **Dispute-Shield Footer on Every Parcel Label:**
    - Prints exact counter weight & dimensions (`Berat: 1.200 g | Ukuran: 30×20×15 cm | Tagih: 2.000 g`) to deter arbitrary hub re-weighing, plus **`"Wajib video paket utuh saat dibuka untuk klaim kerusakan"`**.
 4. **Strict Text Clamping & URL Wrap (Zero Box Overflow):**
-   - Names clamped to `2–60` chars, street to `5–120` chars (max 3 wrapped lines), item description to `3–60` chars, whitespace collapsed.
+   - Names clamped to `2–60` chars, street to `5–120` chars (100 mm: §3.4; the 58 mm roll wraps it over as many lines as it needs), item description to `3–60` chars, whitespace collapsed.
    - On 58mm (`32-col`) receipts, the tracking URL splits across centered lines (`<host>` on line 1 — wrapping at the last `.` or `-` before column 32 if `len(host) > 32` for 24–30-char slugs or long custom domains — and `/lacak/<7-char-slug>` on the final line) so no URL ever clips past column 32.
 5. **Atkinson Dithering + Density Boost for Cheap Paper:**
    - No dithering step exists: the outlet logo is a 1:1 image stored as JPEG and drawn on 100 mm labels only (a monogram tile when there is none). Operators using thin economy thermal rolls can switch density from `Normal` to `Tebal (Dark)` in 1 tap.
@@ -101,7 +101,9 @@ Kembali              Rp   23.000
 - **No field is cut at column 32.** The gerai name and the courier line wrap to a second centred line. The
   sender's name has its own line (two at most, broken at words), the phone shares a line with `INV:`, and the
   sender location line of §4 follows on its own line. `Isi` wraps at words over as many lines as the content needs
-  (100 characters is five lines at most); the quantity joins the last line or takes its own.
+  (100 characters is five lines at most); the quantity joins the last line or takes its own. The recipient's name,
+  street with landmark, area and courier note wrap the same way; text beyond the row limit ends in `...`.
+- **The Bluetooth barcode fits 384 dots:** digit runs of the resi are sent in Code 128 subset C, as on the 100 mm label.
 - **Tracking on the parcel half.** With outlet branding the label ends with `Lacak paket ini:` and the gerai's
   tracking address, so the recipient reaches the gerai's own page. A Dropship label never prints it (the address
   names the gerai to the reseller's customer); the receipt half always does.

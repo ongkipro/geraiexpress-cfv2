@@ -223,13 +223,47 @@ describe("58 mm roll — exactly 32 columns", () => {
     const b = escposBytes(rollLines(codDropship))
     expect([...b.slice(0, 2)]).toEqual([0x1b, 0x40])
     const s = new TextDecoder("latin1").decode(b)
-    expect(s).toContain(`\x1dk\x49${String.fromCharCode(codDropship.awb.length + 2)}{B${codDropship.awb}`)
+    expect(s).toContain("\x1dk\x49\x0b{BJX{C\x58\x1d\x0a\x2c\x0c") // JX + 88 29 10 44 12
     expect(s).toContain("\x1d(k")
     expect([...b.slice(-4)]).toEqual([0x1d, 0x56, 66, 0])
   })
 })
 
+describe("ESC/POS barcode width", () => {
+  /** Reads the `GS k 73` data back as a printer does: the text, and the width in dots at `GS w 2`. */
+  const read = (awb: string) => {
+    const b = [...escposBytes([{ barcode: awb }])]
+    const at = b.findIndex((x, i) => x === 0x1d && b[i + 1] === 0x6b && b[i + 2] === 73)
+    const data = b.slice(at + 4, at + 4 + b[at + 3]!)
+    let text = ""
+    let symbols = 1 // checksum
+    let c = false
+    for (let i = 0; i < data.length; i++) {
+      symbols++
+      if (data[i] === 0x7b && data[i + 1] !== 0x7b) c = data[++i] === 0x43
+      else if (c) text += String(data[i]).padStart(2, "0")
+      else {
+        text += String.fromCharCode(data[i]!)
+        if (data[i] === 0x7b) i++
+      }
+    }
+    return { text, dots: (symbols * 11 + 13) * 2 }
+  }
+  it("a long resi fits the 384 dots of a 58 mm head and reads back whole", () => {
+    for (const awb of ["SPXID0123456789012", "JX8829104412", "CGK25008194210", "0012345678901", "J1", "A{B12345C"]) expect(read(awb).text).toBe(awb)
+    expect(read("SPXID0123456789012").dots).toBeLessThanOrEqual(384)
+  })
+})
+
 describe("58 mm word wrap", () => {
+  it("the longest allowed name, street, area and courier note print whole; longer text ends in `...`", () => {
+    const words = (n: number, w: string) => Array.from({ length: Math.floor(n / (w.length + 3)) }, (_, i) => `${w}${String(i).padStart(2, "0")}`).join(" ")
+    const recipient = { ...nonCodStandard.recipient, name: words(80, "nama"), street: words(400, "jalan"), area: "Sukamaju, Kecamatan Contoh Panjang, Kabupaten Contoh Barat, Jawa Barat 40999" }
+    const d = { ...nonCodStandard, recipient, deliveryInstruction: words(120, "titip") }
+    const text = (x: typeof d) => rollText(x).map((l) => l.trim()).join(" ")
+    for (const v of [recipient.name.toUpperCase(), recipient.street, recipient.area.toUpperCase(), `Catatan: ${d.deliveryInstruction}`]) expect(text(d)).toContain(v)
+    expect(rollText({ ...d, recipient: { ...recipient, name: words(200, "nama") } }).some((l) => l.trimEnd().endsWith("..."))).toBe(true)
+  })
   it("splits a word longer than a row instead of cutting it, and marks text past the last row", () => {
     expect(wrapWords("Sparepart-motor-Honda-Vario-125", 24, 6)).toEqual(["Sparepart-motor-Honda-Va", "rio-125"])
     const seven = Array.from({ length: 7 }, (_, i) => `Kosmetikabcd${i}`).join(" ") // 7 words of 13 letters, 97 chars
