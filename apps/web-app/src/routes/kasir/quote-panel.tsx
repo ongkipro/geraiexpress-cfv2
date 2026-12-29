@@ -9,6 +9,7 @@ export {
   AUTO_QUOTE_MS,
   cardWeightAdvisory,
   pickupNote,
+  priceOf,
   rp,
   useQuoteForm,
   type Mode,
@@ -30,10 +31,12 @@ export function QuotePanel({ onChoose, chooseLabel, footer, initial }: { onChoos
         <StepTitle n={1} title="Tujuan & spesifikasi paket" />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-6">
           <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
-          <PackageFields f={f} />
+          <div className="@container min-w-0">
+            <PackageFields f={f} />
+          </div>
         </div>
       </Panel>
-      <CourierResults f={f} n={2} onChoose={onChoose} chooseLabel={chooseLabel} footer={footer} empty="Pilih kecamatan tujuan dan isi berat — ongkir semua ekspedisi muncul otomatis." />
+      <CourierResults f={f} n={2} onChoose={onChoose} chooseLabel={chooseLabel} footer={footer} />
     </div>
   )
 }

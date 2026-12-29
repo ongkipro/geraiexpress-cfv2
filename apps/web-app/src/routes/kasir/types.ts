@@ -1,4 +1,5 @@
 import type { MaskPreset } from "../../components/masking/preset-picker"
+import type { ApiError } from "../../lib/api"
 import type { Contact } from "../kiriman/detail"
 import type { QuoteCard } from "./quote-panel"
 
@@ -11,6 +12,17 @@ export interface Cause { cause?: string | null; cause_message?: string | null }
 export interface Issued extends Cause { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
 /** A cash payment recorded on this screen: what the counter must hand back. */
 export interface Cash { receivedIdr: number; changeIdr: number }
+
+/** What was handed over for the payment that counts: the newest `mark_paid` receipt nobody voided (null: not cash). */
+export function cashOf(receipts: ReadonlyArray<{ id: string; event: string; voids_receipt_id?: string | null; cash_received_idr?: number | null; change_idr?: number | null }>): Cash | null {
+  const r = receipts.findLast((x) => x.event === "mark_paid" && !receipts.some((v) => v.voids_receipt_id === x.id))
+  return typeof r?.cash_received_idr === "number" && typeof r.change_idr === "number" ? { receivedIdr: r.cash_received_idr, changeIdr: r.change_idr } : null
+}
+/** A payment answer that does not say whether the money was recorded; `NOT_UNPAID` says an earlier one was. */
+export const paymentUnknown = (e: ApiError) => e.status === 0 || e.status >= 500 || ["BAD_RESPONSE", "NOT_UNPAID"].includes(e.body.code)
+
+/** The server's rule for `Isi paket` (dispatch): at least 3 letters, spaces collapsed. */
+export const contentReady = (v: string) => v.trim().replace(/\s+/g, " ").length >= 3
 
 export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 /** Every customer-facing amount the operator confirms (counter due, recipient collection, sender COD payout). */

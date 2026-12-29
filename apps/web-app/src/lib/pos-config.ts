@@ -6,26 +6,37 @@ import { api } from "./api"
 export interface PosOutlet { name: string; streetAddress: string | null; areaLabel: string | null }
 export interface PosConfig { packingItems: Array<{ name: string; priceIdr: number }>; serviceFeeIdr: number | null; showCommission: boolean; outlet: PosOutlet | null }
 
-const EMPTY: PosConfig = { packingItems: [], serviceFeeIdr: null, showCommission: false, outlet: null }
 let inflight: Promise<PosConfig> | null = null
 
-/** Fetch once while the request is in flight; a later mount (a new screen) asks again so settings edits show up. */
+/**
+ * Fetch once while the request is in flight; a later mount (a new screen) asks again so settings edits show up.
+ * Rejects when the read fails: an unknown counter fee is never the same as "no fee".
+ */
 export function loadPosConfig(): Promise<PosConfig> {
   inflight ??= api<PosConfig>("/pos-config")
-    .catch(() => EMPTY)
     .finally(() => setTimeout(() => (inflight = null), 0))
   return inflight
 }
 
-/** `null` while loading; on failure the empty defaults (no packing, no fee, no outlet). */
-export function usePosConfig(): PosConfig | null {
-  const [cfg, setCfg] = useState<PosConfig | null>(null)
+/** `pos` is `null` while loading and after a failed read (`failed`); `retry` reads again. */
+export function usePosConfig(): { pos: PosConfig | null; failed: boolean; retry: () => void } {
+  const [state, setState] = useState<{ pos: PosConfig | null; failed: boolean }>({ pos: null, failed: false })
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let alive = true
-    void loadPosConfig().then((c) => alive && setCfg(c))
+    loadPosConfig().then(
+      (pos) => alive && setState({ pos, failed: false }),
+      () => alive && setState({ pos: null, failed: true }),
+    )
     return () => {
       alive = false
     }
-  }, [])
-  return cfg
+  }, [attempt])
+  return {
+    ...state,
+    retry: () => {
+      setState({ pos: null, failed: false })
+      setAttempt((n) => n + 1)
+    },
+  }
 }

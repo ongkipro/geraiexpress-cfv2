@@ -124,7 +124,7 @@ function VerifySender({ c, onVerified }: { c: Contact; onVerified: (c: Contact) 
   )
 }
 
-export function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initialArea, autoFocus = false, locked = false, cod = false, onAdding, children }: { cod?: boolean; kind: "senders" | "recipients"; value: Contact | null; onPick: (c: Contact | null) => void; onUpdate?: (c: Contact) => void; error?: string; destination: QuoteRequest | null; n: number; initialArea?: Area | null; autoFocus?: boolean; locked?: boolean; onAdding?: (adding: boolean) => void; children?: ReactNode }) {
+export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, destination, n, initialArea, autoFocus = false, locked = false, cod = false, onAdding, children }: { cod?: boolean; kind: "senders" | "recipients"; value: Contact | null; onPick: (c: Contact | null) => void; /** After a pick from the list (not after a saved form, which returns focus itself). */ onChosen?: () => void; onUpdate?: (c: Contact) => void; error?: string; destination: QuoteRequest | null; n: number; initialArea?: Area | null; autoFocus?: boolean; locked?: boolean; onAdding?: (adding: boolean) => void; children?: ReactNode }) {
   const w = useWorkspace()
   const [adding, setAdding] = useState(false)
   const label = kind === "senders" ? "Pengirim" : "Penerima"
@@ -214,7 +214,7 @@ export function PartyStep({ kind, value, onPick, onUpdate, error, destination, n
         </div>
       ) : (
         <fieldset hidden={adding && inline} disabled={locked} className="m-0 min-w-0 border-0 p-0">
-          <PartyPicker kind={kind} value={value} onPick={onPick} onCreateNew={(q) => setSheet(true, q)} disabled={locked} limit={4} autoFocus={autoFocus} />
+          <PartyPicker kind={kind} value={value} onPick={(c) => { onPick(c); onChosen?.() }} onCreateNew={(q) => setSheet(true, q)} disabled={locked} limit={4} autoFocus={autoFocus} />
         </fieldset>
       )}
       {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}

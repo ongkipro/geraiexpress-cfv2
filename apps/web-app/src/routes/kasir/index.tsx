@@ -11,7 +11,6 @@ import { Input } from "../../components/ui/input"
 import { Textarea } from "../../components/ui/textarea"
 import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 import { api, ApiError } from "../../lib/api"
-import { usePosConfig } from "../../lib/pos-config"
 import { rawParam } from "../../lib/utils"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
@@ -23,7 +22,7 @@ import { PickupChip } from "./pickup-chip"
 import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, type QuoteCard, type QuoteInitial, type QuoteRequest } from "./quote-panel"
 import { ScanBox } from "./scan-box"
 import { SummaryPanel } from "./summary-panel"
-import { type Claim, type Method, type Recipient, type Cause, type Issued, type Cash, newKey, amountsOf, NO_BOOKING } from "./types"
+import { type Claim, type Method, type Recipient, type Cause, type Issued, type Cash, newKey, amountsOf, cashOf, contentReady, paymentUnknown, NO_BOOKING } from "./types"
 
 export function KasirPage() {
   const w = useWorkspace()
@@ -97,7 +96,6 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   const bar = phone || tablet
   const w = useWorkspace()
   const owner = isOwner(w)
-  const pos = usePosConfig()
   const address = useSearch({ strict: false }) as Record<string, unknown>
   const search = prefill ?? address
   // `Buat Kiriman dari Tarif Ini` (Cek Ongkir Cepat) prefills the form and preselects the service (once).
@@ -124,7 +122,6 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   const [content, setContent] = useState(claim?.content ?? "")
   const [qty, setQty] = useState("1")
   const [note, setNote] = useState("")
-  const [ack, setAck] = useState(false)
   const [preset, setPreset] = useState<MaskPreset>("standar_gerai")
   const [method, setMethod] = useState<Method>("qris")
   const [cash, setCash] = useState("")
@@ -133,10 +130,11 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   const [pending, setPending] = useState(false)
   // The INV this screen froze (kept across a failed attempt so a retry never allocates twice).
   // `card` is the server's frozen card: once an INV exists it is the only source of the amounts on screen and paid.
-  const [frozen, setFrozen] = useState<{ slug: string; sig: string; paid: boolean; payKey: string; card: QuoteCard; cash: Cash | null } | null>(null)
+  // `sent`: a payment request went out and no answer says yet whether it was recorded.
+  const [frozen, setFrozen] = useState<{ slug: string; sig: string; paid: boolean; sent: boolean; payKey: string; card: QuoteCard; cash: Cash | null } | null>(null)
   const [issued, setIssued] = useState<Issued | null>(null)
   const [prints, setPrints] = useState(0)
-  const unfinished = pending || (!!frozen?.paid && !issued) || (!!issued && prints === 0)
+  const unfinished = pending || (!!(frozen?.paid || frozen?.sent) && !issued) || (!!issued && prints === 0)
   useEffect(() => {
     busyRef.current = unfinished
     return () => void (busyRef.current = false)
@@ -162,6 +160,9 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
       setSel(keep ? { req, card: frozen && frozen.sig === JSON.stringify([req, keep.serviceCode]) ? frozen.card : keep } : null)
     },
   })
+  // The statement is wider for a parcel not declared as dangerous goods, so a tick counts only for the text it was given on.
+  const [ackFor, setAckFor] = useState<boolean | null>(null)
+  const ack = ackFor === f.dg
   // `Cek kecamatan saja dulu`: a walk-in price check before any recipient (pre-opened from Cek Ongkir Cepat).
   const [areaOnly, setAreaOnly] = useState(!!fromQuick && !claim)
 
@@ -230,6 +231,12 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     if ((c && !(c as Recipient).mengantar_area_id) || (!c && !areaOnly)) f.clearQuoteDestination()
     setRecipient(c)
   }
+  /** Desktop: a pick from a contact list removes the focused row, so focus goes on to the next empty field. */
+  function focusNext(picked: "senders" | "recipients") {
+    if (bar) return
+    const next = picked === "senders" && !recipient ? 'input[aria-label="Cari penerima"]' : picked === "recipients" && !sender ? 'input[aria-label="Cari pengirim"]' : contentReady(content) ? null : "#isi"
+    if (next) document.querySelector<HTMLInputElement>(next)?.focus()
+  }
   const setArea = f.setArea
   useEffect(() => {
     if (recipient && recipientArea) setArea({ id: recipientArea, label: recipient.subdistrict_name ?? "", postalCode: (recipient as Recipient & { postal_code?: string | null }).postal_code ?? null })
@@ -285,6 +292,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     setErrors({})
     setMsg(null)
     let inv = frozen
+    let paying = false
+    const readInv = (slug: string) => api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string; mask_preset: MaskPreset }; sender: Contact | null; receipts: Parameters<typeof cashOf>[0] }>(`/shipments/${slug}`)
     const gen = checkoutGen.current
     // A press superseded while it waited (the quote went stale, the recipient changed) stops without touching state.
     const superseded = () => {
@@ -306,18 +315,26 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
       // Sol R2-1: strict — a recipient without a Mengantar district is completed first, never paid for.
       else if (!toArea) gaps.push({ at: "pihak-recipients", name: "kecamatan penerima", message: "Lengkapi kecamatan penerima di Kontak dulu.", field: "recipientId", error: "Penerima ini belum punya kecamatan Mengantar." })
       else if (toArea !== sel.req.destinationAreaId) gaps.push({ at: "pihak-recipients", name: "kecamatan penerima", message: "Kecamatan penerima berbeda dengan tujuan ongkir. Cek ongkir ulang ke kecamatan penerima.", field: "recipientId", error: "Kecamatan penerima berbeda dengan tujuan ongkir." })
-      if (!content.trim()) gaps.push({ at: "paket-judul", name: "isi paket", message: "Isi deskripsi paket dulu.", field: "content", error: "Isi deskripsi paket terlebih dahulu." })
+      if (!contentReady(content)) gaps.push({ at: "paket-judul", name: "isi paket", message: "Isi paket minimal 3 huruf.", field: "content", error: "Isi paket minimal 3 huruf. Contoh: HP bekas." })
       if (!ack) gaps.push({ at: "ringkasan-judul", name: "pernyataan barang terlarang", message: "Centang pernyataan isi paket dulu.", field: "prohibitedAck", error: "Centang pernyataan isi paket bukan barang terlarang." })
       if (gaps.length) {
         document.getElementById(gaps[0]!.at)?.scrollIntoView({ behavior: "smooth", block: "start" })
         throw new ApiError(422, { code: "NOT_READY", message: gaps.length === 1 ? gaps[0]!.message : `Lengkapi dulu: ${gaps.map((g) => g.name).join(", ")}.`, field_errors: Object.fromEntries(gaps.map((g) => [g.field, g.error])) })
+      }
+      if (inv?.sent && inv.sig !== sig) {
+        // Another courier after a lost payment answer: never freeze a second INV before this one is known to be unpaid.
+        const cur = await readInv(inv.slug)
+        const paid = cur.shipment.counter_payment_status === "paid"
+        inv = { ...inv, sent: false, paid, cash: paid ? cashOf(cur.receipts) : null }
+        setFrozen(inv)
+        if (superseded()) return
       }
       if (!inv || inv.sig !== sig) {
         if (inv && (inv.paid || claim)) throw new ApiError(409, { code: "LOCKED", message: `Pembayaran atau kode QR sudah tercatat di INV ${inv.slug.toUpperCase()}. Lanjutkan di halaman kiriman.`, field_errors: {} })
         const r = await api<{ slug: string; card: QuoteCard }>("/quotes/freeze", { body: { ...sel.req, serviceCode: sel.card.serviceCode, ...(claim ? { slug: claim.slug } : {}) } })
         if (superseded()) return
         const nextSig = JSON.stringify([sel.req, r.card.serviceCode])
-        inv = { slug: r.slug, sig: nextSig, paid: false, payKey: newKey(), card: r.card, cash: null }
+        inv = { slug: r.slug, sig: nextSig, paid: false, sent: false, payKey: newKey(), card: r.card, cash: null }
         setFrozen(inv)
         setSel({ req: sel.req, card: r.card })
         // The server re-priced at freeze: the frozen card is the truth. If any confirmed amount changed, show the new
@@ -331,29 +348,40 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           throw priceChanged(inv.card)
         }
         // A retry after a lost response: the INV may already be issued or held — show it, never re-send parties.
-        const cur = await api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string; mask_preset: MaskPreset }; sender: Contact | null }>(`/shipments/${inv.slug}`)
+        const cur = await readInv(inv.slug)
+        const paid = cur.shipment.counter_payment_status === "paid"
+        // Kept on screen at once: whatever stops the resi below, this INV stays locked as paid.
+        inv = { ...inv, sent: false, ...(paid ? { paid, cash: cashOf(cur.receipts) } : {}) }
+        setFrozen(inv)
         if (superseded()) return
         if (["issued", "provider_unpaid_hold", "issuing_in_flight", "reconciliation_needed"].includes(cur.shipment.dispatch_state)) {
           const d = await api<{ state: string; awb: string | null } & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-          setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
+          setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
           return
         }
-        if (cur.shipment.counter_payment_status === "paid") inv = { ...inv, paid: true }
       }
       await api(`/shipments/${inv.slug}/parties`, { body: { senderId: sender?.id, recipientId: recipient?.id, content, prohibitedAck: ack, maskPreset: preset, quantity: Number(qty) || 1, deliveryInstruction: note } })
       if (superseded()) return
       if (payNow && !inv.paid) {
-        const res = await fetch(`/api/app/shipments/${inv.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": inv.payKey }, body: JSON.stringify({ method, expectedDueIdr: inv.card.counterDueIdr, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
-        const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { code: string; message: string; field_errors: Record<string, string> } } | null
-        if (!j) throw new ApiError(res.status, { code: "BAD_RESPONSE", message: "Respons server tidak valid saat mencatat pembayaran. Coba lagi.", field_errors: {} })
-        if (!j.ok) throw new ApiError(res.status, { code: j.error?.code ?? "PAYMENT_FAILED", message: j.error?.message ?? "Pembayaran gagal dicatat.", field_errors: j.error?.field_errors ?? {} })
-        inv = { ...inv, paid: true, cash: method === "tunai" ? { receivedIdr: cashNum, changeIdr: cashNum - inv.card.counterDueIdr } : null }
+        inv = { ...inv, sent: true }
+        setFrozen(inv)
+        paying = true
+        await api(`/shipments/${inv.slug}/payment`, { idempotencyKey: inv.payKey, body: { method, expectedDueIdr: inv.card.counterDueIdr, cashReceivedIdr: method === "tunai" ? cashNum : undefined } })
+        paying = false
+        inv = { ...inv, paid: true, sent: false, cash: method === "tunai" ? { receivedIdr: cashNum, changeIdr: cashNum - inv.card.counterDueIdr } : null }
         setFrozen(inv)
       }
       const d = await api<{ state: string; awb: string | null } & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
       setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
     } catch (err) {
       if (err instanceof ApiError) {
+        if (inv && paying) {
+          // Read once whether the money was recorded. Still unknown: `sent` stays, and the next press reads it again.
+          const cur = paymentUnknown(err) ? await readInv(inv.slug).catch(() => null) : null
+          if (cur?.shipment.counter_payment_status === "paid") inv = { ...inv, paid: true, sent: false, cash: cashOf(cur.receipts) }
+          else if (!paymentUnknown(err)) inv = { ...inv, sent: false }
+          setFrozen(inv)
+        }
         setErrors(err.body.field_errors)
         if (inv?.paid && ["QUOTE_EXPIRED", "POS_COD_NOT_ELIGIBLE", ...NO_BOOKING].includes(err.body.code)) {
           setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi. Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain.`)
@@ -400,7 +428,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     <div className={`flex flex-col gap-4 lg:pb-24 ${msg ? "pb-52" : "pb-28"}`}>
       {/* TASK-729: one line of context (the pickup point) and one row of tools — the steps start right under them. */}
       {/* Stacked header (TASK-730): beside the title the tools dropped a line once the pickup address loaded. */}
-      <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={pos?.outlet} owner={owner} loaded={pos !== null} />}>
+      <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={f.pos?.outlet} owner={owner} loaded={f.pos !== null} failed={f.posFailed} />}>
         <div className="flex w-full flex-wrap items-start gap-2 lg:flex-nowrap">
           <ScanBox onClaim={onClaim} initial={claim || prefill ? undefined : (rawParam("qr") ?? undefined)} autoFocus={q("scan") === "1"} />
           {displayButton}
@@ -414,31 +442,33 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         steps={[
           { label: "Pengirim", target: "pihak-senders", done: !!sender },
           { label: "Penerima", target: "pihak-recipients", done: !!recipient },
-          { label: "Paket", target: "paket-judul", done: !!content.trim() },
+          { label: "Paket", target: "paket-judul", done: contentReady(content) },
           { label: "Ekspedisi", target: "pilih-ekspedisi", done: !!card },
           { label: "Bayar", target: "ringkasan-judul", done: !!card && ack },
         ]}
       />
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24.5rem]">
+      {/* Two columns from 1024 px when both fit: the sidebar and the summary grow with Ukuran Teks, a px breakpoint does not. */}
+      <div className="@container">
+      <div className="grid items-start gap-4 lg:@min-[43rem]:grid-cols-[minmax(0,1fr)_22rem] lg:@min-[56rem]:grid-cols-[minmax(0,1fr)_24.5rem]">
         {/* Left column: sequential counter input flow (1. Pengirim & 2. Penerima → 3. Detail Paket → 4. Pilihan Ekspedisi) */}
         <div className="@container flex min-w-0 flex-col gap-4">
           {/* Side by side only from 768 px AND when this column is ≥ 32 rem (TASK-730): at 768 px beside the sidebar
               the cards stack, and below 768 px the in-card contact form always has the full width. */}
           <div className="grid items-start gap-4 md:@lg:grid-cols-2">
-            <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending} autoFocus={!bar && !claim && !fromQuick && !q("pengirim") && !q("penerima") && q("scan") !== "1"}>
+            <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onChosen={() => focusNext("senders")} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending} autoFocus={!bar && !claim && !fromQuick && !q("pengirim") && !q("penerima") && q("scan") !== "1"}>
               {/* The label preset belongs to the sender (masking needs a verified WhatsApp): shown once one is chosen. */}
               {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} prefer={claim && sender.id === claim.senderId && sender.display_brand_name ? "dropship_toko" : undefined} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
-            <PartyStep n={2} kind="recipients" cod={f.mode !== "none"} onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
+            <PartyStep n={2} kind="recipients" cod={f.mode !== "none"} onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} onChosen={() => focusNext("recipients")} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
               {/* Not under an open `Penerima Baru` form: there it would read as a note about the new recipient. */}
               {sender && recipient && !addingParty.has("recipients") ? <RecentInv key={`${sender.id}-${recipient.id}`} senderId={sender.id} recipientId={recipient.id} own={frozen?.slug ?? claim?.slug} /> : null}
               {pickedArea ? (
                 <div data-area-only className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                   {recipient && !recipientArea ? <p className="text-xs text-warn">Penerima ini belum punya kecamatan Mengantar. Pilih kecamatan tujuan.</p> : null}
                   <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
-                  {!recipient ? <p className="text-xs text-muted-foreground">Tarif muncul di bagian 4. Setelah pelanggan setuju, pilih atau tambah penerima di kecamatan ini.</p> : null}
+                  {!recipient ? <p className="text-xs text-muted-foreground">Pelanggan setuju? Pilih atau tambah penerima.</p> : null}
                 </div>
               ) : !recipient ? (
                 <Button type="button" variant="ghost" size="sm" className="self-start px-1.5 text-primary hover:text-primary" onClick={() => setAreaOnly(true)}>
@@ -449,7 +479,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           </div>
 
           <Panel className="flex min-w-0 flex-col gap-3" aria-labelledby="paket-judul">
-            <StepTitle n={3} id="paket-judul" title="Detail Paket" done={!!content.trim()} />
+            <StepTitle n={3} id="paket-judul" title="Detail Paket" done={contentReady(content)} />
             <PackageFields
               f={f}
               extraFilled={!!note}
@@ -479,7 +509,6 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           <CourierResults
             f={f}
             n={4}
-            empty="Ongkir semua ekspedisi muncul otomatis di sini setelah tujuan dan berat terisi."
             select={{
               selected: card?.serviceCode ?? null,
               onSelect: (req, c) => {
@@ -501,7 +530,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           content={content}
           gram={f.gram}
           ack={ack}
-          setAck={setAck}
+          setAck={(v) => setAckFor(v ? f.dg : null)}
           cod={cod}
           due={due}
           owner={owner}
@@ -524,10 +553,11 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           submit={submit}
         />
       </div>
+      </div>
       {card ? (
         <StickyActionBar mode="compact" className="flex-wrap">
           {bar && message ? <div className="w-full">{message}</div> : null}
-          <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">Bayar di loket</span><strong className="text-lg text-primary">{rp(due)}</strong></span>
+          <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">{due > 0 && method === "later" && !alreadyPaid ? "Belum dibayar" : "Bayar di loket"}</span><strong className="text-lg text-primary">{rp(due)}</strong></span>
           <Button className="flex-1" size="lg" onClick={submit} disabled={disabled}>
             {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}
           </Button>
