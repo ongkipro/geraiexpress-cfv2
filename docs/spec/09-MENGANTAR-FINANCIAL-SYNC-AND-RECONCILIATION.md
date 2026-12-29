@@ -83,7 +83,7 @@ Only a **Non-COD** order can be in this state. A COD order without a resi, also 
 
 ### 3.2 Why there is no resi (`cause`)
 
-One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause for the INV page, issue and pay answers, Paket Massal rows, label printing, the pickup scan and API v1 / MCP (`cause` + Indonesian `cause_message`). It reads recorded evidence only (dispatch state, COD mode, payment journal, code of the last refused create) and never guesses. The text is the same for both roles and holds no amount.
+One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause for the INV page, issue and pay answers, Paket Massal rows, label printing, the pickup scan and API v1 / MCP (`cause` + Indonesian `cause_message`). It reads recorded evidence only (dispatch state, COD mode, payment journal, code of the last refused create) and never guesses. The text is the same for both roles and holds no amount. Only the page of an INV held for `balance` words it itself: the owner presses the button below it, a Kasir tells the owner.
 
 | `cause` | When | What the operator does |
 |---|---|---|

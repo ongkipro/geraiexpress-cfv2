@@ -86,10 +86,13 @@ export function PartyPicker({
           <li key={c.id}>
             <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-brand-tint font-medium text-primary" : "hover:bg-slate-50"}`}>
               <span className="w-full truncate font-medium text-slate-900">{c.display_brand_name ?? c.true_name ?? c.name}</span>
-              {/* One line (the loading row reserves its height): only the area name or the WA status gives way, never the phone number or the postcode. */}
+              {/* One line (the loading row reserves its height): the area name and the WA status give way, never the phone
+                  number or the postcode. No `truncate` here: its nowrap drops the space in front of `·`. */}
               <span className="flex w-full min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
-                <span className={kind === "senders" ? "shrink-0" : "truncate"}>{c.true_phone ?? c.phone}{c.subdistrict_name ? ` · ${c.subdistrict_name}` : ""}</span>
-                <span className={kind === "senders" ? "truncate" : "shrink-0"}>{c.subdistrict_name && c.postal_code ? ` ${c.postal_code}` : ""}{kind === "senders" ? (c.wa_verified_at ? " · WA terverifikasi" : " · WA belum diverifikasi") : ""}</span>
+                <span className="shrink-0">{c.true_phone ?? c.phone}</span>
+                {c.subdistrict_name ? <span className="overflow-hidden text-ellipsis">{` · ${c.subdistrict_name}`}</span> : null}
+                {c.subdistrict_name && c.postal_code ? <span className="shrink-0">{` ${c.postal_code}`}</span> : null}
+                {kind === "senders" ? <span className="overflow-hidden text-ellipsis">{c.wa_verified_at ? " · WA terverifikasi" : " · WA belum diverifikasi"}</span> : null}
               </span>
             </button>
           </li>

@@ -9,7 +9,7 @@ import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
 import { useWorkspace } from "../../../shell/workspace"
-import { cardWeightAdvisory, rp, type QuoteCard } from "../../kasir/quote-panel"
+import { cardWeightAdvisory, money, rp, type QuoteCard } from "../../kasir/quote-panel"
 import { CancelSection } from "./cancel"
 import { PartyPicker } from "./party-picker"
 import { Summary } from "./summary"
@@ -144,7 +144,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
               {method === "tunai" ? (
                 <Field data-invalid={errors.cashReceivedIdr ? true : undefined}>
                   <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
-                  <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="tabular-nums" />
+                  <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(money(e.target.value))} className="tabular-nums" />
                   {cashNum >= due ? <p className="text-base md:text-sm font-medium text-safe tabular-nums">Kembalian {rp(cashNum - due)}</p> : <FieldDescription>Masukkan uang diterima minimal {rp(due)}.</FieldDescription>}
                 </Field>
               ) : null}

@@ -72,7 +72,7 @@ export function pickupNote(at: number | null | undefined, courier: string, now =
   if (!at) return null
   if (Math.floor((at + WIB_MS) / 86_400_000) === Math.floor((now + WIB_MS) / 86_400_000)) {
     const cutoff = pickupCutoff(courier, [{ issuedAt: now, slotAt: at }], now)
-    return cutoff?.late ? `lewat batas ${cutoff.hour}.00, mungkin tidak dijemput hari ini` : null
+    return cutoff?.late ? `lewat batas ${cutoff.hour}.00 WIB, mungkin tidak dijemput hari ini` : null
   }
   return `jemput ${pickupTime(at)}`
 }
@@ -100,11 +100,11 @@ export const AUTO_QUOTE_MS = 500
 
 /** Mengantar courier rules worth seeing before choosing (check-shipping-fee v2.0.0 limits; DEC-238). */
 const RULES: Record<string, { cod?: string; any?: string }> = {
-  pos: { cod: "COD: terkirim ≥ 82%, maks. Rp 2 jt", any: "jemput butuh titik koordinat" },
-  anteraja: { cod: "COD maks. Rp 2 jt", any: "selalu dijemput · maks. 50 kg" },
-  Sap: { cod: "COD maks. Rp 2 jt" },
+  pos: { cod: "COD: terkirim ≥ 82%, maks. Rp 2.000.000", any: "jemput butuh titik koordinat" },
+  anteraja: { cod: "COD maks. Rp 2.000.000", any: "selalu dijemput · maks. 50 kg" },
+  Sap: { cod: "COD maks. Rp 2.000.000" },
   spx: { any: "maks. 50 kg" },
-  lion: { cod: "COD min. Rp 10 rb" },
+  lion: { cod: "COD min. Rp 10.000" },
   JTEco: { any: "ekonomis darat & laut · tanpa kargo/DG" },
 }
 export const courierRule = (code: string, cod: boolean) => {

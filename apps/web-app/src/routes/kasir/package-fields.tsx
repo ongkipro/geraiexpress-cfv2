@@ -81,7 +81,7 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
         <Field data-invalid={f.errors.declaredValueIdr ? true : undefined}>
           <FieldLabel htmlFor="nilai-barang">Nilai barang</FieldLabel>
           <Input id="nilai-barang" inputMode="numeric" value={f.declared} onChange={(e) => f.setDeclared(money(e.target.value))} className="tabular-nums sm:max-w-xs" placeholder="0" />
-          <FieldDescription>Isi sesuai harga barang: dasar penggantian bila hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp 1.000–Rp 10 jt).</FieldDescription>
+          <FieldDescription>Isi sesuai harga barang: dasar penggantian bila hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp 1.000–Rp 10.000.000).</FieldDescription>
           {f.errors.declaredValueIdr ? <FieldError>{f.errors.declaredValueIdr}</FieldError> : null}
         </Field>
       ) : null}

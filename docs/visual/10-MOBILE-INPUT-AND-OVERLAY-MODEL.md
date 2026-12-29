@@ -41,12 +41,12 @@ layout with approvals and discount edits (visual 07 §2, DEC-290) and keeps its 
 | Screen | Before | Rule applied |
 |---|---|---|
 | A. Phone header | 7 items, title cut (`Kiriman S…`) | §1.6 |
-| B. `/kasir` new sender / recipient | full-screen sheet; area search stacked on it | form unfolds inside card 1 / 2, `Simpan & pakai`; the container is kept as opened (no remount on rotation); checkout waits while it is open; `Batal` returns focus to `X baru` |
+| B. `/kasir` new sender / recipient | full-screen sheet; area search stacked on it | form unfolds inside card 1 / 2, `Simpan & pakai`; the container is kept as opened (no remount on rotation); checkout waits while it is open and the commit bar says so; `Batal` returns focus to `X baru` |
 | C. Area field (all forms) | full-screen search on every tap (TASK-719) | §1.3–1.4 in-flow results |
 | D. Weight, packing | `Select` popup over the next fields | packing: chips with the price (≤ 6), else the shadcn `Select` (DEC-265); weight was already inline (number + gram/kg toggle) |
 | E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, one `Filter` button that unfolds in place (DEC-340; each choice applies at once, active filters are chips) with the period `Select` (§2 F), the movement filter as the shadcn `Select` (DEC-265), `⋯` (`Aksi lain`) for Paket Massal / Cetak Resi Massal / Ekspor CSV, whole card (padding included) is the target, `Tandai Lunas` above it |
 | F. Period filter | bottom sheet: presets + calendar + dates + `Terapkan` | shadcn `Select` of presets with their dates (8 choices, §1.3); `Tanggal tertentu…` unfolds a one-month range `Calendar` in place (44 px days, a tap on a finished range starts a new one) with the chosen range and `Terapkan` (DEC-265) |
-| G. `/kiriman/:slug` | cancel reason and two cancel buttons always open | `Cetak Label` in the commit bar; `Batalkan kiriman…` folded at every width (§1.7), `Tutup` folds it and clears the reason |
+| G. `/kiriman/:slug` | cancel reason and two cancel buttons always open | `Cetak Label` in the commit bar; `Batalkan kiriman…` folded at every width (§1.7), `Tutup` folds it and clears the reason; once the parcel was handed over or moved, only a paid INV keeps a link, `Batalkan pembayaran…` |
 | H. Pickup address | six ways to set the point | area + address + `Pakai lokasi saya` + a map that follows the area until a pin is set; map search, Google Maps paste and Latitude / Longitude folded behind `Cari alamat atau isi koordinat` (opens itself on a coordinate error) |
 
 ## 3. Delivery

@@ -11,9 +11,9 @@ import { type Detail, newKey, type Act } from "./types"
  * Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. While a
  * cancellation is unresolved it stays open: cancelling again reads the order back at Mengantar and finishes it.
  * The server lets a Kasir void only within their own shift: a payment taken without one is the owner's to void, and the
- * Kasir reads that instead of buttons that are always refused. `leftDesk`: the courier cancelled a parcel that was
- * already handed over, which is never cancelled here. While the issue is unknown the server refuses every cancel: only the
- * payment can be voided.
+ * Kasir reads that instead of buttons that are always refused. `leftDesk`: handed over or already moved by the courier
+ * (`pastCancel`). The server refuses to cancel such a parcel, and one whose issue is unknown: only the payment can be
+ * voided.
  */
 export function CancelSection({ s, owner, receipts, pending, act, leftDesk = false }: { s: Detail["shipment"]; owner: boolean; receipts: Detail["receipts"]; pending: boolean; act: Act; leftDesk?: boolean }) {
   const paid = s.counter_payment_status === "paid"

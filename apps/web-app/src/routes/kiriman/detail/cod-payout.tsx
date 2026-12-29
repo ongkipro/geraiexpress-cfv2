@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { StatusBadge } from "../../../components/admin/page"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
-import { rp } from "../../kasir/quote-panel"
-import { type Detail, newKey } from "./types"
+import { money, rp } from "../../kasir/quote-panel"
+import { type Detail, newKey, noCodPayout } from "./types"
 
 /** Owner-only reversal of one recorded sender payout (spec 03 §1.2, `void_sender_payout`); corrects the record only. */
 export function VoidPayout({ slug, receiptId, reload }: { slug: string; receiptId: string; reload: () => void }) {
@@ -61,6 +62,7 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
   // Before the COD money is in, paying is the exception: the form stays folded until asked for.
   const [early, setEarly] = useState(false)
   const ownerEarly = remaining > 0 && !settled && owner
+  const refused = noCodPayout(s.status)
   async function pay() {
     if (pending || !canPay) return
     setPending(true)
@@ -83,6 +85,9 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
       reload()
     }
   }
+  if (refused && !settled) {
+    return <p className="border-t pt-3 text-base font-medium tabular-nums md:text-sm">COD tidak cair, tidak ada hak pengirim.{paid > 0 ? ` Sudah dibayar ${rp(paid)}, tagih kembali ke pengirim.` : ""}</p>
+  }
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
       {ownerEarly ? (
@@ -93,13 +98,14 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
       ) : (
         <p className="text-base md:text-sm font-medium tabular-nums">Hak COD pengirim {rp(payable)} · sudah dibayar {rp(paid)} · sisa {rp(remaining)}</p>
       )}
-      {remaining > 0 ? (
+      {remaining > 0 && refused ? <div><StatusBadge tone="warn">Retur atau hilang, periksa dulu</StatusBadge></div> : null}
+      {remaining > 0 && !refused ? (
         <>
           {!settled && !owner ? <p className="text-base md:text-sm text-muted-foreground">Dana COD belum masuk ke saldo Mengantar. Hanya pemilik gerai yang dapat mencairkan sebelum dana masuk.</p> : null}
           {canPay && (settled || early) ? (
             <>
               <div className="flex flex-wrap items-end gap-2">
-                <Field><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="w-40 tabular-nums" /></Field>
+                <Field><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" value={amount} onChange={(e) => setAmount(money(e.target.value))} className="w-40 tabular-nums" /></Field>
                 <ToggleGroup value={[method]} onValueChange={(v) => v[0] && setMethod(v[0] as "tunai" | "transfer")} variant="outline" aria-label="Cara pencairan">
                   <ToggleGroupItem value="tunai">Tunai</ToggleGroupItem>
                   <ToggleGroupItem value="transfer">Transfer</ToggleGroupItem>

@@ -18,8 +18,13 @@ export function cashOf(receipts: ReadonlyArray<{ id: string; event: string; void
   const r = receipts.findLast((x) => x.event === "mark_paid" && !receipts.some((v) => v.voids_receipt_id === x.id))
   return typeof r?.cash_received_idr === "number" && typeof r.change_idr === "number" ? { receivedIdr: r.cash_received_idr, changeIdr: r.change_idr } : null
 }
+const noAnswer = (e: ApiError) => e.status === 0 || e.status >= 500 || e.body.code === "BAD_RESPONSE"
 /** A payment answer that does not say whether the money was recorded; `NOT_UNPAID` says an earlier one was. */
-export const paymentUnknown = (e: ApiError) => e.status === 0 || e.status >= 500 || ["BAD_RESPONSE", "NOT_UNPAID"].includes(e.body.code)
+export const paymentUnknown = (e: ApiError) => noAnswer(e) || e.body.code === "NOT_UNPAID"
+/** An issue answer that does not say whether the order was made; any other refusal leaves a draft unissued. */
+export const issueUnknown = (e: ApiError) => noAnswer(e) || e.body.code === "DISPATCH_IN_PROGRESS"
+/** The INV is, or may be, an order at Mengantar: the same parcel never gets a second INV beside it. */
+export const mayBeIssued = (dispatchState: string) => !["draft", "failed", "cancelled"].includes(dispatchState)
 
 /** The server's rule for `Isi paket` (dispatch): at least 3 letters, spaces collapsed. */
 export const contentReady = (v: string) => v.trim().replace(/\s+/g, " ").length >= 3

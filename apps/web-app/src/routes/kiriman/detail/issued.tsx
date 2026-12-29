@@ -24,7 +24,7 @@ import { CancelSection } from "./cancel"
 import { CodPayout, VoidPayout } from "./cod-payout"
 import { ShipmentProgress, SimulateStatus, DeliveryProofs } from "./progress"
 import { Summary, Fact } from "./summary"
-import { type Detail, STATE_LABEL, UNSETTLED, refusedByCourier, METHOD_NAME, EVENT_SOURCE, fmtWib, statusTone, newKey, type Act } from "./types"
+import { type Detail, STATE_LABEL, UNSETTLED, refusedByCourier, pastCancel, kendalaBucket, METHOD_NAME, EVENT_SOURCE, fmtWib, statusTone, newKey, type Act } from "./types"
 
 export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
   const s = d.shipment
@@ -134,7 +134,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
     }
   }
   const isRts = s.status.startsWith("rts_") || s.status === "provider_returned"
-  const isIssue = s.status === "undelivery_hold" || s.status === "lost" || !!s.provider_status_conflict_at
+  const bucket = kendalaBucket(s)
   const events = d.events ?? []
   // The courier cancelled an INV we issued: no label (the server's own rule, which reads the courier's status: after
   // Meja Retur the shown one is the return's), and a next step per state. Once the parcel left the desk, also when it
@@ -232,15 +232,15 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                 ) : null}
                 {s.mask_preset && s.mask_preset !== "standar_gerai" ? <Reveal slug={s.slug} preset={s.mask_preset} /> : null}
               </div>
-              {isRts || isIssue ? (
+              {isRts || bucket ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {isRts ? (
                     <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "retur" } as never}>
                       <RotateCcwIcon aria-hidden data-icon="inline-start" /> Buka Meja Retur
                     </LinkButton>
                   ) : null}
-                  {isIssue ? (
-                    <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "kendala" } as never}>
+                  {bucket ? (
+                    <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "kendala", bucket } as never}>
                       <AlertTriangleIcon aria-hidden data-icon="inline-start" /> Buka Kendala &amp; Klaim
                     </LinkButton>
                   ) : null}
@@ -260,7 +260,8 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
             <>
               <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
                 <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {d.cause === "balance" ? STATE_LABEL.provider_unpaid_hold : d.cause === "awb_pending" ? "Menunggu nomor resi" : STATE_LABEL.reconciliation_needed}</p>
-                <p className="text-base md:text-sm">{d.cause === "balance" && !owner ? "Beri tahu pemilik gerai. " : ""}{d.cause_message} Label belum bisa dicetak.</p>
+                {/* `balance` is only ever the cause of a Non-COD INV (`noResi`), so the pay button is always right below. */}
+                <p className="text-base md:text-sm">{d.cause !== "balance" ? <>{d.cause_message} Label belum bisa dicetak.</> : owner ? "Resi belum terbit. Pastikan saldo cukup, lalu tekan tombol di bawah." : "Resi belum terbit karena menunggu saldo Mengantar. Beri tahu pemilik gerai."}</p>
                 {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
                 {/* A COD order has nothing to pay: the next automatic check moves it on. */}
                 {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button className="h-auto min-h-11 py-2 whitespace-normal md:min-h-9" onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
@@ -304,7 +305,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               {msg.text}
             </p>
           ) : null}
-          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={leftDesk} /> : null}
+          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={pastCancel(s)} /> : null}
         </Panel>
 
         <div className="@container"><div className="grid gap-4 @[30rem]:grid-cols-2">
@@ -468,7 +469,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         ) : null}
       </div>
 
-      <PayDialog open={payOpen && s.counter_payment_status === "unpaid"} slug={s.slug} dueIdr={s.counter_due_idr} busy={pending} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} />
+      <PayDialog open={payOpen && s.counter_payment_status === "unpaid" && !courierCancelled} slug={s.slug} dueIdr={s.counter_due_idr} busy={pending} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} />
     </div>
   )
 }
