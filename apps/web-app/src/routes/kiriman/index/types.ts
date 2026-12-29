@@ -75,11 +75,11 @@ export const useWide = () => useSyncExternalStore(subscribeWide, () => window.ma
 export const MAX_PILIH = 50
 export const isBooking = (r: Row) => r.booking_expires_at != null
 export const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
-// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled, whose
-// cancel is not settled, or that the courier refused.
 /** Paid at the counter while the INV is still a draft (spec 04 §3.1). */
 export const unissued = (r: Row) => r.dispatch_state === "draft" && r.counter_payment_status === "paid"
-export const payable = (r: Row) => !isBooking(r) && r.counter_payment_status === "unpaid" && !["cancelled", "cancel_in_flight", "cancel_unknown"].includes(r.dispatch_state) && !r.courier_refused
+// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled (here or by the courier), whose
+// cancel is not settled, or that the courier refused.
+export const payable = (r: Row) => !isBooking(r) && r.counter_payment_status === "unpaid" && r.status !== "cancelled" && !["cancelled", "cancel_in_flight", "cancel_unknown"].includes(r.dispatch_state) && !r.courier_refused
 // `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
 // in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
 export const ARTI_STATUS: Array<[string, string]> = [

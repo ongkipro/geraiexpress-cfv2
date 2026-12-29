@@ -5,7 +5,9 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
+import { resolvePreset } from "@gx/domain/period"
 import { mapMengantarCategory } from "@gx/domain/status"
+import { counterHome } from "../../src/analytics/queries"
 import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockSeller, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { flagStuck, recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
@@ -125,6 +127,8 @@ describe("Kendala & Klaim", () => {
     const r = await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, "bayar-batal")
     expect([r.status, ((await r.json()) as { error: { code: string } }).error.code]).toEqual([409, "COURIER_CANCELLED"])
     expect([await owed(), await kpi()]).toEqual([0, 0])
+    const kasir = await runInDurableObject(t.vault, (_i, st) => counterHome(st.storage.sql, t.userId, resolvePreset("today", Date.now()), Date.now()))
+    expect(kasir.today).toEqual({ shipments: 1, unpaid: 0 })
   })
 
   it("weight appeal: counts from the order month (not the later resi) or the final status, only in `Selisih Berat`; Kasir gets no amount", async () => {

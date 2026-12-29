@@ -69,7 +69,8 @@ and recipients can be added in a Sheet without leaving the screen.
 - `void_payment` (owner, or Kasir within the same open shift) appends a negative receipt in the **current** shift;
   re-payment appends a new `mark_paid`.
 - **Expired quote:** `mark_paid` on an INV that is not issued (`draft`, `failed`) is refused with `QUOTE_EXPIRED` before
-  any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable.
+  any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable, unless the courier
+  cancelled it (`COURIER_CANCELLED`): it then leaves `Belum Dibayar` and the unpaid counts.
 - **Re-quote on `/kiriman/:slug`** (`POST /shipments/:slug/requote`, `draft` or `failed` only): lists today's services
   for the same weight, COD and add-ons, then freezes the chosen one on the same INV if its customer amounts are still
   the ones shown (`PRICE_CHANGED` otherwise). A `paid` INV keeps its receipt: only an equal `counter_due_idr` is

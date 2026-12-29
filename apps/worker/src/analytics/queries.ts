@@ -188,7 +188,7 @@ export interface CounterHome {
 /** Kasir home (`Tugas Loket Hari Ini`): counts and tasks only — no money, profit, cost or balance (DEC-213). */
 export function counterHome(sql: SqlStorage, userId: string, today: Period, now: number): CounterHome {
   const shift = sql.exec<{ id: string; opened_at: number }>("SELECT id, opened_at FROM cashier_shifts WHERE cashier_user_id = ? AND state = 'open' LIMIT 1", userId).toArray()[0] ?? null
-  const t = sql.exec<{ c: number; u: number }>(`SELECT COUNT(*) AS c, SUM(counter_payment_status = 'unpaid') AS u FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, today.fromMs, today.toMs).one()
+  const t = sql.exec<{ c: number; u: number }>(`SELECT COUNT(*) AS c, SUM(${UNPAID_WHERE}) AS u FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, today.fromMs, today.toMs).one()
   const a = actionsOf(sql, now)
   const drafts = sql
     .exec<{ slug: string; recipient_contact_id: string | null; created_at: number }>("SELECT slug, recipient_contact_id, created_at FROM shipments WHERE dispatch_state = 'draft' AND created_at >= ? ORDER BY created_at DESC LIMIT 5", now - 2 * 86_400_000)
