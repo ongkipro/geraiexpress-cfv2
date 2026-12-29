@@ -61,7 +61,7 @@ infra/partner-relay/*
 | `apps/web-app/src/*` | 11 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 18 |
-| `apps/web-app/src/routes/kiriman/*` | 11 |
+| `apps/web-app/src/routes/kiriman/*` | 12 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
 | `apps/web-app/src/components/*` | 10 |
 | `apps/web-app/src/print/*` | 3 |
@@ -300,6 +300,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/routes/kiriman/detail.tsx](apps/web-app/src/routes/kiriman/detail.tsx): `Detail Kiriman`: parties, payment and `Tandai Lunas`, status timeline, print, WhatsApp proof, COD payout, cancel; re-reads the INV after every action, and an unresolved outcome is never shown as success.
 - [apps/web-app/src/routes/kiriman/detail](apps/web-app/src/routes/kiriman/detail): its sections: `checkout.tsx` before the resi, `issued.tsx` after it, `progress.tsx`, `cod-payout.tsx`, `cancel.tsx`, `party-picker.tsx`.
 - [apps/web-app/src/routes/kiriman/peek.tsx](apps/web-app/src/routes/kiriman/peek.tsx), [apps/web-app/src/routes/kiriman/quick-peek.tsx](apps/web-app/src/routes/kiriman/quick-peek.tsx): read-only side panel for one INV (≥ 1024 px, DEC-276) from the list, Kendala and Meja Retur.
+- [apps/web-app/src/routes/kiriman/pay-dialog.tsx](apps/web-app/src/routes/kiriman/pay-dialog.tsx): the `Tandai Lunas` dialog (method, cash and change), shared by the list and Detail Kiriman.
 - [apps/web-app/src/routes/kiriman/recent-inv.tsx](apps/web-app/src/routes/kiriman/recent-inv.tsx): warning that a parcel may already have an INV (entered twice); it never blocks the counter.
 - [apps/web-app/src/routes/kiriman/pickup](apps/web-app/src/routes/kiriman/pickup): `Pickup & Surat Jalan`: queue per courier, scan into the manifest, driver, handover (serah terima) with a signature or photo as bukti.
 - [apps/web-app/src/routes/kiriman/retur](apps/web-app/src/routes/kiriman/retur): `Meja Retur`: scan an arriving return, condition and photo, `Kirim Kode Ambil`, handback.
