@@ -328,8 +328,10 @@ test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagia
     route.fulfill({ json: { ok: true, data: { ...data, batch: { ...data.batch, state: "done" }, rows: slugs.map((slug, i) => ({ ...data.rows[0], row_no: i + 1, state: "created", shipment_slug: slug, dispatch_state: "issued", awb_number: `JX88${i + 1}`, print_count: printed.has(slug) ? 1 : 0 })) } } }),
   )
   const asked: Array<{ first: string; n: number; reason?: string }> = []
+  let cancelled = false
   await page.route("**/api/app/print", (route) => {
     const b = route.request().postDataJSON() as { slugs: string[]; reason?: string }
+    if (cancelled && b.slugs[0] === slugs[50]) return route.fulfill({ status: 409, json: { ok: false, error: { code: "CANCELLED", message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak.", field_errors: {} } } })
     asked.push({ first: b.slugs[0]!, n: b.slugs.length, reason: b.reason })
     for (const slug of b.slugs) printed.add(slug)
     return asked.length === 1 ? route.abort() : route.fulfill({ contentType: "text/plain", body: "label" })
@@ -357,6 +359,13 @@ test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagia
     { first: slugs[0], n: 50, reason: "label tidak keluar" },
     { first: slugs[50], n: 10, reason: undefined },
   ])
+  // Every INV of the last part cancelled since: its refusal does not keep the page on that part.
+  cancelled = true
+  await reason.fill("label sobek")
+  await part("Cetak 1–50").click()
+  await part("Cetak 51–60").click()
+  await expect(page.getByText("Kiriman sudah dibatalkan, resi tidak bisa dicetak.")).toBeVisible()
+  await expect(part("Cetak 1–50")).toBeEnabled()
 })
 
 test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP", async ({ page, context, request }) => {

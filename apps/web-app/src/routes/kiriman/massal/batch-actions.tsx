@@ -152,6 +152,8 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       if (labels.next === null) setReason("")
       setMsg({ tone: "safe", text: `${labels.slugs.length - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.`, skipped: reasons })
     } catch (e) {
+      // Every INV of this part is cancelled, so it never prints: go on, or the other labels could not be reached.
+      if (e instanceof PrintError && (e.code === "NO_AWB" || e.code === "CANCELLED")) setPart(labels.next ?? 0)
       setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label." })
     } finally {
       // Also after an error: the labels may already count as printed.
