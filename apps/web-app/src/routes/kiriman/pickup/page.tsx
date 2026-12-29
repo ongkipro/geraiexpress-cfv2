@@ -345,12 +345,13 @@ export function ManifestPage() {
           </SectionCard>
         ) : null}
       </div>
-      {open && b.items.length ? <Handover batchId={b.id} onDone={load} /> : null}
+      {open && b.items.length ? <Handover batchId={b.id} invs={b.items.map((i) => i.slug).join(",")} onDone={load} /> : null}
     </div>
   )
 }
 
-function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) {
+/** `invs`: the parcels on the sheet. What the courier signed covers only those, so a changed list asks for it again. */
+function Handover({ batchId, invs, onDone }: { batchId: string; invs: string; onDone: () => void }) {
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [plate, setPlate] = useState("")
@@ -360,7 +361,17 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
   const canvas = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
   const [signed, setSigned] = useState(false)
-  const [photo, setPhoto] = useState<{ id: string; name: string } | null>(null)
+  // The photo keeps the list it was taken for: an upload that ends after a scan does not count either.
+  const [taken, setPhoto] = useState<{ id: string; name: string; invs: string } | null>(null)
+  const photo = taken?.invs === invs ? taken : null
+  const [signedInvs, setSignedInvs] = useState(invs)
+  const [unsigned, setUnsigned] = useState(false)
+  if (signedInvs !== invs) {
+    setSignedInvs(invs)
+    setUnsigned(signed || unsigned)
+    setSigned(false)
+  }
+  const askAgain = !signed && !photo && (unsigned || taken !== null)
   const [uploading, setUploading] = useState(false)
   async function pick(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -371,7 +382,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
     try {
       const up = await fetch("/api/app/media?purpose=evidence", { method: "POST", credentials: "same-origin", headers: { "content-type": f.type || "image/jpeg" }, body: f })
       const j = (await up.json().catch(() => null)) as { ok: boolean; data?: { id: string }; error?: { message: string } } | null
-      if (j?.ok) setPhoto({ id: j.data!.id, name: f.name })
+      if (j?.ok) setPhoto({ id: j.data!.id, name: f.name, invs })
       else setFields((cur) => ({ ...cur, photo: j?.error?.message ?? "Foto gagal diunggah. Coba lagi." }))
     } catch {
       setFields((cur) => ({ ...cur, photo: "Koneksi terputus saat mengunggah foto." }))
@@ -441,7 +452,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
       </div>
       <div className="flex flex-col gap-2">
         <p className="text-base md:text-sm font-medium">Tanda tangan kurir</p>
-        <canvas ref={canvas} width={600} height={200} aria-label="Area tanda tangan kurir" className="h-40 w-full max-w-xl touch-none rounded-lg border border-input bg-white" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drawing.current = false)} onPointerCancel={() => (drawing.current = false)} />
+        <canvas key={invs} ref={canvas} width={600} height={200} aria-label="Area tanda tangan kurir" className="h-40 w-full max-w-xl touch-none rounded-lg border border-input bg-white" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drawing.current = false)} onPointerCancel={() => (drawing.current = false)} />
         {fields.signature ? <FieldError>{fields.signature}</FieldError> : null}
         <div><Button variant="ghost" onClick={clear}>Hapus tanda tangan</Button></div>
       </div>
@@ -458,6 +469,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
         </div>
         {fields.photo ? <FieldError>{fields.photo}</FieldError> : null}
       </div>
+      {askAgain ? <p role="alert" className="border-l-4 border-warn py-1 pl-3 text-base md:text-sm font-medium">Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang.</p> : null}
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <p className="text-base md:text-sm text-muted-foreground">Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.</p>
       <div className="flex flex-wrap gap-2">
