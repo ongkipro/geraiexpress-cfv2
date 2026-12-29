@@ -49,10 +49,10 @@ export const TABS: Array<{ id: Tab; label: string }> = [
   { id: "draf-qr", label: "Draf QR" },
   { id: "menunggu-saldo", label: "Menunggu Saldo" },
 ]
-export const STATION: Partial<Record<Tab, { title: string; description: string }>> = {
-  pickup: { title: "Pickup & Surat Jalan", description: "Kelompokkan paket per ekspedisi, cetak surat jalan, dan serahkan ke kurir." },
-  retur: { title: "Meja Retur", description: "Paket retur yang kembali ke gerai: terima, kirim kode ambil, lalu serahkan ke pengirim." },
-  kendala: { title: "Kendala & Klaim", description: "Paket hilang, rusak, atau tertahan — pantau batas waktu klaim per ekspedisi." },
+export const STATION: Partial<Record<Tab, string>> = {
+  pickup: "Pickup & Surat Jalan",
+  retur: "Meja Retur",
+  kendala: "Kendala & Klaim",
 }
 /** One CSV stops here (`CSV_MAX_ROWS` in the listing module); the page says so before the download. */
 export const CSV_MAX_ROWS = 5000

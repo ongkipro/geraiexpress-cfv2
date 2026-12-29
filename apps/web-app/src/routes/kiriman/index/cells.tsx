@@ -11,7 +11,7 @@ import { type Row, time, ARTI_STATUS } from "./types"
 
 /** The list's status pill (also the side panel header): issued INVs show their delivery status, others their dispatch state. */
 export function ListStatus({ dispatchState, status }: { dispatchState: string; status: string }) {
-  return <StatusBadge tone={shipmentColour(dispatchState, status)}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
+  return <StatusBadge tone={shipmentColour(dispatchState, status)} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
 }
 
 export const kg = (r: Row) => `${((r.booking_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg`
