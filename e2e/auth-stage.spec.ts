@@ -762,6 +762,9 @@ test("DEC-327: pintu loket naik mengikuti isian dan turun saat ditolak; gerai Da
   await page.getByLabel("Kata sandi").fill("salah-sekali-9")
   seen.push(await door())
   expect(seen[0]! < seen[1]! && seen[1]! < seen[2]!, seen.join(" ")).toBe(true)
+  // DEC-342: the shopkeeper behind the shutter is really served by the app host (an SVG `image` fails silently).
+  const who = await page.locator("[data-auth-visual] image").first().getAttribute("href")
+  expect((await page.request.get(new URL(who!, APP).href)).headers()["content-type"]).toContain("image/svg+xml")
   await expect(page.locator("[data-plate]:visible")).toHaveText("TUTUP")
   await page.getByRole("button", { name: "Masuk", exact: true }).click()
   await expect(page.getByRole("alert")).toBeVisible()

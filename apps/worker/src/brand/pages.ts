@@ -726,7 +726,7 @@ ${selBox("bayar", "Cara bayar di loket", [["Tunai", "Tunai"], ["QRIS gerai", "QR
 <div class="sim-sticky">
 <div class="sim-stage">
 <h2>3. Hasil cetak di meja kasir</h2>
-<div class="sim-tk" data-look>${tokoh("i", "point")}<p class="sim-p">Tekan satu harga. Struk dan label langsung jadi.</p></div>
+<div class="sim-tk" data-look>${tokoh("p", "point")}<p class="sim-p">Tekan satu harga. Struk dan label langsung jadi.</p></div>
 <div class="receipt" id="struk" aria-live="polite">Pilih ekspedisi untuk melihat struk.</div>
 <div class="lbl-preview" aria-label="Contoh label tempel paket">
 <div class="lbl-top"><span id="lbl-meta">Label Thermal 100×150 mm</span><span class="chip">Contoh AWB</span></div>

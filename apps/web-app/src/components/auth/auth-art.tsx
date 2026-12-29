@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react"
+import { TOKOH } from "../admin/tokoh"
 import { WORDMARK_PATHS, WORDMARK_VIEWBOX } from "@gx/domain/brand"
 
 /**
@@ -78,7 +79,7 @@ function Interior({ pose = "rest" }: { pose?: "rest" | "point" | "refuse" }) {
       <Parcel x={448} y={300} w={44} h={52} />
       <Parcel x={498} y={300} w={58} h={36} />
       <Parcel x={476} y={420} w={70} h={62} />
-      <image href={`/tokoh/p-${pose}.svg`} x="125" y="196" width="391" height="374" />
+      <image href={TOKOH[`p-${pose}`]} x="125" y="196" width="391" height="374" />
       <g>
         <rect x="88" y="502" width="74" height="46" rx="8" fill={NAVY} />
         <path d="M100 484h50v26h-50z" fill="#fff" />
