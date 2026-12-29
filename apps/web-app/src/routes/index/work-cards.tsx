@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ListChecksIcon, type LucideIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { LinkButton } from "../../components/admin/link-button"
-import { SectionCard, StatusBadge, TILE, type Tone, TrendBadge, type Trend } from "../../components/admin/page"
+import { SectionCard, StatusBadge, TILE, TINT, type Tone, TrendBadge, type Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
 import { readTime } from "../../components/balance-advice"
 import { Button } from "../../components/ui/button"
@@ -209,13 +209,13 @@ export function Figure({
       {footer ? <span className="mt-1 block text-xs text-muted-foreground tabular-nums">{footer}</span> : null}
     </>
   )
-  const fill = warn && !unavailable ? "bg-warn-bg" : isPrimary ? "bg-white" : "bg-slate-50"
+  const fill = unavailable ? "bg-slate-50" : TINT[warn ? "warn" : tone]
   const surface = `${fill} ${isPrimary ? "px-5 py-4" : "px-4 py-3.5"}`
   return to ? (
     <div>
       <Link
         {...(figureLink(to) as { to: string })}
-        className={`group/fig block h-full min-w-0 ${surface} transition-colors duration-150 active:duration-0 ${warn ? "hover:bg-warn-bg/70" : "hover:bg-brand-tint active:bg-brand-tint-strong"} focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}
+        className={`group/fig block h-full min-w-0 ${surface} transition-colors duration-150 active:duration-0 hover:brightness-[0.97] active:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}
       >
         {body}
       </Link>

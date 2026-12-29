@@ -29,6 +29,9 @@ export const TILE: Record<Tone, string> = {
   violet: "bg-violet text-white",
 }
 
+/** The pale surface of a figure card, in the colour of its tile. */
+export const TINT: Record<Tone, string> = { primary: "bg-brand-tint", safe: "bg-safe-bg", warn: "bg-warn-bg", danger: "bg-danger-bg", violet: "bg-violet-bg" }
+
 /**
  * Page heading row — the page's only `h1` (the topbar breadcrumb is navigation, never a second title): 24px title,
  * one muted line, actions on the right (they wrap under the title on phones).
@@ -82,7 +85,7 @@ export function SectionCard({
   const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("bg-slate-50 py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("bg-brand-tint py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", TILE[tone])}><Icon className="size-4" /></span> : null}
@@ -137,10 +140,9 @@ export function MetricCard({
       data-metric
       className={cn(
         "h-full gap-0 p-4 md:p-5",
-        isSecondary && "bg-slate-50",
-        tone === "warn" && !unavailable && "bg-warn-bg",
+        unavailable ? isSecondary && "bg-slate-50" : TINT[tone ?? "primary"],
         to && "transition-colors duration-150 group-active/metric:duration-0",
-        to && (tone === "warn" ? "group-hover/metric:border-warn/40 group-active/metric:border-warn/60" : "group-hover/metric:border-primary/40 group-hover/metric:bg-brand-tint group-active/metric:bg-brand-tint-strong"),
+        to && (tone === "warn" ? "group-hover/metric:border-warn/40 group-active/metric:border-warn/60" : "group-hover/metric:border-primary/40 group-active/metric:border-primary/60"),
       )}
     >
       <div className="flex items-center justify-between gap-2">
