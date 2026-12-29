@@ -65,7 +65,7 @@ export function SectionCard({
 }) {
   const headingId = id ? `${id}-judul` : undefined
   // A closed optional card is its header alone.
-  const hasBody = children !== null
+  const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
       <CardHeader className={cn("py-3.5 md:py-4", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
