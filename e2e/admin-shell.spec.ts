@@ -25,9 +25,10 @@ async function searchGap(page: Page) {
       const h = document.querySelector("header")!
       const row = h.querySelector("[data-shell-topbar-inner]") ?? h
       const s = row.querySelector("[data-shell-search]")!.getBoundingClientRect()
-      const left = row.children[0]!.getBoundingClientRect()
+      // The page name itself, not only its grid track: text may run out of a track that is too narrow.
+      const left = Math.max(...[row.children[0]!, ...row.children[0]!.querySelectorAll("*")].map((e) => e.getBoundingClientRect().right))
       const right = [...row.children[2]!.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
-      return { x: s.left, before: s.left - left.right, after: Math.min(...right.map((r) => r.left)) - s.right }
+      return { x: s.left, before: s.left - left, after: Math.min(...right.map((r) => r.left)) - s.right }
     })
   let prev = await read()
   for (let i = 0; i < 20; i++) {
@@ -260,7 +261,8 @@ test("DEC-243: utilitas topbar tidak menimpa pencarian; navigasi bulan di HP ≥
       await page.setViewportSize({ width, height: 800 })
       await page.goto(`${APP}/pengaturan/ekspedisi`)
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-      const { after } = await searchGap(page)
+      const { before, after } = await searchGap(page)
+      expect(before, `left zone overlaps search at ${width}px, text ${size}`).toBeGreaterThanOrEqual(0)
       expect(after, `right zone overlaps search at ${width}px, text ${size}`).toBeGreaterThanOrEqual(0)
     }
   }
@@ -564,7 +566,7 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await page.reload()
 
   await page.getByRole("button", { name: /^Menu akun/ }).tap()
-  for (const name of [/^Notifikasi/, /^(Status Operasional)/, /Profil Saya/, /Keluar/]) {
+  for (const name of [/^Notifikasi/, /^(Status Operasional)/, /Akun Saya/, /Keluar/]) {
     const item = page.getByRole("menuitem", { name })
     await expect(item).toBeVisible()
     // Polled: the menu opens with a short zoom-in, so the first box is still scaled down.

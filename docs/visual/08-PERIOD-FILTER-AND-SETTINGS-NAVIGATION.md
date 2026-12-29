@@ -74,7 +74,7 @@ One component, one behaviour everywhere.
 | Presets | Hari ini · Kemarin · 7 hari terakhir · 30 hari terakhir · Bulan ini · Bulan lalu · 90 hari terakhir |
 | `Semua waktu` | Only on lists that can run without a period (`Belum Dibayar`, `Menunggu Saldo`, Cetak Resi Massal): first option, no URL parameter |
 | Preset click | Applies immediately and closes (no `Terapkan` needed) |
-| Calendar | Two months on desktop, one on phones (phones: replaced by native dates in TASK-724, DEC-260); first click = start, second = end; hover previews the range |
+| Calendar | Two months on desktop, one on tablets and phones (phones: replaced by native dates in TASK-724, DEC-260); first click = start, second = end; hover previews the range |
 | Typed dates | `Dari` / `Sampai` inputs accept `dd/mm/yyyy`; invalid → field error `Tanggal tidak valid` |
 | Limits | No future dates; end ≥ start (swapped automatically); max span 180 days → `Maksimal 180 hari` |
 | Apply | `Terapkan` commits a custom range; `Batal` or Esc restores the previous selection (phones from TASK-724: a valid date pair applies at once, DEC-260) |
@@ -104,9 +104,9 @@ TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<se
   download and the file name ends in `-terpotong`. An unknown amount is an empty cell, never 0.
 - `Aktivitas Anggota` lists, by name and never as a ranking: INVs created (a draft counts from its first recorded payment, also after a void), payments recorded per method
   (gross), payment voids and INV cancellations; below it every void and cancellation with time, person and reason. Former
-  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`. The column
-  `COD dibayar ke pengirim` (gross) shows only when a payout or a reversal exists in the period, with `n kali dibatalkan`
-  under the member who reversed one; each reversal is listed below as `Pencairan COD dibatalkan`.
+  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`. Under the
+  member's name, only when there is something to show: `COD dibayar ke pengirim` (gross, with `n kali dibatalkan` for
+  reversals), `Bayar dibatalkan` and `INV dibatalkan`; each reversal is listed below as `Pencairan COD dibatalkan`.
 - Under it `Cetak Ulang & Buka Data Pengirim`: Waktu, Anggota, Kiriman, Tindakan, Alasan for every label reprint, proof reprint
   (no typed reason: `-`) and opened sender identity of the period, 20 per server page. The identity itself is never shown.
   A `Meja Retur` intake counts only when that INV was masked: otherwise nothing hidden was opened.

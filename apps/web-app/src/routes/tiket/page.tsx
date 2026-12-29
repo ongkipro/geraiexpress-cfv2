@@ -222,7 +222,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
     <>
       {header}
       {callouts}
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(400px,42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)] gap-4">
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(min(400px,calc(100%-22rem)),42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)] gap-4">
         {queue}
         <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
           {selected ? (

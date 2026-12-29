@@ -307,7 +307,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
           {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={leftDesk} /> : null}
         </Panel>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="@container"><div className="grid gap-4 @[30rem]:grid-cols-2">
           <SectionCard
             id="info-pengirim"
             icon={SendIcon} title="Pengirim"
@@ -370,7 +370,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               <p className="text-sm text-muted-foreground">Data penerima belum tercatat.</p>
             )}
           </SectionCard>
-        </div>
+        </div></div>
 
         {ret ? (
           <SectionCard id="retur" icon={RotateCcwIcon} title="Retur">

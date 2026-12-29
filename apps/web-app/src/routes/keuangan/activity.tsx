@@ -32,22 +32,21 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
       <>
         {who(p)}
         {hasExtra ? (
-          <div className="mt-1 flex flex-col gap-0.5 text-xs font-normal text-muted-foreground tabular-nums lg:hidden">
+          <div className="mt-1 flex flex-col gap-0.5 text-xs font-normal text-muted-foreground tabular-nums">
             {p.payouts.count || p.payoutVoids.count ? (
               <span>
                 <span>COD dibayar ke pengirim</span>
-                {p.payouts.count ? `: ${rp(p.payouts.idr)}` : ""}
+                {p.payouts.count ? `: ${rp(p.payouts.idr)} · ${p.payouts.count} kali` : ""}
                 {p.payoutVoids.count ? <> · <span>{p.payoutVoids.count} kali dibatalkan</span></> : null}
               </span>
             ) : null}
-            {p.voids.count ? <span>Bayar dibatalkan: {rp(p.voids.idr)}</span> : null}
+            {p.voids.count ? <span>Bayar dibatalkan: {rp(p.voids.idr)} · {p.voids.count} kali</span> : null}
             {p.cancelled ? <span>{p.cancelled} INV dibatalkan</span> : null}
           </div>
         ) : null}
       </>
     )
   }
-  const paysOut = d.people.some((p) => p.payouts.count || p.payoutVoids.count)
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
@@ -62,9 +61,6 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             { key: "nama", header: "Nama", cell: whoTable, wrap: true },
             { key: "inv", header: "INV dibuat", align: "right", cell: (p) => count(p.inv) },
             ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
-            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, wide: true, cell: (p: Person) => <>{sum(p.payouts)}{p.payoutVoids.count ? <span className="block text-xs text-muted-foreground">{p.payoutVoids.count} kali dibatalkan</span> : null}</> }] : []),
-            { key: "void", header: "Bayar dibatalkan", align: "right", wide: true, cell: (p) => sum(p.voids) },
-            { key: "batal", header: "INV dibatalkan", align: "right", wide: true, cell: (p) => count(p.cancelled) },
           ]}
           mobile={(p) => (
             <div className="flex flex-col gap-2 text-base">

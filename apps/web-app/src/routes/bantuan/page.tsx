@@ -217,15 +217,12 @@ export function BantuanPage() {
     ? <AnchorButton href={`https://wa.me/${support.whatsapp}`} target="_blank" rel="noopener noreferrer"><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
     : <AnchorButton href={`mailto:${support?.email ?? "bantuan@geraiexpress.com"}`}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-4 pb-24 md:gap-5 md:pb-0">
-      <PageTitle title="Bantuan & Panduan" description="Panduan ringkas untuk pekerjaan sehari-hari di loket. Huruf terasa kecil? Atur Ukuran Teks (100% / 112% / 125%) di menu profil pojok kanan atas." />
+    <div className="flex w-full max-w-4xl flex-col gap-4 md:gap-5">
+      <PageTitle title="Bantuan & Panduan" description="Huruf terasa kecil? Atur Ukuran Teks di menu profil." />
       <Panel className="flex flex-wrap items-center justify-between gap-3 border-primary/20 bg-brand-tint/60">
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><BookOpenIcon className="size-4" /></span>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h2 className="text-sm font-semibold text-slate-950 md:text-base">Panduan bergambar langkah demi langkah</h2>
-            <p className="text-sm text-muted-foreground">Dilengkapi tangkapan layar asli dan penanda nomor untuk pemilik gerai serta kasir baru.</p>
-          </div>
+          <h2 className="min-w-0 text-sm font-semibold text-slate-950 md:text-base">Panduan bergambar langkah demi langkah</h2>
         </div>
         <AnchorButton variant="outline" className="bg-white" href={panduanBase} target="_blank" rel="noopener noreferrer">
           Buka Panduan Bergambar <ExternalLinkIcon aria-hidden />
@@ -240,7 +237,7 @@ export function BantuanPage() {
           </div>
         </Field>
       </Panel>
-      <SectionCard icon={BookOpenIcon} title="Panduan" description={<span className="tabular-nums">{list.length} dari {GUIDES.length} panduan</span>} flush>
+      <SectionCard icon={BookOpenIcon} title="Panduan" description={q.trim() ? <span className="tabular-nums">{list.length} panduan</span> : undefined} flush>
         {list.length === 0 ? (
           <EmptyState
             icon={SearchIcon}
@@ -295,8 +292,8 @@ export function BantuanPage() {
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><LifeBuoyIcon className="size-4" /></span>
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="text-sm font-semibold md:text-base">Masih butuh bantuan?</h2>
-            <p className="text-sm text-muted-foreground">Masalah paket atau klaim: buat Tiket ke Mengantar dan kurir.</p>
-            <p className="text-sm text-muted-foreground">Masalah aplikasi atau akun: hubungi tim GeraiExpress{support && !support.whatsapp ? <> di <span className="break-words">{support.email}</span></> : null}.</p>
+            <p className="text-sm text-muted-foreground">Masalah paket atau klaim: buat Tiket.</p>
+            <p className="text-sm text-muted-foreground">Masalah aplikasi atau akun: hubungi GeraiExpress{support && !support.whatsapp ? <> di <span className="break-words">{support.email}</span></> : null}.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

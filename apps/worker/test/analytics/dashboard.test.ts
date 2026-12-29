@@ -81,6 +81,24 @@ describe("dashboard", () => {
     expect(old.data.rows.map((r) => r.slug)).toEqual([b])
   })
 
+  it("the Kiriman menu badge counts what `Kiriman perlu tindakan` counts, for owner and Kasir, per gerai", async () => {
+    const t = await checkoutGerai("dasborlencana")
+    const other = await checkoutGerai("dasborlencanalain")
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.dasborlencana@contoh.test")
+    const [failed, paidDraft] = [await readyInv(t), await readyInv(t), await readyInv(t)]
+    const badge = async (cookie: string) => ((await (await appGet("/workspace", cookie)).json()) as { data: { badges: { kiriman: number } } }).data.badges.kiriman
+    expect(await badge(t.cookie)).toBe(0)
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed)
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'draft', counter_payment_status = 'paid' WHERE slug = ?", paidDraft)
+    })
+    for (const cookie of [t.cookie, kasir.cookie]) {
+      expect(await badge(cookie)).toBe(2)
+      expect(((await (await dash(cookie)).json()) as { data: { data: { actions: { failed: number } } } }).data.data.actions.failed).toBe(2)
+    }
+    expect(await badge(other.cookie)).toBe(0)
+  })
+
   it("PRD-01: failed deliveries and unfiled claims are counted for owner and Kasir, equal to the rows their links open", async () => {
     const t = await tiketGerai("dasborklaim")
     const other = await tiketGerai("dasborklaimlain")

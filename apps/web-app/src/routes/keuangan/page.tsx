@@ -1,4 +1,4 @@
-import { paramsOf, periodFromParams, rangeLabel, resolvePreset, type Period } from "@gx/domain/period"
+import { paramsOf, periodFromParams, rangeLabel, resolvePreset, wibStartMs, type Period } from "@gx/domain/period"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { BanknoteIcon, RefreshCwIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, WalletIcon } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -8,6 +8,7 @@ import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { Button } from "../../components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
 import { Separator } from "../../components/ui/separator"
+import { useWibDay } from "../../hooks/use-wib-day"
 import { api, ApiError } from "../../lib/api"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { rp } from "../kasir/quote-panel"
@@ -22,16 +23,18 @@ export function KeuanganPage() {
   const search = useSearch({ strict: false }) as Search
   const navigate = useNavigate()
   const tab: Tab = search.tab && TABS.some((t) => t.id === search.tab) ? search.tab : "ringkasan"
-  const [mountedAt] = useState(() => Date.now())
+  // The server resolves a preset with its own clock: past midnight WIB the dates move here and everything is read again.
+  const today = useWibDay()
   const asked = !!(search.periode || (search.dari && search.sampai))
-  const period = useMemo(() => (asked ? periodFromParams(search, mountedAt) : resolvePreset("30d", mountedAt)), [asked, search, mountedAt])
+  const period = useMemo(() => (asked ? periodFromParams(search, wibStartMs(today)) : resolvePreset("30d", wibStartMs(today))), [asked, search, today])
   const periodQs = new URLSearchParams(paramsOf(period)).toString()
   const page = Math.max(1, Math.floor(Number(search.page)) || 1)
-  const { data: d, stale, error, load } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.")
+  // A finished sync may have added rows: the figures and the open list are read again.
+  const [syncs, setSyncs] = useState(0)
+  const version = `${today}-${syncs}`
+  const { data: d, stale, error, load } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [syncing, setSyncing] = useState(false)
-  // A finished sync may have added rows: the open list is read again.
-  const [syncs, setSyncs] = useState(0)
   const owedOpen = search.daftar === "utang"
   const jenis = JENIS.some((j) => j.value === search.jenis) ? search.jenis! : "semua"
   const go = (p: Partial<Search>) => void navigate({ to: "/keuangan", search: { ...search, page: undefined, ...p } as never })
@@ -51,7 +54,6 @@ export function KeuanganPage() {
     try {
       const r = await api<{ rows: number; newRows: number; error: string | null }>("/finance/sync", { body: {} })
       setMsg(r.error ? { tone: "danger", text: "Mengantar belum bisa dihubungi. Coba lagi sebentar lagi." } : { tone: "safe", text: `Sinkron selesai: ${r.newRows} mutasi baru.` })
-      load()
       setSyncs((n) => n + 1)
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Sinkronisasi gagal." })
@@ -133,9 +135,9 @@ export function KeuanganPage() {
         </SectionCard>
       ) : null}
       {tab === "ringkasan" && owedOpen ? <OwedList key={syncs} page={page} onPage={list.onPage} /> : null}
-      {tab === "mutasi" ? <Mutations key={syncs} {...list} jenis={jenis} /> : null}
-      {tab === "laba" ? <Profits key={syncs} {...list} /> : null}
-      {tab === "aktivitas" ? <ActivityView {...list} /> : null}
+      {tab === "mutasi" ? <Mutations key={version} {...list} jenis={jenis} /> : null}
+      {tab === "laba" ? <Profits key={version} {...list} /> : null}
+      {tab === "aktivitas" ? <ActivityView key={today} {...list} /> : null}
       {tab === "cadangan" ? <ReserveList rows={d.reserve} /> : null}
       {tab === "selisih" ? <Discrepancies rows={d.discrepancies} onResolved={load} /> : null}
     </div>

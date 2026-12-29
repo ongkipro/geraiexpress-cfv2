@@ -15,7 +15,7 @@ export function mountWorkspace(r: Route): void {
     const m = c.get("membership")!
     const s = c.get("session")
     const vault = vaultFor(c.env, m.tenantId)
-    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge] = await Promise.all([
+    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge, needsAction] = await Promise.all([
       vault.listNotifications(m.tenantId, { userId: s.user.id, role: m.role }, 1),
       m.role === "gerai_admin" ? vault.webhookStatus(m.tenantId) : Promise.resolve(null),
       c.env.DB.prepare("SELECT t.id, t.name, t.slug FROM tenant_members tm JOIN tenants t ON t.id = tm.tenant_id WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active' ORDER BY t.name").bind(s.user.id).all<{ id: string; name: string; slug: string }>(),
@@ -24,6 +24,8 @@ export function mountWorkspace(r: Route): void {
       m.role === "gerai_admin" ? c.env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(m.tenantId).first<{ onboarding_state: string; last_error_code: string | null }>() : Promise.resolve(null),
       // `Tiket` sidebar badge (DEC-275): count of `Replied` rows in the mirror, never an upstream call.
       vault.ticketBadge(m.tenantId),
+      // `Kiriman` badge: the count behind `Kiriman perlu tindakan` on Beranda.
+      vault.needsActionBadge(m.tenantId),
     ])
     const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : null
     const menus = ["dashboard", "buat-pengiriman", "kiriman", "kontak", ...(m.role === "gerai_admin" ? ["keuangan"] : []), "pengaturan"]
@@ -33,7 +35,7 @@ export function mountWorkspace(r: Route): void {
         tenant: { id: m.tenantId, name: m.tenantName, slug: m.tenantSlug, miniSiteHost, logoUrl },
         role: m.role,
         menus,
-        badges: { kiriman: 0, notifications: notes.ok ? notes.value.unread : 0, tiket: ticketBadge.ok ? ticketBadge.value : 0 },
+        badges: { kiriman: needsAction.ok ? needsAction.value : 0, notifications: notes.ok ? notes.value.unread : 0, tiket: ticketBadge.ok ? ticketBadge.value : 0 },
         hints: {
           // Only flag webhook issues the owner can fix (secret mismatch or paused, on their own webhook); normal accounts run automatically via hourly polling.
           mengantarWebhook:

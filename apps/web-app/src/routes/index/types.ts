@@ -5,7 +5,6 @@ import type { StatusTone, Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
 import { api, ApiError } from "../../lib/api"
 import { KYC_LABEL, statusColour } from "../../lib/status"
-import { rp } from "../kasir/quote-panel"
 
 // Beranda (DEC-276, visual 11 §3; supersedes the DEC-239 tile strip): owner = period filter → `Perlu dikerjakan`
 // (Mendesak · Hari ini · Menunggu orang lain) → one row of linked figures (Estimasi Laba / Laba Kas apart) → stacked
@@ -51,31 +50,39 @@ export interface FirstShipment {
 export type Resp = { kind: "owner"; data: OwnerData; period: Period; firstShipment?: FirstShipment | null } | { kind: "counter"; data: CounterData; period: Period }
 
 export const nf = new Intl.NumberFormat("id-ID")
-export const short = (n: number) => (Math.abs(n) >= 1_000_000 ? `Rp ${(n / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jt` : rp(n))
 export const METHOD: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 export const CHANNEL: Record<string, string> = { counter_pos: "Input di loket", counter_multi: "Paket Massal", minisite_qr: "QR dari situs gerai", api_mcp: "API" }
 
+/** What to show for the asked query. An answer to this query survives a failed refresh; one to another query never
+ *  hides the error. */
+export function dashboardState(qs: string, answerQs: string | null, failed: { qs: string; msg: string } | null) {
+  const fresh = answerQs === qs
+  const msg = failed?.qs === qs ? failed.msg : null
+  return { fresh, error: fresh ? null : msg, refreshFailed: fresh && msg !== null, loading: !fresh && msg === null }
+}
+
+/** The dates the figures belong to: the server resolves `Hari ini` when it reads, also after midnight. */
+export const shownPeriod = (asked: Period, answer: Resp | null, fresh: boolean): Period => (fresh && answer ? answer.period : asked)
+
 export function useDashboard(params: Record<string, string>) {
-  const [data, setData] = useState<Resp | null>(null)
-  const [loadedQs, setLoadedQs] = useState<string | null>(null)
-  const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
-  const [loadedAt, setLoadedAt] = useState<number | null>(null)
+  const [answer, setAnswer] = useState<{ qs: string; data: Resp; at: number } | null>(null)
+  const [failed, setFailed] = useState<{ qs: string; msg: string } | null>(null)
+  const [retrying, setRetrying] = useState(false)
   const gen = useRef(0)
   const qs = new URLSearchParams(params).toString()
   const load = useCallback(() => {
     const mine = ++gen.current
     api<Resp>(`/dashboard${qs ? `?${qs}` : ""}`)
-      .then((r) => {
+      .then((data) => {
         if (mine !== gen.current) return
-        setErrState(null)
-        setData(r)
-        setLoadedQs(qs)
-        setLoadedAt(Date.now())
+        setFailed(null)
+        setAnswer({ qs, data, at: Date.now() })
+        setRetrying(false)
       })
       .catch((e) => {
         if (mine !== gen.current) return
-        setErrState({ qs, msg: e instanceof ApiError ? e.body.message : "Beranda tidak dapat dimuat." })
-        setLoadedQs(qs)
+        setFailed({ qs, msg: e instanceof ApiError ? e.body.message : "Beranda tidak dapat dimuat." })
+        setRetrying(false)
       })
   }, [qs])
   useEffect(() => {
@@ -83,6 +90,7 @@ export function useDashboard(params: Record<string, string>) {
     const g = gen
     return () => { g.current++ }
   }, [load])
+  const loadedAt = answer?.at ?? null
   // No polling: coming back to the tab re-reads Beranda once it is 5 minutes old (one tenant-object read, no upstream call).
   useEffect(() => {
     const onShow = () => {
@@ -91,9 +99,11 @@ export function useDashboard(params: Record<string, string>) {
     document.addEventListener("visibilitychange", onShow)
     return () => document.removeEventListener("visibilitychange", onShow)
   }, [load, loadedAt])
-  const error = errState?.qs === qs ? errState.msg : null
-  const loading = loadedQs !== qs && !error
-  return { data, error, loading, load, loadedAt }
+  const retry = () => {
+    setRetrying(true)
+    load()
+  }
+  return { data: answer?.data ?? null, loadedAt, retry, retrying, ...dashboardState(qs, answer?.qs ?? null, failed) }
 }
 
 export const statusTone = (s: string): StatusTone => statusColour(s)
@@ -106,8 +116,8 @@ export const GROUP_TILE: Record<GroupTone, string> = { danger: "bg-danger-bg tex
 export const GROUP_TEXT: Record<GroupTone, string> = { danger: "text-danger", primary: "text-primary", violet: "text-violet" }
 export const GROUP_DOT: Record<GroupTone, string> = { danger: "bg-danger", primary: "bg-primary", violet: "bg-violet" }
 
-// DEC-276 / visual 11 §3: Mendesak blocks money or a parcel now, Hari ini is counter work due today, Menunggu orang
-// lain waits on Mengantar CS or couriers. Same predicates as the lists they open (Kendala `umur`, Tiket tabs), so a
+// DEC-276 / visual 11 §3: Mendesak blocks money or a parcel now, Hari ini is counter work due today (a ticket Mengantar
+// answered is the gerai's turn), Menunggu orang lain waits on Mengantar CS or couriers (owner only). Same predicates as the lists they open (Kendala `umur`, Tiket tabs), so a
 // count equals its list.
 export const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
   {
@@ -131,6 +141,7 @@ export const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
       { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
       { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
       { n: a.stuck2to4, label: "Tidak bergerak 2–4 hari", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=2-4", tone: "warn" },
+      { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
     ],
   },
   {
@@ -138,7 +149,6 @@ export const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
     tone: "violet",
     icon: HourglassIcon,
     items: [
-      { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
       { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&jenis=klaim", tone: "warn" },
     ],
   },
@@ -163,9 +173,9 @@ export const counterWork = (a: CounterData["actions"]): WorkGroup[] => [
     items: [
       { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
       { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
+      { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
     ],
   },
-  { title: "Menunggu orang lain", tone: "violet", icon: HourglassIcon, items: [{ n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" }] },
 ]
 
 /** A figure's link. The router JSON-quotes a numeric string in the URL, so `terbit=1` travels as a number. */

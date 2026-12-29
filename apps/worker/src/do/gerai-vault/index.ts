@@ -42,7 +42,7 @@ import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { bookedPickup, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { returnRecord, type ReturnError } from "./returns"
-import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
+import { courierCancel, expireClaims, isReportedLost, needsActionCount, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -2425,6 +2425,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: ticketBadge(this.ctx.storage.sql) }
+  }
+
+  async needsActionBadge(tenantId: string): Promise<VaultResult<number>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: needsActionCount(this.ctx.storage.sql) }
   }
 
   async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number } & ReturnType<typeof ticketHealth>>> {

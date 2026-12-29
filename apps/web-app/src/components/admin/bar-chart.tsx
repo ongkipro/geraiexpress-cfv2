@@ -202,7 +202,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
           ))}
         </BarChart>
       </ChartContainer>
-      <p className="text-xs text-muted-foreground">Arahkan kursor atau ketuk batang untuk melihat rincian per {unit}.</p>
+      <p className="text-xs text-muted-foreground">Ketuk batang untuk rincian.</p>
       <div className="sr-only">
       <table>
         <caption>{caption}</caption>
