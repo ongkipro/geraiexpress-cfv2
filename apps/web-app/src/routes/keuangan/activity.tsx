@@ -90,7 +90,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             columns={[
               { key: "waktu", header: "Waktu", cell: (v) => <span className="tabular-nums">{when(v.at)}</span> },
               { key: "inv", header: "INV", cell: (v) => <InvLink slug={v.slug} /> },
-              { key: "jenis", header: "Jenis", wrap: true, cell: what },
+              { key: "jenis", header: "Jenis", className: "whitespace-normal", cell: what },
               {
                 key: "oleh",
                 header: "Oleh",

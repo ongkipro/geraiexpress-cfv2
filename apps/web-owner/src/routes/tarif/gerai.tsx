@@ -139,7 +139,7 @@ export function TarifGeraiPage() {
     {
       key: "state",
       header: "Status",
-      cell: (r) => <DiscountBadge rule={r} />,
+      cell: (r) => <DiscountBadge rule={r} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal" />,
     },
     {
       key: "act",
