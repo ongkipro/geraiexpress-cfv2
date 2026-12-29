@@ -303,7 +303,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
       ) : null}
 
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Data contoh memakai nama gerai &amp; catatan unboxing Anda. Cetak uji tidak membuat kiriman dan tidak memotong saldo.
+        Cetak uji tidak membuat kiriman dan tidak memotong saldo.
       </p>
 
       <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>

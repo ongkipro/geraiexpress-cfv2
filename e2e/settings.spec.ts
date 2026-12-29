@@ -201,20 +201,20 @@ test("Profil Gerai: unggah logo 1:1 (max 2 MB) → logo gerai & favicon mini-sit
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug, name: "Gerai Express 88", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/pengaturan/profil`)
-  await expect(page.getByRole("heading", { name: "Logo & Ikon Gerai (1:1)" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Logo gerai" })).toBeVisible()
 
   // Rejects > 2 MB client-side before upload.
-  await page.getByLabel("Pilih logo gerai 1:1").setInputFiles({ name: "big.png", mimeType: "image/png", buffer: Buffer.alloc(2 * 1024 * 1024 + 16, 1) })
+  await page.getByLabel("Pilih logo gerai").setInputFiles({ name: "big.png", mimeType: "image/png", buffer: Buffer.alloc(2 * 1024 * 1024 + 16, 1) })
   await expect(page.getByText("Ukuran gambar maksimal 2 MB.")).toBeVisible()
 
   // Uploads valid image → normalises to 1:1 JPEG → active immediately in card, sidebar, and mini-site favicon/logo.
-  await page.getByLabel("Pilih logo gerai 1:1").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG_1PX })
-  await expect(page.getByText("Logo 1:1 sudah terpasang.")).toBeVisible()
+  await page.getByLabel("Pilih logo gerai").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG_1PX })
+  await expect(page.getByText("Logo terpasang.")).toBeVisible()
   await expect(page.getByRole("img", { name: "Logo Gerai Express 88" })).toBeVisible()
 
   // Reload confirms persistence from server.
   await page.reload()
-  await expect(page.getByText("Logo 1:1 sudah terpasang.")).toBeVisible()
+  await expect(page.getByText("Logo terpasang.")).toBeVisible()
 
   // Input discipline: WhatsApp strips letters while keeping digits & dashes; Alamat lengkap is a 3-row textarea.
   const wa = page.getByLabel("WhatsApp gerai")
@@ -227,7 +227,7 @@ test("Profil Gerai: unggah logo 1:1 (max 2 MB) → logo gerai & favicon mini-sit
   // Delete logo cleanly via confirmation AlertDialog.
   await page.getByRole("button", { name: "Hapus", exact: true }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Ya, Hapus" }).click()
-  await expect(page.getByText("Belum ada logo — memakai inisial nama gerai.")).toBeVisible()
+  await expect(page.getByText("Belum ada logo. Inisial nama gerai dipakai.")).toBeVisible()
 })
 
 test("Pengaturan › Mengantar: sinkron otomatis aktif tanpa titik peringatan, sinkron API key, dan webhook opsional bisa dibuka", async ({ page, context, request }, info) => {
@@ -246,11 +246,11 @@ test("Pengaturan › Mengantar: sinkron otomatis aktif tanpa titik peringatan, s
   // No nagging amber dot on the Pengaturan rail when automatic polling handles updates.
   await expect(page.locator("[data-settings-rail] .bg-warn")).toHaveCount(0)
   // Webhook form is collapsed by default so normal sellers aren't forced to configure it.
-  await expect(page.getByText("Menu Webhook belum muncul di Mengantar?")).toHaveCount(0)
+  await expect(page.getByText("Menu Webhook belum ada?")).toHaveCount(0)
 
   // A Partner-registered gerai sees its key as stored (no empty field to fill), with the sync action beside it.
   await expect(page.getByRole("heading", { name: "API Key Mengantar" })).toBeVisible()
-  await expect(page.getByText(/Tersimpan otomatis · Kunci v\d+/)).toBeVisible()
+  await expect(page.getByText(/Tersimpan · Kunci v\d+/)).toBeVisible()
   await expect(page.getByLabel("API Key Mengantar")).toHaveCount(0)
 
   // Manual status poll + Partner API key sync both work inline.
@@ -261,7 +261,7 @@ test("Pengaturan › Mengantar: sinkron otomatis aktif tanpa titik peringatan, s
 
   // Expand optional Webhook card and verify zero horizontal overflow on desktop & phone.
   await page.getByRole("button", { name: /Atur Webhook/i }).click()
-  await expect(page.getByText("Menu Webhook belum muncul di Mengantar?")).toBeVisible()
+  await expect(page.getByText("Menu Webhook belum ada?")).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
@@ -537,15 +537,15 @@ test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   await page.goto(`${APP}/pengaturan/ekspedisi`)
   const field = page.getByRole("combobox", { name: "Jam jemput utama" })
   await expect(field).toHaveText("Secepatnya")
-  await expect(page.getByText("Kiriman dijadwalkan pada jam ini bila masih sempat. Bila sudah lewat, dipakai jadwal terdekat berikutnya.")).toBeVisible()
+  await expect(page.getByText("Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.")).toBeVisible()
   if (isPhone(info)) expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await field.click()
   await expect(page.getByRole("option")).toHaveCount(10)
-  await page.getByRole("option", { name: "16.00" }).click()
-  await expect(field).toHaveText("16.00")
+  await page.getByRole("option", { name: "16.00 WIB" }).click()
+  await expect(field).toHaveText("16.00 WIB")
   expect(hour).toBe(16)
   await page.reload()
-  await expect(field).toHaveText("16.00")
+  await expect(field).toHaveText("16.00 WIB")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/jam-jemput-${info.project.name}.png`, fullPage: true })
   await field.click()

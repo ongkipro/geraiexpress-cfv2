@@ -778,6 +778,7 @@ export function PreciseAreaPicker({
     }
     const kecText = district ? [`Kec. ${district.district}`, district.city].filter(Boolean).join(", ") : kecQuery
     const kecError = kecFetchError ?? (error && !district ? error : null)
+    const areaHelp = district?.province ? `Provinsi ${district.province}` : value ? null : "Pilih kelurahan di bawah."
     const kelError = kelFetchError ?? (error && district ? error : null)
     const kelStatus = kelLoading ? "Memuat kelurahan…" : kelOptions.length === 0 ? "Kelurahan tidak ditemukan. Coba ejaan lain." : null
     return (
@@ -797,7 +798,7 @@ export function PreciseAreaPicker({
             itemText={(h) => (h.kind === "group" ? `Kec. ${h.g.district}` : splitLabel(h.a).primary)}
             listLabel="Hasil pencarian kecamatan"
             placeholder="Ketik nama kecamatan"
-            describedBy={`${id}-help`}
+            describedBy={kecError || !district || areaHelp ? `${id}-help` : undefined}
             invalid={!!kecError}
             start={<Search aria-hidden className="size-4" />}
             end={
@@ -822,7 +823,7 @@ export function PreciseAreaPicker({
               ) : null}
             </FieldError>
           ) : district ? (
-            <FieldDescription id={`${id}-help`}>{district.province ? `Provinsi ${district.province}` : "Pilih kelurahan di bawah."}</FieldDescription>
+            areaHelp ? <FieldDescription id={`${id}-help`}>{areaHelp}</FieldDescription> : null
           ) : (
             <FieldDescription id={`${id}-help`}>
               {kecLoading ? "Mencari kecamatan…" : kecSearched && kecHits.length === 0 ? "Kecamatan tidak ditemukan. Coba ejaan lain." : "Ketik minimal 3 huruf nama kecamatan, lalu pilih dari daftar."}

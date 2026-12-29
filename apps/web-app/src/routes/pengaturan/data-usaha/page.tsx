@@ -1,6 +1,6 @@
-import { useState } from "react"
 import { Building2Icon, FileBadgeIcon, UserRoundCheckIcon } from "lucide-react"
-import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
+import { TextField } from "../../../components/auth/text-field"
+import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
 import { Button } from "../../../components/ui/button"
@@ -36,7 +36,6 @@ const toBody = (f: Form) => {
 
 export function DataUsahaPage() {
   const s = useSettingsForm(pick, "business", toBody, stripNpwp)
-  const [showNpwp, setShowNpwp] = useState(false)
   if (s.error) return <SettingsLayout title="Data Usaha"><ErrorState message={s.error} onRetry={s.load} /></SettingsLayout>
   if (!s.form) return <SettingsLayout title="Data Usaha"><LoadingState label="Memuat data usaha" /></SettingsLayout>
   const f = s.form
@@ -49,7 +48,7 @@ export function DataUsahaPage() {
     </Field>
   )
   return (
-    <SettingsLayout title="Data Usaha" description="Semua isian boleh dikosongkan. Data ini disimpan sebagai catatan gerai Anda dan belum dipakai untuk membuat faktur.">
+    <SettingsLayout title="Data Usaha" description="Semua isian opsional. Hanya catatan gerai, belum dipakai untuk faktur.">
       <SectionCard icon={Building2Icon} title="Badan usaha" description="Bentuk dan nama resmi usaha gerai.">
         <div className="flex flex-col gap-4">
           <fieldset className="flex flex-col gap-2">
@@ -87,17 +86,21 @@ export function DataUsahaPage() {
         <div className="flex flex-col gap-3">
           <div className="grid items-start gap-4 sm:grid-cols-2">
             {field("nib", "NIB", { inputMode: "numeric", maxLength: 13, className: "tabular-nums" }, (v) => sanitizeDigits(v, 13))}
-            <Field data-invalid={s.fields.npwp ? true : undefined}>
-              <FieldLabel htmlFor="npwp">{f.npwpMasked ? "Ganti NPWP" : "NPWP"}</FieldLabel>
-              <Input id="npwp" type={showNpwp ? "text" : "password"} autoComplete="off" inputMode="numeric" maxLength={24} value={f.npwp} onChange={(e) => set({ npwp: sanitizeNpwp(e.target.value), clearNpwp: false })} aria-invalid={s.fields.npwp ? true : undefined} className="tabular-nums" />
-              {s.fields.npwp ? <FieldError>{s.fields.npwp}</FieldError> : <FieldDescription>15 atau 16 angka. Kosongkan bila tidak ingin mengubah.</FieldDescription>}
-            </Field>
+            <TextField
+              label={f.npwpMasked ? "Ganti NPWP" : "NPWP"}
+              name="npwp"
+              type="password"
+              autoComplete="off"
+              inputMode="numeric"
+              maxLength={24}
+              value={f.npwp}
+              onChange={(v) => set({ npwp: sanitizeNpwp(v), clearNpwp: false })}
+              error={s.fields.npwp}
+              hint={f.npwpMasked ? "15 atau 16 angka. Kosongkan bila tidak diganti." : "15 atau 16 angka."}
+            />
           </div>
           {f.clearNpwp ? <p className="text-sm text-danger">NPWP akan dihapus saat disimpan.</p> : null}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setShowNpwp((x) => !x)}>{showNpwp ? "Sembunyikan" : "Tampilkan isian"}</Button>
-            {f.npwpMasked ? <Button variant="ghost" size="sm" onClick={() => set({ clearNpwp: true, npwp: "" })}>Hapus NPWP</Button> : null}
-          </div>
+          {f.npwpMasked ? <Button variant="ghost" size="sm" className="self-end" onClick={() => set({ clearNpwp: true, npwp: "" })}>Hapus NPWP</Button> : null}
         </div>
       </SectionCard>
       <SectionCard icon={UserRoundCheckIcon} title="Penanggung jawab" description="Orang yang dihubungi untuk urusan administrasi.">
