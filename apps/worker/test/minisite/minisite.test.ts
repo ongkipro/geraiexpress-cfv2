@@ -109,6 +109,27 @@ describe("mini-site", () => {
     expect((await page()).h).toContain("Belum ada ekspedisi yang melayani rute ini dari gerai.")
   })
 
+  it("a refused form says why at its top, where the browser lands", async () => {
+    const t = await site("mstolak")
+    const top = async (path: string, body: Record<string, string>) => {
+      const r = await postForm(`${t.base}${path}`, body)
+      expect(r.status, path).toBe(422)
+      const h = await r.text()
+      return h.slice(h.indexOf('<div class="card"')).split(/<label|<fieldset/)[0]!
+    }
+    const ask = { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g" }
+    const refused = await top("/", ask)
+    expect(refused).toContain('<div class="card" id="hasil">')
+    expect(refused).toContain('<p class="err" role="alert">Verifikasi keamanan gagal.')
+    // An area typed but not chosen is marked at its field, in the same card.
+    expect(await top("/", { ...ask, destId: "", ...OK })).toContain('<div class="card" id="hasil">')
+    const priced = await (await postForm(`${t.base}/`, { ...ask, ...OK })).text()
+    expect(priced.match(/id="hasil"/g)).toHaveLength(1)
+    expect(priced).toContain('<div class="out" id="hasil"><h2>Ongkir Reguler ke Tebet</h2>')
+    expect(await top("/kirim", { ...DRAFT, "cf-turnstile-response": "" })).toContain("Verifikasi keamanan gagal.")
+    expect(await top("/kirim", { ...DRAFT, recipientPhone: "12" })).toContain("Periksa kembali isian yang ditandai.")
+  })
+
   it("SITE-04: the hint names the gerai's own counter fee, or only packing", async () => {
     const t = await site("msbiaya")
     const ask = async () => (await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK })).text()
@@ -272,14 +293,19 @@ describe("mini-site", () => {
     const before = await (await get(`${t.base}/lacak?q=${slug}`)).text()
     expect(before).toContain("4 angka terakhir No. HP penerima")
     expect(before).not.toContain("Rina")
+    // The answer stands under the whole history: the browser lands on it, right or wrong.
+    const gate = `<form id="rincian" method="post" action="/lacak/${slug}/buka#rincian"`
+    expect(before).toContain(gate)
     const wrong = await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "0000", "cf-turnstile-response": "ok" })
     expect(wrong.status).toBe(400)
-    expect(await wrong.text()).not.toContain("Rina")
+    const refused = await wrong.text()
+    expect(refused).not.toContain("Rina")
+    expect(refused).toContain(gate)
     // Without the human check the gate refuses (Turnstile, final Carbon pass M5 #6).
     expect((await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "8821" })).status).toBe(400)
     const ok = await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "8821", "cf-turnstile-response": "ok" })
     expect(ok.status).toBe(200)
-    expect(await ok.text()).toContain("Diterima oleh: Rina Kartika")
+    expect(await ok.text()).toMatch(/<p id="rincian"[^>]*><strong>Diterima oleh: Rina Kartika</)
     let last = 0
     for (let i = 0; i < 5; i++) last = (await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "1111", "cf-turnstile-response": "ok" })).status
     expect(last).toBe(429)

@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test"
 import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
@@ -106,6 +107,50 @@ test("Mini-site: nama toko hanya ditanyakan bila bisa dicetak, dan kasir langsun
 // and Indonesian constraint validation; no console/page/CSP errors and no horizontal overflow on any viewport.
 const ORIGIN_AREA = "5fc62f5df8f44b34aa4c0d8c"
 const DEST_AREA = "5fc64714f8f44b34aa4cdd60"
+
+// What the server answers is on the first screen, below the sticky header, and a broad word keeps the form in reach.
+test("Mini-site: alasan penolakan dan ongkir langsung terlihat, daftar kecamatan punya batas tinggi", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-tolak")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Tolak", password: "tolak-e2e-kuat-1" } })
+  const tenant = `r${Date.now().toString(36)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Tolak", connect: true } })).status()).toBe(201)
+  const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
+  const inSight = (l: Locator) =>
+    expect(async () => {
+      const box = (await l.boundingBox())!
+      expect(box.y).toBeGreaterThanOrEqual((await page.locator("header.hdr").boundingBox())!.height)
+      expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+    }).toPass({ timeout: 5000 })
+  // The dev token stands in for the human check: without it the server refuses.
+  const refused = async (button: string) => {
+    await page.locator('input[name="cf-turnstile-response"]').evaluate((i) => i.remove())
+    await page.locator('form[method="post"]').evaluate((f: HTMLFormElement) => (f.noValidate = true))
+    await page.getByRole("button", { name: button }).click()
+    const why = page.getByText("Verifikasi keamanan gagal.")
+    await expect(why).toBeVisible()
+    await inSight(why)
+  }
+
+  await page.route(/\/area\?/, (r) => r.fulfill({ json: { items: Array.from({ length: 100 }, (_, i) => ({ id: DEST_AREA, label: `Kecamatan Contoh ${i + 1}, Kota Contoh` })) } }))
+  await page.goto(`${site}/`)
+  await page.getByLabel("Kecamatan tujuan").fill("contoh")
+  const list = page.locator("ul.ac")
+  await expect(list.getByRole("button")).toHaveCount(100)
+  expect((await list.boundingBox())!.height).toBeLessThanOrEqual(288)
+  await list.getByRole("button", { name: "Kecamatan Contoh 100, Kota Contoh" }).click()
+  await refused("Hitung Ongkir")
+  await page.screenshot({ path: test.info().outputPath("ongkir-ditolak.png") })
+  // The form kept its values: the next try gives the prices, and their heading is in sight too.
+  await page.getByRole("button", { name: "Hitung Ongkir" }).click()
+  await inSight(page.getByRole("heading", { name: "Ongkir Reguler ke Kecamatan Contoh 100, Kota Contoh" }))
+  await page.goto(`${site}/kirim`)
+  await refused("Buat Kode QR")
+  await page.screenshot({ path: test.info().outputPath("kirim-ditolak.png") })
+})
 
 test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa muat ulang, lacak berlogo, validasi Indonesia", async ({ page, context, request }) => {
   test.setTimeout(150_000)

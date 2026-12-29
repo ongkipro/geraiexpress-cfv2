@@ -169,8 +169,10 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
     }
   }
   const radio = (name: string, value: string, label: string, on: boolean) => `<label><input type="radio" name="${name}" value="${value}"${on ? " checked" : ""}> ${label}</label>`
-  const form = `<div class="stage"><div class="card"><form method="post" action="/#hasil">
+  // The form posts to `#hasil`: the prices, or without them this card, whose top says why.
+  const form = `<div class="stage"><div class="card"${result ? "" : ' id="hasil"'}><form method="post" action="/#hasil">
 <h2>Cek ongkir</h2><p class="hint sub">Harga publik, dari ${e(s.outlet.name)}.</p>
+${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : ""}
 ${areaField("dest", "Kecamatan tujuan", v, errors.destinationAreaId)}
 <div class="grid2 pair"><div>${field("weight", "Berat paket", { value: v.weight, attrs: ' inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)?" data-msg-invalid="Isi berat dengan angka, contoh 1000 atau 1,5."', error: errors.weightGram })}</div>
 <fieldset><legend>Satuan</legend><div class="seg unit">${radio("unit", "g", "gram", v.unit !== "kg")}${radio("unit", "kg", "kg", v.unit === "kg")}</div></fieldset></div>
@@ -178,7 +180,6 @@ ${areaField("dest", "Kecamatan tujuan", v, errors.destinationAreaId)}
 ${errors.dims ? `<p class="err" role="alert">${e(errors.dims)}</p>` : `<p class="hint">Untuk paket besar tapi ringan: ongkir memakai berat volume bila lebih besar.</p>`}</fieldset>
 <fieldset><legend>Layanan</legend><div class="seg">${radio("svc", "regular", "Reguler", v.svc !== "cargo")}${radio("svc", "cargo", "Kargo (mulai 5 kg, Non-COD)", v.svc === "cargo")}</div></fieldset>
 ${turnstile(s.turnstileSiteKey, altPage(env, c, "/"), refused)}
-${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : ""}
 <div class="row"><button class="btn pri" type="submit">Hitung Ongkir</button></div></form>
 ${result}</div></div>`
   const body = `<div class="hero"><div class="lead"><h2>Kirim paket dari ${e(s.outlet.name)}</h2><p>Bandingkan ongkir beberapa ekspedisi sekaligus, lalu isi alamat dari rumah supaya di gerai tinggal timbang dan bayar.</p></div>${form}</div>`
@@ -258,6 +259,7 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
   const alt = altPage(env, c, `/kirim?${new URLSearchParams({ ...(carry.recipientId ? { destId: carry.recipientId, destLabel: carry.recipientLabel } : {}), weight: carry.weight })}`)
   const body = `<div class="stage"><div class="card"><form method="post" action="/kirim">
 <h2>Kirim dari Rumah</h2><p class="hint sub">Isi data di bawah, dapatkan kode QR, lalu tunjukkan ke kasir ${e(s.outlet.name)} dalam 48 jam.</p>
+${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.keys(errors).length ? `<p class="err" role="alert">Periksa kembali isian yang ditandai.</p>` : ""}
 <fieldset><legend>Jenis kiriman</legend><div class="seg">
 <label><input type="radio" name="cod" value="0"${v.cod !== "1" ? " checked" : ""}> Non-COD</label><label><input type="radio" name="cod" value="1"${v.cod === "1" ? " checked" : ""}> COD (bayar di tempat)</label></div></fieldset>
 <div class="grid2"><div><h3>Pengirim</h3>
@@ -273,7 +275,6 @@ ${areaField("recipient", "Kecamatan penerima", v, errors.recipientAreaId)}
 <div>${field("weight", "Perkiraan berat (gram)", { value: v.weight, error: errors.weightGram, attrs: ' inputmode="numeric" required maxlength="6" pattern="[0-9]{2,6}" data-msg-invalid="Isi berat dalam gram, contoh 1000."' })}</div></div>
 <div id="codBox">${field("codGoods", "Harga barang COD (Rp)", { value: v.codGoods, error: errors.codGoodsIdr, hint: "Isi hanya untuk kiriman COD: harga barang yang ditagih ke penerima.", attrs: ' inputmode="numeric"' })}</div>
 ${turnstile(s.turnstileSiteKey, alt, refused)}
-${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.keys(errors).length ? `<p class="err" role="alert">Periksa kembali isian yang ditandai.</p>` : ""}
 <div class="row"><button class="btn pri" type="submit">Buat Kode QR</button></div></form></div></div>`
   return html(env, page(s, body, COD_SCRIPT + AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
 }
@@ -326,8 +327,8 @@ ${t.timeline.length ? `<h3>Riwayat</h3><ul class="rates">${t.timeline.map((x) =>
 ${
   t.delivered
     ? unlocked
-      ? `<p role="status" style="margin-top:16px"><strong>Diterima oleh: ${e(unlocked.recipientName)}</strong>${unlocked.note ? `<br>${e(unlocked.note)}` : ""}</p>`
-      : `<form method="post" action="/lacak/${e(t.inv)}/buka" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}${turnstile(siteKey, alt, refused)}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div></form>`
+      ? `<p id="rincian" role="status" style="margin-top:16px"><strong>Diterima oleh: ${e(unlocked.recipientName)}</strong>${unlocked.note ? `<br>${e(unlocked.note)}` : ""}</p>`
+      : `<form id="rincian" method="post" action="/lacak/${e(t.inv)}/buka#rincian" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}${turnstile(siteKey, alt, refused)}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div></form>`
     : ""
 }
 <p class="hint" style="margin-top:16px">${unlocked ? "Nama penerima hanya tampil di halaman ini setelah 4 angka terakhir No. HP-nya cocok. Nomor HP, alamat, serta nilai COD tidak pernah ditampilkan." : "Untuk keamanan, nama ditampilkan sebagai inisial dan nomor HP, alamat, serta nilai COD tidak pernah ditampilkan."} <a href="https://${e(host)}/lacak?q=${e(t.inv.toUpperCase())}">Tautan lacak paket ini</a></p></div>`
