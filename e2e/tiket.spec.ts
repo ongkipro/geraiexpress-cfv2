@@ -55,7 +55,8 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
 
   await page.goto(`${APP}/`)
   await openTiketFromSidebar(page, phone)
-  await expect(page.getByText("Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah.")).toBeVisible()
+  await expect(page.getByText("Belum ada tiket", { exact: true })).toBeVisible()
+  await expect(page.getByText("Buat tiket dari Detail Kiriman bila paket bermasalah.")).toBeVisible()
 
   await page.goto(`${APP}/kiriman/${slug}`)
   const section = page.getByRole("region", { name: "Tiket", exact: true })

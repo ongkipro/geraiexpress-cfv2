@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP } from "./helpers"
+import { APP, isPhone } from "./helpers"
 
 // TASK-502: brand site — nav, `Coba Simulasi Kasir` opens the demo without login, choosing a courier fills the
 // receipt; `Daftar Gerai` goes to the app sign-up.
@@ -150,12 +150,12 @@ test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir s
     expect(stepsFirst).toBe(true)
     // The whole picture and the step being worked fit in one view.
     expect(work.y + work.height - sign.y).toBeLessThanOrEqual(600)
-    if (info.project.name === "phone-390") expect(work.y + work.height).toBeLessThanOrEqual(844)
+    if (isPhone(info)) expect(work.y + work.height).toBeLessThanOrEqual(844)
   }
   // Pagi: starts partly closed with JS + normal motion; clicking Buka loket rolls shutter up and flips plate.
   await expect(hero).toHaveAttribute("data-open", "0")
   const openBtn = page.locator("#h-open-btn")
-  if (info.project.name === "phone-390") expect((await openBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (isPhone(info)) expect((await openBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await openBtn.click()
   await expect(hero).toHaveAttribute("data-open", "1")
   await expect(openBtn).toHaveText("Tutup loket")
@@ -168,7 +168,7 @@ test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir s
   await page.keyboard.press("Enter")
   await expect(hero).toHaveAttribute("data-day", "siang")
   const lionBtn = page.locator('[data-h-k="lion"]')
-  if (info.project.name === "phone-390") expect((await lionBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (isPhone(info)) expect((await lionBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await lionBtn.click()
   await expect(hero).toHaveAttribute("data-printed", "1")
   await expect(page.locator("#h-lbl-kurir")).toHaveText("LION")
@@ -221,7 +221,7 @@ test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan 
   const est = page.locator("#ringkasan")
   await est.scrollIntoViewIfNeeded()
   const w2 = page.locator('[data-hw="2"]')
-  if (info.project.name === "phone-390") expect((await w2.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (isPhone(info)) expect((await w2.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await w2.focus()
   await page.keyboard.press("Enter")
   await expect(page.locator("#h-qmeta")).toContainText("Coblong · Reguler 2 kg")
@@ -473,7 +473,7 @@ test("Brand DEC-342: langkah di loket berganti gambar, paket berpindah tangan, b
   await expect(k.locator("svg")).toHaveCount(1)
   await expect(k).toHaveClass(/tk-off/)
   const step = flow.locator("[data-step]")
-  if (info.project.name === "phone-390") for (const b of await step.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (isPhone(info)) for (const b of await step.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(flow.locator(".fl-say:visible")).toHaveCount(1)
   await step.nth(2).focus()
   await page.keyboard.press("Enter")
@@ -674,7 +674,7 @@ test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi", async ({ p
   await expect(page.locator(".mq-pause")).toHaveCount(0)
   await expect(page.locator('.mq-list[aria-hidden="true"]')).toHaveCount(0)
 
-  const widths: Array<[number, number[]]> = info.project.name === "phone-390"
+  const widths: Array<[number, number[]]> = isPhone(info)
     ? [[320, [5, 4]], [360, [5, 4]], [390, [5, 4]]]
     : [[768, [5, 4]], [1024, [9]], [1280, [9]], [1440, [9]]]
   for (const [vw, rows] of widths) {
@@ -682,7 +682,7 @@ test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi", async ({ p
   }
 
   // Without JavaScript: all nine logos remain visible.
-  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.name === "phone-390" ? { width: 320, height: 740 } : { width: 1280, height: 800 } })
+  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: isPhone(info) ? { width: 320, height: 740 } : { width: 1280, height: 800 } })
   const np = await nojs.newPage()
   await np.goto(`${apex}/`)
   await expect(np.locator(".mq-list img")).toHaveCount(9)
@@ -735,7 +735,7 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
   // Zoom href matches the displayed picture source on phone vs desktop.
   const firstLink = page.locator("figure.gshot a").first()
   const firstHref = await firstLink.getAttribute("href")
-  if (info.project.name === "phone-390") expect(firstHref).toMatch(/-hp\.webp$/)
+  if (isPhone(info)) expect(firstHref).toMatch(/-hp\.webp$/)
   else expect(firstHref).toMatch(/(?<!-hp)\.webp$/)
   // Clicking a screenshot opens the in-page lightbox <dialog>; Escape closes it and returns focus.
   await firstLink.click()
