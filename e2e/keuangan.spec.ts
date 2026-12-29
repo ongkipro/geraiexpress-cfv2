@@ -105,6 +105,12 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await page.clock.setFixedTime(Date.now() + 86_400_000)
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ })).not.toHaveAttribute("aria-label", label!)
+  // The figures belong to the new day too, and do not stay on "…".
+  await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
+  await main.getByRole("link", { name: "Ringkasan & Saldo" }).click()
+  const profit = main.getByRole("region", { name: "Ringkasan laba" })
+  await expect(profit).toBeVisible()
+  await expect(profit).not.toContainText("…")
   await page.clock.setFixedTime(Date.now())
 
   await main.getByRole("link", { name: "Aktivitas Anggota" }).click()

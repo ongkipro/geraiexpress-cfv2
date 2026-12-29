@@ -74,9 +74,9 @@ export const CSV_MAX_ROWS = 5000
 export type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: string; jenis?: string; daftar?: string; page?: number | string }
 
 /** One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is true.
- *  `day` (WIB) reads the same path again when it changes: a preset then means other dates. */
-export function usePeriodData<T>(path: string | null, fallback: string, day?: string) {
-  const [got, setGot] = useState<{ path: string; day?: string; data: T } | null>(null)
+ *  `version` reads the same path again when it changes: a new WIB day (a preset then means other dates) or a finished sync. */
+export function usePeriodData<T>(path: string | null, fallback: string, version?: string) {
+  const [got, setGot] = useState<{ path: string; version?: string; data: T } | null>(null)
   const [failed, setFailed] = useState<{ path: string; message: string } | null>(null)
   const gen = useRef(0)
   const load = useCallback(() => {
@@ -86,18 +86,18 @@ export function usePeriodData<T>(path: string | null, fallback: string, day?: st
       .then((data) => {
         if (mine !== gen.current) return
         setFailed(null)
-        setGot({ path, day, data })
+        setGot({ path, version, data })
       })
       .catch((e) => {
         if (mine === gen.current) setFailed({ path, message: e instanceof ApiError ? e.body.message : fallback })
       })
-  }, [path, fallback, day])
+  }, [path, fallback, version])
   useEffect(() => {
     load()
     const g = gen
     return () => { g.current++ }
   }, [load])
-  return { data: got?.data ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.day !== day), error: failed !== null && failed.path === path ? failed.message : null, load }
+  return { data: got?.data ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error: failed !== null && failed.path === path ? failed.message : null, load }
 }
 
 export function Figure({ label, value, note, children }: { label: string; value: string; note: string; children?: ReactNode }) {

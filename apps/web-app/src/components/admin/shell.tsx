@@ -263,7 +263,7 @@ export function AdminShell({
             <header className="sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
               <div
                 data-shell-topbar-inner
-                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_auto] lg:gap-3 xl:px-4"
+                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_max-content] lg:gap-3 xl:px-4"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />

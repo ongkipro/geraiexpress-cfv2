@@ -29,11 +29,12 @@ export function KeuanganPage() {
   const period = useMemo(() => (asked ? periodFromParams(search, wibStartMs(today)) : resolvePreset("30d", wibStartMs(today))), [asked, search, today])
   const periodQs = new URLSearchParams(paramsOf(period)).toString()
   const page = Math.max(1, Math.floor(Number(search.page)) || 1)
-  const { data: d, stale, error, load } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", today)
+  // A finished sync may have added rows: the figures and the open list are read again.
+  const [syncs, setSyncs] = useState(0)
+  const version = `${today}-${syncs}`
+  const { data: d, stale, error, load } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [syncing, setSyncing] = useState(false)
-  // A finished sync may have added rows: the open list is read again.
-  const [syncs, setSyncs] = useState(0)
   const owedOpen = search.daftar === "utang"
   const jenis = JENIS.some((j) => j.value === search.jenis) ? search.jenis! : "semua"
   const go = (p: Partial<Search>) => void navigate({ to: "/keuangan", search: { ...search, page: undefined, ...p } as never })
@@ -53,7 +54,6 @@ export function KeuanganPage() {
     try {
       const r = await api<{ rows: number; newRows: number; error: string | null }>("/finance/sync", { body: {} })
       setMsg(r.error ? { tone: "danger", text: "Mengantar belum bisa dihubungi. Coba lagi sebentar lagi." } : { tone: "safe", text: `Sinkron selesai: ${r.newRows} mutasi baru.` })
-      load()
       setSyncs((n) => n + 1)
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Sinkronisasi gagal." })
@@ -135,8 +135,8 @@ export function KeuanganPage() {
         </SectionCard>
       ) : null}
       {tab === "ringkasan" && owedOpen ? <OwedList key={syncs} page={page} onPage={list.onPage} /> : null}
-      {tab === "mutasi" ? <Mutations key={`${today}-${syncs}`} {...list} jenis={jenis} /> : null}
-      {tab === "laba" ? <Profits key={`${today}-${syncs}`} {...list} /> : null}
+      {tab === "mutasi" ? <Mutations key={version} {...list} jenis={jenis} /> : null}
+      {tab === "laba" ? <Profits key={version} {...list} /> : null}
       {tab === "aktivitas" ? <ActivityView key={today} {...list} /> : null}
       {tab === "cadangan" ? <ReserveList rows={d.reserve} /> : null}
       {tab === "selisih" ? <Discrepancies rows={d.discrepancies} onResolved={load} /> : null}
