@@ -218,11 +218,11 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-843 (home hero: one strip, one sentence with one button, one field, R1; DEC-344) — BUILT 2026-12-29.**
+- **TASK-843 (home hero: one strip, one sentence with one button, one field, R1; DEC-344) — DONE 2026-12-29, on staging.**
 - **TASK-842 (home: header in the sky of the hero, hero one visible screen high on phones, in-app browsers and iOS, R1; DEC-343) —
-  BUILT 2026-12-29:** seven screen sizes in `e2e/brand.spec.ts`; Safari's engine runs in hosted CI only. Not seen on a real iPhone yet.
+  DONE 2026-12-29, on staging:** seven screen sizes in `e2e/brand.spec.ts`; Safari's engine runs in hosted CI only. Not seen on a real iPhone yet.
 - **TASK-841 (all public pages of `geraiexpress.com`: fewer words and lines, pictures that answer, one family of people, R2; DEC-342) —
-  BUILT 2026-12-29:** home 262 visible words (889 before); full wording under `Rincian`; shared step block on `/`, `/fitur`,
+  DONE 2026-12-29, on staging:** home 262 visible words (889 before); full wording under `Rincian`; shared step block on `/`, `/fitur`,
   `/cara-kerja`; two older shopkeepers, one courier, 20 counter objects and six shops as SVG, also on Masuk, Daftar and the
   empty states of the workspace. The browser run now covers the public pages in Safari's engine too.
 - **TASK-840 (`geraiexpress.com`: hero and rate check that answer the visitor, R2; DEC-341) — DONE 2026-12-28, on staging:** built by the
