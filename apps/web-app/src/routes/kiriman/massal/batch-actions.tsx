@@ -25,9 +25,9 @@ export function Totals({ v, owner, pos }: { v: BulkView; owner: boolean; pos: Po
   const t = v.totals
   const hasCod = v.rows.some((r) => r.cod_goods_idr > 0)
   const item = (label: string, value: number, highlight = false) => (
-    <div className={highlight ? "flex flex-col rounded-lg bg-brand-tint px-3 py-2" : "flex flex-col py-1"}>
-      <dt className={`text-xs font-medium ${highlight ? "text-primary" : "text-muted-foreground"}`}>{label}</dt>
-      <dd className={`text-base font-bold whitespace-nowrap tabular-nums md:text-lg ${highlight ? "text-primary" : "text-slate-950"}`}>{rp(value)}</dd>
+    <div className="flex flex-col py-1">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className={`w-fit text-base font-bold whitespace-nowrap text-slate-950 tabular-nums md:text-lg ${highlight && value > 0 ? "gx-stabilo" : ""}`}>{rp(value)}</dd>
     </div>
   )
   return (

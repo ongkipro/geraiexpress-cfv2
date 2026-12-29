@@ -109,14 +109,14 @@ export function DataTableShell<T>({
                   const more = expanded?.(r)
                   return (
                   <Fragment key={rowKey(r)}>
-                  <TableRow className={cn("hover:bg-slate-50/80", rowClassName?.(r))}>
+                  <TableRow className={cn(rowClassName?.(r))}>
                     {columns.map((c, i) => (
                       <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden @[56rem]:table-cell", c.wrap && "max-w-72 min-w-36 break-words whitespace-normal", bare && bareEdgePadding(i, columns), c.className)}>
                         {c.cell(r)}
                       </TableCell>
                     ))}
                   </TableRow>
-                  {more ? <TableRow className="bg-slate-50/50 hover:bg-slate-50/50"><TableCell colSpan={columns.length} className="p-0 whitespace-normal">{more}</TableCell></TableRow> : null}
+                  {more ? <TableRow className="bg-slate-50 hover:bg-slate-50"><TableCell colSpan={columns.length} className="p-0 whitespace-normal">{more}</TableCell></TableRow> : null}
                   </Fragment>
                   )
                 })}

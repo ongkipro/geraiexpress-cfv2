@@ -221,7 +221,7 @@ function LogoCard({ outletName }: { outletName: string }) {
                 <ImageUpIcon aria-hidden /> {pending ? "Mengunggah…" : logo?.hasLogo ? "Ganti Logo" : "Unggah Logo"}
               </Button>
               {logo?.hasLogo ? (
-                <Button type="button" variant="outline" className="text-danger" onClick={() => setConfirm(true)} disabled={pending}>
+                <Button type="button" variant="outline" className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger" onClick={() => setConfirm(true)} disabled={pending}>
                   <Trash2Icon aria-hidden /> Hapus
                 </Button>
               ) : null}

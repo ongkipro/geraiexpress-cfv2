@@ -1,7 +1,7 @@
 import type { Period } from "@gx/domain/period"
 import { CalculatorIcon, CalendarClockIcon, ContactIcon, HourglassIcon, LayersIcon, PackageIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { StatusTone, Trend } from "../../components/admin/page"
+import type { StatusTone, Tone, Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
 import { api, ApiError } from "../../lib/api"
 import { KYC_LABEL, statusColour } from "../../lib/status"
@@ -115,8 +115,11 @@ export const statusTone = (s: string): StatusTone => statusColour(s)
 export type WorkItem = { n: number; label: string; to: string; tone: "warn" | "danger" }
 export type GroupTone = "danger" | "primary" | "violet"
 export type WorkGroup = { title: string; tone: GroupTone; icon: LucideIcon; items: WorkItem[] }
-// DEC-278 (visual 11 §7): each column carries its colour — tile, dot and count.
-export const GROUP_TILE: Record<GroupTone, string> = { danger: "bg-danger-bg text-danger", primary: "bg-brand-tint text-primary", violet: "bg-violet-bg text-violet" }
+// DEC-278, DEC-365 (visual 11 §7): each column carries its colour: surface, tile, dot and count.
+export const GROUP_AREA: Record<GroupTone, string> = { danger: "border-danger/25 bg-danger-bg", primary: "border-primary/20 bg-brand-tint", violet: "border-violet/20 bg-violet-bg" }
+export const GROUP_LINK: Record<GroupTone, string> = { danger: "border-danger/20 hover:border-danger/60", primary: "border-primary/15 hover:border-primary/60", violet: "border-violet/20 hover:border-violet/60" }
+export const GROUP_OPEN: Record<GroupTone, string> = { danger: "bg-danger-bg text-danger group-hover:bg-danger group-hover:text-white", primary: "bg-brand-tint text-primary group-hover:bg-primary group-hover:text-white", violet: "bg-violet-bg text-violet group-hover:bg-violet group-hover:text-white" }
+export const GROUP_CHIP: Record<GroupTone, string> = { danger: "bg-danger-bg text-danger", primary: "bg-brand-tint text-primary", violet: "bg-violet-bg text-violet" }
 export const GROUP_TEXT: Record<GroupTone, string> = { danger: "text-danger", primary: "text-primary", violet: "text-violet" }
 export const GROUP_DOT: Record<GroupTone, string> = { danger: "bg-danger", primary: "bg-primary", violet: "bg-violet" }
 
@@ -208,5 +211,5 @@ export const OWNER_SHORTCUTS: Shortcut[] = [
 // Kasir has no Keuangan (server menu keys); Kendala takes its place.
 export const COUNTER_SHORTCUTS: Shortcut[] = [...OWNER_SHORTCUTS.slice(0, 7), { label: "Kendala", to: "/kiriman?tab=kendala", icon: TriangleAlertIcon }]
 
-export type RailItem = { icon: LucideIcon; label: string; value: string; to?: string; warn?: boolean; primary?: boolean; unavailable?: boolean; footer?: string }
-export type MobilePrimaryItem = { icon: LucideIcon; label: string; value: string; footer?: string; trend?: Trend | null; to?: string; warn?: boolean }
+export type RailItem = { icon: LucideIcon; tone?: Tone; label: string; value: string; to?: string; warn?: boolean; primary?: boolean; unavailable?: boolean; footer?: string }
+export type MobilePrimaryItem = { icon: LucideIcon; tone?: Tone; label: string; value: string; footer?: string; trend?: Trend | null; to?: string; warn?: boolean }

@@ -488,7 +488,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
             </PartyStep>
           </div>
 
-          <Panel className="flex min-w-0 flex-col gap-3" aria-labelledby="paket-judul">
+          <Panel className="flex min-w-0 flex-col gap-3 transition-colors focus-within:border-primary/50" aria-labelledby="paket-judul">
             <StepTitle n={3} id="paket-judul" title="Detail Paket" done={contentReady(content)} />
             <PackageFields
               f={f}
@@ -569,7 +569,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           {bar && message ? <div className="w-full">{message}</div> : null}
           {/* On phones the open form can be screens above this bar: say why the button is grey. */}
           {addingParty.size > 0 ? <p className="w-full text-sm text-muted-foreground">Simpan atau batalkan dulu formulir kontak baru.</p> : null}
-          <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">{due > 0 && method === "later" && !alreadyPaid ? "Belum dibayar" : "Bayar di loket"}</span><strong className="text-lg text-primary">{rp(due)}</strong></span>
+          <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">{due > 0 && method === "later" && !alreadyPaid ? "Belum dibayar" : "Bayar di loket"}</span><strong className={`w-fit text-lg text-slate-950 ${due > 0 && !alreadyPaid ? "mx-1.5 gx-stabilo" : ""}`}>{rp(due)}</strong></span>
           <Button className="flex-1" size="lg" onClick={submit} disabled={disabled}>
             {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}
           </Button>

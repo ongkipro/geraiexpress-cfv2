@@ -215,7 +215,7 @@ function Sidebar({
       data-side={side}
       data-slot="sidebar"
     >
-      {/* In-flow sticky desktop sidebar (DEC-277 inset shell): full viewport height on the #FAFAFA canvas, beside the
+      {/* In-flow sticky desktop sidebar (DEC-277 inset shell): full viewport height on the blue rail, beside the
           white inset page panel that holds the topbar. */}
       <div
         data-slot="sidebar-container"

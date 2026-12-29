@@ -2,7 +2,7 @@ import { CheckCircle2Icon, CheckIcon, CircleDashedIcon, ClockIcon, CopyIcon, Mes
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
-import { KeyValueList, KeyValueRow, Panel, StatusBadge } from "../../components/admin/page"
+import { KeyValueList, KeyValueRow, Panel, StatusBadge, TILE } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { shareProofUrl } from "../../lib/share-proof"
 import { PrintDrawer } from "../../print/drawer"
@@ -81,7 +81,11 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
               </div>
             </div>
             {/* The slot is chosen at the issue, so it can be later than the card said before the sale. */}
-            {pickup ? <p className={`flex items-start gap-2 text-base tabular-nums md:text-sm ${pickup.warn ? "font-medium text-warn" : ""}`}><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> {pickup.text}</p> : null}
+            {pickup ? (
+              <p className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-semibold text-slate-950 tabular-nums ${pickup.warn ? "bg-warn-bg" : "bg-brand-tint"}`}>
+                <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${TILE[pickup.warn ? "warn" : "primary"]}`}><ClockIcon className="size-4" /></span> {pickup.text}
+              </p>
+            ) : null}
             {/* The pressed button says `& Cetak`: the print sheet is already open, with the change still in sight. */}
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} defaultOpen={prints === 0} notice={issued.cash && issued.cash.changeIdr > 0 ? `Kembalian ${rp(issued.cash.changeIdr)}` : undefined} /></div>
           </>

@@ -263,7 +263,7 @@ function QrisCard({ owner }: { owner: boolean }) {
                   <ImageUpIcon aria-hidden /> {pending ? "Mengunggah…" : q?.hasQris ? "Ganti Gambar" : "Unggah QRIS"}
                 </Button>
                 {q?.hasQris ? (
-                  <Button type="button" variant="outline" className="text-danger" onClick={() => setConfirm(true)} disabled={pending}>
+                  <Button type="button" variant="outline" className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger" onClick={() => setConfirm(true)} disabled={pending}>
                     <Trash2Icon aria-hidden /> Hapus
                   </Button>
                 ) : null}

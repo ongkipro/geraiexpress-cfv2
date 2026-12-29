@@ -1,6 +1,6 @@
-/* DEC-277 (volum-admin visual system) on the DEC-239 desk scale: neutral zinc surfaces, Mengantar blue kept for the
-   action colour and focus ring, light only. The sidebar sits on the #FAFAFA canvas and the page is one white inset
-   panel; cards are white with a 1 px border and no shadow. Shared by both SPAs. */
+/* DEC-277 frame (volum-admin) on the DEC-239 desk scale, in the colours of DEC-365: blue-grey instead of zinc, the
+   sidebar on a pale blue rail, the page on a paler canvas, cards white with a 1 px border and no shadow. Mengantar blue is
+   the action colour and focus ring. Light only. Shared by both SPAs. */
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -22,6 +22,13 @@
   --color-brand-tint: #eef1fb;
   --color-brand-tint-strong: #dce2f7;
   --color-brand-deep: #24399a;
+  /* DEC-365: the page area behind the white cards, the solid amber of an icon tile (its white icon needs 3:1; words use
+     `warn`), a table row under the pointer (paler than a blue chip in it), and the marker of `gx-stabilo`. */
+  --color-canvas: #f3f6fe;
+  --color-warn-fill: #cf7300;
+  --color-row-hover: #f5f7fd;
+  --color-stabilo: #ffe66b;
+  --color-stabilo-thin: #fff3ad;
   --color-violet: var(--pickup-warn);
   --color-violet-bg: var(--pickup-warn-bg);
   --font-heading: var(--font-sans);
@@ -73,54 +80,54 @@
   --radius-2xl: calc(var(--radius) * 1.5);
   --radius-3xl: calc(var(--radius) * 1.5);
   --radius-4xl: calc(var(--radius) * 1.5);
-  /* DEC-277: the codebase's `slate-*` utilities render as volum-admin's neutral zinc (one remap instead of renaming
-     hundreds of classes). Status colours (safe/warn/danger) are separate tokens and unchanged. */
-  --color-slate-50: #fafafa;
-  --color-slate-100: #f4f4f5;
-  --color-slate-200: #e4e4e7;
-  --color-slate-300: #d4d4d8;
-  --color-slate-400: #a1a1aa;
-  --color-slate-500: #68686f;
-  --color-slate-600: #52525b;
-  --color-slate-700: #3f3f46;
-  --color-slate-800: #27272a;
-  --color-slate-900: #18181b;
-  --color-slate-950: #09090b;
+  /* DEC-365: one blue-grey ramp for every quiet surface, line and word (hue of the action blue, low chroma). 500 is the
+     lightest step for words: 5.4:1 on white, 5.0:1 on the canvas, 4.7:1 on the rail. */
+  --color-slate-50: #f7f9fe;
+  --color-slate-100: #eff2fb;
+  --color-slate-200: #dee3ef;
+  --color-slate-300: #ccd2e3;
+  --color-slate-400: #9ca4b9;
+  --color-slate-500: #626a7f;
+  --color-slate-600: #4c5467;
+  --color-slate-700: #394154;
+  --color-slate-800: #232a3a;
+  --color-slate-900: #141927;
+  --color-slate-950: #080c16;
 }
 
 :root {
   color-scheme: light;
   --background: #ffffff;
-  --foreground: #18181b;
+  --foreground: #141927;
   --card: #ffffff;
-  --card-foreground: #18181b;
+  --card-foreground: #141927;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
+  --popover-foreground: #141927;
   --primary: #2e47ba;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #68686f;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
+  --secondary: #eff2fb;
+  --secondary-foreground: #141927;
+  --muted: #eff2fb;
+  --muted-foreground: #626a7f;
+  --accent: #eff2fb;
+  --accent-foreground: #141927;
   --destructive: #c92a2a;
-  --border: #e4e4e7;
-  --input: #8e8e98;
+  --border: #dee3ef;
+  --input: #7d8497;
   --ring: #2e47ba;
   --chart-1: #2e47ba;
   --chart-2: #e07a2f;
   --chart-3: #1e7e34;
   --chart-4: #6b2fba;
-  --chart-5: #68686f;
+  --chart-5: #626a7f;
   --radius: 0.625rem;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #18181b;
+  --sidebar: #eaeffd;
+  --sidebar-foreground: #141927;
   --sidebar-primary: #2e47ba;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ececee;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
+  --sidebar-accent: #d9e1f8;
+  --sidebar-accent-foreground: #141927;
+  --sidebar-border: #d0d9f0;
   --sidebar-ring: #2e47ba;
   --safe: #1e7e34;
   --safe-bg: #eaf7ed;
@@ -140,7 +147,7 @@
   --t-exit: 140ms;
   --t-swap: 120ms;
   --t-mark: 1200ms;
-  --pressed: #e4e4e7;
+  --pressed: #dee3ef;
 }
 
 /* Text size preference (visual 01 §1): root rem only, never zoom. */
@@ -213,6 +220,9 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
 @keyframes gx-fade {
   from { opacity: 0; }
 }
+@keyframes gx-stroke {
+  from { transform: scaleX(0); }
+}
 
 @layer utilities {
   /* A message that just arrived: it fades in and rises 4 px, once. No fill mode: a kept transform would make a new
@@ -227,6 +237,38 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   /* What a tab shows after a change: opacity only. */
   .gx-swap {
     animation: gx-fade var(--t-swap) var(--ease-out);
+  }
+}
+
+/* A marker stroke (DEC-365): strong behind the one figure a view is about, thin (`gx-stabilo-thin`) behind the action an
+   empty step waits for, where hover and press bring the full colour. On one line, never behind a status. A solid colour
+   cut to the uneven shape of a brush, drawn once when it appears. */
+@utility gx-stabilo {
+  position: relative;
+  isolation: isolate;
+  white-space: nowrap;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 12% -0.34em -2% -0.3em;
+    background-color: var(--stabilo, var(--color-stabilo));
+    transition: background-color var(--t-hover) var(--ease-out);
+    clip-path: polygon(1.5% 20%, 9% 11%, 27% 13%, 46% 6%, 68% 9%, 87% 2%, 98.5% 7%, 97.4% 21%, 100% 33%, 98% 47%, 99.4% 61%, 97% 76%, 98.6% 90%, 82% 94%, 61% 91%, 39% 98%, 18% 94%, 2.5% 99%, 0.6% 84%, 2.2% 69%, 0% 55%, 1.7% 38%);
+    transform-origin: 0 50%;
+    animation: gx-stroke 420ms var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      animation: none;
+    }
+  }
+}
+
+@utility gx-stabilo-thin {
+  --stabilo: var(--color-stabilo-thin);
+  :where(a, button):is(:hover, :active) & {
+    --stabilo: var(--color-stabilo);
   }
 }
 

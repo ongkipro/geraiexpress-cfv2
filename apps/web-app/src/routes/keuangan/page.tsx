@@ -88,9 +88,9 @@ export function KeuanganPage() {
       <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${tab === "ringkasan" ? "" : "max-md:hidden"}`}>
         <MetricGrid>
           <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
-          <MetricCard icon={ShieldCheckIcon} label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : rp(s.safeBalance)} footer={<>Cadangan retur <span className="whitespace-nowrap">{rp(s.reserve)}</span></>} />
-          <MetricCard icon={BanknoteIcon} label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`Perkiraan dari ${s.codWaiting.count} INV · termasuk hak pengirim`} />
-          <MetricCard icon={StoreIcon} label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} fullFooter footer={cash.length ? cash.map(([label, idr], i) => <Fragment key={label}>{i ? " · " : ""}<span className="whitespace-nowrap">{label} {rp(idr)}</span></Fragment>) : undefined} />
+          <MetricCard icon={ShieldCheckIcon} tone="safe" label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>Cadangan retur <span className="whitespace-nowrap">{rp(s.reserve)}</span></>} />
+          <MetricCard icon={BanknoteIcon} tone="violet" label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`Perkiraan dari ${s.codWaiting.count} INV · termasuk hak pengirim`} />
+          <MetricCard icon={StoreIcon} tone="safe" label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} fullFooter footer={cash.length ? cash.map(([label, idr], i) => <Fragment key={label}>{i ? " · " : ""}<span className="whitespace-nowrap">{label} {rp(idr)}</span></Fragment>) : undefined} />
         </MetricGrid>
         {/* Below the cards: the three payment methods already fill the card footer on a phone. */}
         {d.codPaidOutToday ? <p className="text-base font-medium tabular-nums md:text-sm">COD dibayar ke pengirim hari ini: <span className="whitespace-nowrap">Tunai {rp(d.codPaidOutToday.tunai)}</span> · <span className="whitespace-nowrap">Transfer {rp(d.codPaidOutToday.transfer)}</span></p> : null}

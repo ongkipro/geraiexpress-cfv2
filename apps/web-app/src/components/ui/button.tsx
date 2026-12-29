@@ -9,7 +9,7 @@ const buttonClasses = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
         outline:
-          "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 hover:text-foreground active:bg-slate-100 aria-expanded:bg-slate-100 aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-slate-200 bg-white hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong aria-expanded:border-primary/40 aria-expanded:bg-brand-tint aria-expanded:text-primary dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_6%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_11%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:

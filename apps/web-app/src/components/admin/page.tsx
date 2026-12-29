@@ -18,6 +18,17 @@ import { Switch } from "../ui/switch"
 // only on the copied base-nova primitives and the desk size contract (`design/admin-contract.json`: 14px body, 12px
 // labels, 24px figures — AdsBookCMS / TokoPhi / dashboard-01). Both SPAs import these.
 
+export type Tone = "primary" | "safe" | "warn" | "danger" | "violet"
+/** The solid tile behind a white icon (DEC-365). The colour says what the thing is: blue work, green money in hand or done,
+ *  amber waiting, red urgent, violet returns and others' turn. The words beside it say the same. */
+export const TILE: Record<Tone, string> = {
+  primary: "bg-primary text-white",
+  safe: "bg-safe text-white",
+  warn: "bg-warn-fill text-white",
+  danger: "bg-danger text-white",
+  violet: "bg-violet text-white",
+}
+
 /**
  * Page heading row — the page's only `h1` (the topbar breadcrumb is navigation, never a second title): 24px title,
  * one muted line, actions on the right (they wrap under the title on phones).
@@ -50,8 +61,11 @@ export function SectionCard({
   className,
   id,
   icon: Icon,
+  tone = "primary",
 }: {
   icon?: LucideIcon
+  /** Colour of the icon tile; blue unless the section is about something with a colour of its own. */
+  tone?: Tone
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
@@ -68,10 +82,10 @@ export function SectionCard({
   const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("py-3.5 md:py-4", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("bg-slate-50 py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
-            {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
+            {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", TILE[tone])}><Icon className="size-4" /></span> : null}
             {title}
           </h2>
         </CardTitle>
@@ -87,9 +101,9 @@ export function SectionCard({
 export type Trend = { value: number; label: string; goodWhen?: "up" | "down" }
 
 /**
- * KPI tile (TokoPhi `kpi-tile` rhythm): header row = small muted icon + 12px label, delta pill on the right; 24px bold
- * tabular figure; one 12px caption. Padding 16/20px, 12px between groups, 4px inside a group. No icon tile, no
- * gradient; the delta pill pairs a glyph with a word (never colour alone). `to` makes the whole tile a link.
+ * KPI tile (TokoPhi `kpi-tile` rhythm): header row = solid icon tile + 12px label, delta pill on the right; 24px bold
+ * tabular figure; one 12px caption. Padding 16/20px, 12px between groups, 4px inside a group. No gradient; the delta
+ * pill pairs a glyph with a word (never colour alone). `to` makes the whole tile a link.
  */
 export function MetricCard({
   label,
@@ -110,7 +124,8 @@ export function MetricCard({
   /** Never cut the caption: its last words are a figure shown nowhere else. */
   fullFooter?: boolean
   to?: string
-  tone?: "warn"
+  /** Colour of the icon tile. `warn` also colours the figure and the card: it waits for the operator. */
+  tone?: Tone
   icon?: typeof ArrowUpRightIcon
   priority?: "primary" | "secondary"
   unavailable?: boolean
@@ -122,15 +137,16 @@ export function MetricCard({
       data-metric
       className={cn(
         "h-full gap-0 p-4 md:p-5",
-        isSecondary && "bg-slate-50/70",
-        to && "transition-colors duration-150 group-hover/metric:border-slate-300 group-hover/metric:bg-brand-tint/30 group-active/metric:bg-brand-tint/50 group-active/metric:duration-0",
+        isSecondary && "bg-slate-50",
+        tone === "warn" && !unavailable && "bg-warn-bg",
+        to && "transition-colors duration-150 group-active/metric:duration-0",
+        to && (tone === "warn" ? "group-hover/metric:border-warn/40 group-active/metric:border-warn/60" : "group-hover/metric:border-primary/40 group-hover/metric:bg-brand-tint group-active/metric:bg-brand-tint-strong"),
       )}
     >
       <div className="flex items-center justify-between gap-2">
         <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs font-medium", isPrimary ? "text-slate-700" : "text-muted-foreground")}>
-          {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}
           {/* DEC-281: on a linked card the tile answers hover (CSS only, no motion under reduced-motion). */}
-          {Icon ? <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-lg transition motion-safe:duration-200", isPrimary ? "size-8" : "size-7", tone === "warn" ? "bg-warn-bg text-warn" : unavailable ? "bg-slate-200/70 text-slate-500" : "bg-brand-tint text-primary", to && (tone === "warn" ? "group-hover/metric:bg-warn group-hover/metric:text-white" : "group-hover/metric:bg-primary group-hover/metric:text-white"), to && "motion-safe:group-hover/metric:scale-105")}><Icon className="size-4" /></span> : null}
+          {Icon ? <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-lg", isPrimary ? "size-8" : "size-7", unavailable ? "bg-slate-200 text-slate-500" : TILE[tone ?? "primary"], to && "transition-transform duration-150 motion-safe:group-hover/metric:scale-105")}><Icon className="size-4" /></span> : null}
           {/* A label wraps instead of ending in "…" (DEC-260); it drops under the icon only when its longest word does not fit. */}
           <span className="min-w-0 flex-1 basis-[min-content]">{label}</span>
         </span>
@@ -215,13 +231,14 @@ export function StatusBadge({ tone, children, className }: { tone: StatusTone; c
   )
 }
 
-/** Page-level condition (banner): Alert with title, description and an optional action. Not for toasts. */
-export function CalloutAlert({ title, children, action, tone = "default" }: { title: string; children?: ReactNode; action?: ReactNode; tone?: "default" | "destructive" }) {
+/** Page-level condition (banner): Alert with title, description and an optional action. Amber: every one of them asks the
+ *  operator for something; red for what failed. Not for toasts. */
+export function CalloutAlert({ title, children, action, tone = "default" }: { title: ReactNode; children?: ReactNode; action?: ReactNode; tone?: "default" | "destructive" }) {
   return (
-    <Alert variant={tone}>
+    <Alert variant={tone} className={cn("border-transparent text-slate-900", tone === "destructive" ? "bg-danger-bg *:[svg]:text-danger" : "bg-warn-bg *:[svg]:text-warn")}>
       <AlertCircleIcon aria-hidden />
       <AlertTitle>{title}</AlertTitle>
-      {children ? <AlertDescription>{children}</AlertDescription> : null}
+      {children ? <AlertDescription className="text-slate-700">{children}</AlertDescription> : null}
       {action ? <AlertAction>{action}</AlertAction> : null}
     </Alert>
   )
@@ -269,6 +286,17 @@ export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone =
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}
     </Empty>
+  )
+}
+
+const PART: Record<StatusTone, string> = { safe: "bg-safe", warn: "bg-warn-fill", danger: "bg-danger", violet: "bg-violet", primary: "bg-primary", muted: "bg-slate-300" }
+/** One amount split into coloured parts (DEC-365), for the eye only: every part's figure is written beside it. */
+export function SplitBar({ parts, className }: { parts: Array<{ value: number; tone: StatusTone }>; className?: string }) {
+  const shown = parts.filter((p) => p.value > 0)
+  return (
+    <span aria-hidden className={cn("flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100", className)}>
+      {shown.map((p) => <span key={p.tone} className={cn("min-w-1 transition-[flex-grow] duration-300 motion-reduce:transition-none", PART[p.tone])} style={{ flex: `${p.value} 1 0%` }} />)}
+    </span>
   )
 }
 
@@ -365,7 +393,7 @@ export function ChoiceGroup<V extends string>({
           className={cn(
             seg
               ? "relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-600 transition-colors hover:text-slate-950 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-checked:bg-white has-data-checked:text-primary has-data-checked:shadow-[0_1px_2px_rgba(15,23,42,0.08)] has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-8"
-              : "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base md:text-sm transition-colors hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-brand-tint has-data-checked:text-primary has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-9 md:text-sm",
+              : "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base md:text-sm transition-colors hover:border-primary/40 hover:bg-brand-tint/60 has-data-checked:border-primary has-data-checked:bg-brand-tint has-data-checked:text-primary has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-9 md:text-sm",
             !seg && c.description && "items-start",
           )}
         >
@@ -493,12 +521,12 @@ export function TabStrip({
   }, [activeId])
   return (
     <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0", className)}>
-      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
+      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-200/70 p-1 md:w-fit md:max-w-full md:flex-wrap">
         {items.map((t) => {
           const active = t.id === activeId
           const itemClass = cn(
             "flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm",
-            active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950",
+            active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-slate-600 hover:bg-white/60 hover:text-slate-950 active:text-slate-950",
           )
           const content = (
             <>
@@ -577,7 +605,7 @@ export function FilterChip({
         pill && "rounded-full",
         active
           ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60 hover:text-primary"
-          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950",
+          : "border-slate-200 bg-white text-slate-700",
         className,
       )}
       {...props}

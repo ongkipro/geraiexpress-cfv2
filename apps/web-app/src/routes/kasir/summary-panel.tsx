@@ -79,7 +79,7 @@ export function SummaryPanel({
 }) {
   return (
     <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
-      <Panel className="flex flex-col gap-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
+      <Panel className="flex flex-col gap-4 transition-colors focus-within:border-primary/50 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
         <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" done={!!card && ack} action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
 
         {/* Compact live checklist so operator immediately sees what is filled */}
@@ -128,10 +128,10 @@ export function SummaryPanel({
                   {sel.req.mode !== "dfod" ? <KeyValueRow label="Estimasi cair ke pengirim" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.senderCodPayableIdr)}</KeyValueRow> : null}
                 </>
               ) : null}
-              {/* DEC-280: the amount to collect is the one brand-blue figure on the counter. */}
-              <div className="mt-1.5 flex items-baseline justify-between gap-3 rounded-lg bg-brand-tint px-3 py-2.5">
-                <dt className="text-sm font-semibold text-primary">Bayar di loket</dt>
-                <dd className="text-2xl font-bold text-primary">{rp(due)}</dd>
+              {/* DEC-365: the amount to collect is the one marked figure of the counter; on phones the bar below carries the mark. */}
+              <div className="mt-1.5 flex items-baseline justify-between gap-3 rounded-lg bg-slate-100 px-3 py-2.5 text-slate-950">
+                <dt className="text-sm font-semibold">Bayar di loket</dt>
+                <dd className={`text-2xl font-bold ${due > 0 && !alreadyPaid ? "lg:gx-stabilo" : ""}`}>{rp(due)}</dd>
               </div>
             </KeyValueList>
 
@@ -164,7 +164,7 @@ export function SummaryPanel({
                       <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(money(e.target.value))} className="tabular-nums" />
                       <div className="flex flex-wrap gap-1.5">
                         {[due, Math.ceil(due / 10000) * 10000, Math.ceil(due / 50000) * 50000, 100000].filter((v, i, a) => v >= due && a.indexOf(v) === i).slice(0, 3).map((v) => (
-                          <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:text-xs">
+                          <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-700 tabular-nums transition-colors hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong md:h-9 md:text-xs">
                             {v === due ? "Uang pas" : rp(v)}
                           </button>
                         ))}

@@ -84,11 +84,13 @@ export function PartyPicker({
       <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label={`Pilihan ${label.toLowerCase()}`}>
         {items.map((c) => (
           <li key={c.id}>
-            <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-brand-tint font-medium text-primary" : "hover:bg-slate-50"}`}>
-              <span className="w-full truncate font-medium text-slate-900">{c.display_brand_name ?? c.true_name ?? c.name}</span>
+            <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`group/contact grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-brand-tint font-medium text-primary" : "hover:bg-brand-tint active:bg-brand-tint-strong"}`}>
+              {/* Marks one entry of the list; for a sender in the colour of the WA status its line also says in words. */}
+              <span aria-hidden className={`size-2 rounded-full transition-transform group-hover/contact:scale-150 motion-reduce:transition-none ${kind === "recipients" ? "bg-primary" : c.wa_verified_at ? "bg-safe" : "bg-warn-fill"}`} />
+              <span className="truncate font-medium text-slate-900 group-hover/contact:text-primary">{c.display_brand_name ?? c.true_name ?? c.name}</span>
               {/* One line (the loading row reserves its height): the area name and the WA status give way, never the phone
                   number or the postcode. No `truncate` here: its nowrap drops the space in front of `·`. */}
-              <span className="flex w-full min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
+              <span className="col-start-2 flex min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
                 <span className="shrink-0">{c.true_phone ?? c.phone}</span>
                 {c.subdistrict_name ? <span className="overflow-hidden text-ellipsis">{` · ${c.subdistrict_name}`}</span> : null}
                 {c.subdistrict_name && c.postal_code ? <span className="shrink-0">{` ${c.postal_code}`}</span> : null}

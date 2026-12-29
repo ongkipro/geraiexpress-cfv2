@@ -197,7 +197,7 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
           ) : null}
           {msg ? <FormAlert>{msg}</FormAlert> : null}
           {paired ? (
-            <Button type="button" variant="outline" onClick={unpair} disabled={pending} className="text-danger">
+            <Button type="button" variant="outline" onClick={unpair} disabled={pending} className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger">
               <UnplugIcon aria-hidden /> Putuskan Layar
             </Button>
           ) : null}

@@ -9,6 +9,8 @@ import type { Detail } from "./types"
 export function Summary({ d, owner }: { d: Detail; owner: boolean }) {
   const s = d.shipment
   const cod = s.cod_fee_mode !== "none"
+  // Marked while it still has to be collected.
+  const toCollect = s.counter_payment_status === "unpaid" && s.counter_due_idr > 0
   return (
     <SectionCard id="ringkasan" icon={ReceiptTextIcon} title="Ringkasan">
       <dl className="flex flex-col gap-2 text-base md:text-sm tabular-nums">
@@ -29,9 +31,9 @@ export function Summary({ d, owner }: { d: Detail; owner: boolean }) {
             {s.cod_fee_mode !== "dfod" ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Cair ke pengirim</dt><dd>{rp(s.sender_cod_payable_idr)}</dd></div> : null}
           </>
         ) : null}
-        <div className="mt-1 flex items-baseline justify-between gap-3 rounded-lg bg-brand-tint px-3 py-2.5 text-primary">
+        <div className="mt-1 flex items-baseline justify-between gap-3 rounded-lg bg-slate-100 px-3 py-2.5 text-slate-950">
           <dt className="text-sm font-semibold">Bayar di loket</dt>
-          <dd className="text-lg font-bold tabular-nums md:text-xl">{rp(s.counter_due_idr)}</dd>
+          <dd className={`text-lg font-bold tabular-nums md:text-xl ${toCollect ? "gx-stabilo" : ""}`}>{rp(s.counter_due_idr)}</dd>
         </div>
         {owner && typeof s.estimated_profit_idr === "number" ? <div className="flex justify-between gap-3 text-muted-foreground"><dt>Estimasi laba</dt><dd>{rp(s.estimated_profit_idr)}</dd></div> : null}
       </dl>

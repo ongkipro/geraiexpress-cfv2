@@ -235,8 +235,8 @@ export function AdminShell({
           if (phoneSearch && t.closest("a[href]:not([target=_blank])") && !t.closest("[data-phone-search]")) closeSearch(false)
         }}
       >
-        {/* DEC-277 inset shell (volum-admin): the sidebar sits on the #FAFAFA canvas, the page is one white rounded panel
-            with its sticky topbar inside; page content keeps `--shell-max-w` (1440 px default, none in SSR wide mode). */}
+        {/* DEC-277 inset shell (volum-admin) in the colours of DEC-365: the sidebar on the blue rail, the page one rounded
+            panel in the paler canvas with its sticky topbar inside; page content keeps `--shell-max-w` (1440 px default, none in SSR wide mode). */}
         <div data-admin-shell data-shell-frame className="flex w-full flex-1 bg-sidebar">
           <Sidebar collapsible="icon" variant="inset" mobileDescription={navLabel}>
             <SidebarHeader className="gap-1.5 px-3 pt-2.5 pb-0.5">
@@ -248,7 +248,7 @@ export function AdminShell({
             </SidebarContent>
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
           </Sidebar>
-          <SidebarInset className="min-w-0 border-slate-200 bg-background md:border md:shadow-none">
+          <SidebarInset className="min-w-0 border-sidebar-border bg-canvas md:border md:shadow-none">
             {/* From 1024 px the search is a field where the header itself is 44rem or wider. Large text beside the open
                 sidebar leaves less: the header then stays as on a tablet, with the search as an icon button. */}
             <header className="@container sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
@@ -368,10 +368,9 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
     <SidebarMenuButton
       isActive={n.active}
       tooltip={n.label}
-      className="relative data-active:bg-brand-tint data-active:text-primary data-active:hover:bg-brand-tint data-active:hover:text-primary data-active:active:bg-brand-tint-strong data-active:active:text-primary"
+      className="relative data-active:bg-primary data-active:text-white data-active:hover:bg-brand-deep data-active:hover:text-white data-active:active:bg-brand-deep data-active:active:text-white"
       render={<NavLink target={n.to} aria-current={self ? "page" : undefined} onClick={close} />}
     >
-      {n.active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-full bg-primary group-data-[collapsible=icon]:hidden" /> : null}
       <n.icon aria-hidden />
       <span>{n.label}</span>
     </SidebarMenuButton>
@@ -380,7 +379,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
     return (
       <SidebarMenuItem>
         {button}
-        {n.badge ? <SidebarMenuBadge aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
+        {n.badge ? <SidebarMenuBadge className="peer-data-active/menu-button:text-white" aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
       </SidebarMenuItem>
     )
   }
@@ -396,7 +395,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
                 isActive={n.active}
                 title={n.label}
                 aria-label={n.badge ? `${n.label} (${n.badge.label})` : n.label}
-                className="relative overflow-visible data-active:bg-brand-tint data-active:text-primary data-active:hover:bg-brand-tint data-active:hover:text-primary data-active:active:bg-brand-tint-strong data-active:active:text-primary"
+                className="relative overflow-visible data-active:bg-primary data-active:text-white data-active:hover:bg-brand-deep data-active:hover:text-white data-active:active:bg-brand-deep data-active:active:text-white"
               />
             }
           >
@@ -430,16 +429,16 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
   return (
     <Collapsible open={open} onOpenChange={setOpen} render={<SidebarMenuItem />}>
       {button}
-      {n.badge ? <SidebarMenuBadge className="right-10 md:right-7" aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
+      {n.badge ? <SidebarMenuBadge className="right-10 peer-data-active/menu-button:text-white md:right-7" aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
       <CollapsibleTrigger
         render={
-          <SidebarMenuAction className="top-0! right-0 w-11 text-slate-400 data-panel-open:rotate-90 md:top-1! md:right-1 md:w-7" aria-label={`${open ? "Tutup" : "Buka"} submenu ${n.label}`}>
+          <SidebarMenuAction className="top-0! right-0 w-11 text-slate-400 peer-data-active/menu-button:text-white peer-data-active/menu-button:hover:bg-white/20 peer-data-active/menu-button:hover:text-white data-panel-open:rotate-90 md:top-1! md:right-1 md:w-7" aria-label={`${open ? "Tutup" : "Buka"} submenu ${n.label}`}>
             <ChevronRightIcon aria-hidden />
           </SidebarMenuAction>
         }
       />
       <CollapsibleContent>
-        <SidebarMenuSub className="mr-0 gap-0.5 border-slate-200/90 py-1">
+        <SidebarMenuSub className="mr-0 gap-0.5 py-1">
           {n.children.map((c) => (
             <SidebarMenuSubItem key={c.to}>
               <SidebarMenuSubButton isActive={c.active} className="group/sub" render={<NavLink target={c.to} aria-current={c.active ? "page" : undefined} onClick={() => { close(); if (c.active) c.onReselect?.() }} />}>
@@ -882,7 +881,7 @@ export function ShellBrand({
 export function SidebarStatusCard({ title, rows, link }: { title: string; rows: Array<{ label: string; value: ReactNode; tone: "safe" | "warn" | "muted" }>; link?: { to: string; label: string } }) {
   const { isMobile, setOpenMobile } = useSidebar()
   return (
-    <div className="border-t border-slate-200/80 px-2 pt-3">
+    <div className="border-t border-sidebar-border px-2 pt-3">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{title}</p>
         {link ? (
