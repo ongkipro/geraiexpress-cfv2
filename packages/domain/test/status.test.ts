@@ -108,6 +108,9 @@ describe("Mengantar mapping and dates", () => {
     for (const c of ["RETURN IN PROGRESS", "PREPARING FOR RTS", "DELIVERY RETURN"]) expect(mapMengantarCategory(c), c).toBe("rts_in_transit")
     // Shared middle-mile names stay history-only (they also appear on the return leg).
     for (const c of ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "ON PROCESS"]) expect(mapMengantarCategory(c), c).toBeNull()
+    // A failed delivery under its own name (JNE, Lion, Anteraja); the other problem categories say less and stay history.
+    expect(mapMengantarCategory("DELIVERY PROBLEM")).toBe("undelivery_hold")
+    for (const c of ["SHIPPING PROBLEM", "SHIPMENT PROBLEM", "SHIPMENT ISSUE"]) expect(mapMengantarCategory(c), c).toBeNull()
   })
   it("a loss report is a category or status text and never the terminal `lost`", () => {
     expect([isLossReport("UNDELIVERED", " parcel lost "), isLossReport("MISSING"), isLossReport("UNDELIVERED", "missing"), isLossReport("LOST", null)]).toEqual([true, true, true, true])

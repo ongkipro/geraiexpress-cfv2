@@ -6,7 +6,7 @@ import type { OrderItem } from "@gx/mengantar-sdk"
 import { redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting } from "../../../notifications"
 import { enqueueOutbox } from "../core/outbox"
-import { claimUnfiled, isReportedLost } from "../exceptions"
+import { claimUnfiled, isReportedLost, LAST_MOVED_SQL } from "../exceptions"
 
 export type ShipmentRow = {
   tenant_id: string
@@ -300,6 +300,8 @@ function observe(
   if (!inserted && text) {
     sql.exec("UPDATE shipment_events SET status_text = COALESCE(status_text, ?) WHERE event_key = ?", text, input.eventKey)
   }
+  // A scan that maps to no status moves the parcel too: it clears the "stuck" flag by the rule that sets it.
+  if (inserted && !input.mapped) sql.exec(`UPDATE shipments AS s SET stuck_attention_at = NULL WHERE s.slug = ? AND s.stuck_attention_at IS NOT NULL AND ${LAST_MOVED_SQL} >= ?`, input.slug, now - STUCK_MS)
   if (!inserted || !input.mapped) return { recorded: inserted > 0, changed: false, previousStatus: s.status, status: s.status }
   // Pre-issue dispatch states own `status` (a held/unresolved order is not "ready for pickup" yet): record the
   // provider status for later, but leave `status` until `markIssued` projects it.
@@ -340,6 +342,23 @@ function observe(
   return { recorded: true, changed: r.changed, previousStatus: s.status, status: r.status }
 }
 
+export type ShownEvent = { source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }
+/**
+ * History as people read it, newest first. A webhook and a poll report the same step with two times (sent, scanned):
+ * the webhook row is left out when a polled one has the same category at most 2 hours before it. Both stay stored.
+ */
+export const shownEvents = (sql: SqlStorage, slug: string, limit: number): ShownEvent[] =>
+  sql
+    .exec<ShownEvent>(
+      `SELECT e.source, e.raw_category, e.mapped_status, e.status_text, e.event_at, e.event_at_text FROM shipment_events e WHERE e.slug = ?
+         AND NOT (e.source = 'webhook' AND EXISTS (SELECT 1 FROM shipment_events p WHERE p.slug = e.slug AND p.source = 'poll'
+           AND UPPER(TRIM(p.raw_category)) = UPPER(TRIM(e.raw_category)) AND p.event_at BETWEEN e.event_at - ${2 * 3600_000} AND e.event_at))
+       ORDER BY e.event_at DESC, e.recorded_at DESC LIMIT ?`,
+      slug,
+      limit,
+    )
+    .toArray()
+
 /** Verified local custody action (manifest handover, Meja Retur intake, OTP handback, read-back-confirmed cancel). */
 export function recordCustody(sql: SqlStorage, input: { slug: string; stage: Exclude<CustodyStage, "none">; eventKey: string }, now: number): { changed: boolean; status: string } | null {
   const s = readShipment(sql, input.slug)
@@ -373,9 +392,10 @@ export function undoHandoverCustody(sql: SqlStorage, slug: string, handoverKey: 
   project(sql, s, { provider_status: s.provider_status, last_provider_event_at: s.last_provider_event_at, last_provider_rank: s.last_provider_rank, custody_stage: "none", custody_at: null, stuck_attention_at: s.stuck_attention_at }, now)
 }
 
-/** spec 01 §3.5: in transit and no provider observation for 48 h → attention flag (not a status). */
+const STUCK_MS = 48 * 3600_000
+/** spec 01 §3.5: in transit and no courier scan for 48 h → attention flag (not a status). */
 export function flagStuck(sql: SqlStorage, now: number): number {
-  return sql.exec("UPDATE shipments SET stuck_attention_at = ? WHERE status = 'in_transit' AND stuck_attention_at IS NULL AND last_provider_event_at < ? RETURNING slug", now, now - 48 * 3600_000).toArray().length
+  return sql.exec(`UPDATE shipments AS s SET stuck_attention_at = ? WHERE s.status = 'in_transit' AND s.stuck_attention_at IS NULL AND ${LAST_MOVED_SQL} < ? RETURNING slug`, now, now - STUCK_MS).toArray().length
 }
 
 /** PR-02b polling floor while the webhook is not active. */

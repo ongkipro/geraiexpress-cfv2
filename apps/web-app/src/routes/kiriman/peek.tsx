@@ -41,7 +41,7 @@ interface PeekDetail {
   events: PeekEvent[]
 }
 
-const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
+const EVENT_SOURCE: Record<string, string> = { webhook: "Mengantar", poll: "Mengantar", local: "Loket Gerai" }
 const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
 /** `linkState`: router state for `Buka halaman penuh` (the Kiriman list passes `FROM_LIST`, so its back link returns there). */
