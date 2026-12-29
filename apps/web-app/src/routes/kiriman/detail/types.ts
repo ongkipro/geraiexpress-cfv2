@@ -34,6 +34,8 @@ export interface Detail {
   cancel_refused?: boolean
   /** Its return goes to a separate address, not to the gerai. */
   return_elsewhere?: boolean
+  /** While it waits for the courier: the booked slot, or brought to an agent. */
+  pickup?: { drop_off: boolean; slot_at: number | null } | null
 }
 
 export const STATE_LABEL: Record<string, string> = {
@@ -52,7 +54,7 @@ export const UNSETTLED = ["reconciliation_needed", "cancel_in_flight", "cancel_u
 /** The courier refused the order at Mengantar: the INV cannot be issued or paid any more, only cancelled. */
 export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && !!s.mengantar_order_code
 export const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
-export const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
+export const EVENT_SOURCE: Record<string, string> = { webhook: "Mengantar", poll: "Mengantar", local: "Loket Gerai" }
 export const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 // DEC-278: one shipment colour map for every page (`lib/status.ts`).
 export const statusTone = (dispatchState: string, status: string): StatusTone => shipmentColour(dispatchState, status)

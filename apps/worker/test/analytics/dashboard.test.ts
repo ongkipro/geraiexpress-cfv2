@@ -81,6 +81,24 @@ describe("dashboard", () => {
     expect(old.data.rows.map((r) => r.slug)).toEqual([b])
   })
 
+  it("the Kiriman menu badge counts what `Kiriman perlu tindakan` counts, for owner and Kasir, per gerai", async () => {
+    const t = await checkoutGerai("dasborlencana")
+    const other = await checkoutGerai("dasborlencanalain")
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.dasborlencana@contoh.test")
+    const [failed, paidDraft] = [await readyInv(t), await readyInv(t), await readyInv(t)]
+    const badge = async (cookie: string) => ((await (await appGet("/workspace", cookie)).json()) as { data: { badges: { kiriman: number } } }).data.badges.kiriman
+    expect(await badge(t.cookie)).toBe(0)
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed)
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'draft', counter_payment_status = 'paid' WHERE slug = ?", paidDraft)
+    })
+    for (const cookie of [t.cookie, kasir.cookie]) {
+      expect(await badge(cookie)).toBe(2)
+      expect(((await (await dash(cookie)).json()) as { data: { data: { actions: { failed: number } } } }).data.data.actions.failed).toBe(2)
+    }
+    expect(await badge(other.cookie)).toBe(0)
+  })
+
   it("PRD-01: failed deliveries and unfiled claims are counted for owner and Kasir, equal to the rows their links open", async () => {
     const t = await tiketGerai("dasborklaim")
     const other = await tiketGerai("dasborklaimlain")
@@ -165,7 +183,7 @@ describe("dashboard", () => {
     expect(await kpi()).toMatchObject({ estimated_margin_idr: first.estimated_margin_idr, cash_profit_idr: 5500 })
   })
 
-  it("MONEY-06: a returned or lost COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
+  it("MONEY-06: a returned, lost or cancelled COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
     const t = await checkoutGerai("dasborretur")
     const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
@@ -175,7 +193,7 @@ describe("dashboard", () => {
       const k = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
       return [k.cashProfitPending, k.cashProfitReturned, k.cash_profit_idr]
     }
-    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, null])
+    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost", "cancelled"]) expect(await at(status), status).toEqual([0, 1, null])
     expect(await at("delivered")).toEqual([1, 0, null])
     await settleCod(t.vault, s, 147089)
     expect(await at("rts_in_transit")).toEqual([0, 0, 5500])

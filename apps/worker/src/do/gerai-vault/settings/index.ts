@@ -132,12 +132,12 @@ export function parsePacking(b: Record<string, unknown>): FormResult<PackingForm
     const name = cleanText(it?.name, 40)
     const price = typeof it?.priceIdr === "number" ? it.priceIdr : Number(it?.priceIdr)
     if (!name || name.length < 2) e[`items.${i}.name`] = "Nama item minimal 2 huruf."
-    if (!Number.isSafeInteger(price) || price < 0 || price > 1_000_000) e[`items.${i}.priceIdr`] = "Harga Rp0–Rp1.000.000."
+    if (!Number.isSafeInteger(price) || price < 0 || price > 1_000_000) e[`items.${i}.priceIdr`] = "Harga Rp 0–Rp 1.000.000."
     items.push({ id: typeof it?.id === "string" && /^[0-9a-f-]{36}$/.test(it.id) ? it.id : null, name: name ?? "", priceIdr: price, active: it?.active !== false })
   })
   const enabled = b.serviceFeeEnabled === true
   const fee = b.serviceFeeIdr === null || b.serviceFeeIdr === "" || b.serviceFeeIdr === undefined ? null : Number(b.serviceFeeIdr)
-  if (enabled && (fee === null || !Number.isSafeInteger(fee) || fee < 1000 || fee > 200_000)) e.serviceFeeIdr = "Biaya layanan Rp1.000–Rp200.000."
+  if (enabled && (fee === null || !Number.isSafeInteger(fee) || fee < 1000 || fee > 200_000)) e.serviceFeeIdr = "Biaya layanan Rp 1.000–Rp 200.000."
   if (Object.keys(e).length) return { ok: false, errors: e }
   return { ok: true, value: { items, serviceFeeEnabled: enabled, serviceFeeIdr: enabled ? fee : fee !== null && Number.isSafeInteger(fee) && fee >= 1000 && fee <= 200_000 ? fee : null } }
 }

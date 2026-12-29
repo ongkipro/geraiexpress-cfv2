@@ -7,6 +7,7 @@ import { linkTo } from "../../components/admin/shell"
 import { api, ApiError } from "../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { SectionCard } from "../../components/admin/page"
+import { Card } from "../../components/ui/card"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
 
 // `/notifikasi` (visual 07 §3.2): grouped by WIB day, each item deep-links; `Tandai Semua Dibaca`.
@@ -88,35 +89,41 @@ export function NotifikasiPage() {
         <SectionCard icon={BellIcon} title="Notifikasi" flush><EmptyState icon={BellIcon} title="Belum ada notifikasi" body="Kabar penting soal kiriman, penjemputan dan akun Mengantar akan tampil di sini." /></SectionCard>
       ) : (
         <div className="flex flex-col gap-4 md:gap-5">
-          {[...groups.entries()].map(([k, items]) => (
-            <SectionCard key={k} id={`hari-${k}`} icon={BellIcon} title={dayLabel(items[0]!.createdAt)} flush>
-              <ul className="divide-y divide-slate-100">
-                {items.map((i) => {
-                  const inner = (
-                    <span className="flex items-start gap-3">
-                      <span className={`mt-2 size-2 shrink-0 rounded-full ${i.readAt ? "bg-transparent" : "bg-primary"}`} aria-hidden />
-                      <span className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className={`text-base md:text-sm ${i.readAt ? "" : "font-semibold"}`}>{i.title}</span>
-                        {i.body ? <span className="text-base md:text-sm text-muted-foreground">{i.body}</span> : null}
+          <Card className="gap-0 divide-y divide-slate-100 py-0">
+            {[...groups.entries()].map(([k, items]) => (
+              <section key={k} aria-labelledby={`hari-${k}`}>
+                <h2 id={`hari-${k}`} className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 md:px-5">{dayLabel(items[0]!.createdAt)}</h2>
+                <ul className="divide-y divide-slate-100">
+                  {items.map((i) => {
+                    const inner = (
+                      <span className="flex items-start gap-3">
+                        <span className={`mt-2 size-2 shrink-0 rounded-full ${i.readAt ? "bg-transparent" : "bg-primary"}`} aria-hidden />
+                        {/* Phones: the time stands under the text, which then has the full width. */}
+                        <span className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-start md:justify-between md:gap-3">
+                          <span className="flex min-w-0 flex-col gap-1">
+                            <span className={`text-base md:text-sm ${i.readAt ? "" : "font-semibold"}`}>{i.title}</span>
+                            {i.body ? <span className="text-base md:text-sm text-muted-foreground">{i.body}</span> : null}
+                          </span>
+                          <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{time(i.createdAt)}</span>
+                        </span>
+                        <span className="sr-only">{i.readAt ? "sudah dibaca" : "belum dibaca"}</span>
                       </span>
-                      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{time(i.createdAt)}</span>
-                      <span className="sr-only">{i.readAt ? "sudah dibaca" : "belum dibaca"}</span>
-                    </span>
-                  )
-                  const rowCls = "block min-h-11 w-full px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none md:px-5"
-                  return (
-                    <li key={i.id}>
-                      {i.link ? (
-                        <Link {...(linkTo(i.link) as { to: string })} onClick={() => void open(i)} className={rowCls}>{inner}</Link>
-                      ) : (
-                        <button type="button" disabled={openingId === i.id} onClick={() => void open(i, true)} className={`${rowCls} disabled:opacity-60`}>{inner}</button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </SectionCard>
-          ))}
+                    )
+                    const rowCls = "block min-h-11 w-full px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none md:px-5"
+                    return (
+                      <li key={i.id}>
+                        {i.link ? (
+                          <Link {...(linkTo(i.link) as { to: string })} onClick={() => void open(i)} className={rowCls}>{inner}</Link>
+                        ) : (
+                          <button type="button" disabled={openingId === i.id} onClick={() => void open(i, true)} className={`${rowCls} disabled:opacity-60`}>{inner}</button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            ))}
+          </Card>
           <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="notifikasi" />
         </div>
       )}

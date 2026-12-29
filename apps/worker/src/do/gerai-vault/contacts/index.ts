@@ -78,6 +78,8 @@ export interface ContactHistorySummary {
   delivered: number
   rts: number
   cancelled: number
+  lost: number
+  failed: number
   total_due_idr: number
   last_shipment_at: number | null
 }
@@ -192,6 +194,7 @@ function parseRecipient(i: RecipientInput): ContactResult<Pick<RecipientRow, "na
   const postal = typeof i.postalCode === "string" && POSTAL.test(i.postalCode) ? i.postalCode : null
   if (i.postalCode && !postal) errors.push({ field: "postalCode", message: "Kode pos 5 angka." })
   const note = i.note ? cleanText(i.note, 200) : null
+  if (typeof i.note === "string" && i.note.trim() && !note) errors.push({ field: "note", message: "Patokan maksimal 200 huruf, tanpa tautan." })
   if (errors.length) return { ok: false, errors }
   return {
     ok: true,
@@ -429,17 +432,27 @@ export function contactShipmentHistory(
 ): { items: ContactShipmentRow[]; summary: ContactHistorySummary; total: number; page: number; pageSize: number; totalPages: number } {
   const col = kind === "sender" ? "s.sender_contact_id" : "s.recipient_contact_id"
   const where = `${col} = ? AND s.dispatch_state != 'draft'`
+  // Every parcel falls in exactly one group, so the groups add up to the total; what is not finished is in progress.
   const agg = sql
-    .exec<{ total: number; in_progress: number | null; delivered: number | null; rts: number | null; cancelled: number | null; total_due_idr: number | null; last_shipment_at: number | null }>(
+    .exec<{ total: number; in_progress: number | null; delivered: number | null; rts: number | null; cancelled: number | null; lost: number | null; failed: number | null; total_due_idr: number | null; last_shipment_at: number | null }>(
       `SELECT COUNT(*) AS total,
-              SUM(CASE WHEN s.dispatch_state = 'issued' AND s.status IN ('ready_for_pickup','handed_to_courier','in_transit','undelivery_hold') THEN 1 ELSE 0 END) AS in_progress,
-              SUM(CASE WHEN s.status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
-              SUM(CASE WHEN s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender') THEN 1 ELSE 0 END) AS rts,
-              SUM(CASE WHEN s.dispatch_state = 'cancelled' OR s.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
-              SUM(CASE WHEN s.dispatch_state != 'cancelled' THEN s.counter_due_idr ELSE 0 END) AS total_due_idr,
-              MAX(s.created_at) AS last_shipment_at
-         FROM shipments s
-        WHERE ${where}`,
+              SUM(g = 'in_progress') AS in_progress,
+              SUM(g = 'delivered') AS delivered,
+              SUM(g = 'rts') AS rts,
+              SUM(g = 'cancelled') AS cancelled,
+              SUM(g = 'lost') AS lost,
+              SUM(g = 'failed') AS failed,
+              SUM(due) AS total_due_idr,
+              MAX(created_at) AS last_shipment_at
+         FROM (SELECT s.created_at,
+                      CASE WHEN s.dispatch_state != 'cancelled' THEN s.counter_due_idr ELSE 0 END AS due,
+                      CASE WHEN s.dispatch_state = 'cancelled' OR s.status = 'cancelled' THEN 'cancelled'
+                           WHEN s.dispatch_state = 'failed' THEN 'failed'
+                           WHEN s.status IN ('delivered','lost') THEN s.status
+                           WHEN s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender') THEN 'rts'
+                           ELSE 'in_progress' END AS g
+                 FROM shipments s
+                WHERE ${where})`,
       id,
     )
     .one()
@@ -487,6 +500,8 @@ export function contactShipmentHistory(
       delivered: agg.delivered ?? 0,
       rts: agg.rts ?? 0,
       cancelled: agg.cancelled ?? 0,
+      lost: agg.lost ?? 0,
+      failed: agg.failed ?? 0,
       total_due_idr: agg.total_due_idr ?? 0,
       last_shipment_at: agg.last_shipment_at ?? null,
     },

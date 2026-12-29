@@ -15,7 +15,7 @@ import { api, ApiError } from "../../lib/api"
 import { sellerWebUrl } from "../../lib/mengantar-web"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, shownStatus, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { attachmentChips, claimDeadlines, filedLate, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, shownStatus, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
 import { errorMessage, invalidateLists, lateClaims, onDraftAppended, patchRow, readDraft, tiketKeys, useNow, useTicketDetail, writeDraft } from "./queries"
 
 const UNCERTAIN = "Balasan belum pasti terkirim — periksa percakapan"
@@ -91,7 +91,7 @@ function CopyNumber({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: boolean; page: boolean }) {
+function Header({ t, d, owner, page, late }: { t: TicketRow; d: TicketDetail; owner: boolean; page: boolean; late: boolean }) {
   const claim = isClaim(t.type)
   const deadlines = claim ? claimDeadlines(t.type, d.deadlines) : []
   const prio = t.type === "order" ? priorityLabel(t.priority) : null
@@ -136,19 +136,17 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
       {claim ? (
         <p className="flex flex-wrap gap-x-3 text-sm tabular-nums">
           {typeof d.packageReceived !== "boolean" ? null : <span>{d.packageReceived ? "Paket: sudah diterima" : "Paket: belum diterima"}</span>}
-          {t.isPastDeadline ? <span className="font-medium text-danger">Lewat batas waktu</span> : deadlines.map((x) => <span key={x.label}>{x.label}: {x.date}</span>)}
+          {deadlines.map((x) => <span key={x.label}>{x.label}: {x.date}</span>)}
+          {late ? <span className="font-medium text-danger">Diajukan lewat batas</span> : null}
           {/* Owner only: the server strips the amount for a Kasir; an absent field is simply not shown. */}
           {owner && typeof t.claimAmountIdr === "number" ? <span>Nilai klaim Rp {t.claimAmountIdr.toLocaleString("id-ID")}</span> : null}
         </p>
       ) : null}
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar.
-        {owner ? (
-          <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
-            Buka Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
-          </a>
-        ) : null}
-      </p>
+      {owner ? (
+        <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
+          Tutup atau prioritaskan di Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
+        </a>
+      ) : null}
     </div>
   )
 }
@@ -162,11 +160,11 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
     if (page) end.current?.scrollIntoView({ block: "end" })
     else if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
   }, [d.messages.length, page])
-  const late = isClaim(t.type) && (t.isPastDeadline || lateClaims.has(t.ticketId))
+  const late = isClaim(t.type) && (lateClaims.has(t.ticketId) || filedLate(t, d.deadlines))
   const locked = t.isForceClosed || !d.canReply
   return (
     <div className={cn("flex min-h-0 flex-col", !page && "h-full")}>
-      <Header t={t} d={d} owner={owner} page={page} />
+      <Header t={t} d={d} owner={owner} page={page} late={late} />
       {late ? (
         <div className="px-4 pt-3 md:px-5">
           <CalloutAlert title={LATE_CLAIM} />
@@ -363,7 +361,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
           value={text}
           maxLength={MESSAGE_MAX}
           rows={page ? 1 : 3}
-          placeholder={`Tulis balasan… (min. ${REPLY_MIN} karakter)`}
+          placeholder="Tulis balasan…"
           aria-describedby={`${fieldId}-count`}
           aria-invalid={Boolean(error) || undefined}
           disabled={pending}
@@ -404,7 +402,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
             }}
           />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <span id={`${fieldId}-count`} className={cn("text-xs tabular-nums", counter > 0 && counter < REPLY_MIN ? "text-warn" : "text-muted-foreground")}>
             {counter.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")}
             {counter < REPLY_MIN ? ` · min. ${REPLY_MIN} karakter` : ""}

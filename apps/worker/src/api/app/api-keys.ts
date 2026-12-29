@@ -22,7 +22,7 @@ export function mountApiKeys(r: Route): void {
     if (name.length < 2 || name.length > 60) fields.name = "Nama kunci 2–60 huruf."
     if (!scopes) fields.scopes = "Pilih minimal satu izin."
     const cap = b.dailyIssueCapIdr === null || b.dailyIssueCapIdr === undefined || b.dailyIssueCapIdr === "" ? null : Number(b.dailyIssueCapIdr)
-    if (scopes?.includes("shipments:issue") && (cap === null || !Number.isSafeInteger(cap) || cap < 10_000 || cap > 100_000_000)) fields.dailyIssueCapIdr = "Batas harian Rp10.000–Rp100.000.000 wajib untuk izin terbitkan resi."
+    if (scopes?.includes("shipments:issue") && (cap === null || !Number.isSafeInteger(cap) || cap < 10_000 || cap > 100_000_000)) fields.dailyIssueCapIdr = "Batas harian Rp 10.000–Rp 100.000.000 wajib untuk izin terbitkan resi."
     if (Object.keys(fields).length) throw new AppError(422, "INVALID_API_KEY", Object.values(fields)[0]!, fields)
     const live = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_api_keys WHERE tenant_id = ? AND revoked_at IS NULL").bind(m.tenantId).first<{ n: number }>()
     if ((live?.n ?? 0) >= 10) throw new AppError(409, "TOO_MANY_KEYS", "Maksimal 10 kunci aktif. Cabut kunci yang tidak dipakai.")

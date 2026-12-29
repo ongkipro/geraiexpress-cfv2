@@ -65,6 +65,18 @@ function fitSize(text: string, maxMm: number, maxPt: number, minPt: number, font
   return pt
 }
 
+/** The area in at most `max` lines; when it is cut, the postcode at its end stays (`Sukamaju, Kec… 40999`). */
+function areaLines(area: string, maxMm: number, sizePt: number, max: number): string[] {
+  const lines = wrapMm(area, maxMm, sizePt, "B", max)
+  const zip = / \d{5}$/.exec(area)?.[0]
+  const last = lines.length - 1
+  if (!zip || !lines[last]!.endsWith("…")) return lines
+  let head = lines[last]!.slice(0, -1)
+  while (head.length > 1 && textWidthMm(`${head}…${zip}`, sizePt, "B") > maxMm) head = head.slice(0, -1)
+  lines[last] = `${head.trimEnd()}…${zip}`
+  return lines
+}
+
 function monogramOf(name: string): string {
   const words = name.trim().split(/[^A-Za-z0-9]+/).filter(Boolean)
   const raw = words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? "GE").slice(0, 2)
@@ -233,14 +245,16 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
   ry += roomy ? 4.0 : 3.3
   p.text(rightX, ry, rPhonePt, clampText(d.recipient.phone, rightW, rPhonePt, "B"), { font: "B" })
   const streetPt = roomy ? 8.4 : 7.3
-  const maxStreetLines = roomy ? 4 : d.cod ? 2 : 3
-  for (const line of wrapMm(d.recipient.street, rightW, streetPt, "R", maxStreetLines)) {
+  const street = wrapMm(d.recipient.street, rightW, streetPt, "R", roomy ? 4 : 3)
+  // The compact COD label has room for four lines in all: a long street takes one from the area, which the bar repeats.
+  const maxAreaLines = !roomy && d.cod && street.length > 2 ? 1 : 2
+  for (const line of street) {
     ry += leadR
     p.text(rightX, ry, streetPt, line)
   }
   if (d.recipient.area) {
     const areaPt = roomy ? 8.2 : 7.0
-    for (const line of wrapMm(d.recipient.area, rightW, areaPt, "B", 2)) {
+    for (const line of areaLines(d.recipient.area, rightW, areaPt, maxAreaLines)) {
       ry += roomy ? leadR : 2.95
       p.text(rightX, ry, areaPt, line, { font: "B" })
     }
@@ -286,7 +300,7 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
     drawBarcode(p, d.inv.toUpperCase(), 34, invBarY, 63, invBarH)
   } else {
     // Spacious 10×15 parcel-only lower band: Order ID barcode + clean bottom tracking strip with isolated QR.
-    const invBarY = Math.max(y + 4.5, 108)
+    const invBarY = Math.min(Math.max(y + 4.5, 108), 119) // the 9.5 mm bars end above the strip divider (129.4)
     p.text(PAD, invBarY + 3.8, 7.6, "Order ID", { font: "B" })
     p.text(PAD, invBarY + 8.0, 10.5, `INV ${d.inv.toUpperCase()}`, { font: "B" })
     drawBarcode(p, d.inv.toUpperCase(), 34, invBarY, 63, 9.5)
@@ -369,7 +383,8 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
   y += 3.6
   p.text(PAD, y, 7.6, clampText(`${d.courierName} · ${d.serviceName} · Resi ${groupAwb(d.awb)}`, IW, 7.6, "B"), { font: "B" })
   y += 3.4
-  p.text(PAD, y, 7.2, clampText(`Tujuan: ${d.recipient.name} (${d.destinationFallback}) · Tagih ${kg(d.billableWeightGram)}`, IW, 7.2, "R"))
+  const billed = ` (${d.destinationFallback}) · Tagih ${kg(d.billableWeightGram)}`
+  p.text(PAD, y, 7.2, `${clampText(`Tujuan: ${d.recipient.name}`, IW - textWidthMm(billed, 7.2), 7.2)}${billed}`)
   y += 3.4
   const vol = volumeMath(d)
   if (vol) {
@@ -381,7 +396,7 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
   const charges =
     s.feeMode === "none"
       ? [`Ongkir ${idr(s.shippingIdr)}`, d.insuranceIdr ? `Asuransi ${idr(d.insuranceIdr)}` : null, s.packingIdr ? `Packing ${idr(s.packingIdr)}` : null, s.serviceFeeIdr ? `Layanan ${idr(s.serviceFeeIdr)}` : null, s.promoIdr ? `Promo -${idr(s.promoIdr)}` : null, `TOTAL ${idr(s.totalIdr)}`]
-      : [`COD · Tagih penerima ${idr(d.cod?.collectIdr ?? 0)}`, s.packingIdr ? `Packing ${idr(s.packingIdr)}` : null, s.serviceFeeIdr ? `Layanan ${idr(s.serviceFeeIdr)}` : null, s.promoIdr ? `Promo -${idr(s.promoIdr)}` : null]
+      : [`COD · Tagih penerima ${idr(d.cod?.collectIdr ?? 0)}`, s.codGoodsIdr ? `Barang ${idr(s.codGoodsIdr)}` : null, s.packingIdr ? `Packing ${idr(s.packingIdr)}` : null, s.serviceFeeIdr ? `Layanan ${idr(s.serviceFeeIdr)}` : null, s.promoIdr ? `Promo -${idr(s.promoIdr)}` : null]
   for (const line of chargeLines(charges.filter((x): x is string => !!x), IW, 7.2)) {
     p.text(PAD, y, 7.2, line)
     y += 3.2
@@ -429,13 +444,12 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
     if (i) y += 3.0
     p.text(PAD, y, 7.1, line)
   }
-  if (d.outlet?.whatsapp && y + 3.0 <= bottom - 2.8) {
+  // The date makes this paper a receipt, so it always prints; the WhatsApp line gives way when space is short.
+  y += 3.0
+  p.text(PAD, y, 6.4, `Diterima ${d.issuedAt} WIB · simpan untuk klaim`)
+  if (d.outlet?.whatsapp && y + 3.1 <= bottom - 2.5) {
     y += 3.1
     p.text(PAD, y, 6.8, `WA gerai: ${d.outlet.whatsapp}`)
-  }
-  if (y + 3.0 <= bottom - 2.5) {
-    y += 3.0
-    p.text(PAD, y, 6.4, "Simpan bukti ini sebagai tanda terima & klaim")
   }
 }
 

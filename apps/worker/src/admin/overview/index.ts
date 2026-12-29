@@ -45,7 +45,9 @@ export function registerOverview(app: Hono<any>): void {
       series,
       volume: { mengirim: gerai.mengirim, sepi: gerai.sepi, belum_mulai: gerai.belum_mulai },
       alerts,
-      signals: health.signals.filter((s) => s.state === "degraded").map(({ id, title, detail }) => ({ id, title, detail })),
+      // `peringatan` has no counted row of its own on the page; the other `attention` signal (diskon) does.
+      signals: health.signals.filter((s) => s.state === "degraded" || (s.id === "peringatan" && s.state === "attention")).map(({ id, title, detail }) => ({ id, title, detail })),
+      unknown_signals: health.signals.filter((s) => s.state === "unknown").length,
       icon: health.icon,
     })
   })

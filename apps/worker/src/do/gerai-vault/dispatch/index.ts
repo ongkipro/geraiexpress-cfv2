@@ -230,7 +230,7 @@ export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { o
   return { ok: true, s, q, sender: sender!, recipient: recipient! }
 }
 
-export type PickupRef = { addressId: string; type: "scheduledPickup"; timeId: string; volume: PickupVolume } | { addressId: string; type: "dropOff" }
+export type PickupRef = { addressId: string; type: "scheduledPickup"; timeId: string; /** When that slot starts. */ slotAt: number; volume: PickupVolume } | { addressId: string; type: "dropOff" }
 
 /**
  * Mengantar `POST /order` body for one INV (destinationMark = INV, COD = frozen C, weight = frozen provider kg) in the

@@ -25,11 +25,11 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   // Supervisor pre-review: `Ganti` on the recipient drops its district, the rates and the chosen courier at once.
   await page.locator('[aria-labelledby="pihak-recipients"]').getByRole("button", { name: "Ganti" }).click()
   await expect(page.getByRole("radiogroup", { name: "Pilih ekspedisi" })).toHaveCount(0)
-  await expect(page.locator('[aria-labelledby="pilih-ekspedisi"]')).toContainText("Belum dipilih")
+  await expect(page.locator('[aria-labelledby="pilih-ekspedisi"]')).not.toContainText("Tujuan:")
   // TASK-729: the panel names what keeps the quote from running and offers no manual button meanwhile.
   await expect(page.locator("[data-quote-missing]")).toHaveText("Perlu dilengkapi: tujuan.")
   await expect(page.getByRole("main").getByRole("button", { name: /^(Cek Ongkir|Hitung Ulang)$/ })).toHaveCount(0)
-  await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
+  await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "true")

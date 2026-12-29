@@ -15,6 +15,7 @@ import { courierLabel } from "../../../lib/status"
 import { rawParam } from "../../../lib/utils"
 import { FORMAT_LABEL, fetchPrint, printPdf, PrintError, savedPdfFormat, type Format } from "../../../print/print"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
+import { SkippedLabels } from "../massal/batch-actions"
 import { QuickPeek } from "../quick-peek"
 import { CheckboxField, SectionCard, StickyActionBar, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
@@ -122,6 +123,7 @@ export function CetakMassalPage() {
     try {
       const { blob, refused, reasons } = await fetchPrint({ slugs: [...sel], format, reason: anyReprint ? reason : undefined })
       printPdf(blob)
+      setReason("")
       setSkipped(reasons)
       setMsg({ tone: "safe", text: `${sel.size - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.` })
       load()
@@ -133,7 +135,7 @@ export function CetakMassalPage() {
   }
   return (
     <div className="pb-24 md:pb-0">
-      <PageTitle title="Cetak Resi Massal" description="Pilih sampai 50 kiriman, cetak sekaligus dalam satu PDF." />
+      <PageTitle title="Cetak Resi Massal" description="Maksimal 50 kiriman dalam satu PDF." />
       <div className="mb-4 flex flex-col gap-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <TabStrip
@@ -162,8 +164,7 @@ export function CetakMassalPage() {
       <SectionCard
         id="cetak-massal-daftar"
         icon={PrinterIcon}
-        title="Resi siap cetak"
-        description="Centang kiriman yang ingin digabung ke satu PDF."
+        title="Daftar resi"
         inlineAction
         action={
           rows && rows.length > 0 ? (
@@ -241,11 +242,7 @@ export function CetakMassalPage() {
         </Field>
       ) : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`mt-4 border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : "border-danger text-danger"}`}>{msg.text}</p> : null}
-      {skipped.length ? (
-        <ul aria-label="Kiriman yang dilewati" className="mt-2 flex flex-col gap-1 text-base md:text-sm">
-          {skipped.map((x) => <li key={x.message}><span className="font-medium tabular-nums">{x.slugs.map((s) => `INV ${s.toUpperCase()}`).join(", ")}</span>: {x.message}</li>)}
-        </ul>
-      ) : null}
+      <SkippedLabels items={skipped} />
       <StickyActionBar mode="responsive" className="justify-between gap-3 px-4 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <span className="text-base md:text-sm tabular-nums">{sel.size} / {MAX} dipilih</span>
         <Button size="lg" onClick={go} disabled={pending || (picked ?? saved) === null || sel.size === 0 || (anyReprint && reason.trim().length < 3)}>{pending ? "Menyiapkan…" : `Cetak (${sel.size})`}</Button>

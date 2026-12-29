@@ -1,7 +1,8 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
-import { CourierResults, pickupNote, type QuoteCard, type QuoteForm, type QuoteRequest } from "./quote-panel"
+import { describe, expect, it, vi } from "vitest"
+import { loadPosConfig } from "../../lib/pos-config"
+import { CourierResults, pickupNote, priceOf, type QuoteCard, type QuoteForm, type QuoteRequest } from "./quote-panel"
 
 const DEST = "5fc64714f8f44b34aa4cdd60"
 
@@ -58,7 +59,6 @@ function renderResults(cards: QuoteCard[], opts: { owner?: boolean; showMargin?:
       f,
       n: 4,
       select: { selected: null, onSelect: () => {} },
-      empty: "Kosong",
     }),
   )
 }
@@ -115,6 +115,30 @@ describe("CourierResults weight advisory (FACTS-11)", () => {
   })
 })
 
+describe("counter settings that fail to load", () => {
+  it("the read rejects: an unknown fee is never an empty configuration", async () => {
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }))
+    await expect(loadPosConfig()).rejects.toThrow()
+    vi.unstubAllGlobals()
+  })
+  it("says so with a retry instead of prices", () => {
+    const f = { area: null, tab: "regular", data: null, req: null, stale: false, ready: false, missing: [], errors: {}, error: null, loading: false, cards: [], counts: { regular: 0, cargo: 0 }, posFailed: true, retryPos: () => {} } as unknown as QuoteForm
+    const html = renderToStaticMarkup(createElement(CourierResults, { f, n: 4 }))
+    expect(html).toContain("Biaya loket gagal dimuat.")
+    expect(html).toContain("Coba lagi")
+  })
+})
+
+describe("cheapest first", () => {
+  it("compares the total the row shows, not the shipping fee alone", () => {
+    const jt = card({ publishShippingIdr: 11_000, codFeeIdr: 6_000, counterDueIdr: 0, codCollectionTotalIdr: 167_000 })
+    const jne = card({ publishShippingIdr: 12_000, codFeeIdr: 3_000, counterDueIdr: 0, codCollectionTotalIdr: 165_000 })
+    expect(priceOf("buyer_bears_fee", jne)).toBeLessThan(priceOf("buyer_bears_fee", jt))
+    expect(priceOf("cod_all_in", jne)).toBeLessThan(priceOf("cod_all_in", jt))
+    expect(priceOf("none", card({ counterDueIdr: 14_500 }))).toBe(14_500)
+  })
+})
+
 describe("billed weight (PRICE-03)", () => {
   it("`tagih` shows the weight of the price, not the raw one", () => {
     const html = renderResults([card({ billableWeightGram: 1500, billedWeightGram: 2000 })])
@@ -126,11 +150,18 @@ describe("billed weight (PRICE-03)", () => {
 describe("next pickup on the info line", () => {
   const wib = (day: number, hour: number) => Date.UTC(2026, 11, day, hour - 7)
   it("names the day and hour only when it is not today in WIB", () => {
-    expect(pickupNote(wib(7, 10), wib(5, 17))).toBe("jemput Sen 10.00")
+    expect(pickupNote(wib(7, 10), "JT", wib(5, 17))).toBe("jemput Sen, 7 Des 10.00 WIB")
     // 23:30 WIB on Saturday and 10:00 WIB on Sunday are the same UTC day.
-    expect(pickupNote(wib(6, 10), wib(5, 23) + 30 * 60_000)).toBe("jemput Min 10.00")
-    expect(pickupNote(wib(5, 18), wib(5, 0))).toBeNull()
-    expect(pickupNote(null)).toBeNull()
+    expect(pickupNote(wib(6, 10), "JT", wib(5, 23) + 30 * 60_000)).toBe("jemput Min, 6 Des 10.00 WIB")
+    expect(pickupNote(wib(5, 18), "JT", wib(5, 0))).toBeNull()
+    expect(pickupNote(null, "JT")).toBeNull()
+  })
+
+  it("today, past the courier's same-day cut-off: the pickup may not come today", () => {
+    expect(pickupNote(wib(5, 15), "JT", wib(5, 13))).toBe("lewat batas 12.00, mungkin tidak dijemput hari ini")
+    expect(pickupNote(wib(5, 14), "JT", wib(5, 12))).toBeNull()
+    expect(pickupNote(wib(5, 15), "JNE", wib(5, 13))).toBeNull()
+    expect(pickupNote(wib(5, 15), "tanpa-data", wib(5, 13))).toBeNull()
   })
 
   it("a drop-off row shows no pickup", () => {

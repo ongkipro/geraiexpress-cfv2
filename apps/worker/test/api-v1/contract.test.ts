@@ -319,7 +319,7 @@ describe("errors", () => {
     const t = await checkoutGerai("kontraklayanan")
     const k = await key(t)
     const ask = (service_code: string, more = {}) => call(k, "POST", "/shipments", { destination_area_id: DEST, service_code, ...more })
-    expect(await ask("anteraja")).toMatchObject({ status: 409, code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." })
+    expect(await ask("anteraja")).toMatchObject({ status: 409, code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp 1.000 untuk kurir ini." })
     expect((await ask("anteraja", { declared_value_idr: 150_000 })).status).toBe(201)
     const gone = { status: 409, code: "SERVICE_UNAVAILABLE", message: "Layanan ini tidak tersedia di gerai ini." }
     expect(await ask("TIDAKADA")).toMatchObject(gone)

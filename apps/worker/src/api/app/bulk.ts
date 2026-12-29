@@ -1,7 +1,7 @@
 // Import, check, issue and pay a batch of parcels; look up an INV, resi or phone.
 import { AppError, ok } from "../../http/envelope"
 import { projectFor } from "../../dto/projection"
-import { enqueue, parseRow, parseRows } from "../../bulk/service"
+import { enqueue, parseRow, parseRows, pickedArea } from "../../bulk/service"
 import { templateCsv } from "@gx/domain/bulk"
 import { MASK_PRESETS } from "@gx/domain/masking"
 import { vaultFor } from "../../do/gerai-vault/stub"
@@ -19,23 +19,24 @@ export function mountBulk(r: Route): void {
     if (v.nudge) c.executionCtx.waitUntil(enqueue(c.env, { kind: v.nudge, tenant_id: m.tenantId, batch_id: id }))
     // Kasir: customer prices only (no margin) — the projection strips `estimated_margin_idr`.
     const rows = v.rows.map((x) => ({ ...x, raw_json: undefined, quote_json: undefined, errors: x.errors_json ? (JSON.parse(x.errors_json) as string[]) : [], candidates: x.candidates_json ? (JSON.parse(x.candidates_json) as unknown[]) : [], errors_json: undefined, candidates_json: undefined, raw: JSON.parse(x.raw_json) as Record<string, string> }))
-    return ok(projectFor(m.role, { batch: v.batch, sender: v.sender, rows, totals: v.totals, summary: v.summary, balance: v.balance }))
+    const svc = v.batch.service_code ? await c.env.DB.prepare("SELECT display_name FROM courier_service_catalog WHERE service_code = ?").bind(v.batch.service_code).first<{ display_name: string }>() : null
+    return ok(projectFor(m.role, { batch: v.batch, service_name: svc?.display_name ?? null, sender: v.sender, rows, totals: v.totals, summary: v.summary, balance: v.balance }))
   }
   r("GET", "/bulk/template.csv", "app_member", "none", async () => new Response(templateCsv(), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="template-paket-massal.csv"', "cache-control": "no-store" } }))
   r("GET", "/bulk/services", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const [cat, prefs] = await Promise.all([
-      c.env.DB.prepare("SELECT service_code, courier_code, display_name, service_class, cod_supported FROM courier_service_catalog WHERE is_active = 1 ORDER BY sort_order").all<{ service_code: string; courier_code: string; display_name: string; service_class: string; cod_supported: number }>(),
+      c.env.DB.prepare("SELECT service_code, courier_code, display_name, service_class, cod_supported, min_goods_value_idr, max_goods_value_idr FROM courier_service_catalog WHERE is_active = 1 ORDER BY sort_order").all<{ service_code: string; courier_code: string; display_name: string; service_class: string; cod_supported: number; min_goods_value_idr: number | null; max_goods_value_idr: number | null }>(),
       vaultFor(c.env, m.tenantId).courierPrefs(m.tenantId),
     ])
     const off = new Set(prefs.ok ? prefs.value.filter((p) => p.enabled === 0).map((p) => p.courier_code) : [])
-    return ok({ items: cat.results.filter((x) => !off.has(x.courier_code)).map((x) => ({ code: x.service_code, name: x.display_name, cargo: x.service_class === "cargo", cod: x.cod_supported === 1 })) })
+    return ok({ items: cat.results.filter((x) => !off.has(x.courier_code)).map((x) => ({ code: x.service_code, name: x.display_name, cargo: x.service_class === "cargo", cod: x.cod_supported === 1, minGoodsIdr: x.min_goods_value_idr, maxGoodsIdr: x.max_goods_value_idr })) })
   })
   r("GET", "/bulk", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).bulkList(m.tenantId)
     if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, { items: r.value }))
+    return ok(projectFor(m.role, r.value))
   })
   r("POST", "/bulk", "app_member", "role", async (c) => {
     const m = c.get("membership")!
@@ -67,8 +68,7 @@ export function mountBulk(r: Route): void {
       if (!x.ok) return vaultErr(x)
     } else {
       const parsed = parseRow((b.cells && typeof b.cells === "object" ? b.cells : {}) as Record<string, unknown>, rowNo)
-      const area = typeof b.areaId === "string" && /^[0-9a-f]{24}$/.test(b.areaId) ? { id: b.areaId, label: typeof b.areaLabel === "string" ? b.areaLabel.slice(0, 160) : "" } : null
-      const x = await vault.bulkEditRow(m.tenantId, id, rowNo, parsed, area)
+      const x = await vault.bulkEditRow(m.tenantId, id, rowNo, parsed, pickedArea(b))
       if (!x.ok) return vaultErr(x)
       c.executionCtx.waitUntil(enqueue(c.env, { kind: "check", tenant_id: m.tenantId, batch_id: id }))
     }

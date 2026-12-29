@@ -335,7 +335,7 @@ export async function seedDemoVault(
 
   sql.exec(
     `INSERT INTO tenant_outlets (id, tenant_id, name, pic_name, pic_phone, mengantar_address_id, mengantar_area_id, province_name, city_name, district_name, subdistrict_name, postal_code, street_address, latitude, longitude, whatsapp, opening_hours, logo_media_id, qris_media_id, is_default, created_at, updated_at)
-     VALUES (?1, ?2, ?3, 'Rama Pratama', '08xx-xxxx-9900', 'demo-addr-01', '5fc62f5df8f44b34aa4c0d8c', 'Jawa Barat', 'Kota Bandung', 'Coblong', 'Dago', '40135', 'Jl. Dago Contoh No. 88', -6.8892, 107.6131, '08xx-xxxx-9900', 'Senin–Sabtu 08.00–20.00 WIB', NULL, NULL, 1, ?4, ?4)`,
+     VALUES (?1, ?2, ?3, 'Rama Pratama', '08xx-xxxx-9900', 'demo-addr-01', '5fc62f5df8f44b34aa4c0d8c', 'Jawa Barat', 'Kota Bandung', 'Coblong', 'Dago, Coblong, Kota Bandung, Jawa Barat', '40135', 'Jl. Dago Contoh No. 88', -6.8892, 107.6131, '08xx-xxxx-9900', 'Senin–Sabtu 08.00–20.00 WIB', NULL, NULL, 1, ?4, ?4)`,
     outletId,
     tenantId,
     DEMO_TENANT_NAME,

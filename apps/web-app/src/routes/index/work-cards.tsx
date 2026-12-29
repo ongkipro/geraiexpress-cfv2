@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react"
 import { LinkButton } from "../../components/admin/link-button"
 import { SectionCard, StatusBadge, TrendBadge, type Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
+import { readTime } from "../../components/balance-advice"
+import { Button } from "../../components/ui/button"
 import { KYC_LABEL } from "../../lib/status"
 import { type FirstShipment, GROUP_DOT, GROUP_TEXT, GROUP_TILE, METHOD, nf, type WorkGroup, figureLink, type Shortcut, type RailItem, type MobilePrimaryItem } from "./types"
 
@@ -16,6 +18,16 @@ export function PaymentBadge({ payment, method }: { payment: string; method: str
   return <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
 }
 
+/** The last answer stays on screen when a refresh fails; this line says how old it is. */
+export function RefreshFailed({ at, retrying, onRetry }: { at: number | null; retrying: boolean; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn-bg/60 px-3.5 py-2.5 text-sm text-slate-800">
+      <span>Gagal memperbarui.{at ? ` Data terakhir ${readTime(at)}.` : ""}</span>
+      <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying} className="bg-white">{retrying ? "Memuat…" : "Coba lagi"}</Button>
+    </div>
+  )
+}
+
 /** `Perlu dikerjakan` (action queue): urgent first, priority counts, bordered one-tap cards, clear all-clear banner. */
 export function WorkCard({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
@@ -23,19 +35,21 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
   return (
     <SectionCard
       id="kerja"
+      className="@container"
       icon={ListChecksIcon}
       title="Perlu dikerjakan"
-      description={total ? `${nf.format(total)} antrean terbuka · urut dari yang mendesak` : undefined}
+      description={total ? `${nf.format(total)} antrean` : undefined}
     >
       {total === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-safe/20 bg-safe-bg/60 px-4 py-3.5">
           <p className="flex items-center gap-2 text-sm font-medium text-safe">
-            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres. Mulai kiriman baru dari + Buat.
+            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres.
           </p>
           <LinkButton variant="outline" size="sm" to="/kasir" className="bg-white">Buat Kiriman</LinkButton>
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
+        // Columns by the card's own width in rem: a narrow window or enlarged text stacks them before a label meets its count.
+        <div className={`grid gap-3 @[53rem]:gap-4 ${open.length === 2 ? "@[53rem]:grid-cols-2" : "@[53rem]:grid-cols-3"}`}>
           {open.map((g, i) => {
             // No sum per column: one INV can stand in two queues (unpaid and ready for pickup).
             const urgentActive = g.tone === "danger" && g.items.length > 0
@@ -102,7 +116,7 @@ export function FirstShipmentCard({ data }: { data: FirstShipment }) {
               {x.done ? <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-safe" /> : <CircleDashedIcon aria-hidden className={`size-5 shrink-0 ${x.done === null ? "text-slate-400" : "text-warn"}`} />}
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-900">{x.label}</span>
-                <span className="block text-xs text-muted-foreground">{x.detail}</span>
+                {x.detail ? <span className="block text-xs text-muted-foreground">{x.detail}</span> : null}
                 <span className="sr-only">{x.done ? "Selesai" : x.done === null ? "Tidak ditandai otomatis" : "Belum selesai"}</span>
               </span>
             </>
@@ -261,7 +275,7 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
   )
 }
 
-/** The three queues as chips inside a framed card (one list below, switched in place — no overlay, DEC-260). */
+/** The queues as chips inside a framed card (one list below, switched in place — no overlay, DEC-260). */
 export function MobileWork({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
   const firstOpen = Math.max(0, open.findIndex((g) => g.items.length > 0))
@@ -289,7 +303,7 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
       {total === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-safe/20 bg-safe-bg/60 px-3 py-2.5">
           <p className="flex items-center gap-2 text-sm font-medium text-safe">
-            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres. Mulai kiriman baru dari + Buat.
+            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres.
           </p>
           <LinkButton variant="outline" size="sm" to="/kasir" className="h-11 bg-white">Buat Kiriman</LinkButton>
         </div>
@@ -297,7 +311,8 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
         <>
           <div role="group" aria-label="Jenis antrean" className="flex flex-wrap gap-1">
             {open.map((x, i) => {
-              const n = x.items.reduce((a, it) => a + it.n, 0)
+              // Queues, not rows: one INV can stand in two of them, and the chips add up to the `antrean` badge.
+              const n = x.items.length
               const on = i === sel
               return (
                 <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap max-[374px]:px-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
@@ -343,12 +358,9 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
 export function FigureRail({ label, primary, items }: { label: string; primary?: MobilePrimaryItem[]; items: RailItem[] }) {
   return (
     <section aria-label={label} className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-950">{label}</h2>
-        <span aria-hidden className="text-xs text-muted-foreground">Ketuk untuk rincian</span>
-      </div>
+      <h2 className="text-sm font-semibold text-slate-950">{label}</h2>
       {primary?.length ? (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
           {primary.map((x) => {
             const inner = (
               <>
@@ -388,6 +400,7 @@ export function FigureRail({ label, primary, items }: { label: string; primary?:
                 {x.unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
                 {x.value}
               </span>
+              {x.footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
             </>
           )
           const cls = `block h-full min-h-[88px] w-40 rounded-xl border p-3 ${x.primary ? "border-primary/30 bg-white" : x.unavailable ? "border-slate-200 bg-slate-50/80" : "border-slate-200 bg-slate-50/60"}`

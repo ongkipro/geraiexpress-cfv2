@@ -72,7 +72,7 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await page.goto(`${APP}/keuangan`)
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
-  await expect(main.getByText("Angka di atas adalah posisi saat ini dan tidak mengikuti periode yang dipilih.")).toBeVisible()
+  await expect(main.getByText(/^Sinkron terakhir \d{2}\.\d{2} WIB$/)).toBeVisible()
   await shot("ringkasan")
 
   // Mutasi: 20 per page from the server, no row on both pages; the CSV holds the whole period.
@@ -99,6 +99,21 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await expect(main.getByText("menunggu").filter({ visible: true }).first()).toBeVisible()
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await shot("laba")
+
+  // Left open past midnight WIB: the dates move with the next reading.
+  const label = await main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ }).getAttribute("aria-label")
+  await page.clock.setFixedTime(Date.now() + 86_400_000)
+  // Answered here: the server allows one sync per 30 seconds, and the first one of this test can be younger than that.
+  await page.route("**/api/app/finance/sync", (r) => r.fulfill({ json: { ok: true, data: { rows: 0, newRows: 0, error: null } } }), { times: 1 })
+  await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
+  await expect(main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ })).not.toHaveAttribute("aria-label", label!)
+  // The figures belong to the new day too, and do not stay on "…".
+  await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
+  await main.getByRole("link", { name: "Ringkasan & Saldo" }).click()
+  const profit = main.getByRole("region", { name: "Ringkasan laba" })
+  await expect(profit).toBeVisible()
+  await expect(profit).not.toContainText("…")
+  await page.clock.setFixedTime(Date.now())
 
   await main.getByRole("link", { name: "Aktivitas Anggota" }).click()
   await expect(main.getByText("Bu Periode").filter({ visible: true }).first()).toBeVisible()
@@ -196,7 +211,7 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
   await shot("cadangan")
 
   await page.goto(`${APP}/`)
-  if (!isPhone(info)) await expect(page.getByRole("region", { name: "Ringkasan periode" }).getByRole("link", { name: /^Laba Kas/ })).toContainText("1 COD retur atau hilang")
+  if (!isPhone(info)) await expect(page.getByRole("region", { name: "Ringkasan periode" }).getByRole("link", { name: /^Laba Kas/ })).toContainText("1 COD retur, hilang, atau batal")
   await shot("beranda")
 })
 
@@ -213,7 +228,7 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
   ]
   const profit = (slug: string, cash: number | null, deductions: string[]) => ({ slug, issued_at: at, estimated_margin_idr: 5_500, cash_profit_idr: cash, cod_lost_label: null, deductions, quote_drift: 0 })
   const items = [profit("aaaaaa2", -23_500, ["Dikurangi ongkir retur Rp 9.000", "Dikurangi penyesuaian berat Rp 20.000"]), profit("aaaaaa4", null, ["Rincian potongan Mengantar belum diketahui"])]
-  await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], reserve, codPaidOutToday: null } } }))
+  await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], cashProfitPending: 1, reserve, codPaidOutToday: null } } }))
   await page.route("**/api/app/finance/rows?*", (r) => r.fulfill({ json: { ok: true, data: { items, total: 2, page: 1, pageSize: 20, totalPages: 1 } } }))
   const main = page.getByRole("main")
   const row = (slug: string) => main.locator(isPhone(info) ? "li" : "tbody tr").filter({ hasText: `INV ${slug.toUpperCase()}` })
@@ -222,7 +237,7 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
   await page.goto(`${APP}/keuangan`)
-  await expect(main.getByText("Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian")).toBeVisible()
+  await expect(main.getByText("Hanya yang lunas dan cocok. 1 INV belum direkonsiliasi")).toBeVisible()
   await done("ringkasan-laba")
   await main.getByRole("link", { name: "Laba per Kiriman" }).click()
   await expect(row("aaaaaa2")).toContainText("-Rp 23.500")

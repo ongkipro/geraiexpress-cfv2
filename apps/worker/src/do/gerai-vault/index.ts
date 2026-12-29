@@ -25,7 +25,7 @@ import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, 
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { openShiftOf, type ShiftError } from "./shift"
 import { displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, shownSender, totalsOf, type BatchList, type BulkError, type BulkRow, type RowCheck, type ShownBatch, type ShownSender } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
@@ -34,15 +34,15 @@ import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "..
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
+import { applyInvoice, FINAL_STATUSES, rematchStored, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import type { BatchView, PickupError } from "./pickup"
+import { bookedPickup, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { returnRecord, type ReturnError } from "./returns"
-import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
+import { courierCancel, expireClaims, isReportedLost, needsActionCount, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -53,7 +53,7 @@ import { newPathToken } from "../../webhooks/verify"
 import { sandboxEnv } from "../../lib/sandbox"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
@@ -78,6 +78,8 @@ export { isKeyRejected } from "./core/refusals"
 
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
+/** Paket Massal stops earlier in the same minute, so a sender at the counter is never refused because of it (spec 03 §1.3). */
+const BULK_ISSUES_PER_MINUTE = 15
 /** Mengantar numbers these resi itself and takes one create at a time per account (create-order "Batch Concurrency"). J&T ECO books `JT`. */
 const ONE_CREATE_AT_A_TIME = ["JT", "SiCepat"]
 /** Busy answers one Paket Massal row takes before it counts as failed (30 s apart), so a stuck account ends the batch. */
@@ -826,7 +828,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         ...causeFields(sql, slug),
         ...courierCancel(sql, slug),
         return_elsewhere: returnElsewhere(s0),
-        events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
+        pickup: bookedPickup(sql, slug),
+        events: shownEvents(sql, slug, 50),
       },
     }
   }
@@ -867,8 +870,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * the outcome; ambiguous → `reconciliation_needed` (read back, never re-send blindly). A second call while one is in
    * flight returns `DISPATCH_IN_PROGRESS`; a call after issue returns the issued shipment (double submit → one order).
    */
-  async dispatchShipment(tenantId: string, slug: string, actorId: string, now: number = Date.now(), platform: Platform = { maskingEnabled: false, dailyQuota: null }, apiSpend: ApiSpend | null = null): Promise<IssueResult> {
-    return this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend))
+  async dispatchShipment(tenantId: string, slug: string, actorId: string, now: number = Date.now(), platform: Platform = { maskingEnabled: false, dailyQuota: null }, apiSpend: ApiSpend | null = null, perMinute = ISSUES_PER_MINUTE): Promise<IssueResult> {
+    const r = this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend, perMinute))
+    return r.ok && r.value.state === "issued" ? { ok: true, value: { ...r.value, pickup: bookedPickup(this.ctx.storage.sql, slug) } } : r
   }
 
   /** An answer without a resi says why (spec 09 §3.2), from the state it left behind. */
@@ -876,7 +880,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return r.ok ? { ok: true, value: { ...r.value, ...causeFields(this.ctx.storage.sql, slug) } } : r
   }
 
-  private async dispatchGuarded(tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null): Promise<IssueResult> {
+  private async dispatchGuarded(tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null, perMinute: number): Promise<IssueResult> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -889,7 +893,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const ready = readyToDispatch(sql, slug, now)
     if (!ready.ok) return { ok: false, error: ready.error }
     // Per-tenant issue rate limit (spec 10 §4.4).
-    if (!this.allowRate("issue", ISSUES_PER_MINUTE, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
+    if (!this.allowRate("issue", perMinute, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
     // Own the INV before the first await: a concurrent re-quote is refused (SHIPMENT_LOCKED) and a second dispatch
     // answers DISPATCH_IN_PROGRESS, so the quote read above is the one that gets journaled and sent.
     this.dispatching.add(slug)
@@ -980,10 +984,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         setDispatchStatus(sql, slug, "issuing_in_flight", claimedAt, {
           dispatch_state: "issuing_in_flight",
           true_sender_json: JSON.stringify({ id: ready.sender.id, name: ready.sender.true_name, phone: ready.sender.true_phone, brand: ready.sender.display_brand_name }),
-          true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, area: ready.recipient.subdistrict_name }),
+          true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, note: ready.recipient.address_note, area: ready.recipient.subdistrict_name, postal: ready.recipient.postal_code }),
           outlet_id: pickup.value.outletId,
           mask_snapshot_json: JSON.stringify({ preset, ...printed }),
-          pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId }),
+          pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId, slotAt: pickup.value.type === "scheduledPickup" ? pickup.value.slotAt : null }),
         })
         return c
       })
@@ -1597,7 +1601,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       op,
       w,
     ).one()
-    return r.count <= perMinute
+    if (r.count <= perMinute) return true
+    // A refused try takes no slot: Paket Massal at its lower limit leaves the rest to the counter.
+    sql.exec("UPDATE vault_rate SET count = count - 1 WHERE op = ?", op)
+    return false
   }
 
   /** Mengantar calls of `pickupFor` that run now, by what they create. */
@@ -1693,7 +1700,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
       const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
       if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: SPX_NO_SLOT_AT_ISSUE_MESSAGE } }
-      if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
+      if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, slotAt: slot.startsAtMs, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
       try {
         await this.shared(`${addressId} ${slot.date} ${slot.time}`, async () => {
           const timeId = await client.reserveTime(addressId, slot.date, slot.time)
@@ -1990,6 +1997,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
       }
       const settled = this.ctx.storage.transactionSync(() => {
+        rematchStored(sql, now)
         const b = settleBalance(sql, now)
         // Mengantar's own current balance first; a row's `balanceAmount` is the balance after that row and may be missing.
         // A balance read on demand while this run was paging is newer than the one this run started with.
@@ -2419,6 +2427,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: ticketBadge(this.ctx.storage.sql) }
   }
 
+  async needsActionBadge(tenantId: string): Promise<VaultResult<number>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: needsActionCount(this.ctx.storage.sql) }
+  }
+
   async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number } & ReturnType<typeof ticketHealth>>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -2563,7 +2577,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { id: b.id } }
   }
 
-  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null } | null>> {
+  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: ShownBatch; sender: ShownSender | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -2598,7 +2612,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       return { ...r, ...why, recent_slug: recent.get(r.row_no) ?? null, same_as_row: repeated.get(r.row_no) ?? null }
     })
-    return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
+    return { ok: true, value: { ...shownSender(sql, batch, sender), rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
   }
 
   /** What the Non-COD rows about to be created will debit, against the balance (spec 09 §3.1). An unknown cost is not 0. */
@@ -2626,7 +2640,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: claimLostSteps(this.ctx.storage.sql, Date.now()) }
   }
 
-  async bulkList(tenantId: string): Promise<VaultResult<BatchListRow[]>> {
+  async bulkList(tenantId: string): Promise<VaultResult<BatchList>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: listBatches(this.ctx.storage.sql) }
@@ -2691,9 +2705,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     return this.ctx.storage.transactionSync((): { ok: true; value: { created: number } } | { ok: false; error: BulkError } => {
       const rows = sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND state = 'ready' ORDER BY row_no", batchId).toArray()
-      // Issuing is limited to ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
+      // Issuing is limited to BULK_ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
       // otherwise the last rows of a large batch become INVs that can no longer be issued.
-      const issueMs = (Math.ceil(rows.length / ISSUES_PER_MINUTE) + 2) * 60_000
+      const issueMs = (Math.ceil(rows.length / BULK_ISSUES_PER_MINUTE) + 2) * 60_000
       const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now + issueMs || movedOrigin(sql, (JSON.parse(r.quote_json) as FrozenQuote).origin_area_id))
       if (expired.length) {
         for (const r of expired) sql.exec("UPDATE bulk_import_rows SET state = 'pending' WHERE batch_id = ? AND row_no = ?", batchId, r.row_no)
@@ -2779,7 +2793,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!row) break
       // Suspended: stop before this row and leave the batch `dispatching`, so `bulkView` nudges it on once active.
       if (await this.suspended(tenantId)) return { issued, held, failed, more: false }
-      const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
+      const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform, null, BULK_ISSUES_PER_MINUTE)
       if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS", "PICKUP_CHANGED"].includes(r.error.code)) return { issued, held, failed, more: true }
       // Each busy answer is journaled, so the count survives the pause; past the limit the row fails like any other.
       if (!r.ok && r.error?.code === "PROVIDER_BUSY") {
@@ -2838,7 +2852,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** `Batalkan yang Belum Terbit`: cancels batch INVs without an AWB (issued ones follow the normal cancel rules). */
-  async bulkCancelUnissued(tenantId: string, batchId: string, actorId: string): Promise<{ ok: true; value: { cancelled: number; skipped: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+  async bulkCancelUnissued(tenantId: string, batchId: string, actorId: string): Promise<{ ok: true; value: { cancelled: number; skipped: number; paid: number; failed: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -2850,7 +2864,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec("UPDATE bulk_import_batches SET state = 'cancelled', updated_at = ? WHERE id = ?", now, batchId)
         this.audit(tenantId, now, "user", actorId, "bulk.cancel", { batchId, cancelled: 0 })
       })
-      return { ok: true, value: { cancelled: 0, skipped: 0 } }
+      return { ok: true, value: { cancelled: 0, skipped: 0, paid: 0, failed: 0 } }
     }
     const rows = sql
       .exec<{ slug: string; dispatch_state: string; awb_number: string | null; counter_payment_status: string }>(
@@ -2859,23 +2873,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
       )
       .toArray()
     let cancelled = 0
-    let skipped = 0
+    let paid = 0
+    let failed = 0
     for (const r of rows) {
       if (r.awb_number || !["draft", "failed"].includes(r.dispatch_state)) continue
       if (r.counter_payment_status === "paid") {
-        skipped++
+        paid++
         continue
       }
       const c = await this.cancelShipment(tenantId, r.slug, actorId, "Batalkan yang belum terbit (Paket Massal)")
       if (c.ok) cancelled++
-      else skipped++
+      else failed++
     }
+    const skipped = paid + failed
     const open = sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ? AND r.state = 'created' AND s.dispatch_state != 'cancelled'", batchId)
       .one().n
     // What could not be cancelled (already paid) is left to its own INV page: no later step may issue it after this.
     sql.exec("UPDATE bulk_import_batches SET state = CASE WHEN ?1 = 0 THEN 'cancelled' WHEN ?2 > 0 AND state = 'dispatching' THEN 'partially_failed' ELSE state END, updated_at = ?3 WHERE id = ?4", open, skipped, now, batchId)
-    return { ok: true, value: { cancelled, skipped } }
+    return { ok: true, value: { cancelled, skipped, paid, failed } }
   }
 
   private trackCache = new Map<string, { at: number; history: Array<{ date: string; status: string | null; category: string | null }> }>()
@@ -2922,7 +2938,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           // Provider down: show local events only.
         }
       }
-      const local = sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 30", r.slug).toArray()
+      const local = shownEvents(sql, r.slug, 30)
       const rec = r.true_recipient_json ? (JSON.parse(r.true_recipient_json) as { name?: string; area?: string }) : null
       items.push({ slug: r.slug, awb: r.awb_number, courier: r.courier_code, service: r.service_code, status: curStatus, dispatchState: r.dispatch_state, recipient: rec?.name ?? null, area: rec?.area ?? null, createdAt: r.created_at, history: history?.history ?? null, events: local })
     }
@@ -2960,12 +2976,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return {
         ok: true,
         value: {
-          synced: true,
+          synced: order !== null,
           changed: persisted.changed,
           status: persisted.status ?? s.status,
           eventsAdded: persisted.recorded,
           syncedAt: now,
-          note: polled.entries.length === 0 && !persisted.changed ? "Belum ada kabar baru dari ekspedisi di Mengantar." : undefined,
+          // Not listed is no proof that it was deleted, so nothing changes here; the cancel reads it back and finishes it.
+          note: !order
+            ? `Kiriman ini tidak ditemukan di Mengantar. ${s.status === "ready_for_pickup" ? "Jangan serahkan paketnya dulu; periksa di Mengantar. Jika sudah dihapus, tekan Batalkan." : "Periksa di Mengantar."}`
+            : polled.entries.length === 0 && !persisted.changed ? "Belum ada kabar baru dari ekspedisi di Mengantar." : undefined,
         },
       }
     } catch {

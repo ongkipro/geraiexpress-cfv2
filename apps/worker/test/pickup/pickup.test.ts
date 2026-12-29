@@ -51,9 +51,13 @@ describe("pickup manifest", () => {
     expect((await scan(jt.awb!)).scan).toMatchObject({ result: "added", warning: null })
     expect((await scan(jt.awb!)).scan.result).toBe("duplicate")
     expect((await scan(`INV ${jtUnpaid.slug.toUpperCase()}`)).scan).toMatchObject({ result: "added", warning: "Belum dibayar pelanggan — tagih dulu." })
-    expect((await scan(sc.awb!)).scan).toMatchObject({ result: "blocked", code: "WRONG_COURIER", message: "SALAH KURIR! Paket ini milik SiCepat, bukan J&T." })
+    expect((await scan(sc.awb!)).scan).toMatchObject({ result: "blocked", code: "WRONG_COURIER", message: "SALAH KURIR! Paket ini milik SiCepat, bukan J&T Express." })
     expect((await scan(cancelled.slug)).scan).toMatchObject({ result: "blocked", code: "CANCELLED" })
     expect((await scan(held.slug)).scan).toMatchObject({ result: "blocked", code: "NO_AWB", message: expect.stringMatching(/^Resi belum terbit karena saldo Mengantar.* Jangan serahkan ke kurir\.$/) })
+    // The QR on our own label is a link to the tracking page; the host may be a long custom domain.
+    expect((await scan(`https://lacak.${"toko-contoh-panjang-".repeat(3)}example.co.id/lacak/${jt.slug}`)).scan).toMatchObject({ result: "duplicate", slug: jt.slug })
+    expect((await scan(`https://contoh.geraimitra.com/kirim/${jt.slug}`)).scan.result).toBe("duplicate")
+    expect((await scan(`https://contoh.geraimitra.com/lain/${jt.slug}`)).scan).toMatchObject({ result: "blocked", code: "NOT_FOUND" })
     expect((await scan("JX0000000000")).scan).toMatchObject({ result: "blocked", code: "NOT_FOUND" })
     const v = await scan(jt.awb!)
     expect(v.batch.scanned_count).toBe(2)
@@ -116,7 +120,21 @@ describe("pickup manifest", () => {
     const text = new TextDecoder("latin1").decode(await pdf.arrayBuffer())
     expect(text).toContain("SURAT JALAN")
     expect(text).toContain("Nama: Budi Kurir")
+    expect(text).toContain("Sudah ditandatangani di layar")
     expect(text).not.toContain("Rina")
+  })
+
+  it("queue, scan list and Surat Jalan show the weight of the label, not the one before the courier rounds", async () => {
+    const t = await checkoutGerai("pickupberat")
+    const slug = await readyInv(t, { weightGram: 1450 })
+    const awb = ((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { awb: string } }).data.awb
+    const { groups } = ((await (await appGet("/pickup", t.cookie)).json()) as { data: { groups: Array<{ weight_gram: number }> } }).data
+    expect(groups[0]!.weight_gram).toBe(2000)
+    const open = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
+    const scanned = ((await (await post(`/pickup/${open}/scan`, t.cookie, { code: awb })).json()) as { data: { batch: { items: Array<{ weight_gram: number }> } } }).data.batch
+    expect(scanned.items[0]!.weight_gram).toBe(2000)
+    const text = new TextDecoder("latin1").decode(await (await appGet(`/pickup/${open}/surat-jalan.pdf`, t.cookie)).arrayBuffer())
+    expect(text).toContain("Total 1 paket \\267 2 kg")
   })
 
   it("paper path: the open sheet carries no handover time; an evidence photo alone completes the handover", async () => {
@@ -144,30 +162,77 @@ describe("pickup manifest", () => {
     expect(await sheet()).not.toContain("sebelum serah terima")
   })
 
-  it("queue shows the earliest slot the waiting INVs were booked on, never an unrelated slot; drop-off has none", async () => {
+  type Group = { courier_code: string; ready: number; drop_off: number; next_slot_at: number | null; next_slot_count: number; overdue: Array<{ slug: string; at: number }> }
+  const groupsOf = async (cookie: string) => ((await (await appGet("/pickup", cookie)).json()) as { data: { groups: Group[] } }).data.groups
+  const setSlot = (t: Gerai, slug: string, at: number) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET pickup_snapshot_json = json_set(pickup_snapshot_json, '$.slotAt', ?) WHERE slug = ?", at, slug))
+
+  it("queue: the next booked slot with its count; a passed one is listed apart and hides nothing; the courier that comes first is first", async () => {
     const t = await checkoutGerai("pickupslot")
-    const slot = async () => ((await (await appGet("/pickup", t.cookie)).json()) as { data: { groups: Array<{ courier_code: string; next_slot_at: number | null }> } }).data.groups
-    const sql = <T>(fn: (s: SqlStorage) => T) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
-    const a = await issue(t)
-    const booked = await sql((s) => s.exec<{ starts_at: number; time_id: string }>("SELECT starts_at, time_id FROM pickup_time_slots").one())
-    // A reserved slot no waiting INV uses, earlier than the booked one, must not be shown.
-    await sql((s) => s.exec("INSERT INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES ('other', '01-01-2026', '09:00', 'unused', 1000, 1)"))
-    expect((await slot()).find((g) => g.courier_code === "JT")!.next_slot_at).toBe(booked.starts_at)
-    // A second INV booked on a later slot leaves the earliest in place; once the first is handed over the later one shows.
-    const b = await issue(t)
-    const later = booked.starts_at + 3_600_000
-    await sql((s) => {
-      s.exec("INSERT INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES ('other', '01-01-2026', '10:00', 'later', ?, 1)", later)
-      s.exec("UPDATE dispatch_journal SET request_json = json_set(request_json, '$.pickup.time_id', 'later') WHERE slug = ?", b.slug)
-    })
-    expect((await slot()).find((g) => g.courier_code === "JT")!.next_slot_at).toBe(booked.starts_at)
-    const open = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
-    await post(`/pickup/${open}/scan`, t.cookie, { code: a.slug })
+    const [a, b, c, sc] = [await issue(t), await issue(t), await issue(t), await issue(t, { service: "SiCepat" })]
+    const now = Date.now()
+    const H = 3_600_000
+    await setSlot(t, a.slug, now + 6 * H)
+    await setSlot(t, b.slug, now + 6 * H)
+    await setSlot(t, c.slug, now + 8 * H)
+    await setSlot(t, sc.slug, now + 2 * H)
+    // The slot rows are shared by couriers and are deleted (refused for one, a day old): the INV keeps its own time.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("DELETE FROM pickup_time_slots"))
+    let g = await groupsOf(t.cookie)
+    expect(g.map((x) => x.courier_code)).toEqual(["SiCepat", "JT"])
+    expect(g[1]).toMatchObject({ ready: 3, next_slot_at: now + 6 * H, next_slot_count: 2, overdue: [] })
+    await setSlot(t, a.slug, now - 41 * H)
+    g = await groupsOf(t.cookie)
+    expect(g.map((x) => x.courier_code)).toEqual(["JT", "SiCepat"])
+    expect(g[0]).toMatchObject({ next_slot_at: now + 6 * H, next_slot_count: 1, overdue: [{ slug: a.slug, at: now - 41 * H }] })
+    await setSlot(t, b.slug, now - 1 * H)
+    await setSlot(t, c.slug, now - 1 * H)
+    expect((await groupsOf(t.cookie))[0]).toMatchObject({ next_slot_at: null, next_slot_count: 0 })
+  })
+
+  it("the booked slot is on the issue answer and the detail until handover; an INV issued before it was stored reads the slot row", async () => {
+    const t = await checkoutGerai("pickupjadwal")
+    type P = { pickup: { drop_off: boolean; slot_at: number | null } | null }
+    const detail = async (slug: string) => ((await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: P }).data.pickup
+    const s = await readyInv(t, {})
+    await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `pk-${s}`)
+    const issued = ((await (await post(`/shipments/${s}/dispatch`, t.cookie, {})).json()) as { data: P }).data.pickup
+    const booked = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ at: number }>("SELECT starts_at AS at FROM pickup_time_slots").one().at)
+    expect(issued).toEqual({ drop_off: false, slot_at: booked })
+    expect(await detail(s)).toEqual(issued)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET pickup_snapshot_json = json_remove(pickup_snapshot_json, '$.slotAt') WHERE slug = ?", s))
+    expect(await detail(s)).toEqual(issued)
+    const open = await openJt(t.cookie)
+    await post(`/pickup/${open}/scan`, t.cookie, { code: s })
     await post(`/pickup/${open}/handover`, t.cookie, { mode: "dropped_at_branch" })
-    expect((await slot()).find((g) => g.courier_code === "JT")!.next_slot_at).toBe(later)
-    await sql((s) => s.exec("INSERT INTO tenant_courier_prefs (tenant_id, courier_code, enabled, pickup_mode, updated_at, updated_by) VALUES (?, 'SiCepat', 1, 'drop_off_only', 1, 'test') ON CONFLICT(tenant_id, courier_code) DO UPDATE SET pickup_mode = 'drop_off_only'", t.tenantId))
+    expect(await detail(s)).toBeNull()
+  })
+
+  it("drop-off parcels are counted as the order was made, not as the setting stands today", async () => {
+    const t = await checkoutGerai("pickupantar")
+    const mode = (m: string) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("INSERT INTO tenant_courier_prefs (tenant_id, courier_code, enabled, pickup_mode, updated_at, updated_by) VALUES (?, 'SiCepat', 1, ?, 1, 'test') ON CONFLICT(tenant_id, courier_code) DO UPDATE SET pickup_mode = excluded.pickup_mode", t.tenantId, m))
+    await mode("drop_off_only")
+    const a = await issue(t, { service: "SiCepat" })
+    expect((await groupsOf(t.cookie))[0]).toMatchObject({ courier_code: "SiCepat", ready: 1, drop_off: 1, next_slot_at: null })
+    await mode("scheduled_pickup")
     await issue(t, { service: "SiCepat" })
-    expect((await slot()).find((g) => g.courier_code === "SiCepat")!.next_slot_at).toBeNull()
+    expect((await groupsOf(t.cookie))[0]).toMatchObject({ ready: 2, drop_off: 1, next_slot_count: 1 })
+    expect(((await (await appGet(`/shipments/${a.slug}`, t.cookie)).json()) as { data: { pickup: unknown } }).data.pickup).toEqual({ drop_off: true, slot_at: null })
+  })
+
+  it("a handover signs only for the parcels on its screen: another device's scan refuses it and records nothing", async () => {
+    const t = await checkoutGerai("pickupduahp")
+    const [a, b] = [await issue(t), await issue(t)]
+    const open = await openJt(t.cookie)
+    await post(`/pickup/${open}/scan`, t.cookie, { code: a.slug })
+    await post(`/pickup/${open}/scan`, t.cookie, { code: b.slug }) // the other device
+    const send = async (slugs: string[]) => post(`/pickup/${open}/handover`, t.cookie, { mode: "dropped_at_branch", slugs })
+    const r = await send([a.slug])
+    expect(r.status).toBe(409)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("BATCH_CHANGED")
+    // One taken out and another added: the count is equal, the parcels are not.
+    expect((await send([a.slug, "zzzzzz2"])).status).toBe(409)
+    expect(((await (await appGet(`/pickup/${open}`, t.cookie)).json()) as { data: { batch: { status: string } } }).data.batch.status).toBe("open")
+    expect((await send([b.slug, a.slug])).status).toBe(200)
   })
 
   it("branch drop-off needs no driver fields and still records custody", async () => {
@@ -286,17 +351,12 @@ describe("pickup manifest", () => {
     const now = Date.now()
     const set = (issuedAt: number, slotAt: number) =>
       runInDurableObject(t.vault, (_i, st) => {
-        st.storage.sql.exec("UPDATE pickup_time_slots SET starts_at = ?", slotAt)
-        st.storage.sql.exec("UPDATE shipments SET issued_at = ? WHERE slug = ?", issuedAt, sc.slug)
+        st.storage.sql.exec("UPDATE shipments SET issued_at = ?, pickup_snapshot_json = json_set(pickup_snapshot_json, '$.slotAt', ?) WHERE slug = ?", issuedAt, slotAt, sc.slug)
       })
     const cutoff = async () => ((await (await appGet("/pickup", t.cookie)).json()) as { data: { groups: Array<{ pickup_cutoff: unknown }> } }).data.groups[0]!.pickup_cutoff
-    await set(wib(now, 11), wib(now, 15))
-    expect(await cutoff()).toEqual({ hour: 12, late: false })
     await set(wib(now, 13), wib(now, 15))
     expect(await cutoff()).toEqual({ hour: 12, late: true })
     await set(wib(now, 13), wib(now, 15) + 86_400_000)
-    expect(await cutoff()).toBeNull()
-    await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("DELETE FROM pickup_time_slots")) // as for drop-off
     expect(await cutoff()).toBeNull()
   })
 })

@@ -45,7 +45,7 @@ export const canPrepare = (p: Pick<ClaimPacket, "status">, owner: boolean, ticke
 
 /**
  * Certainly late: Mengantar still takes the claim, with a warning. A draft past its shown date is only perhaps late
- * (working days, J&T missing goods, a JNE return), because the server expires every other one.
+ * (its last WIB day, working days, J&T missing goods, a JNE return), because the server expires every other one.
  */
 export const isLateClaim = (p: Pick<ClaimPacket, "status">) => p.status === "expired"
 

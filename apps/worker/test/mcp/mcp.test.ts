@@ -142,7 +142,7 @@ describe("outlet MCP", () => {
     const bot = await key(t.cookie, ["tracking:read"])
     expect((await call(MCP, bot, "get_shipment_by_inv_or_awb", {})).structuredContent).toEqual({ error: { code: "INVALID_ARGUMENTS", message: "inv: Isi inv atau awb.", field_errors: { inv: "Isi inv atau awb." } } })
     // API-10 through the tool: the courier's own reason, not "this route".
-    expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." } })
+    expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp 1.000 untuk kurir ini." } })
   })
 
   it("an AWB older than 180 days is found, and the texts promise only what the tools do (API-08, API-14, API-17, MONEY-07)", async () => {

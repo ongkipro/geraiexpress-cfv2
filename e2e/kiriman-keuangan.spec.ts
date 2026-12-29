@@ -159,7 +159,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await g.event(b, "PICKUP FAILED")
   const main = page.getByRole("main")
   await page.goto(`${APP}/kiriman`)
-  await expect(main.getByText(/^Penjemputan gagal · \d/).filter({ visible: true })).toHaveCount(2)
+  await expect(main.getByText(/^Penjemputan gagal · .+ WIB$/).filter({ visible: true })).toHaveCount(2)
   await noSideScroll(page)
   await shot(page, info, "daftar-penjemputan-gagal")
 
@@ -169,7 +169,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await expect(main.getByRole("button", { name: /gagal dijemput/ })).toHaveCount(1)
   if (isPhone(info)) expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await line.click()
-  await expect(main.getByText(/^Penjemputan gagal · \d/)).toHaveCount(2)
+  await expect(main.getByText(/^Penjemputan gagal · .+ WIB$/)).toHaveCount(2)
   await noSideScroll(page)
   await shot(page, info, "pickup-gagal")
   await main.getByRole("link", { name: INV(b) }).click()
@@ -178,7 +178,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
 
   await g.event(b, "RTS")
   await page.reload()
-  await expect(main.getByText(/terima di Meja Retur/).filter({ visible: true })).toBeVisible()
+  await expect(main.getByText(/Paket sedang kembali ke gerai\./).filter({ visible: true })).toBeVisible()
   await page.route(new RegExp(`/api/app/shipments/${b}$`), async (route) => {
     const res = await route.fetch()
     const body = (await res.json()) as { data: Record<string, unknown> }
@@ -192,7 +192,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await page.unrouteAll({ behavior: "wait" })
   await g.event(b, "RETURNED")
   await page.reload()
-  await expect(main.getByText(/terima di Meja Retur/).filter({ visible: true })).toBeVisible()
+  await expect(main.getByText(/Terima paket di Meja Retur\./).filter({ visible: true })).toBeVisible()
   await page.goto(`${APP}/kiriman?tab=retur`)
   await main.getByRole("button", { name: "Diterima di Alamat Retur Lain" }).click()
   await main.getByLabel(/Alasan menutup/).fill("Diterima gudang toko")
@@ -201,7 +201,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await page.goto(`${APP}/kiriman/${b}`)
   await expect(main.getByText(/^Ditutup .* diterima di alamat retur lain\./)).toBeVisible()
   await expect(main.getByText(/Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai\./).filter({ visible: true })).toBeVisible()
-  await expect(main.getByText(/terima di Meja Retur/).filter({ visible: true })).toHaveCount(0)
+  await expect(main.getByText(/Terima paket di Meja Retur\./).filter({ visible: true })).toHaveCount(0)
   await shot(page, info, "retur-ditutup")
 })
 

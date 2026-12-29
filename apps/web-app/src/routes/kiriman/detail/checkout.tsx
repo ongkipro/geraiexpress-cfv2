@@ -118,7 +118,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
             {errors.content ? <FieldError>{errors.content}</FieldError> : null}
           </Field>
           <CheckboxField checked={ack} onCheckedChange={setAck}>
-            Isi paket bukan barang terlarang atau berbahaya
+            {Number(d.quote?.is_dangerous_goods ?? 0) === 1 ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
           </CheckboxField>
           {errors.prohibitedAck ? <p role="alert" className="text-base md:text-sm text-danger">{errors.prohibitedAck}</p> : null}
         </div>
@@ -155,6 +155,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
           {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
           {okMsg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base md:text-sm font-medium text-safe">{okMsg}</p> : null}
           {busy ? <p role="status" className="text-base md:text-sm text-warn">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</p> : null}
+          {busy ? <div><Button type="button" variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : null}
           <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
             <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
           </Button>

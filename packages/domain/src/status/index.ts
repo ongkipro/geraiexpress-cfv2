@@ -108,6 +108,7 @@ export function mapMengantarCategory(raw: string | null | undefined): ProviderSt
     case "DELIVERY COURIER":
       return "in_transit"
     case "UNDELIVERED":
+    case "DELIVERY PROBLEM": // JNE, Lion and Anteraja: a failed delivery (spec 04 §3)
       return "undelivery_hold"
     case "RTS":
     case "RETURN":

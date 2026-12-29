@@ -26,7 +26,7 @@ export function ProofButton({ slug }: { slug: string }) {
         const write = await connectBluetooth()
         // Without Bluetooth (USB printer, iPhone, chooser closed) the same receipt goes to the system print dialog.
         if (write) await write(new Uint8Array(await (await fetchPrint({ slugs: [slug], format, part: "proof", density: deviceDensity() })).blob.arrayBuffer()))
-        else printRollHtml(await fetchRollPreview(slug, "proof"), deviceDensity(), `Bukti INV ${slug.toUpperCase()}`)
+        else printRollHtml(await fetchRollPreview(slug, { part: "proof" }), deviceDensity(), `Bukti INV ${slug.toUpperCase()}`)
       } else printPdf((await fetchPrint({ slugs: [slug], format, part: "proof" })).blob)
     } catch (e) {
       setError(e instanceof PrintError ? e.message : "Gagal mencetak bukti. Coba lagi.")

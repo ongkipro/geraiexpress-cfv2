@@ -130,7 +130,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Profil gerai dan pin lokasi jemput",
         steps: [
-          s(`Buka ${b("Pengaturan")} lalu ${b("Profil Gerai")}. Anda bisa mengunggah ${b("Logo & Ikon Gerai")} dan mengisi ${b("Jam buka")} supaya tampil di situs gerai dan struk pelanggan.`),
+          s(`Buka ${b("Pengaturan")} lalu ${b("Profil Gerai")}. Anda bisa mengunggah ${b("Logo gerai")} dan mengisi ${b("Jam buka")} supaya tampil di situs gerai dan struk pelanggan.`),
           s(`Di bagian ${b("Alamat jemput")}, tekan ${b("Pakai lokasi saya")} saat berada di toko atau geser pin di peta agar kurir (termasuk Pos Indonesia) mendapat titik jemput yang tepat, lalu tekan ${b("Simpan")}.`),
         ],
         shot: shot("siap-0-profil", "Halaman Profil Gerai: logo, identitas toko, kolom Kecamatan dan Kelurahan, tombol Pakai lokasi saya, dan peta titik jemput", "Titik pin di peta membantu kurir menemukan lokasi toko tanpa salah alamat."),
@@ -172,7 +172,7 @@ export const GUIDES: Guide[] = [
       "Kasir tidak bisa melihat harga modal, laba, dan saldo. Angka itu hanya tampil di akun pemilik.",
       "Ingin memilih ekspedisi mana saja yang tampil di kasir, atau mengubah cara serah (Dijemput kurir / Antar ke agen)? Atur di Pengaturan › Ekspedisi Aktif.",
       "Ingin melihat diskon ongkir gerai? Buka Pengaturan › Ekspedisi Aktif (hanya di akun pemilik). Diskon tertulis di setiap layanan. Tulisan “sesuai” berarti diskon mitra sudah berlaku di akun Mengantar gerai. Tulisan “menunggu penyesuaian” berarti diskon mitra sedang diterapkan oleh tim Mengantar. Selama menunggu, laba gerai dihitung dari diskon yang benar-benar didapat akun gerai. Gerai tidak perlu melakukan apa pun.",
-      "Ingin paket dijadwalkan jemput pada jam tertentu? Di Pengaturan › Ekspedisi Aktif, pilih Jam jemput utama: pukul 10.00 sampai 18.00, atau Secepatnya. Bila jam itu sudah lewat, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.",
+      "Ingin paket dijadwalkan jemput pada jam tertentu? Di Pengaturan › Ekspedisi Aktif, pilih Jam jemput utama: pukul 10.00 sampai 18.00 WIB, atau Secepatnya. Jam itu dipakai bila kiriman terbit paling lambat sekitar 2 jam sebelumnya. Selain itu, dipakai jadwal terdekat. Kurir belum tentu datang tepat pada jam itu.",
       "Ingin menawarkan bubble wrap, kardus, atau biaya layanan loket? Tambahkan itemnya di Pengaturan › Packing & Biaya.",
       "Kasir berhenti bekerja? Buka Pengaturan › Anggota, tekan Cabut Akses di sebelah namanya.",
       "Menghubungkan toko online lewat Pengaturan › API & MCP? Isi Kata sandi GeraiExpress Anda sebelum menekan Buat Kunci. Kuncinya hanya tampil sekali, jadi langsung simpan di tempat aman.",
@@ -308,9 +308,9 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Pilih ukuran kertas yang terpasang di printer: ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")} (untuk printer thermal Bluetooth).`),
+          s(`Pilih ukuran kertas yang terpasang di printer: ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")} (untuk printer thermal Bluetooth atau USB).`),
           s(`Periksa pratinjau: nama penerima, tujuan, dan tulisan ${b("NON-COD")} atau ${b("COD")} harus benar.`),
-          s(`Tekan ${b("Cetak")} (atau ${b("Cetak Bluetooth")} untuk roll 58 mm). Di komputer dengan printer biasa atau bila ingin mencetak lewat dialog sistem, pakai ${b("Buka PDF / Cetak Sistem")} atau ${b("Unduh PDF")}.`),
+          s(`Tekan ${b("Cetak")} (untuk roll 58 mm: ${b("Cetak Bluetooth")} atau ${b("Cetak lewat Sistem")}). Di komputer dengan printer biasa atau bila ingin mencetak lewat dialog sistem, pakai ${b("Buka PDF / Cetak Sistem")} atau ${b("Unduh PDF")}.`),
         ],
         shot: shot("cetak-1-laci", "Jendela Pratinjau dan Atur Cetak: empat pilihan ukuran kertas, tombol Cetak dan Buka PDF, serta pratinjau label 100×150 mm", "Pratinjau menampilkan label persis seperti yang akan tercetak."),
       },
@@ -327,7 +327,7 @@ export const GUIDES: Guide[] = [
     title: "Kiriman COD dan pencairan ke pengirim",
     who: "Pemilik & Kasir",
     intro: "Untuk pelanggan yang berjualan online: pembeli membayar ke kurir saat paket tiba. Setelah dana masuk ke saldo Mengantar, hak penjual dicairkan dari halaman detail kiriman.",
-    need: ["Nomor WhatsApp pengirim sudah terverifikasi (lihat tanda “WA terverifikasi” di bawah namanya)", "Harga barang yang harus ditagih ke pembeli (minimal Rp10.000)"],
+    need: ["Nomor WhatsApp pengirim sudah terverifikasi (lihat tanda “WA terverifikasi” di bawah namanya)", "Harga barang yang harus ditagih ke pembeli (minimal Rp 10.000)"],
     parts: [
       {
         title: "Membuat kiriman COD",
@@ -498,9 +498,9 @@ export const GUIDES: Guide[] = [
           s(`Pindai barcode di label setiap paket, atau ketik nomor resinya lalu tekan ${b("Tambah")}. Paket pindah ke daftar ${b("Dipindai")}.`),
           s(`Isi ${b("Nama kurir")}, ${b("No HP kurir")}, dan ${b("No. polisi")} kendaraannya.`),
           s(`Minta kurir tanda tangan di kotak ${b("Tanda tangan kurir")}. Lebih suka di kertas? Tekan ${b("Cetak untuk Ditandatangani")}, minta kurir tanda tangan, lalu unggah fotonya lewat ${b("Foto Surat Jalan")}.`),
-          s(`Tekan ${b("Selesai & Tanda Tangan")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Sendiri ke Agen")}. Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.`),
+          s(`Tekan ${b("Serahkan ke Kurir")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Sendiri ke Agen")}. Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.`),
         ],
-        shot: shot("pickup-2-pindai-serah", "Halaman Surat Jalan: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol Selesai dan Tanda Tangan", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
+        shot: shot("pickup-2-pindai-serah", "Halaman Surat Jalan: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol penyerahan ke kurir", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
       },
       {
         steps: [s(`Tekan ${b("Cetak Surat Jalan")} bila kurir atau gerai perlu salinan kertasnya. Semua riwayat serah terima tersimpan di halaman ${b("Pickup & Surat Jalan")}.`)],

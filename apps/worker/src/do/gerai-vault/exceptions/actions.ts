@@ -2,6 +2,7 @@
 import { settleWaiting } from "../../../notifications"
 import { latestQuote } from "../dispatch"
 import { claimRefund, payClaimFromMirror } from "../finance"
+import { readSync } from "../tickets"
 import type { ExceptionsOp, ExceptionsValue, ClaimPacket, VaultResult } from "../types"
 import type { VaultHost } from "../core/host"
 import { BILLED_GRAM_SQL, bucketCounts, closeClaim, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type ExceptionError } from "./index"
@@ -21,7 +22,9 @@ function exceptionsTx(host: VaultHost, tenantId: string, actor: { userId: string
       // Draft claims expire on read too (not only when the status poll happens to run).
       followClaimTickets(host, tenantId, now)
       expireClaims(sql, now)
-      return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age, op.filing) } }
+      // The rows show ticket and claim states from the mirror, so the page must know when that could not be read.
+      const tickets = readSync(sql)
+      return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age, op.filing), ticketsState: tickets.state, ticketsSyncedAt: tickets.last_ok_at } }
     }
     if (op.op === "claim") {
       // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (The
@@ -41,7 +44,7 @@ function exceptionsTx(host: VaultHost, tenantId: string, actor: { userId: string
       const r = moveClaim(sql, op.id, op.to, now)
       if (!r.ok) return r
       host.audit(tenantId, now, "user", actor.userId, "claim.move", { id: op.id, to: op.to })
-      settleWaiting(sql, "claim_waiting")
+      settleWaiting(sql, "claim_waiting", now)
       return { ok: true, value: { kind: "moved" } }
     }
     if (op.op === "close") {
@@ -52,7 +55,7 @@ function exceptionsTx(host: VaultHost, tenantId: string, actor: { userId: string
       if (!r.ok) return r
       payClaimFromMirror(sql, op.slug, now) // what Mengantar already refunded was not given up
       host.audit(tenantId, now, "user", actor.userId, "claim.close", { slug: op.slug, kind: r.value.kind })
-      settleWaiting(sql, "claim_waiting")
+      settleWaiting(sql, "claim_waiting", now)
       return { ok: true, value: { kind: "moved" } }
     }
     if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menangani status bertentangan." } }
@@ -68,7 +71,7 @@ export function followClaimTickets(host: VaultHost, tenantId: string, now: numbe
   const sql = host.storage.sql
   host.storage.transactionSync(() => {
     for (const m of syncClaimsFromTickets(sql, now)) host.audit(tenantId, now, "system", null, "claim.move", m)
-    settleWaiting(sql, "claim_waiting")
+    settleWaiting(sql, "claim_waiting", now)
   })
 }
 

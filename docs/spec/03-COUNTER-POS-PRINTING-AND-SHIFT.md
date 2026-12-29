@@ -69,7 +69,8 @@ and recipients can be added in a Sheet without leaving the screen.
 - `void_payment` (owner, or Kasir within the same open shift) appends a negative receipt in the **current** shift;
   re-payment appends a new `mark_paid`.
 - **Expired quote:** `mark_paid` on an INV that is not issued (`draft`, `failed`) is refused with `QUOTE_EXPIRED` before
-  any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable.
+  any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable, unless the courier
+  cancelled it (`COURIER_CANCELLED`): it then leaves `Belum Dibayar` and the unpaid counts.
 - **Re-quote on `/kiriman/:slug`** (`POST /shipments/:slug/requote`, `draft` or `failed` only): lists today's services
   for the same weight, COD and add-ons, then freezes the chosen one on the same INV if its customer amounts are still
   the ones shown (`PRICE_CHANGED` otherwise). A `paid` INV keeps its receipt: only an equal `counter_due_idr` is
@@ -99,7 +100,7 @@ and recipients can be added in a Sheet without leaving the screen.
 ### 1.2 Sender COD payout (outlet pays the walk-in sender — POS only)
 
 - **Eligible:** COD Barang INV whose `reconciled_provider_cod_credit_idr IS NOT NULL` (the money reached the outlet's
-  Mengantar balance). Owner may override with a reason (`Bayar sebelum cair`), audit-logged; Kasir never can.
+  Mengantar balance). Owner may override with a reason (`Bayar Lebih Dulu`, which unfolds the form), audit-logged; Kasir never can.
 - **Who:** owner; Kasir only when the owner enabled `Kasir boleh bayar COD`. A `tunai` payout and its reversal count
   in the actor's open shift when there is one (the cash leaves that drawer); with Shift Loket deferred (DEC-241,
   TASK-704) they are recorded with `shift_id = NULL` instead of being refused. `transfer` payouts never touch drawer
@@ -124,11 +125,13 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    The quota left is what today's issued parcels and the masked parcels of batches still being issued leave (DEC-329):
    a slot is taken per parcel at issue, so a second batch is measured against the first one's waiting rows. A waiting
    row whose price ran out is not issued as it stands, so it holds no place until it is priced again.
-2. **Rows:** add rows manually (destination search, recipient name/phone/address, weight in gram, item, COD amount),
+2. **Rows:** add rows manually (destination search, recipient name/phone/address, weight in gram, item, COD amount,
+   goods value of a Non-COD row; the district picked there is used as it is, without a text match),
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,
      `Alamat`, `Kecamatan/Kota`, `Kode Pos`, `Isi Paket`, `Berat (gram)`, `Panjang`, `Lebar`, `Tinggi`, `COD (Rp)`,
-     `Nilai Barang (Rp)`, `Catatan`. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
+     `Nilai Barang (Rp)`, `Catatan`. The template's example row (same name, phone and address) is skipped. A comma is
+     read only before one or two decimal zeros (`150000,00`); `10,000` is an error on the row. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
      that parcel's `deliveryInstruction`, for a new and a known recipient; it is not saved on the contact.
    - A row with a COD amount is sent as COD even when the batch mode is `Tanpa COD`: the buyer then pays the COD fee.
      The upload screen says so and the batch totals show who pays it (`Biaya COD`).
@@ -136,14 +139,16 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
      library. Upload accepts `.csv` and `.xlsx`; an `.xlsx` file is converted to CSV in the browser by the in-repo,
      zero-dependency reader `apps/web-app/src/lib/xlsx-reader.ts` (DEC-251).
    - Destination text is matched to a Mengantar `area_id` per row; ambiguous matches become `Perlu Diperbaiki` with a
-     picker, never a guess. The area chosen there, from the list or by search, brings its own postal code to the row
+     picker, never a guess. So does a row whose typed words fit no area in full (another city), or whose postal code
+     differs from the only match in its first two digits. Words such as `Kota`, `Kab` and `Kec` are left out of the match, and a postal code typed with the place counts as the row's postal code when that column is empty. The area chosen there, from the list or by search, brings its own postal code to the row
      (none when the area has none).
 3. **Check:** the server quotes rows in batches through a Queue (respecting `PartnerQuotaDO`/provider limits), and the
    screen splits rows into tabs `Siap (n)` and `Perlu Diperbaiki (n)` with the reason per row (`Kecamatan tidak
    ditemukan`, `Berat kosong`, `COD di luar batas`, `Kurir tidak melayani rute`). Rows are editable or removable inline, also when
    `Siap`: an edit drops the row's quote, and the row is ready again only after a new area match and quote. An answer
    computed from the row before the edit is dropped. While a ready row is being edited, `Buat n Kiriman` waits.
-   Totals show ongkir, COD collected, fee COD, sender payable, and (owner only) margin.
+   Totals show ongkir, COD collected, fee COD, sender payable, and (owner only) margin. A batch charges no counter
+   service fee or packing; when the gerai has the fee on, one line under the totals says so for Non-COD rows.
    A row whose recipient already has such an INV (same rule as at the counter, §1.2 step 3; INVs of this batch left out)
    or repeats an earlier row's recipient phone carries a note, and the panel with `Buat n Kiriman` counts them. The marks
    are computed when the batch is opened, are not stored, never block, and are not part of the API v1 response.
@@ -152,7 +157,7 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
    blocks the counter. Rows still in `Perlu Diperbaiki` are not created: their number is stated next to `Buat n Kiriman`,
    and afterwards they stay listed with their reasons and counted in the summary (`Tidak ikut dibuat n`), as do rows
-   refused while creating. The batch is closed for them; they need a new one. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
+   refused while creating. The batch is closed for them; they need a new one. A quote that would expire within the batch's issuing time (15 per minute; the other 5 of the gerai's 20 stay free for the counter) plus 2 minutes is
    checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with their cause (spec 09 §3.2–3.3); no blind retry. While the batch is `ready`, the panel with `Buat n Kiriman` carries the balance advice for its Non-COD rows.
    A gerai suspended meanwhile issues no further row: the batch stays `dispatching` with its rows unattempted, and
    opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).
@@ -167,9 +172,12 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    another pickup area is over in the same way as soon as the outlet moves, for the payment, the issue and a batch.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
-6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with
+6. **History:** `Kiriman › Riwayat Massal` lists the newest 200 batches, and says so when there are more (date, sender, rows, ready/failed, total, status) with
    payment shown from the batch's own INVs, also when paid one by one; `Lihat`, `Cetak Semua` and `Batalkan yang Belum Terbit` (counts and cancels only draft and refused INVs; a held or unknown one exists at Mengantar and is cancelled on its own page; issued ones follow the normal
    cancel rules with read-back).
+
+Once an INV of a masked batch is issued, the batch page and the history show only the sender name printed on its labels
+(`Pengirim disamarkan` without one), never the contact id, true name or phone (ADR-0005).
 
 Data: `bulk_import_batches`, `bulk_import_rows` and the atomic batch payment are defined in spec 01 §2.5.
 
@@ -206,7 +214,7 @@ Built for budget Bluetooth printers (`POS-5890`, Zjiang, Eppos, VSC, Bixolon, Ep
 - **BLE Flow Control:** transmits encoded ESC/POS bytes in **180-byte chunks** (`writeValueWithoutResponse` when the printer offers it, otherwise `writeValue`), with no pacing delay and no batch keep-alive API (`apps/web-app/src/print/print.ts`).
 - **Print Density Selector:** `Normal` vs `Tebal (Dark)` dithering/heating setting in `/pengaturan` so thin budget thermal rolls still produce crisp, high-contrast barcodes.
 - **One-Roll Combo (`Potong Disini`):** prints the **Parcel Label** on the top half, a clear `-------- ✂ Potong Disini --------` cut line, and the **Customer Receipt (`Struk Jujur`)** on the bottom half.
-- **Browser/PDF fallback (manual):** when Bluetooth is unavailable the drawer says so and the operator presses `Buka PDF / Cetak Sistem` (or `Unduh PDF`); for the 58 mm format that prints the `10×15 · Paket + Bukti` PDF. `Pengaturan › Printer & Struk` can also test-print a 58 mm sample through the browser print dialog for USB printers.
+- **Browser/PDF fallback (manual):** when Bluetooth is unavailable the drawer says so and the operator presses `Buka PDF / Cetak Sistem` (or `Unduh PDF`); for the 58 mm format the button is `Cetak lewat Sistem` and sends the same 58 mm roll to the system print dialog (USB printers), recorded as a print like the others. `Pengaturan › Printer & Struk` can also test-print a 58 mm sample through the browser print dialog for USB printers.
 
 ### 3.2 Mode 2 (primary) — 100 mm Thermal Stickers via PC Browser (DEC-224) & A4 Fallback
 - **Three formats:** `10×15 · Paket + Bukti` (default: 100×100 parcel label + cut line + 100×50 sender stub), `10×10 · Paket saja`, `10×15 · Paket saja` (no sender stub). Layouts: `docs/visual/04` §3.

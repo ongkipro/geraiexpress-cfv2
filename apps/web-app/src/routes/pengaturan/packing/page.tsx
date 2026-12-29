@@ -24,10 +24,10 @@ export function PackingPage() {
   const add = () => s.setForm({ ...f, items: [...f.items, { id: null, name: "", priceIdr: 0, active: true }] })
   const err = (k: string) => s.fields[k]
   return (
-    <SettingsLayout title="Packing & Biaya" description="Harga packing dan biaya layanan loket sepenuhnya milik gerai.">
+    <SettingsLayout title="Packing & Biaya">
       <SectionCard
         icon={PackageIcon} title="Daftar packing"
-        description={`Item aktif muncul sebagai pilihan tambahan di kasir. ${f.items.length}/20 item.`}
+        description={`Item aktif bisa dipilih di kasir. ${f.items.length}/20 item.`}
         action={<Button variant="outline" size="sm" disabled={f.items.length >= 20} onClick={add}><PlusIcon aria-hidden /> Tambah Item</Button>}
         flush
       >
@@ -100,7 +100,7 @@ export function PackingPage() {
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>
               <FieldLabel htmlFor="fee">Nominal bawaan (Rp)</FieldLabel>
               <Input id="fee" aria-invalid={s.fields.serviceFeeIdr ? true : undefined} inputMode="numeric" className="tabular-nums" value={(f.serviceFeeIdr ?? 0).toLocaleString("id-ID")} onChange={(e) => s.setForm({ ...f, serviceFeeIdr: digits(e.target.value) })} />
-              {s.fields.serviceFeeIdr ? <FieldError>{s.fields.serviceFeeIdr}</FieldError> : <FieldDescription>Rp1.000–Rp200.000.</FieldDescription>}
+              {s.fields.serviceFeeIdr ? <FieldError>{s.fields.serviceFeeIdr}</FieldError> : <FieldDescription>Rp 1.000–Rp 200.000.</FieldDescription>}
             </Field>
           ) : null}
         </ToggleRow>

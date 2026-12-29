@@ -74,7 +74,7 @@ One component, one behaviour everywhere.
 | Presets | Hari ini · Kemarin · 7 hari terakhir · 30 hari terakhir · Bulan ini · Bulan lalu · 90 hari terakhir |
 | `Semua waktu` | Only on lists that can run without a period (`Belum Dibayar`, `Menunggu Saldo`, Cetak Resi Massal): first option, no URL parameter |
 | Preset click | Applies immediately and closes (no `Terapkan` needed) |
-| Calendar | Two months on desktop, one on phones (phones: replaced by native dates in TASK-724, DEC-260); first click = start, second = end; hover previews the range |
+| Calendar | Two months on desktop, one on tablets and phones (phones: replaced by native dates in TASK-724, DEC-260); first click = start, second = end; hover previews the range |
 | Typed dates | `Dari` / `Sampai` inputs accept `dd/mm/yyyy`; invalid → field error `Tanggal tidak valid` |
 | Limits | No future dates; end ≥ start (swapped automatically); max span 180 days → `Maksimal 180 hari` |
 | Apply | `Terapkan` commits a custom range; `Batal` or Esc restores the previous selection (phones from TASK-724: a valid date pair applies at once, DEC-260) |
@@ -104,9 +104,9 @@ TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<se
   download and the file name ends in `-terpotong`. An unknown amount is an empty cell, never 0.
 - `Aktivitas Anggota` lists, by name and never as a ranking: INVs created (a draft counts from its first recorded payment, also after a void), payments recorded per method
   (gross), payment voids and INV cancellations; below it every void and cancellation with time, person and reason. Former
-  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`. The column
-  `COD dibayar ke pengirim` (gross) shows only when a payout or a reversal exists in the period, with `n kali dibatalkan`
-  under the member who reversed one; each reversal is listed below as `Pencairan COD dibatalkan`.
+  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`. Under the
+  member's name, only when there is something to show: `COD dibayar ke pengirim` (gross, with `n kali dibatalkan` for
+  reversals), `Bayar dibatalkan` and `INV dibatalkan`; each reversal is listed below as `Pencairan COD dibatalkan`.
 - Under it `Cetak Ulang & Buka Data Pengirim`: Waktu, Anggota, Kiriman, Tindakan, Alasan for every label reprint, proof reprint
   (no typed reason: `-`) and opened sender identity of the period, 20 per server page. The identity itself is never shown.
   A `Meja Retur` intake counts only when that INV was masked: otherwise nothing hidden was opened.
@@ -204,7 +204,7 @@ on `/kasir` uses the same bound.
 | `/pengaturan/label-privasi` | Operasional | O | `Aktifkan masking label` switch; presets the counter may offer (`Standar Gerai` always; `Dropship Toko`, `Privasi Penerima COD`, `Full Nama Gerai` optional); default preset; mask recipient phone on COD by default (DEC-231). Disabled with an explanation when the Super Admin kill-switch is off | Save bar |
 | `/pengaturan/packing` | Operasional | O | Packing add-on catalogue (Plastik, Bubble, Kardus S/M/L) with price; optional `Biaya Layanan Loket` (`Aktifkan` switch + default amount `Rp1.000–Rp200.000`, Non-COD and COD Ongkir only, printed as its own line — DEC-225) | Save bar |
 | `/pengaturan/anggota` | Akun & Akses | O | Members table, invite Kasir (email), cancel an open invitation (`Batalkan Undangan`), revoke, last activity; switch `Kasir boleh bayar COD` (spec 03 §1.2) | Row actions with confirm |
-| `/pengaturan/mengantar` | Akun & Akses | O | Connection status with `Periksa Status` (`POST /settings/mengantar/poll`, 3 per minute), own API key (BYOK) with `Sinkronkan API Key` (`POST /settings/mengantar/sync-key`, 3 per minute), the form `Perbaiki Data Akun Mengantar` only while Mengantar refuses the seller phone or email (password, spec 10 §4.3), and the webhook form (copy URL + paste secret, PR-02b) collapsed under `Opsi Lanjutan: Webhook Real-Time Mengantar (Opsional)`. Statuses arrive by hourly polling with no setup; there is no pickup `area_id` field. An amber note shows when a separate return address is on in Seller Web | Save bar (secret only) |
+| `/pengaturan/mengantar` | Akun & Akses | O | Connection status with `Periksa Status` (`POST /settings/mengantar/poll`, 3 per minute), own API key (BYOK) with `Sinkronkan API Key` (`POST /settings/mengantar/sync-key`, 3 per minute), the form `Perbaiki Data Akun Mengantar` only while Mengantar refuses the seller phone or email (password, spec 10 §4.3), and the webhook form (copy URL + paste secret, PR-02b) collapsed under `Webhook (opsional)`. Statuses arrive by hourly polling with no setup; there is no pickup `area_id` field. An amber note shows when a separate return address is on in Seller Web | Save bar (secret only) |
 | `/pengaturan/api-mcp` | Akun & Akses | O | Keys table (name, scopes, last used), `Buat Kunci` dialog (shown once), revoke, links to `/api/v1/docs` and `/mcp` | Dialog per action |
 
 Kasir sees only `Printer & Struk` (device part); every other route returns the 403 page with

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { AlertTriangleIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, PackageIcon, ReceiptIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, UserIcon } from "lucide-react"
+import { AlertTriangleIcon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, ReceiptIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, UserIcon } from "lucide-react"
 import { useState } from "react"
 import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
@@ -8,10 +8,8 @@ import { ReasonForm } from "../../../components/admin/reason-form"
 import { BalanceAdvice } from "../../../components/balance-advice"
 import { PRESET_LABEL, type MaskPreset } from "../../../components/masking/preset-picker"
 import { Button } from "../../../components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
 import { shareProofUrl } from "../../../lib/share-proof"
 import { STATUS_LABEL, courierCancelledText, courierLabel, eventLabel, isPickupFailed, statusLabel } from "../../../lib/status"
@@ -20,6 +18,7 @@ import { ProofButton } from "../../../print/proof"
 import { useWorkspace } from "../../../shell/workspace"
 import { rp } from "../../kasir/quote-panel"
 import { ShipmentTicketsCard } from "../../tiket/shipment-section"
+import { PayDialog, type PayMethod } from "../pay-dialog"
 import { COND_LABEL } from "../retur/condition"
 import { CancelSection } from "./cancel"
 import { CodPayout, VoidPayout } from "./cod-payout"
@@ -35,11 +34,8 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
   const [syncing, setSyncing] = useState(false)
   const [copied, setCopied] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
-  const [payMethod, setPayMethod] = useState<"qris" | "tunai" | "transfer">("qris")
-  const [payCash, setPayCash] = useState("")
   const [payErr, setPayErr] = useState<string | null>(null)
   const [payKey, setPayKey] = useState(newKey)
-  const payCashNum = Number(payCash.replace(/\D/g, ""))
   // The payment was recorded or voided, whether its answer arrived or not: that attempt is over. Its dialog must not come
   // back after a void, and its key must never be sent again, also when the dialog was closed before the re-read came.
   const [seenPay, setSeenPay] = useState(s.counter_payment_status)
@@ -88,7 +84,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
       reload()
     }
   }
-  async function confirmPay() {
+  async function confirmPay(method: PayMethod, cashReceivedIdr: number | undefined) {
     if (pending) return
     setPending(true)
     setPayErr(null)
@@ -98,7 +94,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", "idempotency-key": payKey },
-        body: JSON.stringify({ method: payMethod, cashReceivedIdr: payMethod === "tunai" ? payCashNum : undefined }),
+        body: JSON.stringify({ method, cashReceivedIdr }),
       })
       const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
       if (!j?.ok) {
@@ -106,9 +102,8 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         return
       }
       setPayOpen(false)
-      setPayCash("")
       setPayKey(newKey())
-      setMsg({ tone: "safe", text: `INV ${s.slug.toUpperCase()} ditandai lunas (${METHOD_NAME[payMethod] ?? payMethod}).` })
+      setMsg({ tone: "safe", text: `INV ${s.slug.toUpperCase()} ditandai lunas (${METHOD_NAME[method] ?? method}).` })
     } catch {
       setPayErr("Koneksi terputus saat mencatat pembayaran.")
     } finally {
@@ -145,6 +140,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
   // Meja Retur the shown one is the return's), and a next step per state. Once the parcel left the desk, also when it
   // came back, the server never cancels it.
   const courierCancelled = s.dispatch_state === "issued" && s.provider_status === "cancelled"
+  const closedElsewhere = ["rts_in_transit", "provider_returned"].includes(s.status) && !!s.return_closed_elsewhere_at
   const leftDesk = courierCancelled && (s.custody_stage ?? "none") !== "none"
   const cancelNotice = d.cancel_refused
     ? "Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya."
@@ -160,6 +156,24 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         ? courierCancelledText(owner && s.cod_fee_mode === "none")
         : null
   const ret = d.return_intake ?? null
+  const counterPayment = (
+    <Fact
+      caption="Pembayaran loket"
+      action={s.counter_payment_status === "unpaid" ? (courierCancelled ? null :
+        <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayOpen(true) }}>
+          Tandai Lunas
+        </Button>
+      ) : s.dispatch_state === "issued" && s.counter_payment_status === "paid" && (courierCancelled || Number(s.print_count ?? 0) > 0) ? <ProofButton slug={s.slug} /> : null}
+    >
+      <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
+        {s.counter_payment_status === "paid"
+          ? `Lunas${s.counter_payment_method ? ` · ${METHOD_NAME[String(s.counter_payment_method)] ?? String(s.counter_payment_method)}` : ""}`
+          : s.counter_payment_status === "unpaid"
+            ? "Belum dibayar"
+            : "Tanpa tagihan loket"}
+      </StatusBadge>
+    </Fact>
+  )
 
   return (
     <div className="grid gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
@@ -167,21 +181,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         <Panel className="flex flex-col gap-4">
           {s.dispatch_state === "issued" ? (
             <>
-              <div className="flex items-center justify-between gap-2">
-                {statusTone(s.dispatch_state, s.status) === "danger" ? (
-                  <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-danger">
-                    <AlertTriangleIcon aria-hidden className="size-5" /> {statusLabel(s.status)}
-                  </p>
-                ) : statusTone(s.dispatch_state, s.status) === "muted" ? (
-                  // Issued, then cancelled at the courier: neutral, and no "Resi terbit" beside "Dibatalkan".
-                  <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-muted-foreground">
-                    <PackageIcon aria-hidden className="size-5" /> {statusLabel(s.status)}
-                  </p>
-                ) : (
-                  <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-safe">
-                    <CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit · {statusLabel(s.status)}
-                  </p>
-                )}
+              <div className="flex justify-end">
                 <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={syncing ? "Menyinkronkan…" : "Sinkronkan Status"} onClick={syncNow} disabled={syncing}>
                   <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : <>Sinkronkan<span className="max-md:hidden"> Status</span></>}
                 </Button>
@@ -189,7 +189,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               {cancelNotice ? (
                 <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{cancelNotice}</p>
               ) : (
-                <ShipmentProgress returnElsewhere={d.return_elsewhere || (s.status === "provider_returned" && !!s.return_closed_elsewhere_at)} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+                <ShipmentProgress pickup={d.pickup} returnElsewhere={d.return_elsewhere || closedElsewhere} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
               )}
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
@@ -205,22 +205,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   <strong className="font-mono break-all tabular-nums">{s.awb_number}</strong>
                   {s.sorting_code ? <span className="block text-sm font-normal text-muted-foreground md:text-xs">Kode sortir {String(s.sorting_code)}</span> : null}
                 </Fact>
-                <Fact
-                  caption="Pembayaran loket"
-                  action={s.counter_payment_status === "unpaid" ? (
-                    <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayCash(""); setPayOpen(true) }}>
-                      Tandai Lunas
-                    </Button>
-                  ) : s.counter_payment_status === "paid" && (courierCancelled || Number(s.print_count ?? 0) > 0) ? <ProofButton slug={s.slug} /> : null}
-                >
-                  <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
-                    {s.counter_payment_status === "paid"
-                      ? `Lunas${s.counter_payment_method ? ` · ${METHOD_NAME[String(s.counter_payment_method)] ?? String(s.counter_payment_method)}` : ""}`
-                      : s.counter_payment_status === "unpaid"
-                        ? "Belum dibayar"
-                        : "Tanpa tagihan loket"}
-                  </StatusBadge>
-                </Fact>
+                {counterPayment}
                 {s.pickup_batch_id ? (
                   <SuratJalan
                     slug={s.slug}
@@ -242,7 +227,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                       </AnchorButton>
                     }
                   >
-                    {d.sender?.true_phone ? "Ke nomor pengirim" : "Pilih chat"}
+                    {d.sender?.true_phone ? "Ke nomor pengirim" : "Lewat WhatsApp"}
                   </Fact>
                 ) : null}
                 {s.mask_preset && s.mask_preset !== "standar_gerai" ? <Reveal slug={s.slug} preset={s.mask_preset} /> : null}
@@ -261,7 +246,6 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   ) : null}
                 </div>
               ) : null}
-              {["buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(s.cod_fee_mode) ? <CodPayout d={d} owner={owner} reload={reload} /> : null}
               {/* DEC-260 (TASK-725): on phones `Cetak Label` is the page's one commit bar at the bottom (over the bottom
                   navigation, like the /kasir bar); on desktop it stays in place. */}
               {courierCancelled ? null : (
@@ -269,16 +253,20 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   <PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} />
                 </StickyActionBar>
               )}
+              {["buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(s.cod_fee_mode) ? <CodPayout d={d} owner={owner} reload={reload} /> : null}
               {owner && w.hints.sandboxTools ? <SimulateStatus slug={s.slug} reload={reload} /> : null}
             </>
           ) : s.dispatch_state === "provider_unpaid_hold" ? (
-            <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
-              <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {d.cause === "balance" ? STATE_LABEL.provider_unpaid_hold : d.cause === "awb_pending" ? "Menunggu nomor resi" : STATE_LABEL.reconciliation_needed}</p>
-              <p className="text-base md:text-sm">{d.cause === "balance" && !owner ? "Beri tahu pemilik gerai. " : ""}{d.cause_message} Label belum bisa dicetak.</p>
-              {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
-              {/* A COD order has nothing to pay: the next automatic check moves it on. */}
-              {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
-            </div>
+            <>
+              <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
+                <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {d.cause === "balance" ? STATE_LABEL.provider_unpaid_hold : d.cause === "awb_pending" ? "Menunggu nomor resi" : STATE_LABEL.reconciliation_needed}</p>
+                <p className="text-base md:text-sm">{d.cause === "balance" && !owner ? "Beri tahu pemilik gerai. " : ""}{d.cause_message} Label belum bisa dicetak.</p>
+                {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
+                {/* A COD order has nothing to pay: the next automatic check moves it on. */}
+                {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
+              </div>
+              <div className="divide-y rounded-lg border px-3">{counterPayment}</div>
+            </>
           ) : s.dispatch_state === "cancel_in_flight" ? (
             <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
               <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><ClockIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.cancel_in_flight}</p>
@@ -319,10 +307,11 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
           {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={leftDesk} /> : null}
         </Panel>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="@container"><div className="grid gap-4 @[30rem]:grid-cols-2">
           <SectionCard
             id="info-pengirim"
             icon={SendIcon} title="Pengirim"
+            inlineAction
             action={
               d.sender ? (
                 <Link to="/kontak/pengirim/$id" params={{ id: d.sender.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline max-md:min-h-11 max-md:text-sm">
@@ -345,7 +334,6 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               <div className="flex flex-col gap-1 text-sm">
                 <p className="font-semibold text-slate-950">{printedSenderName ?? "Pengirim disamarkan"}</p>
                 {printedSenderPhone ? <p className="text-muted-foreground tabular-nums">{printedSenderPhone}</p> : null}
-                <p className="text-xs text-muted-foreground">Preset label: {PRESET_LABEL[s.mask_preset] ?? s.mask_preset}. Gunakan “Lihat Pengirim Asli” di atas jika perlu verifikasi.</p>
               </div>
             )}
           </SectionCard>
@@ -353,6 +341,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
           <SectionCard
             id="info-penerima"
             icon={MapPinIcon} title="Penerima"
+            inlineAction
             action={
               d.recipient ? (
                 <Link to="/kontak/penerima/$id" params={{ id: d.recipient.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline max-md:min-h-11 max-md:text-sm">
@@ -381,7 +370,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               <p className="text-sm text-muted-foreground">Data penerima belum tercatat.</p>
             )}
           </SectionCard>
-        </div>
+        </div></div>
 
         {ret ? (
           <SectionCard id="retur" icon={RotateCcwIcon} title="Retur">
@@ -392,7 +381,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               {ret.handback_at ? <p className="break-words">Diserahkan {fmtWib(ret.handback_at)} WIB · {ret.handback_method === "code" ? "dengan Kode Ambil" : `tanpa kode, alasan: ${ret.handback_reason ?? "—"}`}</p> : null}
             </div>
           </SectionCard>
-        ) : s.status === "provider_returned" && s.return_closed_elsewhere_at ? (
+        ) : closedElsewhere ? (
           <SectionCard id="retur" icon={RotateCcwIcon} title="Retur">
             <p className="text-base md:text-sm tabular-nums">Ditutup {fmtWib(Number(s.return_closed_elsewhere_at))} WIB: diterima di alamat retur lain. Jika paketnya tetap tiba di gerai, pindai di Meja Retur.</p>
           </SectionCard>
@@ -401,7 +390,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         <SectionCard
           id="checkpoint-pengiriman"
           icon={HistoryIcon} title="Riwayat Proses"
-          description={s.last_polled_at ? `Sinkron terakhir ${fmtWib(Number(s.last_polled_at))} WIB` : "Riwayat pergerakan paket dari pickup sampai terkirim atau retur"}
+          description={s.last_polled_at ? `Sinkron terakhir ${fmtWib(Number(s.last_polled_at))} WIB` : undefined}
         >
           {events.length === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -480,33 +469,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         ) : null}
       </div>
 
-      <Dialog open={payOpen && s.counter_payment_status === "unpaid"} onOpenChange={(o) => !o && !pending && setPayOpen(false)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Tandai Lunas INV {s.slug.toUpperCase()}</DialogTitle>
-            <DialogDescription>Pilih metode pembayaran loket sebesar <strong className="tabular-nums">{rp(s.counter_due_idr)}</strong>.</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            <ToggleGroup value={[payMethod]} onValueChange={(v) => v[0] && setPayMethod(v[0] as typeof payMethod)} variant="outline" aria-label="Metode pembayaran" className="grid w-full grid-cols-3 gap-1.5">
-              <ToggleGroupItem value="qris" className="w-full">QRIS</ToggleGroupItem>
-              <ToggleGroupItem value="tunai" className="w-full">Tunai</ToggleGroupItem>
-              <ToggleGroupItem value="transfer" className="w-full">Transfer</ToggleGroupItem>
-            </ToggleGroup>
-            {payMethod === "tunai" ? (
-              <Field>
-                <FieldLabel htmlFor="detail-pay-cash">Uang diterima</FieldLabel>
-                <Input id="detail-pay-cash" inputMode="numeric" className="tabular-nums" value={payCash} onChange={(e) => setPayCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
-                {payCashNum >= s.counter_due_idr ? <p className="text-sm font-medium text-safe tabular-nums">Kembalian {rp(payCashNum - s.counter_due_idr)}</p> : <FieldDescription>Minimal {rp(s.counter_due_idr)}.</FieldDescription>}
-              </Field>
-            ) : null}
-            {payErr ? <p role="alert" className="text-sm font-medium text-danger">{payErr}</p> : null}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={() => setPayOpen(false)}>Batal</Button>
-            <Button disabled={pending || (payMethod === "tunai" && payCashNum < s.counter_due_idr)} onClick={confirmPay}>{pending ? "Menyimpan…" : "Simpan Lunas"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PayDialog open={payOpen && s.counter_payment_status === "unpaid"} slug={s.slug} dueIdr={s.counter_due_idr} busy={pending} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} />
     </div>
   )
 }

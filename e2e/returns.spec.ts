@@ -147,7 +147,7 @@ for (const role of ["gerai_admin", "cashier"] as const) {
   test(`Meja Retur: diterima di alamat retur lain (${role === "gerai_admin" ? "pemilik" : "Kasir"})`, async ({ page }, info) => {
     await stubWorkspace(page, role)
     const p = { courier_code: "JNE", sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika" }
-    let incoming = [{ ...p, slug: "bbbbbb2", awb_number: "RESI-1", status: "provider_returned" }, { ...p, slug: "bbbbbb3", awb_number: "RESI-2", status: "rts_in_transit" }]
+    let incoming = [{ ...p, slug: "bbbbbb2", awb_number: "RESI-1", status: "provider_returned", finished: true }, { ...p, slug: "bbbbbb3", awb_number: "RESI-2", status: "rts_in_transit", finished: false }]
     await page.route("**/api/app/returns?*", (r) => r.fulfill({ json: { ok: true, data: { kind: "desk", open: [], returned: [], incoming, incomingPage: { page: 1, pageSize: 20, total: incoming.length, totalPages: 1 } } } }))
     await page.route("**/api/app/returns/elsewhere", (r) => r.fulfill({ json: { ok: true, data: { elsewhere: true } } }))
     const sent: unknown[] = []

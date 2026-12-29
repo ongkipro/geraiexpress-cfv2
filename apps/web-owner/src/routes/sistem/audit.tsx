@@ -157,7 +157,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
   const [picking, setPicking] = useState(false)
   const path = auditPath(filters, now)
   const back = () => totpRedirect(window.location.pathname + window.location.search)
-  const { data, error, errorCode, loading, reload } = useApi<AuditPage>(path)
+  const { data, error, errorCode, loading, refreshing, reload } = useApi<AuditPage>(path)
   // Older pages belong to the first page they continue; a reload or another filter starts over.
   const [older, setOlder] = useState<{ first: AuditPage; items: AuditRow[]; hasMore: boolean } | null>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -204,7 +204,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
     void navigate({ to: "/sistem", search: { tab: "audit" } })
   }
   return (
-    <SectionCard id="log-audit" icon={ScrollTextIcon} title="Log audit" action={<ReloadButton size="sm" loading={loading} onClick={reload} />} flush>
+    <SectionCard id="log-audit" icon={ScrollTextIcon} title="Log audit" action={<ReloadButton size="sm" loading={loading || refreshing} onClick={reload} />} flush>
       <div className="border-b border-slate-100 p-4 md:p-5">
         <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" role="search">
           <Field>
@@ -288,11 +288,8 @@ function AuditView({ filters }: { filters: AuditFilters }) {
           ]}
           mobile={(a) => (
             <div className="flex flex-col gap-1 text-sm">
-              <span className="flex flex-wrap justify-between gap-2">
-                <ActionCell code={a.action} />
-                <span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.at)}</span>
-              </span>
-              <span className="text-xs text-muted-foreground">{actorText(a)}{reasonText(a) ? ` · “${reasonText(a)}”` : ""}</span>
+              <ActionCell code={a.action} />
+              <span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.at)} · {actorText(a)}{reasonText(a) ? ` · “${reasonText(a)}”` : ""}</span>
               {a.tenant_slug ? <GeraiLink slug={a.tenant_slug} name={a.tenant_slug} /> : null}
               <Detail row={a} />
             </div>

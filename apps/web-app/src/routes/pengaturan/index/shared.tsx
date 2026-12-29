@@ -44,7 +44,7 @@ export const SETTINGS_GROUPS: Array<{ label: string; items: SettingsItem[] }> = 
     label: "Operasional",
     items: [
       { to: "/pengaturan/ekspedisi", label: "Ekspedisi Aktif", hint: "Kurir & cara serah paket", icon: TruckIcon, owner: true },
-      { to: "/pengaturan/printer", label: "Printer & Struk", hint: "Format label & isi struk", icon: PrinterIcon, owner: false },
+      { to: "/pengaturan/printer", label: "Printer & Struk", hint: "Format label, struk & QRIS", icon: PrinterIcon, owner: false },
       { to: "/pengaturan/label-privasi", label: "Label & Privasi", hint: "Masking & dropshipper", icon: ShieldIcon, owner: true },
       { to: "/pengaturan/packing", label: "Packing & Biaya", hint: "Item packing & biaya loket", icon: PackageIcon, owner: true },
     ],
@@ -189,7 +189,7 @@ export function PengaturanIndexPage() {
   if (desktop) return <Navigate to={groups[0]!.items[0]!.to} replace />
   return (
     <div className="flex max-w-2xl flex-col gap-5 pb-24 md:pb-0">
-      <PageHeader title="Pengaturan" description="Kelola profil gerai, ekspedisi, label struk, domain situs gerai, dan integrasi API." />
+      <PageHeader title="Pengaturan" />
       {groups.map((g) => (
         <section key={g.label} aria-labelledby={`g-${g.label}`} className="flex flex-col gap-2">
           <h2 id={`g-${g.label}`} className="px-1 text-xs font-medium text-muted-foreground">{g.label}</h2>

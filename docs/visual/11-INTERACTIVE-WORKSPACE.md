@@ -75,13 +75,14 @@ are always shown under the icons.
 Owner, desktop:
 
 ```
-Beranda                                                Hari ini · WIB · Diperbarui 14.05   [Hari ini ▾]
+Beranda
+Diperbarui 14.05 WIB                                                              [Hari ini · 14 Nov 2026 ▾]
 ┌ Perlu dikerjakan ───────────────────────────────────────────────────────────────────────────────┐
 │ Mendesak                         │ Hari ini                          │ Menunggu orang lain           │
-│ ● Kiriman perlu tindakan    2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
-│ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
+│ ● Kiriman perlu tindakan    2 ›  │ ● INV belum dibayar          5 ›  │ ● Klaim sedang diproses   2 › │
+│ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │                               │
 │ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
-│ ● Klaim belum diajukan      1 ›  │                                   │                               │
+│ ● Klaim belum diajukan      1 ›  │ ● Tiket perlu dibalas        3 ›  │                               │
 │ ● Gagal diantar             1 ›  │                                   │                               │
 │ ● Selisih rekonsiliasi      1 ›  │                                   │                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -95,9 +96,10 @@ Beranda                                                Hari ini · WIB · Diperb
   Shift Loket ships (DEC-241).
 - `Klaim belum diajukan` opens `bucket=bisa_klaim&perlu=ajukan` and `Gagal diantar` opens `bucket=gagal_antar`; both are
   counts without money, for owner and Kasir, and equal the rows they open (spec 04 §3).
-- Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
-  lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
-  card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`
+- Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today, and tickets
+  Mengantar has answered), **Menunggu orang lain** (claims with Mengantar; owner only, so Kasir has two columns). They
+  stand side by side only when the card is at least 53rem wide; a narrow window or enlarged text stacks them. An empty
+  column says `Tidak ada` in one muted line. When every column is empty the card shows one line, `Semua beres.`, and the button `Buat Kiriman`.
 - **New gerai (owner only)**: until the first resi is ever issued (any period; a later cancel does not bring it back),
   `Persiapan kiriman pertama` sits under `Perlu dikerjakan`, or takes its place while no queue is open, so an unprepared
   gerai never reads `Semua beres`. Five rows: Mengantar connected · pickup address · Mengantar balance (Non-COD) · test
@@ -105,7 +107,9 @@ Beranda                                                Hari ini · WIB · Diperb
   `Saldo belum diketahui`, never Rp 0, and the test print is a link that is never ticked. An unverified KYC outcome is
   one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
   stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
-- Figures: one row, not tiles. Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
+- Figures: one row, not tiles, in exact rupiah. The dates shown are those of the answer (the server resolves `Hari ini`).
+  When a refresh fails the last answer stays, with its time and `Coba lagi`.
+- Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
 - Phone: the three columns stack in that order, each row 44 px; the phone and tablet layout is in §8.
 - Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, perlu tindakan, claims to file, failed delivery, tiket) and the 3 day figures.
 
@@ -180,7 +184,7 @@ Every pair meets 4.5:1 for text (3:1 for icons); status is never colour alone.
 │ Beranda                              │
 │ [7 hari terakhir ▾]                  │  (Kasir: three counts, no money)
 │ ┌ Perlu dikerjakan ───── 4 antrean ┐ │
-│ │ [● Mendesak 3][Hari ini 2][Menu…]│ │  chips switch one list in place
+│ │ [● Mendesak 3][Hari ini 1][Menu…]│ │  chips switch one list in place and count queues
 │ │ ⚠ Klaim belum diajukan  1 [Buka›]│ │  56 px tappable rows
 │ └──────────────────────────────────┘ │
 │ Ringkasan periode                    │

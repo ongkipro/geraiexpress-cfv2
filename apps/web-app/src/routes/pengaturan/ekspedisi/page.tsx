@@ -41,7 +41,7 @@ export function discountText(d: { assignedBps: number; observedBps: number | nul
 }
 const pct = (bps: number) => `${(bps / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
 
-const HOURS = [{ value: "", label: "Secepatnya" }, ...Array.from({ length: 9 }, (_, i) => ({ value: String(10 + i), label: `${10 + i}.00` }))]
+const HOURS = [{ value: "", label: "Secepatnya" }, ...Array.from({ length: 9 }, (_, i) => ({ value: String(10 + i), label: `${10 + i}.00 WIB` }))]
 
 /** `Jam jemput utama`: saves at once, like the switches below it. */
 function PickupHour({ value, onSaved }: { value: number | null; onSaved: (hour: number | null) => void }) {
@@ -52,7 +52,7 @@ function PickupHour({ value, onSaved }: { value: number | null; onSaved: (hour: 
     setSaving(true)
     try {
       onSaved((await api<{ pickupHour: number | null }>("/settings/pickup-hour", { body: { hour } })).pickupHour)
-      toast.success(hour === null ? "Jam jemput utama: secepatnya" : `Jam jemput utama: ${hour}.00`)
+      toast.success(hour === null ? "Jam jemput utama: secepatnya" : `Jam jemput utama: ${hour}.00 WIB`)
     } catch (e) {
       toast.error(e instanceof ApiError && e.status ? e.body.message : "Gagal menyimpan. Coba lagi.")
     } finally {
@@ -60,7 +60,7 @@ function PickupHour({ value, onSaved }: { value: number | null; onSaved: (hour: 
     }
   }
   return (
-    <SectionCard icon={CalendarClockIcon} title="Jam jemput utama" description="Kiriman dijadwalkan pada jam ini bila masih sempat. Bila sudah lewat, dipakai jadwal terdekat berikutnya.">
+    <SectionCard icon={CalendarClockIcon} title="Jam jemput utama" description="Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.">
       <Select items={HOURS} value={value === null ? "" : String(value)} onValueChange={(v) => void save(v ?? "")} disabled={saving}>
         <SelectTrigger aria-label="Jam jemput utama" className="w-full tabular-nums sm:w-48">
           <SelectValue />
@@ -146,9 +146,10 @@ export function PengaturanEkspedisiPage() {
   }
 
   const active = rows?.filter((r) => r.enabled).length ?? 0
+  const waiting = rows?.some((r) => r.services.some((s) => s.discount && !discountText(s.discount).done))
 
   return (
-    <SettingsLayout title="Ekspedisi Aktif" description="Pilih ekspedisi yang tampil di kasir dan situs gerai. Perubahan langsung tersimpan. Pelanggan membayar ongkir normal; diskon dari akun Mengantar gerai menjadi laba gerai. Diskon mitra diterapkan bertahap oleh tim Mengantar.">
+    <SettingsLayout title="Ekspedisi Aktif" description={`Ekspedisi yang tampil di kasir dan situs gerai. Diskon menjadi laba gerai.${waiting ? " Diskon mitra diterapkan bertahap oleh tim Mengantar." : ""}`}>
       {error ? <ErrorState message={error} onRetry={load} /> : null}
       {!rows && !error ? (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat ekspedisi">
@@ -188,7 +189,8 @@ export function PengaturanEkspedisiPage() {
                           </span>
                         ))}
                       </span>
-                      {r.note && r.enabled ? <span className="text-xs text-muted-foreground">{r.note}</span> : null}
+                      {/* `Dijemput kurir` stands beside it when that is the only choice. */}
+                      {r.note && r.enabled && !(r.pickupOptions.length === 1 && /selalu dijemput/.test(r.note)) ? <span className="text-xs text-muted-foreground">{r.note}</span> : null}
                     </div>
                   </div>
                   {/* Below 1024 px: switch on the title row, pickup choice full width below; from 1024 px: one row. */}

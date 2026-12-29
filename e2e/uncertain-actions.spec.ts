@@ -52,15 +52,15 @@ test("Detail Kiriman: an uncertain cancel is read again at once and is resolved 
     return route.fulfill({ json: { ok: true, data: { state: "cancelled" } } })
   })
   await page.goto(`${APP}/kiriman/${slug}`)
-  await expect(page.getByText(/Resi terbit ·/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toBeVisible()
   await page.getByRole("button", { name: /^Batalkan kiriman/ }).click()
   await page.getByLabel("Alasan pembatalan").fill("pengirim batal")
   await page.getByRole("button", { name: "Batalkan Kiriman" }).click()
   await page.getByRole("button", { name: "Ya, Batalkan Kiriman" }).click()
 
-  // The old `Resi terbit` page and its print bar are gone without a manual reload.
+  // The old resi page and its print bar are gone without a manual reload.
   await expect(page.getByRole("alert")).toContainText("Hasil pembatalan belum pasti")
-  await expect(page.getByText(/Resi terbit ·/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Cetak (Ulang )?Label/ })).toHaveCount(0)
   await expect(page.getByText("Jangan serahkan paket ini ke kurir dulu.")).toBeVisible()
   await page.screenshot({ path: info.outputPath("cancel-unknown.png"), fullPage: true })
@@ -329,10 +329,11 @@ test("Kiriman: an INV the courier refused, or whose cancel is not settled, does 
   const { slug } = await seeded(page, "e2e-tolakdaftar")
   let refused = false
   let state = "failed"
+  let status = ""
   await page.route("**/api/app/shipments?*", async (route) => {
     const res = await route.fetch()
     const j = (await res.json()) as { data: { items: Array<Record<string, unknown>> } }
-    for (const r of j.data.items) if (r.slug === slug) Object.assign(r, { dispatch_state: state, awb_number: null, courier_refused: refused ? 1 : 0 })
+    for (const r of j.data.items) if (r.slug === slug) Object.assign(r, { dispatch_state: state, awb_number: null, courier_refused: refused ? 1 : 0, ...(status ? { status } : {}) })
     await route.fulfill({ response: res, json: j })
   })
   await page.goto(`${APP}/kiriman`)
@@ -348,6 +349,12 @@ test("Kiriman: an INV the courier refused, or whose cancel is not settled, does 
   state = "cancel_unknown"
   await page.reload()
   await expect(page.getByText("Pembatalan belum pasti").filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
+  // Nor one the courier cancelled.
+  state = "issued"
+  status = "cancelled"
+  await page.reload()
+  await expect(page.getByRole("link", { name: `INV ${slug.toUpperCase()}` }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
 })
 

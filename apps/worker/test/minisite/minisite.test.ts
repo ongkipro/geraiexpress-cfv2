@@ -67,7 +67,7 @@ describe("mini-site", () => {
     expect(Object.values(pricesOf(h)).sort()).toEqual(sold.map((c) => c.publishShippingIdr).sort())
     for (const k of ["anteraja", "pos", "spx"]) {
       expect(h).toContain(`<span class="clogo"><img src="/couriers/${k}.svg"`)
-      expect((await counter({})).find((c) => c.serviceCode === k)).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." })
+      expect((await counter({})).find((c) => c.serviceCode === k)).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp 1.000 untuk kurir ini." })
     }
     expect(h).toContain("Anteraja, Pos Indonesia, dan SPX meminta nilai barang saat paket didaftarkan di kasir.")
     // Nothing about weight when no rounding raised it.

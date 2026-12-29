@@ -11,7 +11,7 @@ import { BalanceAdvice, type BalanceInfo } from "../../components/balance-advice
 import type { Contact } from "../kiriman/detail"
 import { StepTitle, rp, type QuoteCard, type QuoteRequest } from "./quote-panel"
 import { SummaryCheck } from "./issued-panel"
-import type { Method, Recipient } from "./types"
+import { contentReady, type Method, type Recipient } from "./types"
 
 export function SummaryPanel({
   card,
@@ -95,7 +95,7 @@ export function SummaryPanel({
             value={recipient ? `${recipient.name ?? "Terpilih"}${recipient.subdistrict_name ? ` · ${recipient.subdistrict_name}` : ""}` : areaLabel ? `Cek tarif · ${areaLabel}` : "Belum dipilih"}
           />
           <SummaryCheck
-            done={!!content.trim()}
+            done={contentReady(content)}
             label="Paket"
             value={`${(gram / 1000).toLocaleString("id-ID")} kg${content.trim() ? ` · ${content.trim()}` : " · isi belum diisi"}`}
           />
@@ -122,6 +122,7 @@ export function SummaryPanel({
               {sel.req.serviceFeeIdr ? <KeyValueRow label="Biaya layanan loket" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(sel.req.serviceFeeIdr)}</KeyValueRow> : null}
               {cod ? (
                 <>
+                  <KeyValueRow label="Biaya COD" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.codFeeIdr)}</KeyValueRow>
                   <KeyValueRow label="Ditagih kurir ke penerima" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.codCollectionTotalIdr)}</KeyValueRow>
                   {sel.req.mode !== "dfod" ? <KeyValueRow label="Estimasi cair ke pengirim" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.senderCodPayableIdr)}</KeyValueRow> : null}
                 </>
@@ -177,7 +178,7 @@ export function SummaryPanel({
                 <p className="text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
               )}
               <CheckboxField checked={ack} onCheckedChange={setAck}>
-                Isi paket bukan barang terlarang atau berbahaya
+                {sel.req.dangerousGoods ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
               </CheckboxField>
               {errors.prohibitedAck ? <p role="alert" className="text-xs text-danger">{errors.prohibitedAck}</p> : null}
               {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
@@ -191,7 +192,7 @@ export function SummaryPanel({
         ) : (
           <>
             {message}
-            <p className="text-sm text-muted-foreground">Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.</p>
+            <p className="text-sm text-muted-foreground">Pilih ekspedisi dulu.</p>
           </>
         )}
       </Panel>

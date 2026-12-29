@@ -5,9 +5,9 @@ import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { flushSync } from "react-dom"
 import { Link } from "@tanstack/react-router"
-import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon, SearchXIcon, SendIcon } from "lucide-react"
+import { CheckIcon, MessageCircleIcon, PlusIcon, SearchXIcon, SendIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
-import { AnchorButton, LinkButton } from "../../components/admin/link-button"
+import { AnchorButton } from "../../components/admin/link-button"
 import { SectionCard, StatusBadge, TabStrip, ToggleRow } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
@@ -86,7 +86,7 @@ export function PengirimPage() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Pengirim" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB.` : undefined}>
+      <PageTitle title="Pengirim" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Pengirim
         </Button>
@@ -112,7 +112,7 @@ export function PengirimPage() {
           type="search"
         />
       </div>
-      <SectionCard id="daftar-pengirim" icon={SendIcon} title="Daftar pengirim" description="Pengirim yang sudah tersimpan di buku kontak gerai." flush>
+      <SectionCard id="daftar-pengirim" icon={SendIcon} title="Daftar pengirim" flush>
         {error ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
         ) : !data ? (
@@ -186,10 +186,6 @@ export function PengirimPage() {
                 align: "right",
                 cell: (s) => (
                   <div className="flex justify-end gap-1.5">
-                    {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
-                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/pengirim/$id" params={{ id: s.id } as never} state={FROM_LIST}>
-                      <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
-                    </LinkButton>
                     {filter === "arsip" ? null : <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>}
                   </div>
                 ),
@@ -203,15 +199,15 @@ export function PengirimPage() {
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.shipments_count} kiriman</span>
                 </div>
-                <span className="break-words text-muted-foreground tabular-nums">
-                  {s.true_name} · {s.true_phone}{s.wa_verified_at ? <span className="text-safe"> · terverifikasi</span> : ""}
-                </span>
-                {s.sender_kind === "reseller_dropship" ? <div><StatusBadge tone="primary">Dropship</StatusBadge></div> : null}
-                {filter === "arsip" ? null : (
-                  <div className="mt-1 flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <span className="break-words text-muted-foreground tabular-nums">
+                      {s.display_brand_name && s.display_brand_name !== s.true_name ? `${s.true_name} · ` : ""}{s.true_phone}{s.wa_verified_at ? <span className="text-safe"> · terverifikasi</span> : ""}
+                    </span>
+                    {s.sender_kind === "reseller_dropship" ? <div><StatusBadge tone="primary">Dropship</StatusBadge></div> : null}
                   </div>
-                )}
+                  {filter === "arsip" ? null : <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(s)}>Ubah</Button>}
+                </div>
               </div>
             )}
           />

@@ -1,9 +1,12 @@
+import { pickupCutoff } from "@gx/domain/pickup"
 import { isWeightInBounds, weightAdvisoryMessage, type VolumetricDivisor } from "@gx/domain/weight"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { Area } from "../../components/area-picker"
 import type { BalanceInfo } from "../../components/balance-advice"
 import { api, ApiError } from "../../lib/api"
-import { usePosConfig, type PosConfig } from "../../lib/pos-config"
+import { wholeCm } from "../../lib/input"
+import { usePosConfig } from "../../lib/pos-config"
+import { pickupTime } from "../../lib/utils"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 
 export type Mode = "none" | "buyer_bears_fee" | "sender_bears_fee" | "cod_all_in" | "dfod"
@@ -61,12 +64,17 @@ export type Kind = "non_cod" | "cod_goods" | "cod_shipping"
 /** `Rp 12.500`; negatives as `-Rp 2.500`; never `Rp -0`. */
 export const rp = (n: number) => (n < 0 ? `-Rp ${(-n).toLocaleString("id-ID")}` : `Rp ${(n === 0 ? 0 : n).toLocaleString("id-ID")}`)
 const WIB_MS = 7 * 3_600_000
-const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
-/** `jemput Sen 10.00` when the next pickup is not today (WIB); nothing for today or for a parcel without a pickup. */
-export function pickupNote(at: number | null | undefined, now = Date.now()): string | null {
-  if (!at || Math.floor((at + WIB_MS) / 86_400_000) === Math.floor((now + WIB_MS) / 86_400_000)) return null
-  const d = new Date(at + WIB_MS)
-  return `jemput ${HARI[d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`
+/**
+ * `jemput Sen, 7 Des 10.00 WIB` when the next pickup is not today (WIB). Today it is silent, unless the courier's
+ * published same-day cut-off has passed; nothing for a parcel without a pickup.
+ */
+export function pickupNote(at: number | null | undefined, courier: string, now = Date.now()): string | null {
+  if (!at) return null
+  if (Math.floor((at + WIB_MS) / 86_400_000) === Math.floor((now + WIB_MS) / 86_400_000)) {
+    const cutoff = pickupCutoff(courier, [{ issuedAt: now, slotAt: at }], now)
+    return cutoff?.late ? `lewat batas ${cutoff.hour}.00, mungkin tidak dijemput hari ini` : null
+  }
+  return `jemput ${pickupTime(at)}`
 }
 export const KINDS: Array<{ id: Kind; label: string; hint: string }> = [
   { id: "non_cod", label: "Non-COD", hint: "Ongkir dibayar di loket." },
@@ -84,17 +92,20 @@ export const money = (v: string) => {
   const d = v.replace(/\D/g, "").slice(0, 9)
   return d ? Number(d).toLocaleString("id-ID") : ""
 }
+/** What a row is compared by: the total the `Termurah` medal uses (`medals`, pricing/quote/engine.ts). */
+export const priceOf = (mode: Mode, c: Pick<QuoteCard, "counterDueIdr" | "publishShippingIdr" | "codFeeIdr" | "codCollectionTotalIdr">) =>
+  mode === "none" ? c.counterDueIdr : mode === "cod_all_in" ? c.publishShippingIdr + c.codFeeIdr : c.codCollectionTotalIdr
 /** Auto-quote waits this long after the last edit (typing a weight never fires one request per digit). */
 export const AUTO_QUOTE_MS = 500
 
 /** Mengantar courier rules worth seeing before choosing (check-shipping-fee v2.0.0 limits; DEC-238). */
 const RULES: Record<string, { cod?: string; any?: string }> = {
-  pos: { cod: "COD: terkirim ≥ 82%, maks. Rp2 jt", any: "jemput butuh titik koordinat" },
-  anteraja: { cod: "COD maks. Rp2 jt", any: "selalu dijemput · maks. 50 kg" },
-  Sap: { cod: "COD maks. Rp2 jt" },
+  pos: { cod: "COD: terkirim ≥ 82%, maks. Rp 2 jt", any: "jemput butuh titik koordinat" },
+  anteraja: { cod: "COD maks. Rp 2 jt", any: "selalu dijemput · maks. 50 kg" },
+  Sap: { cod: "COD maks. Rp 2 jt" },
   spx: { any: "maks. 50 kg" },
-  lion: { cod: "COD min. Rp10 rb" },
-  JTEco: { any: "ekonomis darat & laut · tanpa cargo/DG" },
+  lion: { cod: "COD min. Rp 10 rb" },
+  JTEco: { any: "ekonomis darat & laut · tanpa kargo/DG" },
 }
 export const courierRule = (code: string, cod: boolean) => {
   const r = RULES[code]
@@ -135,7 +146,7 @@ export interface QuoteHooks {
 export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHooks) {
   const w = useWorkspace()
   const owner = isOwner(w)
-  const pos: PosConfig | null = usePosConfig()
+  const { pos, failed: posFailed, retry: retryPos } = usePosConfig()
   const [kind, setKind] = useState<Kind>(kindOf(initial?.mode, initial?.codGoodsIdr ?? 0))
   // Packing and the counter fee travel with a `Cek Ongkir Cepat` handoff (same request, DEC-237).
   const [feeMode, setFeeMode] = useState<Mode>(initial?.mode && !["none", "dfod"].includes(initial.mode) ? initial.mode : "buyer_bears_fee")
@@ -173,11 +184,11 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
 
   // The request the form describes right now; a selection is valid only while it equals the last quoted one.
   const current: QuoteRequest = { destinationAreaId: area?.id ?? "", mode, weightGram: gram }
-  const dimL = Number(dims.l)
-  const dimW = Number(dims.w)
-  const dimH = Number(dims.h)
+  const dimL = wholeCm(dims.l)
+  const dimW = wholeCm(dims.w)
+  const dimH = wholeCm(dims.h)
   // A half-filled size is part of the request and named in `missing`: rates without the volume are never sold for it.
-  const sized = dimL > 0 || dimW > 0 || dimH > 0
+  const sized = !!(dims.l || dims.w || dims.h)
   if (sized) Object.assign(current, { lengthCm: dimL, widthCm: dimW, heightCm: dimH })
   if (kind === "cod_goods") current.codGoodsIdr = Number(goods.replace(/\D/g, ""))
   if (kind === "non_cod" && declared) current.declaredValueIdr = Number(declared.replace(/\D/g, ""))
@@ -205,9 +216,11 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
     generation.current++
     if (attempted.current && attempted.current !== currentKey) attempted.current = null
   }, [currentKey])
-  const volumetricGram = dims.l && dims.w && dims.h ? (Number(dims.l) * Number(dims.w) * Number(dims.h)) / 6 : 0
+  const volumetricGram = dimL > 0 && dimW > 0 && dimH > 0 ? (dimL * dimW * dimH) / 6 : 0
   async function submit(e?: FormEvent) {
     e?.preventDefault()
+    // Without the counter settings the fee and the packing would be missing from the price without a word.
+    if (!pos) return
     if (timer.current) clearTimeout(timer.current)
     timer.current = null
     const mine = ++generation.current
@@ -254,19 +267,19 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
   }
 
   // Same 10–100,000 g bounds as the Worker (Sol R1-2): a cleared or out-of-range weight is never quoted.
-  // `missing` names each unmet rule so the panel can say what to fix; `ready` is exactly "nothing missing".
+  // `missing` names each unmet rule so the panel can say what to fix; `ready` also waits for the counter settings (fee, packing).
   const missing = [
     !/^[0-9a-f]{24}$/.test(current.destinationAreaId) ? "tujuan" : null,
     !isWeightInBounds(gram) ? "berat (10 g–100 kg)" : null,
     sized && !(dimL > 0 && dimW > 0 && dimH > 0) ? "ukuran (P, L dan T, atau kosongkan)" : null,
-    kind === "cod_goods" && (current.codGoodsIdr ?? 0) < 10_000 ? "harga barang COD (min. Rp10.000)" : null,
+    kind === "cod_goods" && (current.codGoodsIdr ?? 0) < 10_000 ? "harga barang COD (min. Rp 10.000)" : null,
   ].filter((x): x is string => !!x)
-  const ready = missing.length === 0
+  const ready = pos !== null && missing.length === 0
   useLayoutEffect(() => {
     keys.current = { current: currentKey, quoted: quotedKey }
   })
   useEffect(() => {
-    if (!hooks.auto || !pos || !ready || currentKey === quotedKey || currentKey === attempted.current) return
+    if (!hooks.auto || !ready || currentKey === quotedKey || currentKey === attempted.current) return
     const key = currentKey
     timer.current = setTimeout(() => {
       timer.current = null
@@ -279,15 +292,15 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
       timer.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hooks.auto, pos, ready, currentKey, quotedKey])
+  }, [hooks.auto, ready, currentKey, quotedKey])
 
   const inTab = data?.cards.filter((c) => c.serviceClass === tab) ?? []
   // Cheapest first among the available services; the ones that do not qualify (with their reason) at the bottom.
-  const cards = [...inTab].sort((a, b) => Number(b.available) - Number(a.available) || (a.available && b.available ? a.publishShippingIdr - b.publishShippingIdr : 0))
+  const cards = [...inTab].sort((a, b) => Number(b.available) - Number(a.available) || (a.available && b.available ? priceOf(req?.mode ?? mode, a) - priceOf(req?.mode ?? mode, b) : 0))
   const counts = { regular: data?.cards.filter((c) => c.serviceClass === "regular" && c.available).length ?? 0, cargo: data?.cards.filter((c) => c.serviceClass === "cargo" && c.available).length ?? 0 }
 
   return {
-    owner, pos, kind, setKind, feeMode, setFeeMode, area, setArea, gram, setGram, dims, setDims, goods, setGoods, declared, setDeclared, dg, setDg,
+    owner, pos, posFailed, retryPos, kind, setKind, feeMode, setFeeMode, area, setArea, gram, setGram, dims, setDims, goods, setGoods, declared, setDeclared, dg, setDg,
     tab, setTab, showMargin, toggleMargin, packing, setPacking, serviceFee, setServiceFee, feeAllowed, mode,
     data, req, errors, error, loading, stale, ready, missing, submit, cards, counts, clearQuoteDestination,
   }

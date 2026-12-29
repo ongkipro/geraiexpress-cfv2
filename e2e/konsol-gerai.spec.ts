@@ -254,11 +254,11 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
     const res = await r.fetch()
     const b = (await res.json()) as { data: { signals: Array<Record<string, unknown>>; overall: Record<string, unknown> } }
     for (const x of b.data.signals) Object.assign(x, x.id === "diskon" ? { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." } : { state: "healthy" })
-    Object.assign(b.data.overall, { tone: "healthy", title: "Semua sinyal sehat · 1 hal perlu ditindaklanjuti" })
+    Object.assign(b.data.overall, { tone: "healthy", title: "1 hal perlu ditindaklanjuti" })
     await r.fulfill({ response: res, json: b })
   })
   await page.goto(`${OWNER}/sistem`)
-  await expect(page.getByRole("heading", { name: "Semua sinyal sehat · 1 hal perlu ditindaklanjuti" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "1 hal perlu ditindaklanjuti" })).toBeVisible()
   const card = page.getByRole("article", { name: "Diskon di Mengantar" })
   await expect(card.getByText("Perlu ditindaklanjuti", { exact: true })).toBeVisible()
   await noSideScroll(page)

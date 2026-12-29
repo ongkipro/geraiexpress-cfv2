@@ -51,22 +51,8 @@ export function wrapWords(text: string, room: number, lines: number): string[] {
   return rows
 }
 
-/** Word wrap to 32 columns, max `lines` lines. */
-export function wrap32(s: string, lines = 3): string[] {
-  const words = ascii(s).replace(/\s+/g, " ").trim().split(" ")
-  const out: string[] = []
-  let cur = ""
-  for (const w of words) {
-    if (!cur) cur = w.slice(0, COLS)
-    else if (cur.length + 1 + w.length <= COLS) cur += ` ${w}`
-    else {
-      out.push(cur)
-      cur = w.slice(0, COLS)
-    }
-  }
-  if (cur) out.push(cur)
-  return out.slice(0, lines).map(pad)
-}
+/** `wrapWords` over the full 32 columns, padded: text past `lines` rows ends in `...`, never cut without a mark. */
+export const wrap32 = (s: string, lines = 3): string[] => wrapWords(s, COLS, lines).map(pad)
 
 /** Splits a tracking URL so no line passes column 32 (visual 04 §1.4): host on line(s), `/lacak/<slug>` last. */
 export function splitUrl(url: string): string[] {
@@ -105,11 +91,12 @@ export function rollLines(d: LabelData): RollLine[] {
   } else t(center("NON-COD"), { bold: true })
   t(rule())
   t(pad("PENERIMA:"))
-  t(pad(d.recipient.name.toUpperCase()), { bold: true })
+  // The roll has no fixed length: the longest allowed name (80), street with landmark (403), area and note (120) all fit.
+  for (const l of wrap32(d.recipient.name.toUpperCase(), 3)) t(l, { bold: true })
   t(pad(d.recipient.phone))
-  for (const l of wrap32(d.recipient.street, 3)) t(l)
-  for (const l of wrap32(d.recipient.area.toUpperCase(), 2)) t(l)
-  if (d.deliveryInstruction) for (const l of wrap32(`Catatan: ${d.deliveryInstruction}`, 2)) t(l)
+  for (const l of wrap32(d.recipient.street, 16)) t(l)
+  for (const l of wrap32(d.recipient.area.toUpperCase(), 4)) t(l)
+  if (d.deliveryInstruction) for (const l of wrap32(`Catatan: ${d.deliveryInstruction}`, 5)) t(l)
   t(rule())
   t(pad("PENGIRIM:"))
   // Name on its own line(s), cut at words; the phone shares a line with INV, the area follows (visual 04 §2.1a, §4).
@@ -157,18 +144,22 @@ export function receiptLines(d: LabelData): RollLine[] {
   t(center("STRUK BUKTI TERIMA KIRIMAN"))
   t(rule())
   t(kv("INV ID   :", d.inv.toUpperCase() + (d.stub.reprint ? " (ULANG)" : "")).replace(/:\s+/, ": ").padEnd(COLS))
-  t(pad(`Tanggal  : ${d.printedAt} WIB`))
+  t(pad(`Tanggal  : ${d.issuedAt} WIB`))
   wrapWords(`${d.courierName} ${d.serviceName}`, COLS - 11, 2).forEach((r, k) => t(pad(`${k === 0 ? "Kurir    : " : " ".repeat(11)}${r}`)))
   t(pad(`No. Resi : ${d.awb}`))
   {
-    // `Tujuan   : Rina K. (COBLONG 40132)` — shorten the name, never cut the area or the closing bracket.
+    // `Tujuan   : Rina K. (COBLONG 40132)` — shorten the name, never cut the area or the closing bracket. When the
+    // first name does not fit beside the area, the area takes its own row(s).
     const area = ` (${ascii(d.destinationFallback)})`
-    const room = COLS - "Tujuan   : ".length - area.length
     const parts = ascii(d.recipient.name).split(" ")
+    const beside = COLS - 11 - area.length
+    const own = (parts[0] ?? "").length > beside
+    const room = own ? COLS - 11 : beside
     let name = ascii(d.recipient.name)
     if (name.length > room && parts.length > 1) name = `${parts[0]} ${parts[1]![0]}.`
-    if (name.length > room) name = (parts[0] ?? name).slice(0, Math.max(1, room)).trimEnd()
-    t(pad(`Tujuan   : ${name}${area}`.slice(0, COLS)))
+    if (name.length > room) name = (parts[0] ?? name).slice(0, room)
+    const rows = own ? [name, ...wrapWords(area, room, 2)] : [`${name}${area}`]
+    rows.forEach((r, k) => t(pad(`${k === 0 ? "Tujuan   : " : " ".repeat(11)}${r}`)))
   }
   t(pad(`Berat    : ${d.actualWeightGram.toLocaleString("id-ID")} g`))
   const vol = volumeMath(d)
@@ -191,7 +182,10 @@ export function receiptLines(d: LabelData): RollLine[] {
     const label = { buyer_bears_fee: "COD - Biaya dibayar penerima", sender_bears_fee: "COD - Biaya dari pengirim", cod_all_in: "COD all-in", dfod: "COD Ongkir", none: "" }[s.feeMode]
     t(pad(label))
     if (s.codGoodsIdr) t(money("Harga Barang", s.codGoodsIdr))
-    t(money("Ditagih ke Penerima", d.cod?.collectIdr ?? 0))
+    // Every step between the goods price, the collected amount and the sender's share is named, so the lines add up.
+    const collect = d.cod?.collectIdr ?? 0
+    if (s.codGoodsIdr && collect > s.codGoodsIdr) t(money(s.feeMode === "sender_bears_fee" ? "Ongkos Kirim" : "Ongkir + Fee COD", collect - s.codGoodsIdr))
+    t(money("Ditagih ke Penerima", collect))
     t(rule())
     if (s.packingIdr) t(money("Packing", s.packingIdr))
     if (s.serviceFeeIdr) t(money("Biaya Layanan Loket", s.serviceFeeIdr))
@@ -206,6 +200,8 @@ export function receiptLines(d: LabelData): RollLine[] {
   } else if (pay.status === "unpaid") t(center(`BELUM DIBAYAR Rp ${s.totalIdr.toLocaleString("id-ID").replace(/\u00a0/g, "")}`), { bold: true, invert: true })
   if (s.senderPayableIdr !== null && s.feeMode !== "none" && s.feeMode !== "dfod") {
     t(rule())
+    const cut = s.codGoodsIdr === null ? 0 : s.codGoodsIdr - s.senderPayableIdr
+    if (cut > 0) t(money(s.feeMode === "sender_bears_fee" ? "Potongan Fee COD" : "Ongkir + Fee COD", cut, true))
     t(money("Hak COD Pengirim", s.senderPayableIdr), { bold: true })
     t(pad("Cair setelah paket diterima"))
   }

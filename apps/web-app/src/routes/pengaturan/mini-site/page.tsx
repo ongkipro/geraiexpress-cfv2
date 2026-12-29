@@ -33,7 +33,7 @@ const PROOF_WHY: Record<OwnerProof["reason"], string> = {
   held: "Bukti domain ini milik Anda. Diminta karena nama ini pernah dipakai gerai lain.",
   dns: "Bukti domain ini milik Anda. Diminta karena DNS domain ini sudah terpasang, atau tidak bisa kami baca, saat domain didaftarkan.",
 }
-const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum")
+const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum")
 const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms)
 const label = (host: string, root: string) => (host === root ? "@" : host.endsWith(`.${root}`) ? host.slice(0, -root.length - 1) : host)
 
@@ -153,7 +153,7 @@ export function MiniSitePage() {
       <QrPoster outletName={w.tenant.name} host={v.primaryHost} />
       <SectionCard
         icon={GlobeIcon} title="Domain Sendiri"
-        description="Pakai domain toko Anda, misalnya kirim.tokoanda.id, untuk situs gerai."
+        description="Pakai domain toko Anda untuk situs gerai."
         action={!v.pro ? <StatusBadge tone="muted">Paket Pro</StatusBadge> : primary ? <StatusBadge tone={tone(primary)}>{STATE[primary.state]?.label ?? primary.state}</StatusBadge> : null}
       >
         {!v.pro ? (
@@ -197,7 +197,7 @@ function AddDomain({ pending, hostnameError, onAdd }: { pending: boolean; hostna
       <Field data-invalid={hostnameError ? true : undefined}>
         <FieldLabel htmlFor="cd-host">Domain</FieldLabel>
         <Input id="cd-host" value={host} onChange={(e) => setHost(e.target.value)} placeholder="kirim.tokoanda.id" autoCapitalize="none" spellCheck={false} aria-invalid={hostnameError ? true : undefined} />
-        {hostnameError ? <FieldError>{hostnameError}</FieldError> : <FieldDescription>Disarankan subdomain (kirim.tokoanda.id): email dan website toko tetap aman.</FieldDescription>}
+        {hostnameError ? <FieldError>{hostnameError}</FieldError> : <FieldDescription>Pakai subdomain agar email dan website toko tetap aman.</FieldDescription>}
       </Field>
       {isRoot ? (
         <div className="flex flex-col gap-2">

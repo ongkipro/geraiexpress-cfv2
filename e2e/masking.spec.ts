@@ -32,7 +32,7 @@ test("Masking: Label & Privasi → Dropship Toko di kasir → lihat pengirim asl
   await page.getByLabel("Isi paket", { exact: true }).fill("Pakaian")
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Tandai Lunas & Cetak · Rp/ }).click()
-  await expect(page.getByText("Resi terbit").first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toBeVisible()
   // The WhatsApp proof of a dropship INV has no number, no true sender and no gerai address.
   const proof = decodeURIComponent((await page.getByRole("link", { name: "Kirim Bukti via WA" }).getAttribute("href"))!)
   expect(proof).toMatch(/^https:\/\/wa\.me\/\?text=Bukti kiriman INV /)
@@ -69,7 +69,7 @@ test("Label & Privasi: `Sudah Saya Aktifkan` only clears the refusal and keeps u
     await route.fulfill({ response: res, json: j })
   })
   await page.goto(`${APP}/pengaturan/label-privasi`)
-  await expect(page.getByText("kecuali alamat retur lain diatur di Mengantar.")).toBeVisible()
+  await expect(page.getByText("kecuali diatur lain di Mengantar.")).toBeVisible()
   const button = page.getByRole("button", { name: "Sudah Saya Aktifkan" })
   await expect(button).toBeVisible()
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.width < 768 ? 44 : 36)

@@ -1,7 +1,7 @@
 // `Kiriman` list (TASK-311, DEC-213/220, spec 06 menu 3, visual 06 §1 / 07 `/kiriman`): tab filters with live counts,
 // search by INV/AWB/name/phone, period (created time, WIB bounds from the caller), courier and print filters, keyset
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
-import { kendalaWhere, PAID_DRAFT } from "../exceptions"
+import { kendalaWhere, LAST_MOVED_SQL, PAID_DRAFT } from "../exceptions"
 import { payableWhere } from "../payment"
 import { RECIPIENT_AREA_SQL, RECIPIENT_NAME_SQL, SENDER_BRAND_SQL, SENDER_NAME_SQL } from "../contacts"
 import { PICKUP_FAILED_AT } from "../pickup"
@@ -129,7 +129,7 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
   }
   if (q.printed !== "semua") parts.push(q.printed === "sudah" ? "s.print_count > 0" : "s.print_count = 0")
   if (q.stuckDays) {
-    parts.push(`${MOVING} AND COALESCE(s.last_provider_event_at, s.issued_at, s.created_at) <= ?`)
+    parts.push(`${MOVING} AND COALESCE(${LAST_MOVED_SQL}, s.issued_at, s.created_at) <= ?`)
     params.push(now - q.stuckDays * 86_400_000)
   }
   if (q.awb) {

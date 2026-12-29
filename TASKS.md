@@ -194,12 +194,12 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
   `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
   failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.
-- **TASK-807 (staging proof of this wave, R4) — OPEN, right after the staging deploy:** (1) sign-in on `app.` and
+- **TASK-807 (staging proof of this wave, R4) — DONE 2026-12-29:** (1) sign-in on `app.` and
   `owner.`, one mini-site form and one custom-domain form with the real Turnstile key; (2) one export run until
   `complete` is true and `failed` is empty; (3) one restore drill per snapshot format
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Done 2026-12-26: (2) and (3) for format 2 (the 02:00 WIB run wrote both
-  staging gerai in format 2 and both restored with equal checksums). Open: (1), needs a person.
+  staging gerai in format 2 and both restored with equal checksums). Done 2026-12-29: (1), as stated by the owner ("Sudah kucoba, lanjut"). All four are done.
 - **Next wave, built, not on `main`:** the branch `task-1227-recheck-r3` (on `origin`, it contains the local `next-1226`) holds TASK-825 to TASK-828
   (console pages, red fixtures in CI, the vault split, one discount rule per courier with cashback retired, DEC-325)
   and **TASK-835** (one rule for the gerai name at registration and in Profil, DEC-332). Do not build these again.
@@ -218,8 +218,12 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-844 (COD fee paid by the recipient is refused at almost every amount, R3; DEC-345) — BUILT 2026-12-29.** Production has the
-  fault too. Done when: one real COD quote with `Dibayar penerima` shows couriers on production.
+- **TASK-845 (full review of the workspace, the console and the Mengantar sync, R3; DEC-346 to DEC-353) — BUILT 2026-12-29:** 228 findings,
+  220 confirmed, 212 fixed. Left out on purpose or not decided: `Owner decisions`. Done when: hosted CI is green on the merged
+  commit, it runs on staging, and the main screens were seen there. Not proven: a real pickup slot, a real courier
+  scan, a real 58 mm print from the system dialog.
+- **TASK-844 (COD fee paid by the recipient is refused at almost every amount, R3; DEC-345) — BUILT 2026-12-29, on staging.** Production
+  has the fault too. Done when: one real COD quote with `Dibayar penerima` shows couriers on production.
 - **TASK-843 (home hero: one strip, one sentence with one button, one field, R1; DEC-344) — DONE 2026-12-29, on staging.**
 - **TASK-842 (home: header in the sky of the hero, hero one visible screen high on phones, in-app browsers and iOS, R1; DEC-343) —
   DONE 2026-12-29, on staging:** seven screen sizes in `e2e/brand.spec.ts`; Safari's engine runs in hosted CI only. Not seen on a real iPhone yet.
@@ -252,6 +256,10 @@ From three audits of the day (features, worker structure, supporting systems).
 - A TXT proof is asked only for a contested domain. Asking everybody closes the last gap and costs each owner one step.
 - A claim of a courier without a published window can be closed 30 days after the last news (DEC-322): confirm the 30 days.
 - How long media stays in the backup bucket (DEC-295).
+- SPX gives part of the shipping cost back on a returned Non-COD parcel: count it in Laba Kas (TASK-845, `laba-kas-5`)?
+- A transit scan that arrives before the pickup scan: move the parcel out of `Siap dijemput` at once (`sync-status-4`)?
+- Paket Massal and API drafts charge no counter fee; the page says so (DEC-349): charge it there too?
+- Old Selisih are closed one by one: allow closing several at once, with one reason?
 
 ### Owner actions (an agent cannot do these)
 

@@ -102,7 +102,7 @@ export function parseDraft(b: DraftInput): { ok: true; value: Omit<DraftRow, "sl
   const weight = typeof b.weightGram === "number" ? b.weightGram : Number(b.weightGram)
   if (!Number.isSafeInteger(weight) || weight < 10 || weight > 100_000) e.weightGram = "Berat 10 g sampai 100 kg."
   const goods = cod ? (typeof b.codGoodsIdr === "number" ? b.codGoodsIdr : Number(b.codGoodsIdr)) : 0
-  if (cod && (!Number.isSafeInteger(goods) || goods < 10_000 || goods > 5_000_000)) e.codGoodsIdr = "Harga barang COD Rp10.000–Rp5.000.000."
+  if (cod && (!Number.isSafeInteger(goods) || goods < 10_000 || goods > 5_000_000)) e.codGoodsIdr = "Harga barang COD Rp 10.000–Rp 5.000.000."
   if (Object.keys(e).length) return { ok: false, errors: e }
   return {
     ok: true,

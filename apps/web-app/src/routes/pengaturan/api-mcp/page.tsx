@@ -19,11 +19,11 @@ import { CheckboxField, CopyField, EmptyState, SectionCard } from "../../../comp
 interface Key { id: string; name: string; token_prefix: string; scopes: string[]; daily_issue_cap_idr: number | null; created_at: number; last_used_at: number | null; revoked_at: number | null }
 const SCOPE_LABEL: Record<string, string> = {
   "rates:read": "Cek tarif",
-  "shipments:draft": "Buat draf INV (disarankan untuk toko online)",
+  "shipments:draft": "Buat draf INV",
   "tracking:read": "Lihat status kiriman",
   "contacts:read": "Lihat kontak",
   "contacts:write": "Tambah/ubah kontak",
-  "shipments:issue": "Terbitkan resi (memakai saldo Mengantar)",
+  "shipments:issue": "Terbitkan resi",
   "finance:read": "Lihat biaya, laba, dan saldo",
   "finance:sync": "Sinkronkan keuangan",
 }
@@ -39,14 +39,12 @@ const SCOPE_SHORT: Record<string, string> = { "rates:read": "Cek tarif", "shipme
 const SCOPE_HINT: Record<string, string> = {
   "rates:read": "Ongkir semua ekspedisi aktif.",
   "shipments:draft": "Disarankan untuk toko online.",
-  "tracking:read": "Status dan riwayat, dengan nama pengirim dan penerima. Nomor HP dan alamat butuh izin Lihat kontak.",
+  "tracking:read": "Termasuk nama pengirim dan penerima, tanpa nomor HP dan alamat.",
   "contacts:read": "Daftar pengirim dan penerima.",
-  "contacts:write": "Tambah atau ubah kontak.",
   "shipments:issue": "Memakai saldo Mengantar; wajib batas harian.",
-  "finance:read": "Biaya, laba, dan saldo.",
   "finance:sync": "Tarik ulang data keuangan.",
 }
-const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum pernah")
+const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum pernah")
 
 export function ApiMcpPage() {
   const w = useWorkspace()
@@ -127,7 +125,6 @@ export function ApiMcpPage() {
           <EmptyState
             icon={KeyRoundIcon}
             title="Belum ada kunci aktif"
-            body="Buat kunci baru di atas untuk menghubungkan toko online, bot WhatsApp, atau asisten AI."
           />
         ) : (
           <DataTableShell

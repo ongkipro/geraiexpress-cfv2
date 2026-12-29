@@ -9,14 +9,14 @@ import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
-import { Notice, readSettingsCache, saveFailed, saveOk, SettingsLayout, writeSettingsCache, type SettingsView } from "../index/shared"
+import { readSettingsCache, saveFailed, saveOk, SettingsLayout, writeSettingsCache, type SettingsView } from "../index/shared"
 
 // Pengaturan › Anggota (visual 08 §2.3): members, invite a Kasir by email, revoke with a confirm that names the
 // person (danger zone rule), and the instant switch `Kasir boleh bayar COD` (spec 03 §1.2) in its own card.
 interface Member { id: string; name: string; email: string; role: "gerai_admin" | "cashier"; created_at: number; last_seen_at: number | null }
 interface Invite { email: string; expires_at: number }
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("")
-const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum pernah")
+const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum pernah")
 
 export function AnggotaPage() {
   const w = useWorkspace()
@@ -25,7 +25,6 @@ export function AnggotaPage() {
   const [data, setData] = useState<{ members: Member[]; invitations: Invite[] } | null>(() => readSettingsCache<{ members: Member[]; invitations: Invite[] }>(membersKey))
   const [mayPay, setMayPay] = useState<boolean | null>(() => readSettingsCache<SettingsView>(settingsKey)?.cashierMayPay ?? null)
   const [error, setError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [email, setEmail] = useState("")
   const [inviteErr, setInviteErr] = useState<string | null>(null)
   const [confirm, setConfirmState] = useState<Member | null>(null)
@@ -68,9 +67,7 @@ export function AnggotaPage() {
     try {
       await api("/members/invitations", { body: { email } })
       setEmail("")
-      const text = "Undangan terkirim. Berlaku 7 hari."
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk("Undangan terkirim. Berlaku 7 hari.")
       load()
     } catch (err) {
       setInviteErr(err instanceof ApiError ? err.body.message : "Gagal mengirim undangan.")
@@ -83,9 +80,7 @@ export function AnggotaPage() {
     setRevoking(true)
     try {
       await api(`/members/${m.id}/revoke`, { body: {} })
-      const text = `Akses ${m.name} dicabut.`
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk(`Akses ${m.name} dicabut.`)
       setConfirm(null)
       load()
     } catch (err) {
@@ -101,9 +96,7 @@ export function AnggotaPage() {
     setRevokeErr(null)
     try {
       await api("/members/invitations/cancel", { body: { email: i.email } })
-      const text = `Undangan untuk ${i.email} dibatalkan.`
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk(`Undangan untuk ${i.email} dibatalkan.`)
       setCancelInv(null)
       load()
     } catch (err) {
@@ -122,12 +115,9 @@ export function AnggotaPage() {
       await api("/settings/cashier-payout", { body: { enabled: v } })
       const cached = readSettingsCache<SettingsView>(settingsKey)
       if (cached) writeSettingsCache(settingsKey, { ...cached, cashierMayPay: v })
-      const text = v ? "Kasir sekarang boleh membayar COD ke pengirim." : "Hanya pemilik yang boleh membayar COD ke pengirim."
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk(v ? "Kasir sekarang boleh membayar COD ke pengirim." : "Hanya pemilik yang boleh membayar COD ke pengirim.")
     } catch {
       setMayPay(!v)
-      setMsg({ tone: "danger", text: "Gagal menyimpan." })
       saveFailed("Gagal menyimpan.")
     } finally {
       setToggling(false)
@@ -257,7 +247,7 @@ export function AnggotaPage() {
           <Button type="submit" disabled={!email.trim() || inviting}><MailIcon aria-hidden /> {inviting ? "Mengirim…" : "Kirim Undangan"}</Button>
         </form>
       </SectionCard>
-      <SectionCard icon={HandCoinsIcon} title="Pembayaran COD ke pengirim" description="Perubahan langsung tersimpan.">
+      <SectionCard icon={HandCoinsIcon} title="Pembayaran COD ke pengirim">
         <ToggleRow id="cashier-pay" title="Kasir boleh bayar COD" description="Bila mati, hanya pemilik yang boleh mencairkan hak COD pengirim di loket." checked={!!mayPay} disabled={toggling} onCheckedChange={togglePay} />
       </SectionCard>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && !revoking && setConfirm(null)}>
@@ -286,7 +276,6 @@ export function AnggotaPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Notice msg={msg} />
     </SettingsLayout>
   )
 }

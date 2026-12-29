@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { ChevronDownIcon, DownloadIcon, PlusIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react"
+import { DownloadIcon, PlusIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react"
+import { AreaPicker, type Area } from "../../../components/area-picker"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -9,7 +10,7 @@ import { api, ApiError } from "../../../lib/api"
 import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
 import { LoadingState, PageTitle } from "../../../shell/states"
 import { PresetPicker, type MaskPreset } from "../../../components/masking/preset-picker"
-import { StepTitle } from "../quote-panel"
+import { rp, StepTitle } from "../quote-panel"
 import { PartyPicker, type Contact } from "../../kiriman/detail"
 import { SenderForm } from "../../kontak/pengirim"
 import { ContactDialog } from "../../kontak/shared"
@@ -26,10 +27,10 @@ import { cn } from "cn"
 // upload (≤ 200 rows, 1 MB). The server parses and validates every row; checking continues on the batch page.
 // DEC-251: pickup chip in the header, courier cards (Reguler / Cargo tabs; cargo is Non-COD only, `service_class` from
 // `GET /bulk/services`), and `.xlsx` read in the browser into the same CSV the endpoint already accepts.
-interface Service { code: string; name: string; cargo: boolean; cod: boolean }
-type Cells = { id: string; name: string; phone: string; street: string; areaText: string; weightGram: string; codIdr: string; content: string }
+interface Service { code: string; name: string; cargo: boolean; cod: boolean; minGoodsIdr: number | null; maxGoodsIdr: number | null }
+type Cells = { id: string; name: string; phone: string; street: string; area: Area | null; weightGram: string; codIdr: string; declaredIdr: string; content: string }
 let nextRowId = 1
-const makeRow = (): Cells => ({ id: `r${nextRowId++}`, name: "", phone: "", street: "", areaText: "", weightGram: "1000", codIdr: "", content: "" })
+const makeRow = (): Cells => ({ id: `r${nextRowId++}`, name: "", phone: "", street: "", area: null, weightGram: "1000", codIdr: "", declaredIdr: "", content: "" })
 const MODES = [
   { id: "none", label: "Tanpa COD" },
   { id: "buyer_bears_fee", label: "COD, biaya ditanggung pembeli" },
@@ -39,7 +40,7 @@ const MODES = [
 export function PaketMassalPage() {
   const navigate = useNavigate()
   const w = useWorkspace()
-  const cfg = usePosConfig()
+  const { pos: cfg, failed: cfgFailed } = usePosConfig()
   const [sender, setSender] = useState<Contact | null>(null)
   const [preset, setPreset] = useState<MaskPreset>("standar_gerai")
   // As at the counter: another sender starts again from the gerai's default preset.
@@ -111,7 +112,18 @@ export function PaketMassalPage() {
   // Cargo (and any service without COD) ships Non-COD only: the COD choice is locked to `none`.
   // Sol R1-7: the Cargo tab is Non-COD even before (or without) a card; the chosen service must belong to the open tab.
   const codLock = tab === "cargo" || chosen?.cargo ? "Kargo hanya Non-COD." : chosen && !chosen.cod ? "Layanan ini tidak mendukung COD." : null
+  const needsValue = !!chosen?.minGoodsIdr
+  const noCod = mode === "none" || !!codLock
+  // Only a Non-COD row sends its goods value; on a COD row the COD amount is the value.
+  const isCod = (r: Pick<Cells, "codIdr">) => !noCod && Number(r.codIdr) > 0
   const serviceOk = !!chosen && chosen.cargo === (tab === "cargo")
+  const codInfo =
+    codLock ??
+    (mode !== "none"
+      ? "Baris tanpa nominal COD dikirim biasa."
+      : file
+        ? "Baris berkas yang berisi nominal COD tetap dikirim COD, biaya ditanggung pembeli. Kosongkan kolom COD bila tidak ingin COD."
+        : null)
   const cards = (services ?? []).filter((s) => s.cargo === (tab === "cargo"))
   function choose(s: Service) {
     setService(s.code)
@@ -136,7 +148,7 @@ export function PaketMassalPage() {
     choose(next)
     document.getElementById(`layanan-${next.code}`)?.focus()
   }
-  const set = (i: number, k: keyof Cells, v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
+  const set = <K extends keyof Cells>(i: number, k: K, v: Cells[K]) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
   // Sol R1-4: a new pick replaces the previous file at once (even when it is then rejected), only the latest pick
   // may publish its result, and `Periksa Baris` waits while a file is being read.
   const pickGen = useRef(0)
@@ -181,7 +193,13 @@ export function PaketMassalPage() {
           ? { csv: file.text, fileName: file.name }
           : {
               rows: rows
-                .map(({ id: _id, ...rest }) => ({ ...rest, codIdr: mode === "none" ? "" : rest.codIdr }))
+                // The picked district travels with its id, so the server does not match its text again.
+                .map(({ id: _id, area, ...r }) => ({
+                  ...r,
+                  codIdr: noCod ? "" : r.codIdr,
+                  declaredIdr: isCod(r) ? "" : r.declaredIdr,
+                  ...(area ? { areaId: area.id, areaLabel: area.label, areaText: area.label.slice(0, 120), postalCode: area.postalCode ?? "" } : {}),
+                }))
                 .filter((r) => Object.values(r).some((v) => v && v !== "1000")),
             }),
       }
@@ -199,8 +217,8 @@ export function PaketMassalPage() {
   return (
     <div className="pb-24 md:pb-0">
       {/* The pickup chip has its own row: beside the title a loaded address re-wrapped the description and moved the form. */}
-      <PageTitle className="[&>div:last-child]:w-full" title="Paket Massal" description="Satu pengirim, banyak paket, satu kali bayar di loket. Maksimal 200 baris.">
-        <PickupChip outlet={cfg?.outlet} owner={isOwner(w)} loaded={cfg !== null} />
+      <PageTitle className="[&>div:last-child]:w-full" title="Paket Massal" description="Satu pengirim, maksimal 200 paket.">
+        <PickupChip outlet={cfg?.outlet} owner={isOwner(w)} loaded={cfg !== null} failed={cfgFailed} />
       </PageTitle>
       <div className="flex flex-col gap-4 md:gap-5">
         <SectionCard
@@ -306,12 +324,10 @@ export function PaketMassalPage() {
             </div>
           )}
           {errors.serviceCode ? <p role="alert" className="text-base md:text-sm text-danger">{errors.serviceCode}</p> : null}
-          <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby="mode-cod-info" className="max-w-full flex-wrap">
+          <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby={codInfo ? "mode-cod-info" : undefined} className="max-w-full flex-wrap">
             {MODES.map((m) => <ToggleGroupItem key={m.id} value={m.id} disabled={!!codLock && m.id !== "none"} className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:shrink max-md:whitespace-normal">{m.label}</ToggleGroupItem>)}
           </ToggleGroup>
-          <p id="mode-cod-info" className={cn("text-base md:text-sm", codLock ? "font-medium text-slate-900" : mode === "none" && file ? "font-medium text-warn" : "text-muted-foreground")}>
-            {codLock ?? (mode === "none" ? "Baris dengan nominal COD di berkas tetap dikirim COD, biaya ditanggung pembeli. Kosongkan kolom COD bila tidak ingin COD." : "Baris dengan nominal COD memakai mode COD di atas; baris tanpa COD dikirim biasa.")}
-          </p>
+          {codInfo ? <p id="mode-cod-info" className={cn("text-base md:text-sm", codLock ? "font-medium text-slate-900" : mode === "none" ? "font-medium text-warn" : "text-muted-foreground")}>{codInfo}</p> : null}
         </div>
         </SectionCard>
 
@@ -324,52 +340,37 @@ export function PaketMassalPage() {
             </label>
             <a href="/api/app/bulk/template.csv" className="inline-flex h-11 items-center gap-2 px-2 text-base md:text-sm text-primary underline-offset-4 hover:underline"><DownloadIcon aria-hidden className="size-4" /> Unduh Template</a>
           </div>
-          {errors.file ? <p role="alert" className="text-base md:text-sm text-danger">{errors.file}</p> : <p className="text-base md:text-sm text-muted-foreground">Berkas Excel .xlsx atau .csv, maksimal 1 MB dan 200 baris. Excel dibaca dari sheet pertama.</p>}
+          {errors.file ? <p role="alert" className="text-base md:text-sm text-danger">{errors.file}</p> : <p className="text-base md:text-sm text-muted-foreground">Excel atau CSV, maksimal 1 MB. Hanya sheet pertama yang dibaca.</p>}
           {file ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-primary py-1 pl-3">
               <p className="text-base md:text-sm">Berkas <span className="font-medium">{file.name}</span> siap diperiksa.</p>
               <Button variant="ghost" onClick={() => setFile(null)}>Pakai isian manual</Button>
             </div>
           ) : (
-            <ol className="flex flex-col divide-y border-y">
+            <ol className="@container flex flex-col divide-y border-y">
               {rows.map((r, i) => (
-                <li key={r.id} className="grid gap-3 py-4 sm:grid-cols-2 lg:grid-cols-6">
-                  <p className="text-base md:text-sm font-medium sm:col-span-2 lg:col-span-6">Baris {i + 1}</p>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`k${r.id}`}>Kecamatan/Kota</FieldLabel><Input id={`k${r.id}`} maxLength={120} value={r.areaText} onChange={(e) => set(i, "areaText", e.target.value)} /></Field>
-                  <Field className="lg:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
-                  <Field><FieldLabel htmlFor={`i${r.id}`}>Isi paket</FieldLabel><Input id={`i${r.id}`} value={r.content} placeholder="Pakaian" maxLength={60} onChange={(e) => set(i, "content", e.target.value)} /></Field>
-                  <Field><FieldLabel htmlFor={`b${r.id}`}>Berat (gram)</FieldLabel><Input id={`b${r.id}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={r.weightGram} onChange={(e) => set(i, "weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
-                  <Field><FieldLabel htmlFor={`c${r.id}`}>COD (Rp)</FieldLabel><Input id={`c${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={mode === "none" || !!codLock} placeholder={mode === "none" || codLock ? "Non-COD" : "0"} value={mode === "none" || codLock ? "" : r.codIdr} onChange={(e) => set(i, "codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
-                  <div className="flex items-end">
+                <li key={r.id} className="grid gap-3 py-4 sm:grid-cols-2 @[36rem]:grid-cols-6">
+                  <div className="flex items-center justify-between gap-2 sm:col-span-2 @[36rem]:col-span-6">
+                    <p className="text-base md:text-sm font-medium">Baris {i + 1}</p>
                     <Button variant="ghost" aria-label={`Hapus baris ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><Trash2Icon aria-hidden /> Hapus</Button>
                   </div>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
+                  <div className="@[36rem]:col-span-2"><AreaPicker label="Kecamatan tujuan" value={r.area} onChange={(a) => set(i, "area", a)} /></div>
+                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
+                  <Field><FieldLabel htmlFor={`i${r.id}`}>Isi paket</FieldLabel><Input id={`i${r.id}`} value={r.content} placeholder="Pakaian" maxLength={60} onChange={(e) => set(i, "content", e.target.value)} /></Field>
+                  <Field><FieldLabel htmlFor={`b${r.id}`}>Berat (gram)</FieldLabel><Input id={`b${r.id}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={r.weightGram} onChange={(e) => set(i, "weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
+                  <Field><FieldLabel htmlFor={`c${r.id}`}>COD (Rp)</FieldLabel><Input id={`c${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={noCod} placeholder={noCod ? "Non-COD" : "0"} value={noCod ? "" : r.codIdr} onChange={(e) => set(i, "codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
+                  <Field><FieldLabel htmlFor={`v${r.id}`}>Nilai barang (Rp)</FieldLabel><Input id={`v${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={isCod(r)} value={isCod(r) ? "" : r.declaredIdr} onChange={(e) => set(i, "declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>
                 </li>
               ))}
             </ol>
           )}
           {!file ? <div><Button variant="outline" disabled={rows.length >= 200} onClick={() => setRows((rs) => [...rs, makeRow()])}><PlusIcon aria-hidden /> Tambah Baris</Button></div> : null}
           {errors.rows ? <FieldError>{errors.rows}</FieldError> : (
-            <div className="flex flex-col gap-2">
-              <p className="text-xs font-medium text-warn">
-                Wajib isi Nilai Barang (Rp1.000–Rp10 jt) untuk baris Non-COD Anteraja, Pos, dan SPX sebagai dasar penggantian bila paket hilang atau rusak.
-              </p>
-              <details className="group rounded-lg border border-slate-200 bg-slate-50/60">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 select-none hover:text-slate-950 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9 [&::-webkit-details-marker]:hidden">
-                  <span>Panduan berkas &amp; 13 kolom template</span>
-                  <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-slate-400 transition-transform duration-150 group-open:rotate-180" />
-                </summary>
-                <div className="flex flex-col gap-2.5 border-t border-slate-200/80 px-3 py-3 text-xs text-muted-foreground">
-                  <div className="flex flex-wrap gap-1.5">
-                    {["Nama Penerima", "No HP", "Alamat", "Kecamatan/Kota", "Kode Pos", "Isi Paket", "Berat (gram)", "Panjang", "Lebar", "Tinggi", "COD (Rp)", "Nilai Barang (Rp)", "Catatan"].map((col) => (
-                      <span key={col} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">{col}</span>
-                    ))}
-                  </div>
-                  <p>Untuk baris Non-COD, isi Nilai Barang sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp1.000–Rp10 jt).</p>
-                </div>
-              </details>
-            </div>
+            <p className={cn("text-base md:text-sm", needsValue ? "font-medium text-warn" : "text-muted-foreground")}>
+              {needsValue ? `Nilai barang wajib untuk kiriman Non-COD kurir ini (${rp(chosen.minGoodsIdr!)}${chosen.maxGoodsIdr ? ` – ${rp(chosen.maxGoodsIdr)}` : ""}), dasar penggantian bila paket hilang atau rusak.` : "Nilai barang Non-COD menjadi dasar penggantian bila paket hilang atau rusak."}
+            </p>
           )}
         </div>
         </SectionCard>
@@ -379,7 +380,7 @@ export function PaketMassalPage() {
         <StickyActionBar mode="responsive">
           <Button size="lg" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>
           <Link to="/kiriman/massal" className="inline-flex h-11 items-center px-2 text-base md:text-sm text-primary underline-offset-4 hover:underline">Riwayat Massal</Link>
-          {!sender ? <span className="text-xs text-muted-foreground">Pilih pengirim dulu untuk mengaktifkan tombol.</span> : !serviceOk ? <span className="text-xs text-muted-foreground">Pilih ekspedisi pada kategori yang aktif.</span> : null}
+          {!sender ? <span className="text-xs text-muted-foreground">Pilih pengirim dulu.</span> : !serviceOk ? <span className="text-xs text-muted-foreground">Pilih ekspedisi pada kategori yang aktif.</span> : null}
         </StickyActionBar>
       </div>
     </div>

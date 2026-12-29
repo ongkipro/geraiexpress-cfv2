@@ -64,9 +64,11 @@ export function SectionCard({
   id?: string
 }) {
   const headingId = id ? `${id}-judul` : undefined
+  // A closed optional card is its header alone.
+  const hasBody = children !== null
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("border-b border-slate-200/70 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("py-3.5 md:py-4", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
@@ -76,7 +78,7 @@ export function SectionCard({
         {description ? <CardDescription>{description}</CardDescription> : null}
         {action ? <CardAction className={inlineAction ? "col-start-2 row-span-2 row-start-1 mt-0 justify-self-end" : undefined}>{action}</CardAction> : null}
       </CardHeader>
-      <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent>
+      {hasBody ? <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent> : null}
       {footer ? <CardFooter>{footer}</CardFooter> : null}
     </Card>
   )
@@ -94,6 +96,7 @@ export function MetricCard({
   value,
   trend,
   footer,
+  fullFooter,
   to,
   tone,
   icon: Icon,
@@ -104,6 +107,8 @@ export function MetricCard({
   value: ReactNode
   trend?: Trend | null
   footer?: ReactNode
+  /** Never cut the caption: its last words are a figure shown nowhere else. */
+  fullFooter?: boolean
   to?: string
   tone?: "warn"
   icon?: typeof ArrowUpRightIcon
@@ -133,19 +138,19 @@ export function MetricCard({
       </div>
       <div
         className={cn(
-          "mt-3 tracking-[-0.02em] break-words tabular-nums md:truncate",
+          "mt-3 tracking-[-0.02em] break-words tabular-nums",
           unavailable
             ? "inline-flex items-center gap-1.5 text-sm leading-8 font-semibold text-muted-foreground"
             : isPrimary
-              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px] md:leading-none"
-              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl md:leading-none",
+              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px]"
+              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl",
           tone === "warn" && !unavailable && "text-warn",
         )}
       >
         {unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
         {value}
       </div>
-      {footer ? <div className="mt-1.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</div> : null}
+      {footer ? <div className={cn("mt-1.5 text-xs text-muted-foreground tabular-nums", !fullFooter && "line-clamp-2")}>{footer}</div> : null}
     </Card>
   )
   return to ? (
@@ -168,6 +173,7 @@ export function TrendBadge({ trend }: { trend: Trend }) {
         "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
         good === true ? "bg-safe-bg text-safe" : good === false ? "bg-danger-bg text-danger" : "bg-slate-100 text-muted-foreground",
       )}
+      title={trend.label}
       aria-label={`${trend.value > 0 ? "naik" : trend.value < 0 ? "turun" : "tetap"} ${Math.abs(trend.value)}% ${trend.label}`}
     >
       <Icon aria-hidden className="size-3" />
@@ -179,10 +185,11 @@ export function TrendBadge({ trend }: { trend: Trend }) {
 
 /**
  * DEC-277 segmented stat strip (volum-admin): MetricCards share one bordered panel split by 1 px rules (the panel's
- * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), `cols` on wide screens.
+ * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), `cols` on wide screens
+ * (four columns by the strip's own width in rem, so enlarged text keeps amounts whole).
  */
 export function MetricGrid({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) {
-  return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div>
+  return <div className="@container"><div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "@[54rem]:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div></div>
 }
 
 const DOT = { safe: "bg-safe", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted-foreground", primary: "bg-primary", violet: "bg-violet" } as const
@@ -231,15 +238,15 @@ export function LoadingState({ label = "Memuat…", rows = 3 }: { label?: string
   )
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({ message, onRetry, pending }: { message: string; onRetry?: () => void; pending?: boolean }) {
   return (
     <Alert variant="destructive">
       <AlertCircleIcon aria-hidden />
       <AlertTitle>{message}</AlertTitle>
       {onRetry ? (
         <AlertDescription>
-          <Button variant="outline" onClick={onRetry} className="mt-2">
-            Coba lagi
+          <Button variant="outline" onClick={onRetry} disabled={pending} className="mt-2">
+            {pending ? "Memuat…" : "Coba lagi"}
           </Button>
         </AlertDescription>
       ) : null}
@@ -526,13 +533,23 @@ export function TabStrip({
  * Phones only: compact KPI strip so four tiles do not push lists a screen down.
  * Desktop keeps `MetricCard` / `MetricGrid` inside `hidden md:block`.
  */
-export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn" }> }) {
+export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn"; to?: string }> }) {
   return (
     <dl className="grid auto-cols-fr grid-flow-col divide-x divide-slate-100 rounded-xl border border-slate-200 bg-white md:hidden">
       {items.map((m) => (
-        <div key={m.label} className="flex min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
+        <div key={m.label} className="relative flex min-h-11 min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
           <dt className="text-xs leading-tight text-muted-foreground">{m.label}</dt>
-          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>{m.value}</dd>
+          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>
+            {m.to ? (
+              // The link covers the whole cell (over 44 px high).
+              <Link {...(linkTo(m.to) as { to: string })} className="outline-none after:absolute after:inset-0 after:rounded-lg active:after:bg-brand-tint/50 focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
+                <span className="sr-only">{m.label}: </span>
+                {m.value}
+              </Link>
+            ) : (
+              m.value
+            )}
+          </dd>
         </div>
       ))}
     </dl>

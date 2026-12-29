@@ -66,7 +66,7 @@ describe("Pengaturan", () => {
     await post("/settings/receipt", t.cookie, { defaultLabelFormat: "label_10x10", unboxingRemark: "", showCommission: true })
     expect(((await (await appGet("/print/settings", t.cookie)).json()) as { data: { format: string; remark: string; logoUrl: string | null; whatsapp: string | null } }).data).toEqual({ format: "label_10x10", remark: "", logoUrl: null, whatsapp: "081234567890" })
     const fee = await post("/settings/packing", t.cookie, { items: [{ name: "Kardus", priceIdr: 5000 }], serviceFeeEnabled: true, serviceFeeIdr: 500 })
-    expect(((await fee.json()) as { error: { field_errors: Record<string, string> } }).error.field_errors.serviceFeeIdr).toBe("Biaya layanan Rp1.000–Rp200.000.")
+    expect(((await fee.json()) as { error: { field_errors: Record<string, string> } }).error.field_errors.serviceFeeIdr).toBe("Biaya layanan Rp 1.000–Rp 200.000.")
     const ok = (await (await post("/settings/packing", t.cookie, { items: [{ name: "Kardus", priceIdr: 5000 }, { name: "Bubble", priceIdr: 3000, active: false }], serviceFeeEnabled: true, serviceFeeIdr: 2000 })).json()) as { data: { packing: { items: Array<{ name: string; active: boolean }>; serviceFeeIdr: number } } }
     expect(ok.data.packing).toMatchObject({ serviceFeeIdr: 2000, items: [{ name: "Kardus", active: true }, { name: "Bubble", active: false }] })
   })
