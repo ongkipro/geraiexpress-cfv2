@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, uniqueEmail, opsToken } from "./helpers"
 
 // DEC-239 shell + POS keyboard behaviour (GPT-6.1 Sol review R1 #1, #3, #7): the courier radio group always has a tab
 // stop in the visible category and arrows move from the focused row; the ⌘K palette keeps the active option in view;
@@ -765,4 +765,26 @@ test("DEC-280: Kasir progress bar", async ({ page }, info) => {
     expect((await steps.nth(0).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+// DEC-351: the counter and Detail Kiriman pick their columns by the width that is left, so 125 % text never pushes a page sideways.
+test("Ukuran Teks 125%: Kasir dan Detail Kiriman tidak bergeser ke samping", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "both sizes are set in the test")
+  const password = "demo-e2e-kuat-1"
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: { password } })).status()).toBe(201)
+  expect((await context.request.post(`${APP}/api/app/auth/login`, { headers: { origin: APP, "content-type": "application/json" }, data: { email: "demo@geraiexpress.com", password, turnstileToken: "ok" } })).status()).toBe(200)
+  await context.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  const { data } = (await (await context.request.get(`${APP}/api/app/shipments?page=1`)).json()) as { data: { items: Array<{ slug: string; dispatch_state: string }> } }
+  const held = data.items.find((i) => i.dispatch_state === "provider_unpaid_hold")
+  const issued = data.items.find((i) => i.dispatch_state === "issued")
+  expect(held && issued).toBeTruthy()
+  for (const [width, height] of [[1024, 768], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const path of ["/kasir", `/kiriman/${issued!.slug}`, `/kiriman/${held!.slug}`]) {
+      await page.goto(APP + path)
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await page.waitForLoadState("networkidle")
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} at ${width}px`).toBe(0)
+    }
+  }
 })
