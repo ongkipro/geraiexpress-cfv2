@@ -13,6 +13,7 @@ import { sanitizePhone } from "../../../lib/input"
 import { prepareImage } from "../../../lib/prepare-image"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { PageNav } from "../../../components/admin/pagination"
 import { courierLabel } from "../../../lib/status"
 import { pickupTime } from "../../../lib/utils"
@@ -139,7 +140,7 @@ export function PickupQueue() {
   return (
     <div className="mb-5 flex flex-col gap-5">
       {error ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : <FreshLine at={loadedAt} onRefresh={load} />}
-      {actErr ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{actErr}</p> : null}
+      {actErr ? <FormAlert>{actErr}</FormAlert> : null}
       {!groups.length ? (
         <EmptyState who="k-arrive" title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
       ) : (
@@ -360,9 +361,9 @@ function Manifest({ batch }: { batch: string }) {
       ) : null}
       {last ? (
         last.warning ? (
-          <p role="status" className="mb-4 rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">INV {last.slug.toUpperCase()} masuk Surat Jalan. {last.warning}</p>
+          <FormAlert tone="warn" role="status" filled className="mb-4">INV {last.slug.toUpperCase()} masuk Surat Jalan. {last.warning}</FormAlert>
         ) : (
-          <p role="status" className="mb-4 rounded-lg border-l-4 border-safe bg-safe-bg px-4 py-3 text-base md:text-sm font-medium">{last.result === "duplicate" ? "Sudah ada di Surat Jalan" : "Masuk Surat Jalan"}: {last.awb}</p>
+          <FormAlert tone="safe" filled className="mb-4">{last.result === "duplicate" ? "Sudah ada di Surat Jalan" : "Masuk Surat Jalan"}: {last.awb}</FormAlert>
         )
       ) : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
@@ -530,8 +531,8 @@ function Handover({ batchId, courier, slugs, busy, onStale, onSaved }: { batchId
         </div>
         {fields.photo ? <FieldError>{fields.photo}</FieldError> : null}
       </div>
-      {askAgain ? <p role="alert" className="border-l-4 border-warn py-1 pl-3 text-base md:text-sm font-medium">Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang.</p> : null}
-      {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      {askAgain ? <FormAlert tone="warn">Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang.</FormAlert> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
       {hasAgent(courier) ? <p className="text-base md:text-sm text-muted-foreground">Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button size="lg" disabled={!!pending || uploading || busy || asking} onClick={() => submit("handed_over")}>{pending === "handed_over" ? "Menyimpan…" : "Serahkan ke Kurir"}</Button>

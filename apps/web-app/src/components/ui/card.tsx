@@ -55,13 +55,13 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** On its own row under the text in a header narrower than 22rem (phones, 1024 px with large text), else beside it. */
+/** On its own row under the text in a header narrower than 25rem (phones, the settings column at 1024 px), else beside it. */
 function CardAction({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-action"
       className={cn(
-        "col-start-1 mt-2 self-start sm:@[22rem]/card-header:col-start-2 sm:@[22rem]/card-header:row-span-2 sm:@[22rem]/card-header:row-start-1 sm:@[22rem]/card-header:mt-0 sm:@[22rem]/card-header:justify-self-end",
+        "col-start-1 mt-2 self-start sm:@[25rem]/card-header:col-start-2 sm:@[25rem]/card-header:row-span-2 sm:@[25rem]/card-header:row-start-1 sm:@[25rem]/card-header:mt-0 sm:@[25rem]/card-header:justify-self-end",
         className
       )}
       {...props}

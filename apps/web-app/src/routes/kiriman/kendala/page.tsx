@@ -16,6 +16,7 @@ import { dashboardState } from "../../index/types"
 import { RefreshFailed } from "../../index/work-cards"
 import { rp } from "../../kasir/quote-panel"
 import { FilterChip, Panel } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { formatKg } from "@gx/domain/weight"
 import type { WeightAppeal } from "@gx/domain/claims"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
@@ -150,7 +151,7 @@ export function Kendala() {
           </Button>
         </div>
       ) : null}
-      {msg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base font-medium text-safe md:text-sm">{msg}</p> : null}
+      {msg ? <FormAlert tone="safe">{msg}</FormAlert> : null}
       {notice ? (
         <p className="text-base text-muted-foreground md:text-sm">
           {notice} <Link to="/tiket" className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-0">Buka Tiket</Link>
@@ -213,15 +214,14 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link>
           <QuickPeek slug={r.slug} />
         </span>
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
-          {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
-          {ticket ? (
-            <LinkButton to="/tiket/$ticketId" params={{ ticketId: ticket.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(ticket).label}</LinkButton>
-          ) : r.awb ? (
-            <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
-          ) : null}
-        </span>
+        {/* Phones: under the first row, so the ticket button does not take a row of its own. */}
+        <span className="text-base text-muted-foreground tabular-nums max-md:order-1 max-md:basis-full md:ml-auto md:text-sm">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
+        {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
+        {ticket ? (
+          <LinkButton to="/tiket/$ticketId" params={{ ticketId: ticket.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(ticket).label}</LinkButton>
+        ) : r.awb ? (
+          <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
+        ) : null}
       </div>
       {r.awb && !ticket ? <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier, trackingId: r.awb }} suggested={suggestion} /> : null}
       {bucket === "bertentangan" ? <p className="text-base font-medium md:text-sm">{conflictText(r)}</p> : null}
@@ -268,11 +268,11 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
               <span className="text-base md:text-sm">Klaim {claimKindLabel(r.claim_kind)}: {r.claim.status === "paid" && !r.claim.refunded ? "Dibayar (dicatat pemilik)" : CLAIM_STATUS[r.claim.status] ?? r.claim.status}</span>
               <Button variant="outline" aria-expanded={packetOpen} onClick={() => setPacketOpen((x) => !x)}>Paket klaim</Button>
               {claimTicket && claimTicket !== ticket ? <LinkButton to="/tiket/$ticketId" params={{ ticketId: claimTicket.ticketId } as never} variant="outline">Lihat Tiket</LinkButton> : null}
-              {unsent ? <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("submitted")}>Tandai Sudah Diajukan</Button> : null}
+              {unsent ? <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("submitted")}>Tandai Sudah Diajukan</Button> : null}
               {owner && r.claim.status === "submitted" && !claimTicket ? (
                 <>
                   <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("approved")}>Disetujui</Button>
-                  <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("rejected")}>Ditolak</Button>
+                  <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("rejected")}>Ditolak</Button>
                 </>
               ) : null}
               {owner && r.claim.status === "approved" && !claimTicket ? <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("paid")}>Tandai Sudah Dibayar</Button> : null}
@@ -282,7 +282,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           ) : openKinds[0] ? (
             <Button disabled={busy} onClick={() => setClaiming(openKinds[0]!.kind)}>Ajukan Klaim</Button>
           ) : null}
-          {owner && closable ? <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("closed")}>Tutup, Tidak Diklaim</Button> : null}
+          {owner && closable ? <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("closed")}>Tutup, Tidak Diklaim</Button> : null}
         </div>
       ) : null}
       {unsent && options.length > 1 && openKinds.length > 0 ? <p className="text-base text-muted-foreground md:text-sm">Paket tiba terbuka. Pilih jenis klaim yang sesuai.</p> : null}
@@ -333,7 +333,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           <Button variant="outline" disabled={busy || note.trim().length < 5} onClick={() => act(() => api(`/shipments/${r.slug}/conflict-note`, { body: { note: note.trim(), resolve: true } }), "Catatan disimpan dan kendala ditutup.", setErr)}>Simpan & Tutup</Button>
         </div>
       ) : null}
-      {err ? <p role="alert" className="text-base font-medium text-danger md:text-sm">{err}</p> : null}
+      {err ? <FormAlert>{err}</FormAlert> : null}
       {packetOpen && r.claim ? <PacketPanel claimId={r.claim.id} slug={r.slug} /> : null}
     </Panel>
   )

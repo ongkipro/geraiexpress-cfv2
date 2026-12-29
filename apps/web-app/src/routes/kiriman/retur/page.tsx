@@ -17,6 +17,7 @@ import { prepareImage } from "../../../lib/prepare-image"
 import { courierLabel } from "../../../lib/status"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { ChoiceGroup, EmptyState, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { RefreshFailed } from "../../index/work-cards"
@@ -53,10 +54,10 @@ function ElsewhereBanner({ owner }: { owner: boolean }) {
   }, [])
   if (!elsewhere) return null
   return (
-    <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm">
+    <FormAlert tone="warn" role="status" filled className="font-normal">
       Sebagian retur JNE, SiCepat, SAP, dan SPX mungkin dikirim ke alamat retur lain yang diatur di Mengantar, bukan ke gerai.{" "}
       {owner ? <>Periksa di <Link to="/pengaturan/mengantar" className="font-medium underline underline-offset-4">Pengaturan › Mengantar</Link>.</> : "Tanyakan pemilik sebelum menjanjikan retur."}
-    </p>
+    </FormAlert>
   )
 }
 
@@ -104,7 +105,7 @@ export function MejaRetur() {
       {d.incomingPage.total > 0 ? <ElsewhereBanner owner={isOwner(w)} /> : null}
       <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
       {last ? <LastIntake r={last} /> : null}
-      {msg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base font-medium text-safe md:text-sm">{msg}</p> : null}
+      {msg ? <FormAlert tone="safe">{msg}</FormAlert> : null}
       <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`}>
         {d.open.length === 0 ? <EmptyState icon={PackageCheckIcon} title="Tidak ada paket retur yang menunggu." /> : (
           <div className="flex flex-col gap-3">
@@ -228,7 +229,7 @@ function ConditionFields({ id, draft, setDraft, errors, setErrors, uploading, se
         <legend className="mb-1 text-base md:text-sm font-medium">Kondisi paket</legend>
         <ChoiceGroup label="Kondisi paket" value={draft.condition} onValueChange={(condition) => setDraft((cur) => ({ ...cur, condition }))} choices={CONDITION.map(([value, label]) => ({ value, label }))} />
         {errors.condition ? <FieldError>{errors.condition}</FieldError> : null}
-        {notice ? <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{notice}</p> : null}
+        {notice ? <FormAlert tone="warn" role="status" filled>{notice}</FormAlert> : null}
       </fieldset>
       <div className="flex flex-col gap-1">
         <label className="inline-flex h-11 w-fit max-w-full cursor-pointer items-center gap-2 rounded-lg border px-4 text-base md:text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
@@ -301,7 +302,7 @@ function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
       <div ref={conditionBox} className="contents">
         <ConditionFields id="retur-note" draft={draft} setDraft={setDraft} errors={fields} setErrors={setFields} uploading={uploading} setUploading={setUploading} />
       </div>
-      {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
       <div><Button type="submit" size="lg" disabled={pending || uploading || !code.trim() || !draft.condition}>{pending ? "Menyimpan…" : uploading ? "Mengunggah foto…" : "Terima Paket Retur"}</Button></div>
       </form>
     </SectionCard>
@@ -336,7 +337,7 @@ function EditCondition({ r, onClose, onSaved }: { r: Row; onClose: () => void; o
   return (
     <form onSubmit={submit} aria-label={`Ubah kondisi INV ${r.slug.toUpperCase()}`} className="flex flex-col gap-4 border-t pt-3" noValidate>
       <ConditionFields id={`catatan-${r.slug}`} draft={draft} setDraft={setDraft} errors={errors} setErrors={setErrors} uploading={uploading} setUploading={setUploading} hasPhoto={r.has_photo} />
-      {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending || uploading}>{pending ? "Menyimpan…" : "Simpan Kondisi"}</Button>
         <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>Batal</Button>
@@ -347,11 +348,11 @@ function EditCondition({ r, onClose, onSaved }: { r: Row; onClose: () => void; o
 
 function LastIntake({ r }: { r: Intake }) {
   return (
-    <section role="status" className="rounded-lg border-l-4 border-safe bg-safe-bg p-4 text-base md:text-sm">
-      <p className="font-medium">INV {r.slug.toUpperCase()} diterima di gerai.</p>
-      {r.sender ? <p>Pengirim asli: <span className="font-medium">{r.sender.brand ? `${r.sender.brand} (${r.sender.name})` : r.sender.name}</span> · <span className="tabular-nums">{r.sender.phone}</span></p> : null}
-      {r.conflict ? <p className="mt-1 font-medium text-danger">Status Mengantar bertentangan dengan paket yang ada di gerai. Pemilik akan melihatnya di Kendala & Klaim.</p> : null}
-    </section>
+    <FormAlert tone="safe" filled>
+      INV {r.slug.toUpperCase()} diterima di gerai.
+      {r.sender ? <span className="block font-normal">Pengirim asli: <span className="font-medium">{r.sender.brand ? `${r.sender.brand} (${r.sender.name})` : r.sender.name}</span> · <span className="tabular-nums">{r.sender.phone}</span></span> : null}
+      {r.conflict ? <span className="mt-1 block text-danger">Status Mengantar bertentangan dengan paket yang ada di gerai. Pemilik akan melihatnya di Kendala & Klaim.</span> : null}
+    </FormAlert>
   )
 }
 
@@ -361,19 +362,19 @@ function DamagedClaim({ r, owner }: { r: Row; owner: boolean }) {
   const damaged = r.tickets.find((t) => t.type === "damaged")
   const rts = r.tickets.find((t) => t.type === "rts")
   return (
-    <div className="flex flex-wrap items-center gap-2 border-l-4 border-warn pl-3">
+    <>
       {damaged ? (
-        <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(damaged).label}</LinkButton>
+        <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline">Lihat Tiket · {shownStatus(damaged).label}</LinkButton>
       ) : (
-        <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline" size="sm">Buka Bisa Klaim</LinkButton>
+        <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline">Buka Bisa Klaim</LinkButton>
       )}
       {owner && r.awb_number && r.cod && r.courier_code !== "spx" && !rts ? (
         <>
-          <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
+          <Button variant="outline" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
           <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier_code, trackingId: r.awb_number }} suggested={{ type: "rts" }} />
         </>
       ) : null}
-    </div>
+    </>
   )
 }
 
@@ -435,8 +436,8 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
         {isPastStorage(r.storage_deadline_at, today) ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Lewat batas simpan {day(r.storage_deadline_at)}</StatusBadge> : <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>}
         {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
       </div>
-      {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
       <div className="flex flex-wrap items-center gap-2">
+        {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
         <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
         <Button variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((x) => !x)}>Ubah Kondisi</Button>
         {shareUrl ? <AnchorButton href={shareUrl} target="_blank" rel="noopener noreferrer">Buka WhatsApp</AnchorButton> : null}
@@ -467,9 +468,9 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
           <Field className="w-40"><FieldLabel htmlFor={`kode-${r.slug}`}>Kode Ambil</FieldLabel><Input id={`kode-${r.slug}`} inputMode="numeric" maxLength={4} className="tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
         )}
         <Button type="submit" disabled={busy || (override ? reason.trim().length < 5 : code.length !== 4)}>{busy ? "Memproses…" : "Serahkan ke Pengirim"}</Button>
-        {owner ? <Button type="button" variant="ghost" disabled={busy} onClick={() => setOverride((x) => !x)}>{override ? "Pakai Kode Ambil" : "Tanpa kode (cek KTP)"}</Button> : null}
+        {owner ? <Button type="button" variant="outline" disabled={busy} onClick={() => setOverride((x) => !x)}>{override ? "Pakai Kode Ambil" : "Tanpa kode (cek KTP)"}</Button> : null}
       </form>
-      {fieldErr ? <p role="alert" className="text-base md:text-sm font-medium text-danger">{fieldErr}</p> : null}
+      {fieldErr ? <FormAlert>{fieldErr}</FormAlert> : null}
     </Panel>
   )
 }
