@@ -539,7 +539,7 @@ describe("cancellation", () => {
     orderOf(b).isDeleted = true
     mockFaults.deleteOrder = "refused"
     expect(((await (await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })).json()) as { error: { code: string } }).error.code).toBe("CANCEL_UNKNOWN")
-    // The refused DELETE is sent again; now nothing matches and nothing is listed: deleted.
+    // The refused DELETE is sent again; now nothing matches and the order reads as deleted.
     const calls = mockSeller.deleteCalls
     expect(((await (await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
     expect(mockSeller.deleteCalls).toBe(calls + 1)
