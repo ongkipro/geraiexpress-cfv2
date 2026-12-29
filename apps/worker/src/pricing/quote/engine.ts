@@ -118,7 +118,7 @@ export function observedCargoBps(
 
 const rawDiscountText = (r: Pick<ObservedRate, "discountPercent" | "discountExtraPercent">) => (r.discountPercent === null ? null : r.discountExtraPercent ? `${r.discountPercent}+${r.discountExtraPercent}` : String(r.discountPercent))
 
-const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`
+const rp = (n: number) => `Rp ${n.toLocaleString("id-ID")}`
 
 /** Courier limits that need the final COD amount (known only after the COD passes); null = within limits. */
 export function codLimitReason(c: Pick<CatalogEntry, "min_cod_idr" | "max_cod_idr">, codCollectionIdr: number): string | null {

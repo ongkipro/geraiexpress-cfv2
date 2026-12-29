@@ -34,7 +34,7 @@ test.afterEach(async ({ page }) => {
   await page.context().request.post(`${APP}/api/app/dev/mock-invoices`, { headers: h, data: { sellerBalance: 1_000_000 } })
 })
 
-const advice = (page: Page) => page.getByRole("status").filter({ hasText: "Saldo Mengantar Rp5.000 (dicek " }).filter({ visible: true })
+const advice = (page: Page) => page.getByRole("status").filter({ hasText: "Saldo Mengantar Rp 5.000 (dicek " }).filter({ visible: true })
 const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test("Kasir: saldo kurang diberi tahu sebelum resi dibuat, dan tidak untuk COD", async ({ page }, info) => {
