@@ -139,7 +139,7 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
      zero-dependency reader `apps/web-app/src/lib/xlsx-reader.ts` (DEC-251).
    - Destination text is matched to a Mengantar `area_id` per row; ambiguous matches become `Perlu Diperbaiki` with a
      picker, never a guess. So does a row whose typed words fit no area in full (another city), or whose postal code
-     differs from the only match in its first two digits. Words such as `Kota`, `Kab` and `Kec` are left out of the match. The area chosen there, from the list or by search, brings its own postal code to the row
+     differs from the only match in its first two digits. Words such as `Kota`, `Kab` and `Kec` are left out of the match, and a postal code typed with the place counts as the row's postal code when that column is empty. The area chosen there, from the list or by search, brings its own postal code to the row
      (none when the area has none).
 3. **Check:** the server quotes rows in batches through a Queue (respecting `PartnerQuotaDO`/provider limits), and the
    screen splits rows into tabs `Siap (n)` and `Perlu Diperbaiki (n)` with the reason per row (`Kecamatan tidak

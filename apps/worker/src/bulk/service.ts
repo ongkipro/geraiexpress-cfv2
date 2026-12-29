@@ -46,20 +46,22 @@ export function parseRows(b: Record<string, unknown>): { source: "manual" | "csv
   }) }
 }
 
-/** Words that name the kind of place, not the place: `Kota Jakarta Selatan` is listed as `Jakarta Selatan`. */
-const GENERIC = new Set(["kota", "kab", "kabupaten", "kec", "kecamatan", "kel", "kelurahan", "desa", "provinsi"])
-const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GENERIC.has(w))
+/** Words that name the kind of place, not the place: `Kota Adm. Jakarta Selatan` is listed as `Jakarta Selatan`. */
+const GENERIC = new Set(["kota", "adm", "administrasi", "prov", "kab", "kabupaten", "kec", "kecamatan", "kel", "kelurahan", "desa", "provinsi"])
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GENERIC.has(w) && !/^\d+$/.test(w))
 
 /**
  * Destination text → one Mengantar area, or a reason. Searches by the first comma part (kelurahan/kecamatan), keeps
  * candidates whose label contains every typed word, and lets the postal code break ties. More than one left, a typed
  * city that no candidate has, or a postal code of another region = `Perlu Diperbaiki` with a picker, never a guess.
  */
-export async function matchArea(env: Env, areaText: string, postalCode: string | null): Promise<{ ok: true; area: AreaItem } | { ok: false; reason: string; candidates: AreaItem[] }> {
+export async function matchArea(env: Env, areaText: string, zip: string | null): Promise<{ ok: true; area: AreaItem } | { ok: false; reason: string; candidates: AreaItem[] }> {
   const parts = areaText.split(/[,/]/).map((p) => p.trim()).filter(Boolean)
   const found = new Map<string, AreaItem>()
   for (const p of parts.slice(0, 2)) for (const a of (await searchAreas(env, p)).items) found.set(a.id, a)
   const typed = words(areaText)
+  // `Coblong, Kota Bandung 40132`: a code typed with the place is a postal code, not a word of its name.
+  const postalCode = zip ?? /\b\d{5}\b/.exec(areaText)?.[0] ?? null
   const hits = [...found.values()]
   if (hits.length === 0) return { ok: false, reason: "Kecamatan tidak ditemukan", candidates: [] }
   let list = hits.filter((a) => typed.every((w) => a.label.toLowerCase().includes(w)))

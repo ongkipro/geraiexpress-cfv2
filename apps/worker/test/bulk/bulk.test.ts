@@ -748,6 +748,9 @@ describe("Paket Massal", () => {
     expect(await matchArea(env, "Tebet Barat, Kota Jakarta Selatan", null)).toMatchObject({ ok: true, area: { postalCode: "12810" } })
     expect(await matchArea(env, "Dago, Coblong, Kota Malang", null)).toMatchObject({ ok: false, reason: "Kecamatan tidak cocok dengan kota yang ditulis, pilih yang benar", candidates: [dago] })
     expect(await matchArea(env, "Dago, Coblong", "65111")).toMatchObject({ ok: false, reason: "Kode pos tidak cocok dengan kecamatan, pilih yang benar", candidates: [dago] })
+    // The official city name and a postal code typed with the place are not a contradiction; a wrong code there still is.
+    expect(await matchArea(env, "Tebet Barat, Kota Adm. Jakarta Selatan 12810", null)).toMatchObject({ ok: true, area: { postalCode: "12810" } })
+    expect(await matchArea(env, "Dago, Coblong, Kota Bandung 65111", null)).toMatchObject({ ok: false, reason: "Kode pos tidak cocok dengan kecamatan, pilih yang benar" })
     // The code of a neighbouring kelurahan is common and changes nothing.
     expect(await matchArea(env, "Dago, Coblong", "40132")).toMatchObject({ ok: true, area: dago })
     // The postal code picks no winner among hits the typed text contradicts.

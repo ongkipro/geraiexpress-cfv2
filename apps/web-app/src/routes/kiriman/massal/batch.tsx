@@ -16,7 +16,7 @@ export function BatchPage() {
   const owner = isOwner(w)
   const [v, setV] = useState<BulkView | null>(null)
   const [loadedBatch, setLoadedBatch] = useState<string | null>(null)
-  const [errState, setErrState] = useState<{ batch: string; msg: string } | null>(null)
+  const [errState, setErrState] = useState<{ batch: string; msg: string; offline: boolean } | null>(null)
   const [tabChoice, setTabChoice] = useState<"ready" | "fix" | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const gen = useRef(0)
@@ -31,7 +31,7 @@ export function BatchPage() {
       })
       .catch((e) => {
         if (mine !== gen.current) return
-        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Paket Massal tidak dapat dimuat." })
+        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Paket Massal tidak dapat dimuat.", offline: e instanceof ApiError && e.body.code === "NETWORK" })
       })
   }, [batch])
   const updateView = useCallback((next: BulkView) => {
@@ -69,7 +69,7 @@ export function BatchPage() {
       <PageTitle title="Paket Massal" description={`${v.sender ? (v.sender.brand ?? v.sender.name ?? MASKED_SENDER) : "Pengirim"}${v.service_name ? ` · ${v.service_name}` : ""} · ${v.batch.file_name ?? "isian manual"} · ${BATCH_STATE[v.batch.state] ?? v.batch.state}`} />
       {error ? (
         <div role="status" className="mb-4 flex flex-wrap items-center gap-3 text-base font-medium text-warn md:text-sm">
-          <span>{busy ? "Koneksi terputus, mencoba lagi…" : error}</span>
+          <span>{busy && errState?.offline ? "Koneksi terputus, mencoba lagi…" : error}</span>
           {busy ? null : <Button type="button" variant="outline" size="sm" onClick={load}>Coba Lagi</Button>}
         </div>
       ) : null}
