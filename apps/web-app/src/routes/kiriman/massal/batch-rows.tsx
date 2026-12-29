@@ -177,9 +177,9 @@ export function CreatedList({ rows, running }: { rows: BulkRow[]; running: boole
   return (
     <ItemList className="mt-5">
       {rows.map((r) => (
-        <li key={r.row_no} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
-          <span>
-            <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
+        <li key={r.row_no} className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
+          <span className="min-w-0 leading-snug">
+            <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
           </span>
           <span className="tabular-nums">
             {r.awb_number ? (
