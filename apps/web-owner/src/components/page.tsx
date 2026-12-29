@@ -51,9 +51,9 @@ export const ONBOARDING_LABEL: Record<string, { label: string; tone: StatusTone 
   provider_restricted: { label: "Dibatasi Mengantar", tone: "danger" },
 }
 
-export function DiscountBadge({ rule }: { rule: DiscountState }) {
+export function DiscountBadge({ rule, className }: { rule: DiscountState; className?: string }) {
   const b = discountBadge(rule)
-  return <StatusBadge tone={b.tone}>{b.label}</StatusBadge>
+  return <StatusBadge tone={b.tone} className={className}>{b.label}</StatusBadge>
 }
 
 /** `12 sesuai · 2 lebih rendah · …`: the discounts of one gerai by cause. */

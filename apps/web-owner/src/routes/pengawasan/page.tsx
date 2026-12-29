@@ -191,7 +191,7 @@ function ShipmentSearch() {
           columns={[
             { key: "inv", header: "INV", cell: (h) => <><span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span><span className="block text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden">{formatDate(h.updated_at)}</span></> },
             { key: "gerai", header: "Gerai", wrap: true, cell: (h) => <GeraiLink slug={h.tenant_slug} name={h.tenant_name} /> },
-            { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
+            { key: "resi", header: "Kurir & resi", className: "whitespace-normal", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
             { key: "status", header: "Status", cell: (h) => <StatusBadge tone={statusColour(h.status)}>{statusLabel(h.status)}</StatusBadge> },
             { key: "update", header: "Diperbarui", align: "right", wide: true, cell: (h) => <span className="text-muted-foreground tabular-nums">{formatDate(h.updated_at)}</span> },
           ]}

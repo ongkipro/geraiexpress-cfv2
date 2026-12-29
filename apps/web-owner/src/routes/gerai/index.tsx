@@ -266,7 +266,7 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
                   const ob = ONBOARDING_LABEL[g.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
                   return (
                     <div className="flex max-w-56 flex-col items-start gap-1">
-                      <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
+                      <StatusBadge tone={ob.tone} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{ob.label}</StatusBadge>
                       <SellerLine g={g} now={now} />
                     </div>
                   )
@@ -276,7 +276,7 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
                 key: "volume",
                 header: "Paket 7 hari",
                 align: "right",
-                wrap: true,
+                className: "whitespace-normal",
                 cell: (g) => <span className="block max-w-28 text-right tabular-nums">{volumeText(g)}</span>,
               },
               { key: "last", header: "Terakhir kirim", align: "right", wide: true, cell: (g) => dayText(g.terakhir_kirim) },
