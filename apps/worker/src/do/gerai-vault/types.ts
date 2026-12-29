@@ -141,6 +141,8 @@ export interface ShipmentDetail {
   cancel_refused: boolean
   /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
   return_elsewhere: boolean
+  /** The courier reports that return as finished, also while `status` stays `rts_in_transit` (`Meja Retur` shows the same). */
+  return_finished: boolean
   /** While it waits for the courier: the booked slot, or that the gerai brings it to an agent (spec 04 §1.1). */
   pickup: BookedPickup | null
 }

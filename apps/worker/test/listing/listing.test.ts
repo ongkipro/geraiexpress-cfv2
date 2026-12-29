@@ -173,13 +173,13 @@ describe("Kiriman list", () => {
     await runInDurableObject(t.vault, (_i, s) => {
       const at = Date.now()
       s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ? WHERE slug = ?", at - 1 * day, fresh)
-      // No courier scan yet: the issue time counts.
-      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = NULL, issued_at = ? WHERE slug = ?", at - 3 * day - 60_000, stuck3)
-      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'in_transit' WHERE slug = ?", at - 8 * day, stuck8)
+      // No courier scan yet, only a booking event of yesterday: the issue time counts.
+      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, issued_at = ? WHERE slug = ?", at - 1 * day, at - 3 * day - 60_000, stuck3)
+      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", at - 8 * day, stuck8)
       s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'delivered' WHERE slug = ?", at - 9 * day, delivered)
     })
     await runInDurableObject(other.vault, (_i, s) => {
-      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ? WHERE slug = ?", Date.now() - 9 * day, otherStuck)
+      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", Date.now() - 9 * day, otherStuck)
     })
     const slugs = async (qs: string) => (await list(t.cookie, qs)).items.map((r) => r.slug).sort()
     expect(await slugs("")).toEqual([fresh, stuck3, stuck8, delivered].sort())
@@ -200,7 +200,7 @@ describe("Kiriman list", () => {
     const T = Date.UTC(2026, 10, 19, 5, 0, 0)
     const q: ListQuery = { tab: "semua", q: "", fromMs: 0, toMs: T + day, courier: null, printed: "semua", cursor: null, limit: 50, stuckDays: 3 }
     await runInDurableObject(t.vault, (_i, s) => {
-      s.storage.sql.exec("UPDATE shipments SET created_at = ?, issued_at = ?, last_provider_event_at = ? WHERE slug = ?", T - 10 * day, T - 10 * day, T - 3 * day, edge)
+      s.storage.sql.exec("UPDATE shipments SET created_at = ?, issued_at = ?, last_provider_event_at = ?, status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", T - 10 * day, T - 10 * day, T - 3 * day, edge)
       const sql = s.storage.sql
       // Exactly 3 days old at T: stuck. One millisecond earlier: not yet.
       expect(listShipments(sql, q, T).items.map((r) => r.slug)).toEqual([edge])

@@ -89,10 +89,11 @@ export const isReportedLost = (sql: SqlStorage, slug: string): boolean => sql.ex
 
 /**
  * Newest courier scan of `shipments s`: the winning status event, or a later one that changes no status (transit
- * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan:
- * a waiting or failed pickup, a loss report, and before the pickup every code that is no transit category.
+ * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan,
+ * neither as an event nor as that key: a waiting or failed pickup and a loss report. Before the pickup also no code that
+ * is no transit category.
  */
-const LAST_SCAN_SQL = `NULLIF(MAX(COALESCE(s.last_provider_event_at, 0), COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
+const LAST_SCAN_SQL = `NULLIF(MAX(CASE WHEN s.provider_status NOT IN ('ready_for_pickup','lost') THEN COALESCE(s.last_provider_event_at, 0) ELSE 0 END, COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
   WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status IS NOT 'ready_for_pickup' AND ${upper("e.raw_category")} NOT IN ('PICKUP_FAILED_API','ERROR') AND NOT ${LOSS_EVENT}
     AND (e.mapped_status IS NOT NULL OR ${upper("e.raw_category")} IN (${quoted(FOUND_CATEGORIES)}) OR COALESCE(s.provider_status, 'ready_for_pickup') != 'ready_for_pickup')), 0)), 0)`
 /** Since when a parcel stands still: its newest scan, or the handover when that is later. */
@@ -133,9 +134,13 @@ function lossReportedAt(ev: Ev[]): number | null {
 
 /** As `firstAt`, unless a later event of another status took it back (a false `DELIVERED`): then the next one, or none. */
 function standingAt(ev: Ev[], is: (e: Ev) => boolean, undoes: (e: Ev) => boolean): number | null {
-  const undone = ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).at(-1)?.at ?? 0
+  const undone = Math.max(0, ...ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).map((e) => e.at))
   return firstAt(ev, (e) => is(e) && e.at >= undone)
 }
+/** When the courier reported the return as finished, unless it named another status since. */
+const returnedAtOf = (ev: Ev[], courier: string): number | null => standingAt(ev, (e) => isReturnFinished(courier, e), (e) => !isDelivered(e))
+/** The return stands as finished, by its history and `also` this event. */
+export const returnStandsFinished = (sql: SqlStorage, slug: string, courier: string, ...also: Ev[]): boolean => returnedAtOf([...courierEvents(sql, slug), ...also], courier) !== null
 
 const newestAt = (s: Ship, ev: Ev[]): number | null => Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
 /**
@@ -157,7 +162,7 @@ function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
     pickedUpAt: pickedUp ?? firstAt(ev, (e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && e.mapped !== "cancelled"),
     deliveredAt: standingAt(ev, isDelivered, () => true),
     returnStartedAt: firstAt(ev, (e) => e.mapped === "rts_in_transit" || e.mapped === "provider_returned"),
-    returnedAt: standingAt(ev, (e) => isReturnFinished(s.courier_code, e), (e) => !isDelivered(e)),
+    returnedAt: returnedAtOf(ev, s.courier_code),
   }
 }
 

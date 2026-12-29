@@ -189,7 +189,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               {cancelNotice ? (
                 <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{cancelNotice}</p>
               ) : (
-                <ShipmentProgress pickup={d.pickup} returnElsewhere={d.return_elsewhere || closedElsewhere} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+                <ShipmentProgress pickup={d.pickup} returnElsewhere={d.return_elsewhere || closedElsewhere} returnFinished={d.return_finished} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
               )}
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}

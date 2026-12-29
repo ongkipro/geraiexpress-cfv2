@@ -9,9 +9,9 @@ import { finalStep, stepTimes } from "./steps"
 import { Fact } from "./summary"
 import { type Detail, type ShipmentEvent, fmtWib } from "./types"
 
-export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere, pickup }: { returnElsewhere?: boolean; pickup?: Detail["pickup"]; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
+export function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere, returnFinished, pickup }: { returnElsewhere?: boolean; returnFinished?: boolean; pickup?: Detail["pickup"]; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
-  const last = finalStep(status, returnElsewhere)
+  const last = finalStep(status, returnElsewhere, returnFinished)
   const booked = bookedPickupText(pickup)
   const steps = [
     { key: "created", label: "Dibuat & Resi", icon: PackageIcon, note: "INV dibuat di gerai dan resi diterbitkan lewat Mengantar." },

@@ -465,6 +465,18 @@ describe("Penjemputan gagal (ORDER-06)", () => {
     expect(await queue(t.cookie)).toEqual([])
     expect(((await (await appGet("/shipments", t.cookie)).json()) as { data: { items: Array<{ pickup_failed_at: number | null }> } }).data.items).toMatchObject([{ pickup_failed_at: null }])
   })
+
+  it("a hub scan takes the INV out of the pickup queue and ends the cancel; `ON PROCESS`, which SiCepat sends for a booking, does neither", async () => {
+    const t = await checkoutGerai("jemputhub")
+    const [seen, booked] = [await issue(t, { pay: false }), await issue(t, { pay: false })]
+    await event(t, seen.slug, "IN WAREHOUSE", Date.now() + 60_000)
+    await event(t, booked.slug, "ON PROCESS", Date.now() + 60_000)
+    expect(await queue(t.cookie)).toMatchObject([{ courier_code: "JT", ready: 1 }])
+    const waiting = ((await (await appGet("/shipments?tab=pickup", t.cookie)).json()) as { data: { items: Array<{ slug: string }> } }).data.items
+    expect(waiting.map((r) => r.slug)).toEqual([booked.slug])
+    const cancel = async (slug: string) => (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal kirim" })).status
+    expect([await cancel(seen.slug), await cancel(booked.slug)]).toEqual([409, 200])
+  })
 })
 
 describe("DESK-09 Paket Masih di Gerai", () => {
@@ -529,14 +541,17 @@ describe("DESK-09 Paket Masih di Gerai", () => {
     expect((await ship(t, a!.slug)).custody_stage).toBe("handed_to_courier")
   })
 
-  it("refused once the courier has it: a mapped scan, a transit scan that moves no status, a cancellation", async () => {
+  it("refused once the courier has it: a mapped scan, a hub scan, a transit scan that moves no status, a cancellation", async () => {
     const t = await checkoutGerai("masihkurir")
-    const { invs: [a, b, c] } = await handed(t, 3)
+    const { invs: [a, b, c, d] } = await handed(t, 4)
     await observe(t, a!.slug, "in_transit")
-    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: b!.slug, eventKey: "gudang", source: "webhook", rawCategory: "In Warehouse", mapped: null, eventAt: Date.now(), eventAtText: null }, Date.now()))
+    const scan = (slug: string, rawCategory: string) => runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug, eventKey: `gudang-${slug}`, source: "webhook", rawCategory, mapped: null, eventAt: Date.now(), eventAtText: null }, Date.now()))
+    await scan(b!.slug, "In Warehouse")
+    await scan(d!.slug, "On Process")
     await observe(t, c!.slug, "cancelled")
-    for (const x of [a, b, c]) expect(await undo(t, x!.slug)).toEqual({ status: 409, code: "COURIER_HAS_IT" })
-    expect((await ship(t, b!.slug)).custody_stage).toBe("handed_to_courier")
+    for (const x of [a, b, c, d]) expect(await undo(t, x!.slug)).toEqual({ status: 409, code: "COURIER_HAS_IT" })
+    expect(await ship(t, b!.slug)).toMatchObject({ status: "in_transit", custody_stage: "handed_to_courier" })
+    expect(await ship(t, d!.slug)).toMatchObject({ status: "handed_to_courier", custody_stage: "handed_to_courier" })
   })
 
   it.each([

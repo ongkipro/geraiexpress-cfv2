@@ -90,7 +90,7 @@ describe("Kendala & Klaim", () => {
     await sql((s) => expect(flagStuck(s, now)).toBe(0))
   })
 
-  it("a parcel handed over long after its resi stands still from the handover, which is no courier scan", async () => {
+  it("a parcel handed over long after its resi stands still from the handover; its booking is no courier scan, nor is a loss report", async () => {
     const t = await checkoutGerai("kendalaserah")
     const H = 3600_000
     const now = Date.now()
@@ -99,7 +99,33 @@ describe("Kendala & Klaim", () => {
     await at(now)
     expect((await list(t.cookie, "tidak_bergerak")).counts.tidak_bergerak).toBe(0)
     await at(now - 49 * H)
-    expect((await list(t.cookie, "tidak_bergerak")).rows).toMatchObject([{ slug: x.slug, handed_over_at: now - 49 * H, last_scan_at: now - 65 * H, band: "48j-4h" }])
+    expect((await list(t.cookie, "tidak_bergerak")).rows).toMatchObject([{ slug: x.slug, handed_over_at: now - 49 * H, last_scan_at: null, band: "48j-4h" }])
+    await observe(t, x.slug, "in_transit", now - 40 * H)
+    await observe(t, x.slug, "lost", now - 2 * H)
+    expect((await list(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: x.slug, status: "lost", last_scan_at: now - 40 * H }])
+  })
+
+  it("the stuck mark goes by the rule that sets it: a late scan that is itself over 48 hours old leaves it, mapped or not", async () => {
+    const t = await checkoutGerai("kendalatanda")
+    const H = 3600_000
+    const now = Date.now()
+    for (const [arrives, marked] of [
+      [[["ON DELIVERY", 60]], true],
+      [[["OUTGOING", 60]], true],
+      [[["ON DELIVERY", 60], ["ON DELIVERY", 1]], false],
+      [[["UNDELIVERED", 60]], false],
+    ] as const) {
+      const x = await issued(t)
+      const mark = await runInDurableObject(t.vault, (_i, st) => {
+        const sql = st.storage.sql
+        const scan = (category: string, ago: number) => void recordProviderObservation(sql, { slug: x.slug, eventKey: `${x.slug}-${category}-${ago}`, source: "poll", rawCategory: category, mapped: mapMengantarCategory(category), eventAt: now - ago * H, eventAtText: null }, now)
+        scan("PICKED UP", 72)
+        flagStuck(sql, now)
+        for (const [category, ago] of arrives) scan(category, ago)
+        return sql.exec<{ v: number | null }>("SELECT stuck_attention_at AS v FROM shipments WHERE slug = ?", x.slug).one().v
+      })
+      expect([arrives, mark]).toEqual([arrives, marked ? now : null])
+    }
   })
 
   it("history shows a step once when the webhook and the poll both report it; a different category stays", async () => {
@@ -643,7 +669,24 @@ it("poll: a found parcel in a transit category clears the loss, and `RTS` after 
   await poll(b.slug, { status: "RTS", history: back })
   await poll(b.slug, { status: "RTS", history: back })
   expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: at + 14 * DAY }])
-  expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND raw_category = 'RTS'", b.slug).toArray().length)).toBe(1)
+  const ends = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND raw_category = 'RTS'", b.slug).toArray().length)
+  expect(await ends()).toBe(1)
+  // The courier sends it on after all and ends it later: that end counts, and is recorded once too.
+  const on = [...back, { date: wib(at + HOUR), desc: "Paket dikirim ulang ke gerai", code: "R11" }]
+  await poll(b.slug, { status: "SHIPMENT RETURN", history: on })
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: null }])
+  await poll(b.slug, { status: "RTS", history: on })
+  await poll(b.slug, { status: "RTS", history: on })
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: at + HOUR + 14 * DAY }])
+  expect(await ends()).toBe(2)
+
+  // A webhook of the running return that came after its end: an order that still reads the same adds nothing.
+  const c = await issued(t)
+  await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET courier_code = 'spx' WHERE slug = ?", c.slug))
+  await says(t, c.slug, "RTS", at + HOUR)
+  await says(t, c.slug, "RETURN IN PROGRESS", at + 2 * HOUR)
+  await poll(c.slug, { status: "RETURN IN PROGRESS", history: back })
+  expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT source, raw_category AS c FROM shipment_events WHERE slug = ? AND source != 'local' AND raw_category LIKE 'R%' ORDER BY event_at", c.slug).toArray())).toEqual([{ source: "poll", c: "RETURN IN PROGRESS" }, { source: "webhook", c: "RTS" }, { source: "webhook", c: "RETURN IN PROGRESS" }])
 })
 
 describe("the return anchor and working days (FACTS-15, FACTS-02, FACTS-03, FACTS-09)", () => {

@@ -6,6 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { publicTrack } from "../../src/do/gerai-vault/minisite"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -200,6 +201,33 @@ describe("mini-site", () => {
     expect(h).toContain('<span class="rn">Kurir melaporkan paket sudah kembali ke gerai</span>')
     expect(h).not.toContain("Dikembalikan ke pengirim")
     expect(h).not.toContain("msretur</h1>")
+  })
+
+  it("the history lists a step once when webhook and poll both report it, and no hub scan, which would push the first steps out", async () => {
+    const t = await site("mslangkah")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const at = (hm: string) => Date.parse(`2026-12-01T${hm}:00+07:00`)
+    const timeline = await runInDurableObject(t.vault, (_i, st) => {
+      const see = (source: "webhook" | "poll", rawCategory: string, mapped: "in_transit" | "undelivery_hold" | "delivered" | null, eventAt: number) =>
+        recordProviderObservation(st.storage.sql, { slug, eventKey: `${source}-${rawCategory}-${eventAt}`, source, rawCategory, mapped, eventAt, eventAtText: null }, Date.now())
+      see("poll", "PICKED UP", "in_transit", at("08:00"))
+      for (let n = 0; n < 25; n++) see("webhook", "OUTGOING", null, at("09:00") + n * 60_000)
+      see("poll", "UNDELIVERED", "undelivery_hold", at("13:50"))
+      see("webhook", "UNDELIVERED", "undelivery_hold", at("14:00"))
+      // The order itself does not confirm this one, so its polled row carries no status and must not replace the other.
+      see("poll", "DELIVERED", null, at("15:00"))
+      see("webhook", "DELIVERED", "delivered", at("15:05"))
+      return publicTrack(st.storage.sql, slug)!.timeline
+    })
+    expect(timeline).toEqual([
+      { at: at("15:05"), label: "Terkirim" },
+      { at: at("13:50"), label: "Gagal diantar, menunggu instruksi" },
+      { at: at("08:00"), label: "Dalam perjalanan" },
+    ])
+    const h = await (await get(`${t.base}/lacak?q=${slug}`)).text()
+    expect(h.match(/Gagal diantar, menunggu instruksi/g)).toHaveLength(1)
+    expect(h).not.toContain("Pembaruan status")
   })
 
   it("home renders the outlet; quote shows publish prices only; Turnstile required; no cookies", async () => {

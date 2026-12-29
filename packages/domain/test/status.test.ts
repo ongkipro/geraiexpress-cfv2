@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { combine, isLossReport, mapMengantarCategory, parseJakartaMinute, reduceCustody, reduceProvider, type CustodyStage, type ProviderObservation, type ProviderStatus } from "../src/status"
+import { combine, isHubScan, isLossReport, mapMengantarCategory, parseJakartaMinute, reduceCustody, reduceProvider, type CustodyStage, type ProviderObservation, type ProviderStatus } from "../src/status"
 
 const at = (hhmmss: string) => Date.parse(`2026-11-15T${hhmmss}+07:00`)
 const fold = (obs: ProviderObservation[]) => obs.reduce<ProviderObservation | null>((c, o) => reduceProvider(c, o), null)
@@ -70,6 +70,19 @@ describe("status ordering rule (spec 01 §3)", () => {
     expect(fold([...forward, rts, returned, late])!.status).toBe("provider_returned")
     expect(fold([late, returned, rts, ...forward])!.status).toBe("provider_returned")
   })
+  it("a hub scan means the courier has the parcel, and loses to every other status it names, whatever the times", () => {
+    const hub = (eventAt: number): ProviderObservation => ({ status: "in_transit", eventAt, hub: true })
+    const scan = hub(at("12:00:00"))
+    const both = (o: ProviderObservation) => [fold([scan, o]), fold([o, scan])]
+    // The pickup scan never came: the booking event does not hold the parcel back, also when it is newer.
+    for (const t of ["08:00:00", "14:00:00"]) expect(both({ status: "ready_for_pickup", eventAt: at(t) })).toEqual([scan, scan])
+    // The same words are used on the way back, so an older status of the courier says more.
+    for (const status of ["in_transit", "undelivery_hold", "rts_in_transit", "provider_returned", "cancelled", "lost", "delivered"] as const) {
+      const named = { status, eventAt: at("09:00:00") }
+      expect(both(named), status).toEqual([named, named])
+    }
+    expect(both(hub(at("13:00:00")))).toEqual([hub(at("13:00:00")), hub(at("13:00:00"))])
+  })
   it("custody is monotone", () => {
     expect(reduceCustody("rts_at_gerai", "handed_to_courier")).toBe("rts_at_gerai")
     expect(reduceCustody("handed_to_courier", "rts_returned_to_sender")).toBe("rts_returned_to_sender")
@@ -81,7 +94,11 @@ describe("status ordering rule (spec 01 §3)", () => {
     for (let n = 0; n < 6_000; n++) {
       crypto.getRandomValues(r)
       const count = 1 + (r[0]! % 6)
-      const obs: ProviderObservation[] = Array.from({ length: count }, (_, i) => ({ status: statuses[r[i + 1]! % statuses.length]!, eventAt: at("10:00:00") + (r[i + 7]! % 600) * 1000 }))
+      const obs = Array.from({ length: count }, (_, i): ProviderObservation => {
+        const eventAt = at("10:00:00") + (r[i + 7]! % 600) * 1000
+        const status = statuses[r[i + 1]! % (statuses.length + 1)]
+        return status ? { status, eventAt } : { status: "in_transit", eventAt, hub: true }
+      })
       const cust: CustodyStage[] = Array.from({ length: r[13]! % 3 }, (_, i) => custody[r[14 + (i % 2)]! % custody.length]!)
       const results = new Set<string>()
       for (let p = 0; p < 5; p++) {
@@ -106,8 +123,10 @@ describe("Mengantar mapping and dates", () => {
     // Order Status Reference Sheet 2026-12-03: forward-only pickup scans and return-leg categories.
     for (const c of ["PICKED", "ORIGIN GATEWAY", "HANDOVER COURIER"]) expect(mapMengantarCategory(c), c).toBe("in_transit")
     for (const c of ["RETURN IN PROGRESS", "PREPARING FOR RTS", "DELIVERY RETURN"]) expect(mapMengantarCategory(c), c).toBe("rts_in_transit")
-    // Shared middle-mile names stay history-only (they also appear on the return leg).
-    for (const c of ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "ON PROCESS"]) expect(mapMengantarCategory(c), c).toBeNull()
+    // Middle-mile names also appear on the return leg, so they name no status; they only tell that the pickup is behind.
+    for (const c of ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "GATEWAY PROCESS", "inbound process "]) expect([c, mapMengantarCategory(c), isHubScan(c)]).toEqual([c, null, true])
+    // SiCepat files its booking scan `MANIFESTED` under `ON PROCESS`: the parcel may still be at the gerai.
+    for (const c of ["ON PROCESS", "PICKUP REQUESTED", "U05", "", null]) expect([c, mapMengantarCategory(c), isHubScan(c)]).toEqual([c, null, false])
     // A failed delivery under its own name (JNE, Lion, Anteraja); the other problem categories say less and stay history.
     expect(mapMengantarCategory("DELIVERY PROBLEM")).toBe("undelivery_hold")
     for (const c of ["SHIPPING PROBLEM", "SHIPMENT PROBLEM", "SHIPMENT ISSUE"]) expect(mapMengantarCategory(c), c).toBeNull()
