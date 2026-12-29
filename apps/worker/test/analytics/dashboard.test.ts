@@ -65,8 +65,8 @@ describe("dashboard", () => {
     await post(`/shipments/${b}/dispatch`, t.cookie, {})
     const now = Date.now()
     await runInDurableObject(t.vault, (_i, st) => {
-      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
-      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', provider_status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', provider_status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
       const ins = "INSERT INTO mengantar_tickets (ticket_id, type, courier, tracking_id, status, created_at, updated_at, mirrored_at) VALUES (?, ?, 'JT', 'JX1', ?, ?, ?, ?)"
       st.storage.sql.exec(ins, "TK1", "order", "Replied", now, now, now)
       st.storage.sql.exec(ins, "TK2", "damaged", "Pending", now, now, now)

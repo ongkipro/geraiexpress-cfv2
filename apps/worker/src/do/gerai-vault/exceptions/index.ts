@@ -87,10 +87,11 @@ export const isReportedLost = (sql: SqlStorage, slug: string): boolean => sql.ex
 
 /**
  * Newest courier scan of `shipments s`: the winning status event, or a later one that changes no status (transit
- * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan:
- * a waiting or failed pickup, a loss report, and before the pickup every code that is no transit category.
+ * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan,
+ * neither as an event nor as that key: a waiting or failed pickup and a loss report. Before the pickup also no code that
+ * is no transit category.
  */
-const LAST_SCAN_SQL = `NULLIF(MAX(COALESCE(s.last_provider_event_at, 0), COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
+const LAST_SCAN_SQL = `NULLIF(MAX(CASE WHEN s.provider_status NOT IN ('ready_for_pickup','lost') THEN COALESCE(s.last_provider_event_at, 0) ELSE 0 END, COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
   WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status IS NOT 'ready_for_pickup' AND ${upper("e.raw_category")} NOT IN ('PICKUP_FAILED_API','ERROR') AND NOT ${LOSS_EVENT}
     AND (e.mapped_status IS NOT NULL OR ${upper("e.raw_category")} IN (${quoted(FOUND_CATEGORIES)}) OR COALESCE(s.provider_status, 'ready_for_pickup') != 'ready_for_pickup')), 0)), 0)`
 /** Since when a parcel stands still: its newest scan, or the handover when that is later. */

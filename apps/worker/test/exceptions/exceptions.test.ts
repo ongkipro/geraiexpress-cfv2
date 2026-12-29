@@ -90,7 +90,7 @@ describe("Kendala & Klaim", () => {
     await sql((s) => expect(flagStuck(s, now)).toBe(0))
   })
 
-  it("a parcel handed over long after its resi stands still from the handover, which is no courier scan", async () => {
+  it("a parcel handed over long after its resi stands still from the handover; its booking is no courier scan, nor is a loss report", async () => {
     const t = await checkoutGerai("kendalaserah")
     const H = 3600_000
     const now = Date.now()
@@ -99,7 +99,10 @@ describe("Kendala & Klaim", () => {
     await at(now)
     expect((await list(t.cookie, "tidak_bergerak")).counts.tidak_bergerak).toBe(0)
     await at(now - 49 * H)
-    expect((await list(t.cookie, "tidak_bergerak")).rows).toMatchObject([{ slug: x.slug, handed_over_at: now - 49 * H, last_scan_at: now - 65 * H, band: "48j-4h" }])
+    expect((await list(t.cookie, "tidak_bergerak")).rows).toMatchObject([{ slug: x.slug, handed_over_at: now - 49 * H, last_scan_at: null, band: "48j-4h" }])
+    await observe(t, x.slug, "in_transit", now - 40 * H)
+    await observe(t, x.slug, "lost", now - 2 * H)
+    expect((await list(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: x.slug, status: "lost", last_scan_at: now - 40 * H }])
   })
 
   it("history shows a step once when the webhook and the poll both report it; a different category stays", async () => {

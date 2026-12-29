@@ -261,8 +261,8 @@ provider reports it (custody wins, combine table below).
   5. `stuck_attention` is **not** a status: a derived alert flag (`stuck_attention_at`) set by the sweep (> 48 h
      without a courier scan while `in_transit`) and cleared by any newer scan, except a
      `ready_for_pickup` one that lost to a collected status (DEC-261: no sign the parcel moved). A history-only scan
-     (`OUTGOING`) counts as a scan here and in `Tidak Bergerak`; a loss report does not. `last_provider_event_at` stays the
-     ordering key and is not moved by it. Pre-issue states
+     (`OUTGOING`) counts as a scan here and in `Tidak Bergerak`; the booking and a loss report do not.
+     `last_provider_event_at` is the ordering key, not the last scan. Pre-issue states
      (`draft`, `issuing_in_flight`, `reconciliation_needed`, `provider_unpaid_hold`) belong to ADR-0004 dispatch, not
      to this rule.
   6. Required tests (both arrival orders and after restart): webhook `in_transit` 10:15:40 vs poll `rts_in_transit`
