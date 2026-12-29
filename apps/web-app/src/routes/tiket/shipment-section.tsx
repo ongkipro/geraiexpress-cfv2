@@ -33,7 +33,6 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
     <SectionCard
       id="tiket-kiriman"
       icon={TicketIcon} title="Tiket"
-      description="Pertanyaan dan klaim ke Mengantar untuk kiriman ini"
       inlineAction
       action={
         <Button variant="outline" size="sm" disabled={!anyAllowed || q.isPending} onClick={() => setOpen(true)}>
@@ -46,7 +45,7 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error, "Tiket kiriman ini belum dapat dimuat.")} onRetry={() => void q.refetch()} />
       ) : q.data.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{trackingId ? "Belum ada tiket untuk kiriman ini. Buat tiket bila paket bermasalah." : "Tiket bisa dibuat setelah resi terbit."}</p>
+        <p className="text-sm text-muted-foreground">{trackingId ? "Belum ada tiket." : "Tiket bisa dibuat setelah resi terbit."}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-slate-100">
           {q.data.items.map((t) => (

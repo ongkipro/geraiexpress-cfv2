@@ -207,7 +207,7 @@ export type ReturnsValue =
   | { kind: "closed_elsewhere"; slug: string }
 
 export type ExceptionsValue =
-  | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[] }
+  | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[]; ticketsState: SyncState; ticketsSyncedAt: number | null }
   | { kind: "claim"; id: string; deadline_at: number | null }
   | { kind: "moved" }
 export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
@@ -242,7 +242,7 @@ export type ShiftOp = { op: "current" } | { op: "open"; floatIdr: unknown; idemp
 export type PayoutOp = { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string }
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
-export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
+export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState; /** A long walk paused: newer tickets are still to be read. */ partial: boolean }
 /** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */
 export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null; authorId: string | null }
 export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; packageReceived: boolean | null; environment: "sandbox" | "production"; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }

@@ -33,6 +33,7 @@ test("Kendala & Klaim: paket hilang → hitung mundur → ajukan klaim", async (
   // Claims go through a ticket, and only the owner can send one (spec 04 §4.1).
   await expect(packet.getByText("Tempel di Pesan pada Buat Tiket (khusus pemilik gerai).")).toBeVisible()
   await page.getByRole("button", { name: "Tandai Sudah Diajukan" }).click()
+  await page.getByRole("alertdialog", { name: "Klaim sudah dikirim ke Mengantar?" }).getByRole("button", { name: "Ya, Sudah Dikirim" }).click()
   await expect(page.getByText("Klaim hilang: Diajukan")).toBeVisible()
 })
 
@@ -235,6 +236,7 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   const late = item("aaaaaa3")
   await expect(late.getByText("Batas waktu sudah lewat. Tandai hanya bila tiket klaim sudah dikirim ke Mengantar.")).toBeVisible()
   await late.getByRole("button", { name: "Tandai Sudah Diajukan" }).click()
+  await confirm("Ya, Sudah Dikirim")
   await expect.poll(() => sent.at(-1)).toEqual({ path: "/claims/k3/status", body: { status: "submitted" } })
 
   // Never claimed and late: only closing is left (and `Buat Tiket`).

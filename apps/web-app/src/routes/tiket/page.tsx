@@ -256,6 +256,7 @@ function SyncCallouts({ data, owner, syncError, now }: { data: TicketList | unde
       </CalloutAlert>
     )
   }
+  if (data?.partial) return <p role="status" className="text-sm text-muted-foreground">Tiket terbaru masih dimuat. Tekan Perbarui 5 menit lagi.</p>
   return null
 }
 

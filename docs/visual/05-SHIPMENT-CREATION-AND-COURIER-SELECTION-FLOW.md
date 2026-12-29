@@ -197,7 +197,7 @@ Pos and SPX).
           └─ default = 58 mm roll ─► label + Struk Jujur on one roll (§2 of visual 04)
 
  After printing: print_count = 1. Any later print of the same INV shows the amber
- `Cetak Ulang Label (sudah dicetak 1x · 14:22)` and asks for a reason.
+ `Cetak Ulang Label (sudah dicetak 1× · 22 Des, 14.22)` and asks for a reason.
  Bluetooth failure → [Buka PDF / Cetak Sistem] in the same drawer; the AWB is never lost.
  Unpaid INV (`Bayar nanti`) prints with the stub/receipt line `BELUM DIBAYAR`; marking it paid later offers
  `Cetak Ulang Bukti` (stub or 58 mm receipt only, never a second parcel label) in the INV page's payment row.

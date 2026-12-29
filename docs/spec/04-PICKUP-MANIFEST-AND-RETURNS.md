@@ -96,7 +96,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      `Isi Kurang` and `Rusak`, each with its own countdown; a damaged one (`penyok_rusak`) offers `rusak`. A claim that
      is already filed comes first, also when the condition was corrected afterwards.
      Beranda `Klaim belum diajukan` counts the rows with no claim or a draft, no `damaged` ticket and a window that is
-     not certainly closed; `perlu=ajukan` lists exactly those. Bucket count and tab badge use the same predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2).
+     not certainly closed; `perlu=ajukan` lists exactly those. Bucket count and tab badge use the same predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2); it goes once Beranda counts none. Rows to file come first by their nearest deadline (an unknown one last), then sent claims, then certainly late ones; the limit of 200 rows cuts after that order. When the last ticket read failed, one line says when the ticket states shown were read.
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note; a resolved
      item returns when Mengantar reports a different contradicting status).
@@ -113,7 +113,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      balance after the deletion; no amount.
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline).
-   - **The app refuses only what is certainly late.** A calendar window refuses a new claim (`409 CLAIM_EXPIRED`) and expires a draft. A working-day window skips the courier's weekend in WIB (SiCepat Sunday; iDexpress Saturday and Sunday) but no public holidays, so a passed date only warns (`Mungkin sudah lewat`). There is no holiday table.
+   - **The app refuses only what is certainly late.** A calendar window refuses a new claim (`409 CLAIM_EXPIRED`) and expires a draft, from midnight WIB after the shown date: Mengantar gives its claim deadlines as dates, so that whole day is still on time (`Mungkin sudah lewat` with `Hari ini hari terakhir. Ajukan sekarang.` once the hour has passed). A working-day window skips the courier's weekend in WIB (SiCepat Sunday; iDexpress Saturday and Sunday) but no public holidays, so a passed date only warns (`Mungkin sudah lewat`). There is no holiday table.
    - **Delivered and returned have their own days.** SPX `rusak` and `isi_kurang`, and JNE `isi_kurang`: 7 days after delivery, 14 after the return. J&T `isi_kurang` mixes two cases: 14 or 7 days are shown with the note `Isi kosong atau kurang di J&T: sampai 30 hari`, and only 30 days refuse. SPX, iDexpress, Anteraja and Lion count from the finished return (spec 01 §3); while it is only in progress the deadline is unknown (`Batas dihitung setelah paket berstatus kembali.`) and never expired. A delivery or a finished return that a later courier status took back starts no window; the next one does. SiCepat, SAP and J&T count from the reported end of the return (`provider_returned`); while it is only in progress their date runs from its start, can be too early, and only warns (J&T `isi_kurang` keeps its 30 days before the row may be closed). JNE has no reliable end, so its 14 days run from the first `RTS` and only warn.
    - **A deadline starts from an event that happened, never from a stand-in.** Without a delivery or return, `isi_kurang` has no date; without a loss report, a `lost`-anchored `hilang` has none (`Batas tidak diketahui`): a parcel that merely stopped moving is never refused. The last status is the newest courier event, also one without a mapped status once the parcel moved (an unmapped event alone shows movement only as a transit category or a loss report, so `PICKUP_FAILED_API` and booking codes do not); a missing pickup event is replaced by the first event that is only possible after it, never by the issue date. While the courier reports nothing beyond the wait for pickup there is no last status either, so `rusak` and every Pos claim then have no date. The owner may still give such a claim up (`Tutup, Tidak Diklaim`) after its longest window has passed without a new status.
    - The deadline of an unsubmitted claim (`draft`, `expired`) is worked out again on every read and in the daily sweep, because a later courier event can move it; an expired one can become a draft again. It is frozen once the claim is submitted.
@@ -184,7 +184,7 @@ message text and attachment links never persist in GeraiExpress).
 and `ticket.reply {ticketId, at}` with the member id, where `at` is Mengantar's `createdAt` of the message; never its text
 or links. `ticket.handled {ticketId, handled}` records `Tidak Perlu Dibalas` and its undo. One row per message: a refusal and an uncertain reply write none, a reply or a new ticket confirmed by read-back does.
 
-`ticket_sync` (single row): `last_sync_at` (the gate; not stamped while no key is stored), `last_ok_at`, `mark` (the
+`ticket_sync` (single row): `last_sync_at` (the gate; not stamped while no key is stored), `last_ok_at` (the last walk that read everything; a paused one does not set it), `mark` (the
 newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Mengantar's 6-month range), `cursor` and
 `walk_max` (a paused walk), `first_walk_done` (no `ticket_replied` burst on the first 90-day walk), `state`
 (`ok` \| `key_missing` \| `forbidden` \| `failed`). Indexes: `(status, updated_at DESC)`, `(shipment_slug)`.
@@ -203,13 +203,13 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
    `/tiket/<ticketId>`), and a claim decision adds one `claim_decided` for the owner (`Klaim <ticketId> disetujui` or
    `ditolak`). Neither is added for the member who reads it live; a decision a Kasir reads first still reaches the owner.
 3. **No summary endpoint call:** tab counts are SQL over the mirror.
-4. Upstream failure never empties the mirror: the list is served with `syncState` and its age.
+4. Upstream failure never empties the mirror: the list is served with `syncState` and its age. While a walk is paused the answer has `partial: true` and Tiket says that newer tickets are still loading.
 
 ### 4.4 API (`/api/app`, tenant from the session only)
 
 | Route | Auth | Body / query → answer |
 |---|---|---|
-| `GET /tickets` | member | `tab=perlu_dibalas\|diproses\|selesai\|semua` (default `perlu_dibalas` when it has rows, else `semua`), `type=order\|klaim\|klaim_ditolak` (the last: claims with `Disapproved`; an unknown value is ignored), `q` (INV, resi or ticket number), `page` → `{ items: TicketRow[], counts: { perlu_dibalas, diproses, selesai, semua }, page, pages, syncedAt, syncState }` |
+| `GET /tickets` | member | `tab=perlu_dibalas\|diproses\|selesai\|semua` (default `perlu_dibalas` when it has rows, else `semua`), `type=order\|klaim\|klaim_ditolak` (the last: claims with `Disapproved`; an unknown value is ignored), `q` (INV, resi or ticket number), `page` → `{ items: TicketRow[], counts: { perlu_dibalas, diproses, selesai, semua }, page, pages, syncedAt, syncState, partial }` |
 | `POST /tickets/sync` | member | → same as `GET` (`409 TICKET_SYNC_TOO_SOON` with `retryAt` inside the 5-minute window) |
 | `GET /tickets/:ticketId` | member | live detail → `{ ticket: TicketRow, messages: [{ from, senderName, message, attachments[], createdAt, author }], deadlines: { returnClaim, lostClaim, damagedClaim }, canReply, packageReceived: boolean\|null, environment }`; `author` = `{ label, isMe }` on a gerai message (`Anda`, `Gerai · <active member>`, `Gerai · Anggota lama`, else `Gerai · <senderName>`), never a user id; upserts the header and sets `seen_at` |
 | `POST /tickets` | member (claims admin only) | `{ slug, type, category?, priority?, packageReceived?, message, attachments? }`; courier and resi come from the INV (never the body) → `{ ticket: TicketRow, warning: string\|null, existing, messageSent }` |
@@ -257,7 +257,8 @@ for claims; photo JPG/JPEG/PNG ≤ 2 MB, video MP4/MOV ≤ 10 MB.
   `message` is logged redacted, never the keyed URL. `403 Not allowed` → `API Key Mengantar tidak mengizinkan tiket`.
   The upload limit (20 per minute, 200 per 24 hours) says when to try again, from `Retry-After`.
 - A claim past its deadline is accepted with `warning` → shown as `Diajukan setelah batas waktu kurir; Mengantar bisa
-  menolak.`
+  menolak.` Later openings show it only when the ticket was made after the WIB day of the latest deadline that fits;
+  `isPastDeadline` also turns true for a claim filed in time, so it is not used.
 
 ### 4.6 Super Admin
 

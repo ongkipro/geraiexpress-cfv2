@@ -52,15 +52,15 @@ test("Detail Kiriman: an uncertain cancel is read again at once and is resolved 
     return route.fulfill({ json: { ok: true, data: { state: "cancelled" } } })
   })
   await page.goto(`${APP}/kiriman/${slug}`)
-  await expect(page.getByText(/Resi terbit ·/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toBeVisible()
   await page.getByRole("button", { name: /^Batalkan kiriman/ }).click()
   await page.getByLabel("Alasan pembatalan").fill("pengirim batal")
   await page.getByRole("button", { name: "Batalkan Kiriman" }).click()
   await page.getByRole("button", { name: "Ya, Batalkan Kiriman" }).click()
 
-  // The old `Resi terbit` page and its print bar are gone without a manual reload.
+  // The old resi page and its print bar are gone without a manual reload.
   await expect(page.getByRole("alert")).toContainText("Hasil pembatalan belum pasti")
-  await expect(page.getByText(/Resi terbit ·/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Cetak (Ulang )?Label/ })).toHaveCount(0)
   await expect(page.getByText("Jangan serahkan paket ini ke kurir dulu.")).toBeVisible()
   await page.screenshot({ path: info.outputPath("cancel-unknown.png"), fullPage: true })

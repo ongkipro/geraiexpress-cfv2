@@ -100,7 +100,7 @@ and recipients can be added in a Sheet without leaving the screen.
 ### 1.2 Sender COD payout (outlet pays the walk-in sender — POS only)
 
 - **Eligible:** COD Barang INV whose `reconciled_provider_cod_credit_idr IS NOT NULL` (the money reached the outlet's
-  Mengantar balance). Owner may override with a reason (`Bayar sebelum cair`), audit-logged; Kasir never can.
+  Mengantar balance). Owner may override with a reason (`Bayar Lebih Dulu`, which unfolds the form), audit-logged; Kasir never can.
 - **Who:** owner; Kasir only when the owner enabled `Kasir boleh bayar COD`. A `tunai` payout and its reversal count
   in the actor's open shift when there is one (the cash leaves that drawer); with Shift Loket deferred (DEC-241,
   TASK-704) they are recorded with `shift_id = NULL` instead of being refused. `transfer` payouts never touch drawer

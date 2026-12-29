@@ -60,7 +60,7 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
 
   await page.goto(`${APP}/kiriman/${slug}`)
   const section = page.getByRole("region", { name: "Tiket", exact: true })
-  await expect(section.getByText(/Belum ada tiket untuk kiriman ini/)).toBeVisible()
+  await expect(section.getByText("Belum ada tiket.")).toBeVisible()
   await section.getByRole("button", { name: "Buat Tiket" }).click()
   // The owner may also raise claims; a type that does not apply to this INV is disabled with its reason.
   await expect(page.getByRole("dialog", { name: "Buat Tiket" }).getByRole("radio", { name: /Klaim Rusak\/Hilang/ })).toHaveCount(1)

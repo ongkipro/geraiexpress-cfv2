@@ -1,4 +1,4 @@
-import { CLAIM_UNFILED_SQL } from "../do/gerai-vault/exceptions"
+import { claimsToFile } from "../do/gerai-vault/exceptions"
 
 // In-app notifications (TASK-301). Rows live in the tenant object; read state is per user. Feature tasks call
 // `notify(...)` through the vault RPC (`addNotification`) when something needs a human.
@@ -25,8 +25,8 @@ export interface NotificationItem {
 export type WaitingKind = "provider_unpaid_hold" | "reconciliation_needed" | "return_waiting" | "webhook_inactive" | "claim_waiting"
 
 // Fixed copy: no name, phone, INV, count or amount, so an item never carries PII or money and never goes out of date.
-// Top-up and webhook setup are owner work; the others are counter work. `open` finds one row still waiting.
-const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; body: string; link: string; open: string }> = {
+// Top-up and webhook setup are owner work; the others are counter work. `open` finds one row still waiting, or decides it itself.
+const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; body: string; link: string; open: string | ((sql: SqlStorage, now: number) => boolean) }> = {
   provider_unpaid_hold: {
     audience: "owner",
     title: "Ada kiriman yang menunggu saldo Mengantar",
@@ -60,7 +60,8 @@ const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; b
     title: "Ada paket yang bisa diklaim",
     body: "Batas waktu tiap ekspedisi berbeda. Siapkan buktinya di Kendala & Klaim.",
     link: "/kiriman?tab=kendala&bucket=bisa_klaim",
-    open: `${CLAIM_UNFILED_SQL} LIMIT 1`,
+    // The Beranda count: a claim whose window certainly closed is no work any more.
+    open: (sql, now) => claimsToFile(sql, now) > 0,
   },
 }
 
@@ -84,9 +85,10 @@ export function raiseWaiting(sql: SqlStorage, tenantId: string, kind: WaitingKin
 }
 
 /** Removes the kind's item once nothing waits any more, so the bell never asks for work that is already done. */
-export function settleWaiting(sql: SqlStorage, kind: WaitingKind): void {
+export function settleWaiting(sql: SqlStorage, kind: WaitingKind, now = Date.now()): void {
   if (sql.exec("SELECT 1 FROM notifications WHERE id = ?", `waiting:${kind}`).toArray().length === 0) return
-  if (sql.exec(WAITING[kind].open).toArray().length > 0) return
+  const { open } = WAITING[kind]
+  if (typeof open === "string" ? sql.exec(open).toArray().length > 0 : open(sql, now)) return
   sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", `waiting:${kind}`)
   sql.exec("DELETE FROM notifications WHERE id = ?", `waiting:${kind}`)
 }

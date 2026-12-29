@@ -145,7 +145,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 - `Klaim Ditolak` filters refused claims over every status, so it selects the tab `Semua`.
 - No ticket selected → right pane shows a quiet empty state (`Pilih tiket untuk melihat percakapan`).
 - Claim header adds `Batas klaim: 22 Des 2026` (`Batas klaim rusak` and `Batas klaim hilang` when Mengantar gives two
-  different dates; `Lewat batas waktu` once past) and, for the owner only, `Nilai klaim Rp 150.000`.
+  different dates; plus `Diajukan lewat batas` when the claim was made after them) and, for the owner only, `Nilai klaim Rp 150.000`.
 - Header: `Salin nomor tiket` and `Salin resi` icon buttons (`Tersalin` for two seconds); claims show `Paket: sudah diterima`
   / `Paket: belum diterima` (nothing when Mengantar gives no answer); a quiet line `Menutup atau memprioritaskan tiket
   dilakukan di dashboard Mengantar.`, with `Buka Mengantar` (seller web home of the connection's environment) for the owner.
