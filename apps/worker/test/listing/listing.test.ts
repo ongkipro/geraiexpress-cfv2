@@ -306,8 +306,8 @@ describe("Kiriman list", () => {
     await issued(t, true)
     const cancelled = await issued(t, false)
     const failed = await readyInv(t)
-    await set(t, "UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled' WHERE slug = ?", cancelled)
-    await set(t, "UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed)
+    await set(t, "UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled', cod_collection_total_idr = 171200 WHERE slug = ?", cancelled)
+    await set(t, "UPDATE shipments SET dispatch_state = 'failed', cod_collection_total_idr = 99000 WHERE slug = ?", failed)
     const finance = ((await (await appGet("/finance?periode=30d", t.cookie)).json()) as { data: { summary: { estimated_margin_idr: number } } }).data.summary.estimated_margin_idr
     const [head, ...rows] = (await (await appGet("/shipments-export.csv?periode=30d", t.cookie)).text()).replace(/^\uFEFF/, "").trim().split("\r\n").map((l) => l.split(","))
     const at = (r: string[], h: string) => r[head!.indexOf(h)]!
@@ -315,9 +315,9 @@ describe("Kiriman list", () => {
     expect(finance).toBeGreaterThan(0)
     expect(rows.reduce((sum, r) => sum + Number(at(r, "Estimasi Laba")), 0)).toBe(finance)
     const row = (slug: string) => rows.find((r) => at(r, "INV") === `INV ${slug.toUpperCase()}`)!
-    expect([at(row(cancelled), "Biaya Gerai"), at(row(cancelled), "Estimasi Laba"), at(row(cancelled), "Tagihan Loket"), at(row(cancelled), "Status")]).toEqual(["", "", "", "Dibatalkan"])
+    expect(["Biaya Gerai", "Estimasi Laba", "Tagihan Loket", "Total COD", "Status"].map((h) => at(row(cancelled), h))).toEqual(["", "", "", "", "Dibatalkan"])
     expect([at(row(failed), "Biaya Gerai"), at(row(failed), "Estimasi Laba"), at(row(failed), "Terbit (WIB)"), at(row(failed), "Status")]).toEqual(["", "", "", "Gagal diterbitkan"])
-    expect(Number(at(row(failed), "Tagihan Loket"))).toBeGreaterThan(0)
+    expect([Number(at(row(failed), "Tagihan Loket")) > 0, at(row(failed), "Total COD")]).toEqual([true, "99000"])
     // The list marks the same INVs, so the screen shows a profit for those only.
     const marks = (await list(t.cookie)).items as Array<Row & { is_issued: number }>
     expect(marks.filter((r) => !r.is_issued).map((r) => r.slug).sort()).toEqual([cancelled, failed].sort())

@@ -116,19 +116,38 @@ describe("Kendala & Klaim", () => {
     expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipment_events WHERE slug = ?", x.slug).one().n)).toBe(5)
   })
 
-  it("an unpaid INV the courier cancelled takes no counter payment and is owed nowhere", async () => {
+  it("an unpaid INV the courier cancelled takes no counter payment and is owed nowhere, also while it waits for balance or a result; back in draft it does", async () => {
     const t = await checkoutGerai("kendalabatalbayar")
-    const s = await readyInv(t)
-    await post(`/shipments/${s}/dispatch`, t.cookie, {})
-    const owed = async () => ((await (await appGet("/shipments?tab=belum-dibayar", t.cookie)).json()) as { data: { items: unknown[] } }).data.items.length
-    const kpi = async () => ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { unpaidCount: number } } } }).data.data.kpi.unpaidCount
-    expect([await owed(), await kpi()]).toEqual([1, 1])
-    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: s, eventKey: "batal", source: "webhook", rawCategory: "CANCELED", mapped: "cancelled", eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
-    const r = await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, "bayar-batal")
-    expect([r.status, ((await r.json()) as { error: { code: string } }).error.code]).toEqual([409, "COURIER_CANCELLED"])
-    expect([await owed(), await kpi()]).toEqual([0, 0])
-    const kasir = await runInDurableObject(t.vault, (_i, st) => counterHome(st.storage.sql, t.userId, resolvePreset("today", Date.now()), Date.now()))
-    expect(kasir.today).toEqual({ shipments: 1, unpaid: 0 })
+    const sql = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
+    const move = (slug: string, state: string) => sql((s) => void s.exec("UPDATE shipments SET dispatch_state = ?1, status = CASE ?1 WHEN 'issued' THEN status ELSE ?1 END WHERE slug = ?2", state, slug))
+    const pay = async (slug: string) => {
+      const r = await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar-${slug}`)
+      return [r.status, ((await r.json()) as { error?: { code: string } }).error?.code]
+    }
+    /** Kiriman (the tab, its count on another tab), Beranda (the list to do, the figure) and the Kasir's own home. */
+    const owed = async () => {
+      const tab = ((await (await appGet("/shipments?tab=belum-dibayar", t.cookie)).json()) as { data: { items: unknown[] } }).data.items.length
+      const all = ((await (await appGet("/shipments", t.cookie)).json()) as { data: { counts: Record<string, number> } }).data.counts["belum-dibayar"]
+      const { kpi, actions } = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { unpaidCount: number }; actions: { unpaid: number } } } }).data.data
+      return [tab, all, actions.unpaid, kpi.unpaidCount, (await sql((s) => counterHome(s, t.userId, resolvePreset("today", Date.now()), Date.now()))).today.unpaid]
+    }
+    let last = ""
+    for (const state of ["issued", "provider_unpaid_hold", "reconciliation_needed"]) {
+      const slug = (last = await readyInv(t))
+      await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+      await move(slug, state)
+      // The figures of a period hold issued INVs only.
+      expect(await owed(), state).toEqual(state === "reconciliation_needed" ? [1, 1, 1, 0, 0] : [1, 1, 1, 1, 1])
+      await sql((s) => void recordProviderObservation(s, { slug, eventKey: `batal-${slug}`, source: "webhook", rawCategory: "CANCELED", mapped: "cancelled", eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
+      expect(await pay(slug), state).toEqual([409, "COURIER_CANCELLED"])
+      expect(await owed(), state).toEqual([0, 0, 0, 0, 0])
+    }
+    // The list marks all three, so no row offers a payment.
+    const marks = ((await (await appGet("/shipments", t.cookie)).json()) as { data: { items: Array<{ courier_refused: number }> } }).data.items.map((r) => r.courier_refused)
+    expect(marks).toEqual([1, 1, 1])
+    // Not found at Mengantar on the read-back: a draft again, still with the old order's status.
+    await move(last, "draft")
+    expect(await pay(last)).toEqual([200, undefined])
   })
 
   it("weight appeal: counts from the order month (not the later resi) or the final status, only in `Selisih Berat`; Kasir gets no amount", async () => {
