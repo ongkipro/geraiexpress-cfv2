@@ -110,7 +110,7 @@ export function ContactHistorySection({
                     </Link>
                     <span className="block text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>
                     {/* Below 56rem of card the other contact has no column of its own. */}
-                    <span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{otherLabel}: {r.counterparty_name ?? "—"}</span>
+                    <span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{otherLabel}: {r.counterparty_name ?? "—"}{r.counterparty_area ? ` (${r.counterparty_area.split(",")[0]})` : ""}</span>
                   </div>
                 ),
               },
