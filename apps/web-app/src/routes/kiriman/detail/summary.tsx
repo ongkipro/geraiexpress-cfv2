@@ -45,10 +45,10 @@ export function Summary({ d, owner }: { d: Detail; owner: boolean }) {
 /** One row of the issued-shipment facts: caption over value at the left, the row's action at the right. */
 export function Fact({ caption, action, children }: { caption: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-3 py-2">
-      <div className="min-w-0">
+    <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+      <div className="min-w-[min(12rem,100%)] flex-1">
         <p className="text-xs text-muted-foreground">{caption}</p>
-        <div className="text-base font-medium md:text-sm">{children}</div>
+        <div className="text-base font-medium md:text-sm [&_span.font-mono]:whitespace-nowrap">{children}</div>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

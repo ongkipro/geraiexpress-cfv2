@@ -106,7 +106,7 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
           {canPay && (settled || early) ? (
             <>
               <div className="flex flex-wrap items-end gap-2">
-                <Field><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" value={amount} onChange={(e) => setAmount(money(e.target.value))} className="w-40 tabular-nums" /></Field>
+                <Field className="w-auto"><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" placeholder="0" value={amount} onChange={(e) => setAmount(money(e.target.value))} className="w-40 tabular-nums" /></Field>
                 <ToggleGroup value={[method]} onValueChange={(v) => v[0] && setMethod(v[0] as "tunai" | "transfer")} variant="outline" aria-label="Cara pencairan">
                   <ToggleGroupItem value="tunai">Tunai</ToggleGroupItem>
                   <ToggleGroupItem value="transfer">Transfer</ToggleGroupItem>
