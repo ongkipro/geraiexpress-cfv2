@@ -18,7 +18,7 @@ import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
 import { applyTextSize, storedTextSize, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "@shared/shell/workspace"
 import { AuthenticatorQr } from "../../components/authenticator-qr"
-import { formatDate } from "../../components/page"
+import { formatDate, ReloadFailed } from "../../components/page"
 import { RecoveryCodesBox } from "../../components/recovery-codes"
 import { api, ApiError } from "../../lib/api"
 import { stepUp } from "../../lib/step-up"
@@ -77,11 +77,12 @@ export function OwnerAkunPage() {
     load()
     void router.invalidate()
   }, [load, router])
-  if (error) return <div className="flex flex-col gap-4"><PageHeader title="Profil & Keamanan Akun" /><ErrorState message={error} onRetry={retryLoad} /></div>
+  if (error && !a) return <div className="flex flex-col gap-4"><PageHeader title="Profil & Keamanan Akun" /><ErrorState message={error} onRetry={retryLoad} /></div>
   if (!a) return <div className="flex flex-col gap-4"><PageHeader title="Profil & Keamanan Akun" /><LoadingState label="Memuat akun" /></div>
   return (
     <div className="flex w-full max-w-4xl flex-col gap-4 md:gap-5">
       <PageHeader title="Profil & Keamanan Akun" description={`${a.profile.email} · Super Admin`} />
+      <ReloadFailed error={error} onRetry={retryLoad} />
       <ProfileCard p={a.profile} onSaved={refreshAll} />
       <PasswordCard onChanged={load} />
       <SecondFactorCard a={a} onChanged={load} />

@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { DiscountBadge, formatDate, RecheckButton, TARIK_HINT } from "../../components/page"
+import { DiscountBadge, formatDate, RecheckButton, ReloadFailed, TARIK_HINT } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
@@ -72,7 +72,7 @@ export function TarifGeraiPage() {
   }, [data])
 
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><LoadingState /></div>
-  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
+  if (!data) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
 
   const cols: Array<Column<RuleItem>> = [
     {
@@ -191,6 +191,7 @@ export function TarifGeraiPage() {
           hint={TARIK_HINT}
         />
       </PageHeader>
+      <ReloadFailed error={error} onRetry={reload} />
 
       <div className="@container">
         <MetricGrid>

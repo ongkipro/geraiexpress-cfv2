@@ -8,7 +8,7 @@ import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
 import { Grid3x3Icon, PercentIcon, Settings2Icon } from "lucide-react"
 import { useState, type FormEvent } from "react"
-import { formatDate, RecheckButton } from "../../components/page"
+import { formatDate, RecheckButton, ReloadFailed } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { bpsText } from "../../lib/discount"
@@ -22,7 +22,7 @@ export function Policy() {
   const [editMasterCourier, setEditMasterCourier] = useState<CourierPolicyRow | null>(null)
 
   if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat kebijakan diskon."} onRetry={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat kebijakan diskon."} onRetry={reload} />
 
   const cols: Array<Column<CourierPolicyRow>> = [
     {
@@ -101,6 +101,7 @@ export function Policy() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
+      <ReloadFailed error={error} onRetry={reload} />
       <SectionCard
         icon={Grid3x3Icon} title="Matriks Master Partner Mengantar & Batas per Ekspedisi"
         description="Tarif master dari Mengantar dikurangi Margin Platform (5%) menghasilkan Target Diskon Gerai (maks. 25% reguler, 10% Pos). Mengubah batas tidak otomatis menimpa aturan gerai yang sudah berjalan."
