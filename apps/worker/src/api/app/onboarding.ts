@@ -8,7 +8,7 @@ import { geocodeIndonesia } from "../../lib/geocode"
 import { hit } from "../../auth/throttle"
 import { platformHostOf } from "../../host/lookup"
 import { vaultFor } from "../../do/gerai-vault/stub"
-import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../../onboarding/key-change"
+import { assertKeyAccepted, assertSameAccount, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../../onboarding/key-change"
 import { type Route, now, body, demoSearchLimit } from "./context"
 
 export function mountOnboarding(r: Route): void {
@@ -81,6 +81,8 @@ export function mountOnboarding(r: Route): void {
       else if (!(await currentKeyRejected(c.env, m.tenantId, now()))) throw new AppError(403, "KEY_CODE_REQUIRED", "Masukkan kode verifikasi dari email untuk mengganti API key.", { code: "Minta kode lewat tombol Ubah API Key." })
     }
     await assertKeyAccepted(c.env, m.tenantId, key, now())
+    // Without a code the stored key is already refused, or there was none: nothing is left to protect.
+    if (code) await assertSameAccount(c.env, m.tenantId, key, now())
     await code?.spend()
     return ok(await connectByok(c.env, m.tenantId, key, now()))
   })

@@ -1,12 +1,13 @@
 // TASK-740: a working Mengantar key is replaced only with the code sent to the owner's login email; a key Mengantar
-// already refuses is replaced without one; a pasted key Mengantar refuses is never kept.
+// already refuses is replaced without one; a pasted key Mengantar refuses is never kept, nor one of another account
+// while parcels still run on the current one.
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { localMailbox } from "../../src/email/mailer"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { mockCreated, mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockForeignKeys, mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, readyInv } from "../dispatch/helpers"
 import { configureWebhook, deliver } from "../webhooks/helpers"
 import { adminSession, appPost, ownerPost, submit } from "./helpers"
@@ -120,6 +121,49 @@ describe("Mengantar API key change", () => {
 
 describe("a new key while parcels are running", () => {
   const save = async (t: { cookie: string }, body: object) => answer(await appPost("/onboarding/byok", t.cookie, body))
+  const keyVersion = async (t: Awaited<ReturnType<typeof shippingGerai>>) => {
+    const c = await t.vault.connectionView(t.tenantId)
+    return c.ok ? c.value!.keyVersion : null
+  }
+
+  it("of another Mengantar account is refused; key and code stay, and once the parcels are finished the same code saves it", async () => {
+    const t = await shippingGerai("kunciakunlain")
+    const before = await keyVersion(t)
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    mockFaults.readBack = "timeout" // one failed read proves nothing about the account
+    expect(await save(t, body)).toEqual([503, "MENGANTAR_UNAVAILABLE"])
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect(await keyVersion(t)).toBe(before)
+    await run(t, "UPDATE shipments SET status = 'delivered'")
+    expect(await save(t, body)).toEqual([200, "ok"])
+    expect(await keyVersion(t)).toBe(before! + 1)
+  })
+
+  it("of the same account is saved, whatever else is open: one order it can read is enough, also one deleted in Seller Web", async () => {
+    const t = await shippingGerai("kunciakunsama")
+    t.order.isDeleted = true
+    await run(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown' WHERE slug = ?", await readyInv(t))
+    expect(await save(t, await withCode(t.cookie, "KUNCI-BARU-5678"))).toEqual([200, "ok"])
+  })
+
+  it("waits for a parcel whose outcome is unknown, but only as long as the stored key works", async () => {
+    const t = await shippingGerai("kuncibelumpasti")
+    await run(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown'")
+    const body = await withCode(t.cookie, "KUNCI-BARU-5678")
+    expect(await save(t, body)).toEqual([409, "SHIPMENT_UNRESOLVED"])
+    mockRejectedKeys.add(OLD)
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
+  it("never leaves the gerai without a working key: with the stored one refused, any key Mengantar accepts is saved", async () => {
+    const t = await shippingGerai("kuncimati")
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    mockRejectedKeys.add(OLD) // after the code was sent
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
   it("replaces the Webhook Secret too: an active webhook asks for it and the hourly check takes over; the same key changes nothing", async () => {
     const t = await shippingGerai("kuncihook")
     const { url } = await configureWebhook(t.cookie)

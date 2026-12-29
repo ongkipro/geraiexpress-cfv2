@@ -25,6 +25,8 @@ export function mockScan(courier: string, category: string, date: string): MockS
 export const mockDiscountBps = new Map<string, number>()
 /** Seller keys Mengantar answers with a bare `403 "Not allowed"` (replaced or invalid key, TASK-740). */
 export const mockRejectedKeys = new Set<string>()
+/** Seller keys of another Mengantar account: accepted, but none of the orders made here is theirs to read. */
+export const mockForeignKeys = new Set<string>()
 /** Verification outcome `sellers/list` reports per externalUserId (Partner docs 2.1.0); default unverified, nothing verified. */
 export const mockSellerVerification = new Map<string, { kycStatus: "unverified" | "pending" | "verified" | "rejected"; emailVerified: boolean; phoneVerified: boolean; active?: boolean }>()
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
@@ -233,6 +235,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       delete mockFaults.readBack
       throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     }
+    if (mockForeignKeys.has(decodeURIComponent(p.split("/")[3] ?? ""))) return json(200, { success: true, data: [], nextCursor: "" })
     const kw = url.searchParams.get("keyword")
     if (kw !== null) {
       // As documented: the order number, the AWB and the receiver name, plain text, not case sensitive.
@@ -664,6 +667,7 @@ export function resetMock() {
   mockOrders.clear()
   mockDiscountBps.clear()
   mockRejectedKeys.clear()
+  mockForeignKeys.clear()
   mockSellerVerification.clear()
   mockPublicBps.clear()
   mockUnsupported.clear()
