@@ -176,7 +176,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
   )
 
   return (
-    <div className="grid gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:@min-[42rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="flex flex-col gap-4 md:gap-5">
         <Panel className="flex flex-col gap-4">
           {s.dispatch_state === "issued" ? (
@@ -263,7 +263,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                 <p className="text-base md:text-sm">{d.cause === "balance" && !owner ? "Beri tahu pemilik gerai. " : ""}{d.cause_message} Label belum bisa dicetak.</p>
                 {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
                 {/* A COD order has nothing to pay: the next automatic check moves it on. */}
-                {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
+                {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button className="h-auto min-h-11 py-2 whitespace-normal md:min-h-9" onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
               </div>
               <div className="divide-y rounded-lg border px-3">{counterPayment}</div>
             </>

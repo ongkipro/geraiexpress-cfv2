@@ -429,7 +429,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
       {/* TASK-729: one line of context (the pickup point) and one row of tools — the steps start right under them. */}
       {/* Stacked header (TASK-730): beside the title the tools dropped a line once the pickup address loaded. */}
       <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={f.pos?.outlet} owner={owner} loaded={f.pos !== null} failed={f.posFailed} />}>
-        <div className="flex w-full flex-wrap items-start gap-2 lg:flex-nowrap">
+        <div className="flex w-full flex-wrap items-start gap-2">
           <ScanBox onClaim={onClaim} initial={claim || prefill ? undefined : (rawParam("qr") ?? undefined)} autoFocus={q("scan") === "1"} />
           {displayButton}
         </div>

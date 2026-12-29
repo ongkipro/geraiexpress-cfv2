@@ -98,7 +98,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
   const busy = s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "reconciliation_needed"
   const cashShort = needPay && method === "tunai" && cashNum < due
   return (
-    <div className="grid gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:@min-[42rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="flex flex-col gap-4 md:gap-5">
         <SectionCard id="pengirim" icon={SendIcon} title="Pengirim">
           <div className="flex flex-col gap-3">
