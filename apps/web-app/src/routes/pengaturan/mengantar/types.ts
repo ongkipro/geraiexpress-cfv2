@@ -106,30 +106,30 @@ export function statusMeta(data: Settings | null): { label: string; tone: "safe"
       return {
         label: "Kabar status terlambat",
         tone: "warn",
-        help: "Kabar terbaru dari Mengantar belum masuk. Status kiriman tetap kami periksa berkala setiap jam.",
+        help: "Kabar terbaru dari Mengantar belum masuk. Status kiriman tetap diperiksa tiap jam.",
       }
     }
     return {
       label: "Status otomatis aktif",
       tone: "safe",
-      help: "Akun Mengantar aktif untuk cek ongkir dan cetak resi. Mengantar mengirim kabar status kiriman langsung ke GeraiExpress, jadi tidak ada webhook yang perlu Anda atur.",
+      help: "Status kiriman masuk otomatis. Tidak ada yang perlu diatur.",
     }
   }
   if (data.webhookState === "active") {
-    return { label: "Webhook aktif", tone: "safe", help: "Akun Mengantar aktif dan status kiriman diperbarui otomatis begitu Mengantar mengirim kabar." }
+    return { label: "Webhook aktif", tone: "safe", help: "Status kiriman masuk otomatis dari Mengantar." }
   }
   if (data.webhookState === "secret_mismatch") {
     return {
       label: "Webhook Secret tidak cocok",
       tone: "danger",
-      help: "Kabar webhook dari Mengantar ditolak karena Webhook Secret berbeda (misalnya setelah API key diganti). Salin ulang secret terbaru dari Mengantar lalu simpan di bawah.",
+      help: "Kabar dari Mengantar ditolak karena Webhook Secret berbeda, misalnya setelah API Key diganti.",
     }
   }
   if (data.webhookState === "paused") {
     return {
       label: "Webhook dijeda Mengantar",
       tone: "danger",
-      help: "Mengantar menjeda pengiriman webhook. Aktifkan kembali di Mengantar › Pengaturan › Integrasi (tab Webhook). Status kiriman tetap kami periksa berkala setiap jam.",
+      help: "Mengantar berhenti mengirim kabar. Status kiriman tetap diperiksa tiap jam.",
     }
   }
   if (data.correction) {
@@ -152,7 +152,7 @@ export function statusMeta(data: Settings | null): { label: string; tone: "safe"
     return {
       label: "Sinkron otomatis aktif",
       tone: "safe",
-      help: "Akun Mengantar aktif untuk cek ongkir dan cetak resi. Status kiriman diperbarui otomatis secara berkala setiap jam (plus tombol Sinkronkan Status di tiap INV) — Anda tidak perlu mengatur webhook.",
+      help: "Status kiriman diperiksa otomatis tiap jam.",
     }
   }
   return { label: "Belum terhubung", tone: "muted", help: "Hubungkan akun Mengantar terlebih dahulu." }
@@ -192,16 +192,19 @@ export function nextStepMeta(data: Settings, bal: BalanceSummary | null, current
     return "Salin ulang Webhook Secret terbaru dari Mengantar lalu simpan di bagian Webhook di bawah."
   }
   if (data.webhookState === "paused") {
-    return "Aktifkan kembali Webhook di Seller Web Mengantar bila ingin kabar langsung; sementara ini status tetap diperiksa tiap jam."
+    return "Aktifkan lagi di Mengantar › Pengaturan › Integrasi, tab Webhook."
   }
   if (!connected) {
     return "Hubungkan akun Mengantar terlebih dahulu agar gerai bisa cek ongkir dan menerbitkan resi."
   }
   if (bal && bal.unpaidHold.count > 0) {
-    return `Top-up saldo di Seller Web Mengantar, lalu tekan Cek Saldo dan lanjutkan ${bal.unpaidHold.count} kiriman yang menunggu saldo.`
+    // The finance sync pays the held Non-COD parcels; `Cek Saldo` only reads the balance.
+    return bal.unpaidHold.amount !== null && currentBalance !== null && currentBalance >= bal.unpaidHold.amount
+      ? "Saldo cukup. Buka Keuangan, lalu tekan Sinkronkan Sekarang untuk melanjutkan kiriman yang tertahan."
+      : "Isi saldo di Mengantar, lalu tekan Sinkronkan Sekarang di Keuangan."
   }
   if (currentBalance === null) {
-    return "Tekan Cek Saldo untuk membaca sisa saldo Mengantar terbaru Anda."
+    return "Tekan Cek Saldo."
   }
-  return "Tidak ada tindakan yang diperlukan. Top-up saldo atau cairkan COD kapan saja di Seller Web Mengantar."
+  return "Tidak ada yang perlu dilakukan."
 }
