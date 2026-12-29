@@ -63,7 +63,7 @@ export const DAYS: Day[] = [
   },
 ]
 
-const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" aria-hidden="true">
+const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
 <defs>
 <clipPath id="h-door"><path d="M72 136h496v410H72z"/></clipPath>
 <clipPath id="h-sign-clip"><rect x="48" y="34" width="544" height="68" rx="10"/></clipPath>
@@ -140,7 +140,7 @@ export const HERO_SCRIPT = `<script>
   var h=document.querySelector(".hero"),i=document.getElementById("h-name"),s=document.getElementById("h-sign"),a=document.getElementById("h-addr"),u=document.getElementById("h-url"),eh=document.getElementById("e-host"),live=document.getElementById("h-live");
   if(!h||!i||!s||!a)return;
   // Below 960 px the steps sit under the picture (CSS); the node moves too, so Tab follows what is seen.
-  var hd=h.querySelector(".h-days"),nw=matchMedia("(max-width:959px)"),put=function(){nw.matches?i.form.before(hd):i.form.parentNode.after(hd)};
+  var hd=h.querySelector(".h-days"),nw=matchMedia("(max-width:640px),(max-width:959px) and (min-height:501px)"),put=function(){nw.matches?i.form.before(hd):i.form.parentNode.after(hd)};
   put();nw.addEventListener("change",put);
   var lamps=h.querySelectorAll(".lamp"),days=[].slice.call(h.querySelectorAll("[data-d]"));
   var C={lion:{n:"Lion Parcel",k:"LION",p:"Rp 11.000"},jne:{n:"JNE",k:"JNE",p:"Rp 12.000"},sicepat:{n:"SiCepat",k:"SICEPAT",p:"Rp 13.000"}};
@@ -229,7 +229,7 @@ export const SHOPS: Shop[] = [
 /** A small shop front that also takes parcels: its own trade in the window, the blue parcel plate at the door. */
 export const shopArt = (s: Shop) => `<img class="toko" src="/toko/${s.id}.svg" alt="" width="480" height="360" loading="lazy" decoding="async">`
 
-export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
+export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;--dock-bd:rgba(1,38,118,.1);position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}
 .hero[data-day=sore]{--ground:#d9b9b4;--hill:#f2b49c;--hill-far:#f6cbba;--sun:#ff8a5c;--sun-h:#ffc99e;--h-text:#3a2b45;--cloud:#ffe7d6;--cloud-o:.68;--dock-bd:rgba(58,43,69,.12)}
 .hero[data-day=malam]{--h-ink:#fff;--h-text:#dbe4ff;--ground:#101f63;--hill:#1a2c80;--hill-far:#13236b;--sun:#f4e8c8;--sun-h:#b7c9ff;--cloud-o:0;--dock-bg:rgba(255,255,255,.14);--dock-hv:rgba(255,255,255,.24);--dock-tx:#fff;--dock-bd:rgba(255,255,255,.16)}
@@ -311,15 +311,19 @@ html:not(.js) .hd-act{display:none}
 .ha-st{order:3;flex-basis:100%;font-size:.875rem;font-weight:650;color:#334155;line-height:1.35}.ha-st.ok{color:#15803d}.ha-st.err{color:#b91c1c}.ha-st.warn{color:#9a5b00}.ha-st:empty{display:none}
 html:not(.js) .h-days .wrap{grid-template-columns:1fr}
 html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;order:0}
-@media(max-width:959px){.h-grid{display:contents}.h-copy,.h-form{margin-left:16px;margin-right:16px}.js .h-form{order:1;margin:0 16px 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
-@media(min-width:768px) and (max-width:959px){.h-copy,.js .h-form,.h-form{margin-left:32px;margin-right:32px}}
-@media(min-width:560px) and (max-width:959px){.h-field{grid-template-columns:minmax(0,1fr) auto}}
+/* Below 960 px the picture takes the height that is left on the small viewport (svh: the browser bars are out), so title, gerai, steps and form share one screen. */
+@media(max-width:959px){.hero{--side:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}.gerai{width:auto;height:clamp(148px,calc(100vh - 517px),94vw);height:clamp(148px,calc(100svh - 517px),94vw)}
+.h-grid{display:contents}.h-copy,.h-form{margin-left:var(--side);margin-right:var(--side)}.js .h-form{order:1;margin:0 var(--side) 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
+@media(min-width:768px) and (max-width:959px){.hero{--side:max(32px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}}
+@media(min-width:385px) and (max-width:959px){.h-field{grid-template-columns:minmax(0,1fr) auto}.h-field input{padding:0 10px}.h-field .cta{padding:0 12px;font-size:.875rem}}
+/* A phone on its side: words and form on the left, the gerai on the right, the steps below. The script keeps the same limits. */
+@media(min-width:641px) and (max-width:959px) and (max-height:500px){.h-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);column-gap:24px;min-height:calc(100vh - var(--hdr-h));min-height:calc(100svh - var(--hdr-h));align-content:center}.h-copy,.h-form,.js .h-form{margin:0}.h-copy{grid-area:1/1;padding:0}.h-copy h1{font-size:1.625rem}.h-form{grid-area:2/1}.js .h-form{margin-top:10px}.h-scene{grid-area:1/2/3/3;margin:0}.gerai{position:absolute;inset:0;width:100%;height:100%}}
 @media(min-width:960px){
-.hero{min-height:max(620px,min(100svh,790px))}
+.hero{min-height:max(620px,100vh);min-height:max(620px,100svh)}
 .h-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);grid-template-rows:minmax(12px,1fr) auto auto minmax(14px,1fr);column-gap:40px}
 .h-copy{grid-area:2/1;padding:0}.h-copy>p{margin:10px 0 0;line-height:1.48}
 .h-form{grid-area:3/1;margin-top:20px;padding:16px;max-width:560px;border-radius:22px}.h-note,.h-url{margin:8px 0 0;font-size:.875rem}
-.h-scene{grid-area:1/2/5/3;position:relative;margin:0}
+.h-scene{grid-area:1/2/5/3;position:relative;margin:0 calc(-1*clamp(0px,(100vw - 1160px)/2 - 24px,260px)) 0 0}
 .gerai{position:absolute;inset:8px 0 0;width:100%;height:calc(100% - 8px)}
 .h-field{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px;border:1.5px solid #cbd5e1;border-radius:16px;background:#f8fafc}
 .h-field:focus-within{border-color:var(--action);background:#fff;box-shadow:0 0 0 3px rgba(11,79,227,.18)}

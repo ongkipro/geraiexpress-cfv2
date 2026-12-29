@@ -294,7 +294,8 @@ describe("brand site DEC-247", () => {
   it("one header on every page: desktop nav + Masuk + Daftar Gerai, phone [Masuk] [menu] with an inert dropdown", async () => {
     for (const p of PAGES) {
       const h = await html(p)
-      expect(h.match(/<header class="hdr">/g)?.length, p).toBe(1)
+      expect(h.match(/<header class="hdr"[^>]*>/g)?.length, p).toBe(1)
+      expect(h.includes('<header class="hdr" data-top'), p).toBe(p === "/") // DEC-343: only the home header stands in the sky
       const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
       expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
       if (!["/", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)

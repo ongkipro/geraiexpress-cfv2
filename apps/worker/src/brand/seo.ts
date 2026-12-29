@@ -173,6 +173,13 @@ export const SHELL_SCRIPT = `<script>
   m.addEventListener("click",function(e){if(e.target.closest("a"))set(false)});
   m.addEventListener("focusout",function(e){var t=e.relatedTarget;if(isO()&&t&&!m.contains(t)&&t!==b)set(false)});
   addEventListener("pageshow",function(){if(isO())set(false)});
+  // Home: at the top the header has no surface of its own, it stands in the sky of the hero (DEC-343). The browser bar and
+  // the overscroll take the same colour; past the top the header is solid again.
+  var hero=d.querySelector(".hero"),tc=d.querySelector("meta[name=theme-color]"),SKY={pagi:"#c5ddff",siang:"#9ec9ff",sore:"#ffce9e",malam:"#08123d"};
+  if(hero&&tc){
+    var paint=function(){var top=scrollY<9,day=hero.getAttribute("data-day");h.toggleAttribute("data-top",top);h.setAttribute("data-sky",day);tc.content=top?SKY[day]:"#ffffff";d.documentElement.style.backgroundColor=top?SKY[day]:"#0a1a52"};
+    paint();addEventListener("scroll",paint,{passive:true});new MutationObserver(paint).observe(hero,{attributes:true,attributeFilter:["data-day"]});
+  }
   // "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
   var x=d.querySelector(".dmore");
   if(x){d.addEventListener("pointerdown",function(e){if(!x.contains(e.target))x.open=false});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){x.open=false;x.firstElementChild.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget))x.open=false})}
@@ -331,8 +338,8 @@ export function renderShell(o: {
       ? ""
       : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
 
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<script>document.documentElement.className="js"</script>
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>
 <title>${e(title)}</title>
 <meta name="description" content="${e(o.meta.description)}">
 <meta name="author" content="${e(brand)}">
@@ -357,7 +364,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
-<header class="hdr"><div class="wrap top">
+<header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
 <nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${MORE_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</div></details></nav>
 <div class="hact">
