@@ -22,18 +22,20 @@ const wibDay = (ms: number) => Math.floor(wib(ms) / DAY)
 
 export interface PickupCutoff {
   hour: number
-  /** True when at least one waiting parcel was issued after the cut-off for a slot on that same day. */
+  /** True when at least one waiting parcel was issued after the cut-off for a slot today. */
   late: boolean
 }
 
 /**
  * What the pickup queue says about the cut-off for one courier's waiting parcels. `slotAt` is the booked Mengantar slot,
- * `null` for a drop-off parcel or a slot no longer stored. `null`: no line (unknown courier, drop-off, or a later slot).
+ * `null` for a drop-off parcel or an unknown slot. `null`: no line (unknown courier, drop-off, a slot on another day, or
+ * an hour that has passed with every parcel in time).
  */
 export function pickupCutoff(courier: string, parcels: ReadonlyArray<{ issuedAt: number | null; slotAt: number | null }>, now: number): PickupCutoff | null {
   const hour = SAME_DAY_CUTOFF_WIB[courier]
   if (hour === undefined) return null
-  const late = parcels.some((p) => p.issuedAt !== null && p.slotAt !== null && wibDay(p.issuedAt) === wibDay(p.slotAt) && wib(p.issuedAt) % DAY > hour * HOUR)
-  if (late) return { hour, late }
-  return parcels.some((p) => p.slotAt !== null && wibDay(p.slotAt) === wibDay(now)) ? { hour, late } : null
+  const today = parcels.filter((p) => p.slotAt !== null && wibDay(p.slotAt) === wibDay(now))
+  const afterHour = (ms: number) => wib(ms) % DAY > hour * HOUR
+  if (today.some((p) => p.issuedAt !== null && wibDay(p.issuedAt) === wibDay(now) && afterHour(p.issuedAt))) return { hour, late: true }
+  return today.length && !afterHour(now) ? { hour, late: false } : null
 }

@@ -5,7 +5,7 @@ import type { DispatchError } from "./dispatch"
 import type { AccessCode, CauseFields } from "./dispatch/cause"
 import type { Receipt } from "./payment"
 import type { ShiftRow, ShiftTotals } from "./shift"
-import type { listBatches as listPickupBatches, BatchView, QueueGroup, ScanResult } from "./pickup"
+import type { listBatches as listPickupBatches, BatchView, BookedPickup, QueueGroup, ScanResult } from "./pickup"
 import type { desk as returnDesk, Condition, ReturnRecord } from "./returns"
 import type { Bucket, ExceptionRow, StuckAge } from "./exceptions"
 import type { VerifyFailure } from "../../webhooks/verify"
@@ -141,6 +141,8 @@ export interface ShipmentDetail {
   cancel_refused: boolean
   /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
   return_elsewhere: boolean
+  /** While it waits for the courier: the booked slot, or that the gerai brings it to an agent (spec 04 §1.1). */
+  pickup: BookedPickup | null
 }
 
 /** One proof-of-delivery link of the courier; `date` in epoch ms, null when Mengantar sent none. */
@@ -149,7 +151,7 @@ export type ProofLink = Omit<DeliveryProof, "date"> & { date: number | null }
 /** The Mengantar balance as last read, for the owner: `balance_note` says why the newest read brought nothing. */
 export type BalanceView = { synced_balance_idr: number | null; balance_at: number | null; balance_note: string | null }
 /** Result of issuing, reading back or paying one INV. */
-export type IssueResult = { ok: true; value: { state: string; awb: string | null } & Partial<CauseFields> } | { ok: false; refused?: VaultRefusal; error?: DispatchError }
+export type IssueResult = { ok: true; value: { state: string; awb: string | null; pickup?: BookedPickup | null } & Partial<CauseFields> } | { ok: false; refused?: VaultRefusal; error?: DispatchError }
 
 export type ShiftView = {
   shift: ShiftRow | null
@@ -231,7 +233,7 @@ export type PickupOp =
   | { op: "view"; batchId: string }
   | { op: "scan"; batchId: string; code: string }
   | { op: "unscan"; batchId: string; slug: string }
-  | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
+  | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch"; shown?: string[] | null }
   | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
   | { op: "history"; page: number }
 

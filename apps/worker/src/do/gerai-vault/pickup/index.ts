@@ -28,11 +28,38 @@ export type BatchRow = {
   created_at: number
 }
 
-export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: PickupCutoff | null; /** Parcels of `ready` whose last courier news is a failed pickup, oldest first. */ pickup_failed: Array<{ slug: string; awb: string | null; at: number }> }
+/** One parcel in a list of the queue; `at` is its failed-pickup report or its booked slot. */
+type Late = { slug: string; awb: string | null; at: number }
+export type QueueGroup = {
+  courier_code: string
+  ready: number
+  weight_gram: number
+  vehicle: "Motor" | "Mobil"
+  open_batch: string | null
+  scanned: number
+  unpaid: number
+  /** Parcels of `ready` ordered as `Antar ke agen`: no courier comes for them. */
+  drop_off: number
+  /** The earliest booked slot still ahead, and how many parcels wait for it. */
+  next_slot_at: number | null
+  next_slot_count: number
+  pickup_cutoff: PickupCutoff | null
+  /** Parcels of `ready` whose last courier news is a failed pickup, oldest first. */
+  pickup_failed: Late[]
+  /** Parcels of `ready` whose booked slot has passed without such news, oldest first. */
+  overdue: Late[]
+}
 
-/** The Mengantar pickup slot shipment `s` was booked on; `NULL` for drop-off or a slot no longer stored. */
-const SLOT_AT = `(SELECT t.starts_at FROM dispatch_journal j JOIN pickup_time_slots t ON t.time_id = json_extract(j.request_json, '$.pickup.time_id')
-                   WHERE j.slug = s.slug AND j.op = 'create_order' AND j.state = 'done' ORDER BY j.created_at DESC LIMIT 1)`
+/**
+ * The Mengantar pickup slot shipment `s` was booked on; `NULL` for drop-off or when not known. The INV keeps it from
+ * the issue; an INV issued before that was stored still reads the shared slot row, which may be gone.
+ */
+const SLOT_AT = `COALESCE(json_extract(s.pickup_snapshot_json, '$.slotAt'),
+                  (SELECT t.starts_at FROM dispatch_journal j JOIN pickup_time_slots t ON t.time_id = json_extract(j.request_json, '$.pickup.time_id')
+                   WHERE j.slug = s.slug AND j.op = 'create_order' AND j.state = 'done' ORDER BY j.created_at DESC LIMIT 1))`
+/** 1 when `s` was ordered as `dropOff`: what the order said, not the gerai's setting of today. */
+const DROP_OFF = `COALESCE((SELECT json_extract(j.request_json, '$.pickup.type') = 'dropOff' FROM dispatch_journal j
+                   WHERE j.slug = s.slug AND j.op = 'create_order' AND j.state = 'done' ORDER BY j.created_at DESC LIMIT 1), 0)`
 const WAITING = "s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none'"
 /**
  * What may be on a Surat Jalan: still ours on paper, waiting or already scanned by the courier's own device, whose
@@ -49,39 +76,62 @@ export const PICKUP_FAILED_AT = `CASE WHEN s.dispatch_state = 'issued' AND s.sta
     (SELECT CASE WHEN UPPER(TRIM(e.raw_category)) IN ('PICKUP FAILED','PICKUP_FAILED_API') THEN e.event_at END FROM shipment_events e
      WHERE e.slug = s.slug AND e.source != 'local' AND TRIM(COALESCE(e.raw_category, '')) != '' ORDER BY e.event_at DESC, e.recorded_at DESC, e.rowid DESC LIMIT 1) END`
 
+/** How one waiting INV leaves the gerai; null once it no longer waits, or when neither a slot nor drop-off is known. */
+export type BookedPickup = { drop_off: boolean; slot_at: number | null }
+export function bookedPickup(sql: SqlStorage, slug: string): BookedPickup | null {
+  const r = sql.exec<{ slot_at: number | null; drop_off: number }>(`SELECT ${SLOT_AT} AS slot_at, ${DROP_OFF} AS drop_off FROM shipments s WHERE s.slug = ? AND ${WAITING}`, slug).toArray()[0]
+  return r && (r.drop_off || r.slot_at !== null) ? { drop_off: r.drop_off === 1, slot_at: r.slot_at } : null
+}
+
 /**
- * `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. `next_slot_at`
- * is the earliest Mengantar pickup slot those INVs were booked on (the `time_id` sent with create-order); `NULL` for
- * drop-off or when the slot is no longer stored. `pickup_cutoff` is the courier's published same-day hour
- * (`@gx/domain/pickup`). A Surat Jalan with scanned parcels stays listed until it is finished, also when none of that
- * courier's parcels waits any more (`ready` 0): it would be unreachable otherwise.
+ * `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. A slot that has
+ * passed never hides the next one: its parcels are listed apart (`overdue`). `pickup_cutoff` is the courier's published
+ * same-day hour (`@gx/domain/pickup`). Missed parcels come first, then the courier that comes next. A Surat Jalan with
+ * scanned parcels stays listed until it is finished, also when none of that courier's parcels waits any more (`ready`
+ * 0): it would be unreachable otherwise.
  */
 export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
-  const slots = sql.exec<{ courier_code: string; issuedAt: number | null; slotAt: number | null }>(`SELECT s.courier_code, s.issued_at AS issuedAt, ${SLOT_AT} AS slotAt FROM shipments s WHERE ${WAITING}`).toArray()
-  const failed = sql
-    .exec<{ courier_code: string; slug: string; awb: string | null; at: number }>(
-      `SELECT * FROM (SELECT s.courier_code, s.slug, s.awb_number AS awb, ${PICKUP_FAILED_AT} AS at FROM shipments s WHERE ${WAITING})
-       WHERE at IS NOT NULL ORDER BY at, slug`,
+  const parcels = sql
+    .exec<{ courier_code: string; slug: string; awb: string | null; issuedAt: number | null; slotAt: number | null; dropOff: number; failedAt: number | null }>(
+      `SELECT s.courier_code, s.slug, s.awb_number AS awb, s.issued_at AS issuedAt, ${SLOT_AT} AS slotAt, ${DROP_OFF} AS dropOff, ${PICKUP_FAILED_AT} AS failedAt FROM shipments s WHERE ${WAITING}`,
     )
     .toArray()
+  const late = (of: typeof parcels, at: (p: (typeof parcels)[number]) => number | null): Late[] =>
+    of.flatMap((p) => { const t = at(p); return t === null ? [] : [{ slug: p.slug, awb: p.awb, at: t }] }).sort((a, b) => a.at - b.at || a.slug.localeCompare(b.slug))
+  const missed = (g: QueueGroup) => (g.pickup_failed.length || g.overdue.length ? 0 : 1)
   const groups = sql
-    .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null; next_slot_at: number | null }>(
+    .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null }>(
       `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(s.billable_weight_gram, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
               (SELECT id FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS open_batch,
-              (SELECT scanned_count FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS scanned,
-              MIN(${SLOT_AT}) AS next_slot_at
+              (SELECT scanned_count FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS scanned
        FROM shipments s WHERE ${WAITING}
-       GROUP BY s.courier_code ORDER BY ready DESC`,
+       GROUP BY s.courier_code`,
     )
     .toArray()
-    // Rule of thumb: more than 20 kg or 25 parcels → car.
-    .map((g): QueueGroup => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at, pickup_cutoff: pickupCutoff(g.courier_code, slots.filter((p) => p.courier_code === g.courier_code), now), pickup_failed: failed.filter((f) => f.courier_code === g.courier_code).map(({ slug, awb, at }) => ({ slug, awb, at })) }))
+    .map((g): QueueGroup => {
+      const own = parcels.filter((p) => p.courier_code === g.courier_code)
+      const ahead = own.flatMap((p) => (p.slotAt !== null && p.slotAt >= now ? [p.slotAt] : []))
+      const next = ahead.length ? Math.min(...ahead) : null
+      return {
+        ...g,
+        scanned: g.scanned ?? 0,
+        // Rule of thumb: 20 kg (where Mengantar's own volume also turns to a car) or more than 25 parcels.
+        vehicle: g.weight_gram >= 20_000 || g.ready > 25 ? "Mobil" : "Motor",
+        drop_off: own.filter((p) => p.dropOff).length,
+        next_slot_at: next,
+        next_slot_count: ahead.filter((t) => t === next).length,
+        pickup_cutoff: pickupCutoff(g.courier_code, own, now),
+        pickup_failed: late(own, (p) => p.failedAt),
+        overdue: late(own, (p) => (p.failedAt === null && p.slotAt !== null && p.slotAt < now ? p.slotAt : null)),
+      }
+    })
+    .sort((a, b) => missed(a) - missed(b) || (a.next_slot_at ?? Infinity) - (b.next_slot_at ?? Infinity) || b.ready - a.ready)
   const listed = new Set(groups.map((g) => g.courier_code))
   const unfinished = sql
     .exec<{ id: string; courier_code: string; scanned_count: number }>("SELECT id, courier_code, scanned_count FROM pickup_batches WHERE status = 'open' AND scanned_count > 0 ORDER BY created_at")
     .toArray()
     .filter((b) => !listed.has(b.courier_code))
-  return [...groups, ...unfinished.map((b): QueueGroup => ({ courier_code: b.courier_code, ready: 0, weight_gram: 0, vehicle: "Motor", open_batch: b.id, scanned: b.scanned_count, unpaid: 0, next_slot_at: null, pickup_cutoff: null, pickup_failed: [] }))]
+  return [...groups, ...unfinished.map((b): QueueGroup => ({ courier_code: b.courier_code, ready: 0, weight_gram: 0, vehicle: "Motor", open_batch: b.id, scanned: b.scanned_count, unpaid: 0, drop_off: 0, next_slot_at: null, next_slot_count: 0, pickup_cutoff: null, pickup_failed: [], overdue: [] }))]
 }
 
 const UNDONE_COUNT = "(SELECT COUNT(*) FROM pickup_batch_items i WHERE i.batch_id = b.id AND i.undone_at IS NOT NULL) AS undone_count"
@@ -104,8 +154,11 @@ export type ScanResult =
   | { result: "duplicate"; slug: string; awb: string; warning: null }
   | { result: "blocked"; code: "WRONG_COURIER" | "CANCELLED" | "CANCEL_UNRESOLVED" | "NO_AWB" | "NOT_FOUND" | "ALREADY_HANDED" | "IN_OTHER_BATCH" | "NOT_READY"; message: string; slug: string | null }
 
-const COURIER_NAME: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX", ninja: "Ninja" }
-const courierName = (c: string) => COURIER_NAME[c] ?? c
+const COURIER_NAME: Record<string, string> = { JT: "J&T Express", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX Express", ninja: "Ninja Xpress" }
+export const courierName = (c: string) => COURIER_NAME[c] ?? c
+
+/** The QR on our label and on a pre-booking is a link: `…/lacak/<slug>`, `…/lacak?q=<slug>` or `…/kirim/<slug>`. */
+const QR_LINK = /^https?:\/\/[^/]+\/(?:lacak\/|lacak\?q=|kirim\/)([^/?#&]+)/i
 
 /** One scan (AWB barcode or INV QR/slug). Blocks never add the parcel; warnings add it with a flag. */
 export function scan(sql: SqlStorage, batchId: string, code: string, actorId: string, now: number): { ok: true; value: ScanResult } | { ok: false; error: PickupError } {
@@ -113,7 +166,7 @@ export function scan(sql: SqlStorage, batchId: string, code: string, actorId: st
   if (!b) return err(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
   if (b.status !== "open") return err(409, "BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")
   const raw = code.trim()
-  const slug = normalizeSlug(raw)
+  const slug = normalizeSlug(QR_LINK.exec(raw)?.[1] ?? raw)
   const s = sql
     .exec<{ slug: string; courier_code: string; awb_number: string | null; dispatch_state: string; status: string; custody_stage: string; counter_payment_status: string }>(
       "SELECT slug, courier_code, awb_number, dispatch_state, status, custody_stage, counter_payment_status FROM shipments WHERE slug = ? OR UPPER(awb_number) = ? LIMIT 1",
@@ -180,13 +233,19 @@ const PLATE = /^[A-Z]{1,2}\s?\d{1,4}\s?[A-Z]{0,3}$/
 export function handover(
   sql: SqlStorage,
   batchId: string,
-  p: { driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureKey: string | null; photoKey: string | null; mode: "handed_over" | "dropped_at_branch"; actorId: string },
+  p: { driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureKey: string | null; photoKey: string | null; mode: "handed_over" | "dropped_at_branch"; actorId: string; /** The INVs on the screen that was signed. */ shown?: string[] | null },
   now: number,
 ): { ok: true; value: { handed: number } } | { ok: false; error: PickupError } {
   const b = readBatch(sql, batchId)
   if (!b) return err(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
   if (b.status !== "open") return err(409, "BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")
   if (b.scanned_count === 0) return err(422, "EMPTY_BATCH", "Belum ada paket yang dipindai.")
+  // One open batch is shared by every device: the signature stands only for the parcels its screen showed.
+  if (p.shown) {
+    const inBatch = sql.exec<{ slug: string }>("SELECT slug FROM pickup_batch_items WHERE batch_id = ?", batchId).toArray()
+    const shown = new Set(p.shown)
+    if (inBatch.length !== shown.size || inBatch.some((i) => !shown.has(i.slug))) return err(409, "BATCH_CHANGED", "Isi Surat Jalan berubah dari perangkat lain. Periksa daftarnya, lalu selesaikan lagi.")
+  }
   const fields: Record<string, string> = {}
   const name = typeof p.driverName === "string" ? p.driverName.replace(/\s+/g, " ").trim() : ""
   const phone = normalizePhone08(p.driverPhone)

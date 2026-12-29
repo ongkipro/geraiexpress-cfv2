@@ -39,7 +39,7 @@ import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import type { BatchView, PickupError } from "./pickup"
+import { bookedPickup, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { returnRecord, type ReturnError } from "./returns"
 import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
@@ -826,6 +826,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         ...causeFields(sql, slug),
         ...courierCancel(sql, slug),
         return_elsewhere: returnElsewhere(s0),
+        pickup: bookedPickup(sql, slug),
         events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
       },
     }
@@ -868,7 +869,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * flight returns `DISPATCH_IN_PROGRESS`; a call after issue returns the issued shipment (double submit → one order).
    */
   async dispatchShipment(tenantId: string, slug: string, actorId: string, now: number = Date.now(), platform: Platform = { maskingEnabled: false, dailyQuota: null }, apiSpend: ApiSpend | null = null): Promise<IssueResult> {
-    return this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend))
+    const r = this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend))
+    return r.ok && r.value.state === "issued" ? { ok: true, value: { ...r.value, pickup: bookedPickup(this.ctx.storage.sql, slug) } } : r
   }
 
   /** An answer without a resi says why (spec 09 §3.2), from the state it left behind. */
@@ -983,7 +985,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, area: ready.recipient.subdistrict_name }),
           outlet_id: pickup.value.outletId,
           mask_snapshot_json: JSON.stringify({ preset, ...printed }),
-          pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId }),
+          pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId, slotAt: pickup.value.type === "scheduledPickup" ? pickup.value.slotAt : null }),
         })
         return c
       })
@@ -1693,7 +1695,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
       const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
       if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: SPX_NO_SLOT_AT_ISSUE_MESSAGE } }
-      if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
+      if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, slotAt: slot.startsAtMs, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
       try {
         await this.shared(`${addressId} ${slot.date} ${slot.time}`, async () => {
           const timeId = await client.reserveTime(addressId, slot.date, slot.time)

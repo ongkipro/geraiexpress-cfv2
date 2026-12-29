@@ -36,7 +36,7 @@ export async function pickupOp(host: VaultHost, tenantId: string, actorId: strin
       case "handover": {
         const sig = media(op.signatureId, "signature")
         const photo = media(op.photoId, "evidence")
-        const r = handoverBatch(sql, op.batchId, { driverName: op.driverName, driverPhone: op.driverPhone, vehicleNo: op.vehicleNo, signatureKey: sig, photoKey: photo, mode: op.mode, actorId }, now)
+        const r = handoverBatch(sql, op.batchId, { driverName: op.driverName, driverPhone: op.driverPhone, vehicleNo: op.vehicleNo, signatureKey: sig, photoKey: photo, mode: op.mode, actorId, shown: op.shown }, now)
         if (!r.ok) return r
         host.audit(tenantId, now, "user", actorId, `pickup.${op.mode}`, { batchId: op.batchId, handed: r.value.handed })
         return { ok: true, value: { kind: "batch", batch: batchView(sql, op.batchId)! } }
