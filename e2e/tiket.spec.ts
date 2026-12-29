@@ -37,6 +37,15 @@ async function fillShipmentTicket(page: Page) {
   const sheet = page.getByRole("dialog", { name: "Buat Tiket" })
   await expect(sheet).toBeVisible()
   await expect(sheet.getByRole("radio", { name: /Masalah Pengiriman/ })).toBeChecked()
+  // As high as a phone with its keyboard open: a forgotten Kategori is above the message, and pressing Kirim shows it.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 440 })
+  await sheet.getByLabel("Pesan *").fill(MESSAGE)
+  await sheet.getByLabel("Pesan *").evaluate((el) => { const area = el.closest(".overflow-y-auto")!; area.scrollTop = area.scrollHeight })
+  await expect(sheet.getByRole("combobox", { name: "Kategori" })).not.toBeInViewport()
+  await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
+  await expect(sheet.getByText("Pilih kategori kendala.")).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize(size)
   await sheet.getByRole("combobox", { name: "Kategori" }).click()
   await page.getByRole("option", { name: "Pengiriman tidak ada update" }).click()
   // The message counts trimmed characters and asks for 30.
