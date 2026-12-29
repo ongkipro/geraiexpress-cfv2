@@ -8,7 +8,7 @@ export function CekCepatPage() {
   const navigate = useNavigate()
   return (
     <div>
-      <PageTitle title="Cek Ongkir" description="Bandingkan ongkir semua ekspedisi tanpa membuat kiriman." />
+      <PageTitle title="Cek Ongkir" />
       <QuotePanel
         chooseLabel="Buat Kiriman"
         onChoose={async (req, card, form) => {

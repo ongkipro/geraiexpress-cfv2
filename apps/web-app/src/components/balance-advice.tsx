@@ -7,7 +7,7 @@ import { api, ApiError } from "../lib/api"
 // Kasir the yes/no alone; the figures, the read time and `Cek Saldo` exist for the owner.
 export interface BalanceInfo { synced_balance_idr?: number | null; balance_at?: number | null; balance_note?: string | null }
 
-const rp = (n: number) => `${n < 0 ? "-" : ""}Rp${Math.abs(n).toLocaleString("id-ID")}`
+const rp = (n: number) => `${n < 0 ? "-" : ""}Rp ${Math.abs(n).toLocaleString("id-ID")}`
 const wib = (o: Intl.DateTimeFormatOptions, ms: number) => new Intl.DateTimeFormat("id-ID", { ...o, timeZone: "Asia/Jakarta" }).format(ms)
 /** `14.05 WIB`, with the date in front when it was not today. */
 export function readTime(ms: number, now: number = Date.now()): string {

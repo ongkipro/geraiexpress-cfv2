@@ -108,7 +108,7 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
     const t = await checkoutGerai("batascod")
     await t.vault.upsertDefaultOutlet(t.tenantId, { name: "batascod", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
     const cards = await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 2_500_000 })
-    for (const code of ["pos", "anteraja", "Sap"]) expect(card(cards, code)).toMatchObject({ available: false, unavailableReason: "Total COD maksimal Rp2.000.000 untuk kurir ini." })
+    for (const code of ["pos", "anteraja", "Sap"]) expect(card(cards, code)).toMatchObject({ available: false, unavailableReason: "Total COD maksimal Rp 2.000.000 untuk kurir ini." })
     expect(card(cards, "JT")).toMatchObject({ available: true })
   })
 
@@ -134,7 +134,7 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
     const t = await checkoutGerai("nilaibrg")
     await t.vault.upsertDefaultOutlet(t.tenantId, { name: "nilaibrg", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
     const none = await quote(t.cookie, { mode: "none" })
-    expect(card(none, "pos")).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." })
+    expect(card(none, "pos")).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp 1.000 untuk kurir ini." })
     expect(card(none, "JT")).toMatchObject({ available: true })
     const ok = await quote(t.cookie, { mode: "none", declaredValueIdr: 150_000 })
     expect(card(ok, "pos")).toMatchObject({ available: true })

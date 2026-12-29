@@ -6,6 +6,7 @@ import { Input } from "../../components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { WeightInput } from "../../components/weight-input"
+import { sanitizeCm } from "../../lib/input"
 import { type Mode, type Kind, money, rp, KINDS, COD_FEE_MODES, type QuoteForm } from "./quote-model"
 
 /** A numbered step heading; a finished step shows a green check instead of its number (DEC-280). */
@@ -34,12 +35,12 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
   const [openChoice, setOpen] = useState<boolean | null>(null)
   const open = hasOptionError ? true : (openChoice ?? filled)
   const options = (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-4 @lg:grid-cols-2">
       <Field data-invalid={f.errors.dims ? true : undefined}>
         <FieldLabel>Ukuran P × L × T (cm, opsional)</FieldLabel>
         <div className="grid grid-cols-3 gap-1.5">
           {(["l", "w", "h"] as const).map((k, i) => (
-            <Input key={k} aria-label={["Panjang", "Lebar", "Tinggi"][i]} placeholder={["P", "L", "T"][i]} inputMode="numeric" maxLength={3} value={f.dims[k]} onChange={(e) => f.setDims({ ...f.dims, [k]: e.target.value.replace(/\D/g, "").slice(0, 3) })} className="tabular-nums" />
+            <Input key={k} aria-label={["Panjang", "Lebar", "Tinggi"][i]} placeholder={["P", "L", "T"][i]} inputMode="decimal" maxLength={5} value={f.dims[k]} onChange={(e) => f.setDims({ ...f.dims, [k]: sanitizeCm(e.target.value) })} className="tabular-nums" />
           ))}
         </div>
         {f.errors.dims ? <FieldError>{f.errors.dims}</FieldError> : null}
@@ -49,7 +50,7 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
           <PackingChoice items={pos.packingItems} value={f.packing} onChange={f.setPacking} />
         </Field>
       ) : null}
-      <div className="flex flex-col gap-1 sm:col-span-2">
+      <div className="flex flex-col gap-1 @lg:col-span-2">
         <CheckboxField checked={f.dg} onCheckedChange={f.setDg}>
           Barang berbahaya (DG) <span className="text-xs text-muted-foreground">· baterai, cairan, parfum — hanya SiCepat & iDexpress</span>
         </CheckboxField>
@@ -59,7 +60,7 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
           </CheckboxField>
         ) : null}
       </div>
-      {extra ? <div className="sm:col-span-2">{extra}</div> : null}
+      {extra ? <div className="@lg:col-span-2">{extra}</div> : null}
     </div>
   )
   return (
@@ -80,7 +81,7 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
         <Field data-invalid={f.errors.declaredValueIdr ? true : undefined}>
           <FieldLabel htmlFor="nilai-barang">Nilai barang</FieldLabel>
           <Input id="nilai-barang" inputMode="numeric" value={f.declared} onChange={(e) => f.setDeclared(money(e.target.value))} className="tabular-nums sm:max-w-xs" placeholder="0" />
-          <FieldDescription>Isi sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp1.000–Rp10 jt).</FieldDescription>
+          <FieldDescription>Isi sesuai harga barang: dasar penggantian bila hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp 1.000–Rp 10 jt).</FieldDescription>
           {f.errors.declaredValueIdr ? <FieldError>{f.errors.declaredValueIdr}</FieldError> : null}
         </Field>
       ) : null}
@@ -88,7 +89,7 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
         <div className="grid gap-4">
           <Field data-invalid={f.errors.codGoodsIdr ? true : undefined}>
             <FieldLabel htmlFor="harga-barang">Harga barang (COD)</FieldLabel>
-            <Input id="harga-barang" inputMode="numeric" value={f.goods} onChange={(e) => f.setGoods(money(e.target.value))} className="tabular-nums" placeholder="Minimal Rp10.000" />
+            <Input id="harga-barang" inputMode="numeric" value={f.goods} onChange={(e) => f.setGoods(money(e.target.value))} className="tabular-nums" placeholder="Minimal Rp 10.000" />
             {f.errors.codGoodsIdr ? <FieldError>{f.errors.codGoodsIdr}</FieldError> : null}
           </Field>
           <Field>

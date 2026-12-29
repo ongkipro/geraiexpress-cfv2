@@ -118,7 +118,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
             {errors.content ? <FieldError>{errors.content}</FieldError> : null}
           </Field>
           <CheckboxField checked={ack} onCheckedChange={setAck}>
-            Isi paket bukan barang terlarang atau berbahaya
+            {Number(d.quote?.is_dangerous_goods ?? 0) === 1 ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
           </CheckboxField>
           {errors.prohibitedAck ? <p role="alert" className="text-base md:text-sm text-danger">{errors.prohibitedAck}</p> : null}
         </div>

@@ -134,7 +134,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
   return (
     <nav ref={ref} aria-label="Langkah kiriman" className="sticky top-[calc(3.5rem+var(--vv-top,0px))] z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:rounded-xl lg:border lg:px-3">
       <div className="mb-1.5 flex items-center justify-between text-xs lg:hidden">
-        <span className="font-medium text-slate-700">{doneCount === steps.length ? "Siap dicetak" : `Langkah ${next + 1} dari ${steps.length}`}</span>
+        <span className="font-medium text-slate-700">{doneCount === steps.length ? "Siap dicetak" : `Langkah ${next + 1} dari ${steps.length}: ${steps[next]!.label}`}</span>
         <span className="text-muted-foreground tabular-nums">{doneCount}/{steps.length} selesai</span>
       </div>
       <div aria-hidden className="mb-2 h-1 overflow-hidden rounded-full bg-slate-100 lg:hidden">

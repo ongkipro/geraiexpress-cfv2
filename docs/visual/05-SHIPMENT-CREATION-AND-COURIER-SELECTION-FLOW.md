@@ -8,7 +8,8 @@ This document details the end-to-end UX of creating a shipment and choosing a co
 
 DEC-237: every stage runs on **one** screen, `Buat Kiriman › Kiriman Satuan` (`/kasir`). At ≥ 1024 px the left
 60 % holds stages 1–4 as three `SectionCard`s and the right 40 % is the sticky `Ringkasan & Pembayaran` card (stage 5);
-below 1024 px it is one column with a sticky bottom checkout bar. The INV is allocated only when the primary is
+below 1024 px it is one column with a sticky bottom checkout bar. The split also needs 43 rem of content, so with
+large `Ukuran Teks` at 1024 px the summary stacks under the inputs. The INV is allocated only when the primary is
 pressed (freeze → parties → payment → issue, one tap); `/kiriman/:slug` remains the page for existing drafts, QR
 pre-bookings and issued shipments.
 
@@ -88,7 +89,8 @@ pre-bookings and issued shipments.
 - **Pilihan Ekspedisi:** the list is a table only when its own panel is ≥ 48 rem (container query `@3xl`), else
   stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row shows `✓ Dipilih`). `Cek Ongkir` /
   `Hitung Ulang` exist only when the request is complete (`ready`); until then the panel says
-  `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`).
+  `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`), and the `Tujuan` chip appears once an area is
+  chosen. When the counter settings cannot be read nothing is quoted: `Biaya loket gagal dimuat.` with `Coba lagi`.
 - **Volumetric math (PR-05):** when the quoted request has dimensions, each available row adds one line,
   `30 × 20 × 15 / 6000 = 1,5 kg volumetrik`, with the divisor of that service; without dimensions there is no line.
 - **Ringkasan:** when nothing is chosen it is one line of text; the 1-2-3 checklist shows at ≥ 1024 px only.

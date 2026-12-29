@@ -70,11 +70,11 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await expect(page.locator("[data-area-only]")).toBeVisible()
   // Editing the form drops the selection (Sol R1 #1); the auto re-quote never re-selects the handed-off service.
   await page.getByRole("button", { name: "2 kg" }).click()
-  await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
+  await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "false")
   // The re-quote settles (generous under host load).
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 20_000 })
-  await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
+  await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await page.goto(`${APP}/kasir/cek-cepat`)
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
@@ -125,7 +125,7 @@ test("Kiriman Satuan: ukuran setengah terisi, berat ditagih, dan catatan nilai b
   await expect(jt).toHaveAttribute("aria-checked", "false")
   await expect(note).toHaveCount(0)
   await page.getByLabel("Lebar", { exact: true }).fill("20")
-  await page.getByLabel("Tinggi", { exact: true }).fill("15")
+  await page.getByLabel("Tinggi", { exact: true }).fill("14,5")
   await page.getByLabel("Berat paket").fill("1200")
   await expect(page.locator("#kurir-JT-info")).toContainText("tagih 2 kg", { timeout: 15_000 })
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 15_000 })
@@ -220,7 +220,7 @@ test("courier without pickup at the gerai's area: tidak tersedia, unless the ger
   await expect(page.getByText("SPX Express: antar ke agen")).toBeVisible()
   spx = await quote()
   await expect(spx).toContainText("Rp 11.800")
-  await expect(spx).toContainText("antar ke agen ekspedisi")
+  await expect(spx).toContainText("Antar ke agen")
   await page.screenshot({ path: test.info().outputPath("antar-ke-agen.png"), fullPage: true })
 })
 
@@ -265,8 +265,8 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await expect(input).toHaveValue("airlangga")
 })
 
-// TARIF-04 (spec 04 §1): a card names its pickup only when that is not today.
-test("Cek Ongkir: jemput pada hari lain disebut di kartu, hari ini tidak", async ({ page, context, request }, info) => {
+// TARIF-04 (spec 04 §1): a card names its pickup when that is not today, or when the same-day cut-off has passed.
+test("Cek Ongkir: jemput pada hari lain dan lewat batas jemput disebut di kartu", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-jemput")
   const h = { origin: APP, "content-type": "application/json" }
   const { otpId } = ((await (await context.request.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
@@ -285,8 +285,8 @@ test("Cek Ongkir: jemput pada hari lain disebut di kartu, hari ini tidak", async
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen, 7 Des 10.00 WIB")
-  await expect(list.locator("#kurir-JT")).toBeVisible()
-  await expect(list.locator("#kurir-JT")).not.toContainText("jemput")
+  // 17.00 WIB, past J&T's 12.00 cut-off, with a slot still today.
+  await expect(list.locator("#kurir-JT")).toContainText("lewat batas 12.00, mungkin tidak dijemput hari ini")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/cek-ongkir-jemput-${info.project.name}.png`, fullPage: true })
 })

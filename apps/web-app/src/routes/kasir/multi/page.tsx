@@ -39,7 +39,7 @@ const MODES = [
 export function PaketMassalPage() {
   const navigate = useNavigate()
   const w = useWorkspace()
-  const cfg = usePosConfig()
+  const { pos: cfg, failed: cfgFailed } = usePosConfig()
   const [sender, setSender] = useState<Contact | null>(null)
   const [preset, setPreset] = useState<MaskPreset>("standar_gerai")
   // As at the counter: another sender starts again from the gerai's default preset.
@@ -200,7 +200,7 @@ export function PaketMassalPage() {
     <div className="pb-24 md:pb-0">
       {/* The pickup chip has its own row: beside the title a loaded address re-wrapped the description and moved the form. */}
       <PageTitle className="[&>div:last-child]:w-full" title="Paket Massal" description="Satu pengirim, banyak paket, satu kali bayar di loket. Maksimal 200 baris.">
-        <PickupChip outlet={cfg?.outlet} owner={isOwner(w)} loaded={cfg !== null} />
+        <PickupChip outlet={cfg?.outlet} owner={isOwner(w)} loaded={cfg !== null} failed={cfgFailed} />
       </PageTitle>
       <div className="flex flex-col gap-4 md:gap-5">
         <SectionCard

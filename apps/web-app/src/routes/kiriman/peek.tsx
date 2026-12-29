@@ -36,7 +36,7 @@ interface PeekDetail {
     cod_collection_total_idr: number
     created_at?: number
   }
-  quote: { service_code: string; billable_weight_gram: number; provider_weight_kg_text?: string } | null
+  quote: { service_code: string; billable_weight_gram: number; provider_weight_kg_text?: string; cod_fee_idr: number } | null
   recipient: { name?: string; phone?: string; street_address?: string; subdistrict_name?: string | null; postal_code?: string | null } | null
   events: PeekEvent[]
 }
@@ -140,6 +140,7 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                   {s.packing_addon_idr ? <KeyValueRow label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></KeyValueRow> : null}
                   {s.counter_service_fee_idr ? <KeyValueRow label="Biaya layanan loket"><span className="tabular-nums">{rp(s.counter_service_fee_idr)}</span></KeyValueRow> : null}
                   {s.promo_discount_idr ? <KeyValueRow label="Promo"><span className="tabular-nums">−{rp(s.promo_discount_idr)}</span></KeyValueRow> : null}
+                  {s.cod_fee_mode !== "none" && ready.quote ? <KeyValueRow label="Biaya COD"><span className="tabular-nums">{rp(ready.quote.cod_fee_idr)}</span></KeyValueRow> : null}
                   {s.cod_fee_mode !== "none" ? <KeyValueRow label="Ditagih kurir ke penerima"><span className="tabular-nums">{rp(s.cod_collection_total_idr)}</span></KeyValueRow> : null}
                   {s.created_at ? <KeyValueRow label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></KeyValueRow> : null}
                 </KeyValueList>
