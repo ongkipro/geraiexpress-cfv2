@@ -153,7 +153,8 @@ Kiriman                                                                        [
 | Inline edit | Local metadata only (contact name/phone, internal note). Enter saves, Esc cancels, failure rolls back with a message. |
 | Freshness | `Diperbarui HH.mm` on Beranda and list headers, only for the data on screen; re-read on tab return when older than 5 min. When that fails on Beranda or Kontak the data stays, with its time and `Coba lagi`; another period, search, filter or page that fails shows its error alone. |
 | Keyboard | ⌘K, Esc, Enter, ↑↓ everywhere; `?` cheat sheet. No single letters. |
-| Motion | 150–200 ms opacity/translate for panel, pop-over and bulk bar; none under `prefers-reduced-motion`. |
+| Motion | Opacity, translate and a small scale only, with the tokens of `styles/theme.css`. Dialogs and sheets 200 ms in, 140 ms out; menus and pop-overs 150 and 120 ms; sidebar groups open by height in 200 ms. A closing overlay never takes a click. On pages three classes: `gx-appear` (a message that just arrived, 150 ms), `gx-mark` (a row whose value just changed, a tint that fades in 1.2 s), `gx-swap` (what a tab shows, 120 ms). Nothing for typing, paging, ⌘K, money or charts. Under `prefers-reduced-motion` only colour and opacity change. |
+| Messages | One look for what an action answered (`FormAlert`): icon and words in the tone's colour, beside the button that caused it. `filled`, dark words on the tint, for a notice that stands on its own. No coloured bar. |
 | Targets | Phones ≥ 44 px; desktop 36 px controls (DEC-239). |
 
 ## 6. Rejected (research §6)
