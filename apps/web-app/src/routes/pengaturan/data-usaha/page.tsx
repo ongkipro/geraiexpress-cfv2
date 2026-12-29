@@ -56,9 +56,12 @@ export function DataUsahaPage() {
               <legend className="text-sm font-medium">Bentuk usaha</legend>
               {f.entityType ? <Button type="button" variant="ghost" size="sm" onClick={() => set({ entityType: "" })}>Kosongkan pilihan</Button> : null}
             </div>
-            <ChoiceGroup label="Bentuk usaha" layout="grid" className="grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6" value={f.entityType || null} onValueChange={(v) => set({ entityType: v })} choices={ENTITIES.map(([id, label]) => ({ value: id, label }))} />
+            {/* Its own container: `Perorangan` must fit its box on a phone with large text too. */}
+            <div className="@container">
+              <ChoiceGroup label="Bentuk usaha" layout="grid" className="grid-cols-2 @max-[18rem]:grid-cols-1 @[26rem]:grid-cols-3 @[52rem]:grid-cols-6" value={f.entityType || null} onValueChange={(v) => set({ entityType: v })} choices={ENTITIES.map(([id, label]) => ({ value: id, label }))} />
+            </div>
           </fieldset>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 @sm:grid-cols-2">
             {field("legalName", "Nama resmi", { maxLength: 120 })}
             {field("brandName", "Nama merek", { maxLength: 80 })}
           </div>
@@ -84,7 +87,7 @@ export function DataUsahaPage() {
         action={f.npwpMasked && !f.clearNpwp ? <StatusBadge tone="safe" className="tabular-nums">Tersimpan: {f.npwpMasked}</StatusBadge> : null}
       >
         <div className="flex flex-col gap-3">
-          <div className="grid items-start gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 @sm:grid-cols-2">
             {field("nib", "NIB", { inputMode: "numeric", maxLength: 13, className: "tabular-nums" }, (v) => sanitizeDigits(v, 13))}
             <TextField
               label={f.npwpMasked ? "Ganti NPWP" : "NPWP"}
@@ -104,7 +107,7 @@ export function DataUsahaPage() {
         </div>
       </SectionCard>
       <SectionCard icon={UserRoundCheckIcon} title="Penanggung jawab" description="Orang yang dihubungi untuk urusan administrasi.">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @sm:grid-cols-2">
           {field("picName", "Nama", { maxLength: 80 })}
           {field("picRole", "Jabatan", { maxLength: 60 })}
           {field("picEmail", "Email", { type: "email" })}

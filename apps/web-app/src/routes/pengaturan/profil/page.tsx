@@ -174,7 +174,7 @@ function LogoCard({ outletName }: { outletName: string }) {
           <Button type="button" variant="outline" size="sm" onClick={load}>Coba Lagi</Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-5 @sm:flex-row @sm:items-start">
           {/* Live multi-context preview: 1:1 logo tile + mini-site browser favicon tab */}
           <div className="flex shrink-0 flex-col items-start gap-3">
             <div className="grid size-28 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -270,7 +270,7 @@ export function ProfilGeraiPage() {
     <SettingsLayout title="Profil Gerai">
       <LogoCard outletName={f.name} />
       <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan situs gerai.">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @sm:grid-cols-2">
           {field("name", "Nama gerai", "Boleh huruf dan angka, contoh: Gerai Express 88.", { maxLength: 80 })}
           {field("whatsapp", "WhatsApp gerai", undefined, { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}
           {field("openingHours", "Jam buka", "Contoh: Senin–Sabtu 08.00–21.00", { maxLength: 80 })}

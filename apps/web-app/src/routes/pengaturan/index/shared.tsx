@@ -139,7 +139,9 @@ export function SettingsShell() {
             the screen. The grid row reaches over the main area's 32 px bottom padding (grid `lg:-mb-8`, content column `lg:pb-8`):
             sticky is bounded by its grid area, and without that the rail is pushed up 12 px at the end of the page. */}
         <SettingsRail />
-        <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:gap-5 lg:pb-8">
+        {/* Cards follow the width of this column, not of the screen: at 1024 px the sidebar and the rail are both open.
+            From `md` only: in older browsers a container holds its `fixed` children, and the phone Save bar is one. */}
+        <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:@container md:gap-5 lg:pb-8">
           <Suspense fallback={<div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat halaman pengaturan"><Skeleton className="h-12 w-56" /><Skeleton className="h-44 w-full" /></div>}>
             <Outlet />
           </Suspense>
@@ -167,7 +169,7 @@ export function SettingsLayout({ title, description, actions, children }: { titl
   return (
     <div className="grid items-start gap-6 pb-24 md:pb-0 lg:-mb-8 lg:grid-cols-[260px_minmax(0,1fr)]">
       <SettingsRail />
-      <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:gap-5 lg:pb-8">{content}</div>
+      <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:@container md:gap-5 lg:pb-8">{content}</div>
     </div>
   )
 }

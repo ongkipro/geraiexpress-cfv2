@@ -37,7 +37,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "font-heading text-base leading-snug font-semibold group-data-[size=sm]/card:text-sm",
+        "col-start-1 font-heading text-base leading-snug font-semibold group-data-[size=sm]/card:text-sm",
         className
       )}
       {...props}
@@ -49,18 +49,19 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-xs text-muted-foreground md:text-sm", className)}
+      className={cn("col-start-1 text-xs text-muted-foreground md:text-sm", className)}
       {...props}
     />
   )
 }
 
+/** On its own row under the text in a header narrower than 22rem (phones, 1024 px with large text), else beside it. */
 function CardAction({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-action"
       className={cn(
-        "mt-2 self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:justify-self-end",
+        "col-start-1 mt-2 self-start sm:@[22rem]/card-header:col-start-2 sm:@[22rem]/card-header:row-span-2 sm:@[22rem]/card-header:row-start-1 sm:@[22rem]/card-header:mt-0 sm:@[22rem]/card-header:justify-self-end",
         className
       )}
       {...props}

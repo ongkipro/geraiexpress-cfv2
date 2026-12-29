@@ -65,7 +65,7 @@ export function SectionCard({
 }) {
   const headingId = id ? `${id}-judul` : undefined
   // A closed optional card is its header alone.
-  const hasBody = children !== null
+  const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
       <CardHeader className={cn("py-3.5 md:py-4", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
@@ -404,9 +404,9 @@ export function CopyField({ label, value, action, copyLabel = "Salin" }: { label
   const [copied, setCopied] = useState(false)
   const id = `cf-${label.replace(/\W+/g, "-").toLowerCase()}`
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="@container flex min-w-0 flex-col gap-1.5">
       <span id={id} className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-col gap-2 sm:@[22rem]:flex-row sm:@[22rem]:items-center">
         <code aria-labelledby={id} className="flex min-h-9 min-w-0 flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs break-all text-slate-800">{value}</code>
         <div className="flex shrink-0 gap-2">
           <Button
