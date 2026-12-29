@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-302: add a reseller sender, confirm WhatsApp at the counter, then a recipient with area search.
 test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async ({ page, context, request }, info) => {
@@ -142,4 +142,42 @@ test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lag
     await page.goto(`${APP}/kontak/${c.list}?jenis=arsip`)
     await expect(main.getByText("Arsip kosong")).toBeVisible()
   }
+})
+
+// DEC-352 on the contact lists: a failed refresh keeps the rows and says how old they are; a failed search shows its
+// error, never the rows of the list before it.
+test("Kontak: gagal memperbarui tidak menghapus daftar, pencarian yang gagal tidak memakai daftar lama", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const sender = { id: "s-contoh", sender_kind: "walk_in", true_name: "Ibu Contoh Satu", true_phone: "08xx-xxxx-0001", wa_verified_at: null, true_street: null, true_area_id: null, true_area_label: null, display_brand_name: null, display_brand_phone: null, hide_gerai_branding: 0, shipments_count: 3 }
+  let down = false
+  await page.route("**/api/app/contacts/senders?*", (r) =>
+    down
+      ? r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui.", field_errors: {} } } })
+      : r.fulfill({ json: { ok: true, data: { items: [sender], counts: { all: 1, reseller_dropship: 0, walk_in: 1 }, total: 1, page: 1, pageSize: 20, totalPages: 1 } } }),
+  )
+  const main = page.getByRole("main")
+  const row = main.getByRole("link", { name: "Ibu Contoh Satu" })
+  const time = main.getByText(/^Diperbarui \d{2}\.\d{2} WIB$/)
+  const notice = main.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await page.goto(`${APP}/kontak/pengirim`)
+  await expect(row).toBeVisible()
+
+  down = true
+  await page.clock.setFixedTime(Date.now() + 6 * 60_000)
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(notice).toBeVisible()
+  await expect(row).toBeVisible()
+  await expect(time).toBeVisible()
+  await page.screenshot({ path: info.outputPath("kontak-gagal-memperbarui.png") })
+
+  await main.getByRole("searchbox").fill("contoh dua")
+  await expect(main.getByText("Data gerai sedang diperbarui.")).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await expect(notice).toHaveCount(0)
+  await expect(time).toHaveCount(0)
+
+  down = false
+  await main.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(row).toBeVisible()
+  await expect(time).toBeVisible()
 })

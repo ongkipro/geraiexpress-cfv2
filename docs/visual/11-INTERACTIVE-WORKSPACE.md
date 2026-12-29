@@ -147,7 +147,7 @@ Kiriman                                                                        [
 |---|---|
 | Undo toast | ~10 s, only for reversible local actions (mark read, hide). Never for money or provider calls. |
 | Inline edit | Local metadata only (contact name/phone, internal note). Enter saves, Esc cancels, failure rolls back with a message. |
-| Freshness | `Diperbarui HH.mm` on Beranda and list headers; re-read on tab return when older than 5 min. |
+| Freshness | `Diperbarui HH.mm` on Beranda and list headers, only for the data on screen; re-read on tab return when older than 5 min. When that fails on Beranda or Kontak the data stays, with its time and `Coba lagi`; another period, search, filter or page that fails shows its error alone. |
 | Keyboard | ⌘K, Esc, Enter, ↑↓ everywhere; `?` cheat sheet. No single letters. |
 | Motion | 150–200 ms opacity/translate for panel, pop-over and bulk bar; none under `prefers-reduced-motion`. |
 | Targets | Phones ≥ 44 px; desktop 36 px controls (DEC-239). |

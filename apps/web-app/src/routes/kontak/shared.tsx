@@ -8,6 +8,8 @@ import { useIsMobile } from "../../hooks/use-mobile"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
 import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
+import { useTabReturnReload } from "../../lib/use-fresh"
+import { dashboardState, shownTime } from "../index/types"
 
 export { focusFirstInvalid } from "../../lib/focus-invalid"
 
@@ -62,6 +64,39 @@ export function useContactListUrl(to: "/kontak/pengirim" | "/kontak/penerima") {
     return () => clearTimeout(t)
   }, [q, urlQ, set, to])
   return { search, q, setQ, urlQ, page, setPage: (n: number) => set({ page: n > 1 ? n : undefined }), set }
+}
+
+/**
+ * One page of a contact list. The answer keeps the query it belongs to: a failed re-read of that query leaves its rows on
+ * screen (`refreshFailed`), a failed search, filter or page shows the error, never the rows of another query under it.
+ */
+export function useContactList<T>(path: string, failText: string) {
+  const [answer, setAnswer] = useState<{ path: string; data: T; at: number } | null>(null)
+  const [failed, setFailed] = useState<{ qs: string; msg: string } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const gen = useRef(0)
+  const load = useCallback(() => {
+    const mine = ++gen.current
+    setLoading(true)
+    api<T>(path)
+      .then((data) => {
+        if (mine !== gen.current) return
+        setFailed(null)
+        setAnswer({ path, data, at: Date.now() })
+      })
+      .catch((e) => mine === gen.current && setFailed({ qs: path, msg: e instanceof ApiError ? e.body.message : failText }))
+      .finally(() => {
+        if (mine === gen.current) setLoading(false)
+      })
+  }, [path, failText])
+  const at = answer?.at ?? null
+  useTabReturnReload(load, at)
+  useEffect(() => {
+    const t = setTimeout(load, 0)
+    return () => clearTimeout(t)
+  }, [load])
+  const state = dashboardState(path, answer?.path ?? null, failed)
+  return { data: answer?.data ?? null, load, loading, error: state.error, refreshFailed: state.refreshFailed, loadedAt: shownTime(state, at) }
 }
 
 export type RiskBadge = "baru" | "hijau" | "kuning" | "merah"

@@ -61,6 +61,9 @@ export function dashboardState(qs: string, answerQs: string | null, failed: { qs
   return { fresh, error: fresh ? null : msg, refreshFailed: fresh && msg !== null, loading: !fresh && msg === null }
 }
 
+/** The time of the data on screen: none beside an error, which stands in its place. */
+export const shownTime = (state: { error: string | null }, at: number | null) => (state.error === null ? at : null)
+
 /** The dates the figures belong to: the server resolves `Hari ini` when it reads, also after midnight. */
 export const shownPeriod = (asked: Period, answer: Resp | null, fresh: boolean): Period => (fresh && answer ? answer.period : asked)
 
@@ -103,7 +106,8 @@ export function useDashboard(params: Record<string, string>) {
     setRetrying(true)
     load()
   }
-  return { data: answer?.data ?? null, loadedAt, retry, retrying, ...dashboardState(qs, answer?.qs ?? null, failed) }
+  const state = dashboardState(qs, answer?.qs ?? null, failed)
+  return { data: answer?.data ?? null, loadedAt: shownTime(state, loadedAt), retry, retrying, ...state }
 }
 
 export const statusTone = (s: string): StatusTone => statusColour(s)
