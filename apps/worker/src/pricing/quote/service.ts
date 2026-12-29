@@ -188,6 +188,9 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
           const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: entry.booking_eco ? "all" : (entry.courier_code as Courier), weightKg, codAmountIdr: codAmount, dangerousGoods: input.dangerousGoods })
           rateUnread = !r.ok && r.transient === true
           const x = r.ok ? r.value[entry.service_code] : undefined
+          // A courier may answer an amount above its COD maximum without a price: name the limit, not a passing failure.
+          const over = rateUnread || (x && !x.unsupported && x.codFee !== null) ? null : codLimitReason({ min_cod_idr: null, max_cod_idr: entry.max_cod_idr }, codAmount)
+          if (over) throw new AppError(422, "COD_LIMIT", over)
           if (!x || x.codFee === null || !Number.isSafeInteger(x.codFee)) throw new AppError(502, "PROVIDER_UNAVAILABLE", "Biaya COD tidak bisa dihitung saat ini.")
           finalRow = x
           return x.codFee

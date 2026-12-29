@@ -112,6 +112,24 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
     expect(card(cards, "JT")).toMatchObject({ available: true })
   })
 
+  it("a courier that answers a COD above its maximum without a price names the limit, not a changed fee", async () => {
+    const t = await checkoutGerai("spxbatas")
+    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "spxbatas", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
+    const refused = (max: number, row: Record<string, unknown>) => {
+      mockFaults.estimateAnswer = (q) => (q.get("courier") === "spx" && Number(q.get("COD_AMOUNT")) > max ? { status: 200, body: { success: true, data: { unsupported: true, unsupported_cod: false, price: 0, ...row } } } : undefined)
+    }
+    const limit = { available: false, unavailableReason: "Total COD maksimal Rp5.000.000 untuk kurir ini." }
+    refused(5_000_000, { codFee: 0 })
+    expect(card(await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 5_000_000 }), "spx")).toMatchObject(limit)
+    refused(5_000_000, {})
+    expect(card(await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 5_000_000 }), "spx")).toMatchObject(limit)
+    // Goods plus shipping are within the maximum; the COD fee takes the total over it.
+    expect(card(await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 4_900_000 }), "spx")).toMatchObject(limit)
+    // Within the maximum the reason stays the general one.
+    refused(0, {})
+    expect(card(await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 100_000 }), "spx")).toMatchObject({ available: false, unavailableReason: "Biaya COD tidak bisa dihitung saat ini." })
+  })
+
   it("non-COD goods value bounds for anteraja/pos/spx (Rp1.000–Rp10.000.000) and the 50 kg cap", async () => {
     const t = await checkoutGerai("nilaibrg")
     await t.vault.upsertDefaultOutlet(t.tenantId, { name: "nilaibrg", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
