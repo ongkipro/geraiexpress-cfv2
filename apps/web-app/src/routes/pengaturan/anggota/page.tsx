@@ -248,7 +248,7 @@ export function AnggotaPage() {
           <Button type="submit" disabled={!email.trim() || inviting}><MailIcon aria-hidden /> {inviting ? "Mengirim…" : "Kirim Undangan"}</Button>
         </form>
       </SectionCard>
-      <SectionCard icon={HandCoinsIcon} title="Pembayaran COD ke pengirim">
+      <SectionCard icon={HandCoinsIcon} tone="warn" title="Pembayaran COD ke pengirim">
         <ToggleRow id="cashier-pay" title="Kasir boleh bayar COD" description="Bila mati, hanya pemilik yang boleh mencairkan hak COD pengirim di loket." checked={!!mayPay} disabled={toggling} onCheckedChange={togglePay} />
       </SectionCard>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && !revoking && setConfirm(null)}>

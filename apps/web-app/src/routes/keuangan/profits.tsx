@@ -20,7 +20,7 @@ export function Profits({ qs, page, onPage, periodLabel }: ListProps) {
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
       <CsvCut total={d.total} />
-      <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit. Laba Kas setelah cocok dengan Mengantar, dikurangi ongkir retur dan penyesuaian yang sudah dipotong." action={<CsvButton kind="laba" qs={qs} total={d.total} />} flush>
+      <SectionCard id="laba-inv" icon={TrendingUpIcon} tone="safe" title="Laba per Kiriman" description="Estimasi saat resi terbit. Laba Kas setelah cocok dengan Mengantar, dikurangi ongkir retur dan penyesuaian yang sudah dipotong." action={<CsvButton kind="laba" qs={qs} total={d.total} />} flush>
         <DataTableShell
           bare
           caption="Laba per Kiriman"

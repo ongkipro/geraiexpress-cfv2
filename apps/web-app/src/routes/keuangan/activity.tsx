@@ -80,7 +80,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
         />
       </SectionCard>
       {d.voids.total ? (
-        <SectionCard id="pembatalan" icon={BanIcon} title="Daftar pembatalan" description="Pembayaran, pencairan COD, dan INV yang dibatalkan di aplikasi, terbaru di atas" flush>
+        <SectionCard id="pembatalan" icon={BanIcon} tone="danger" title="Daftar pembatalan" description="Pembayaran, pencairan COD, dan INV yang dibatalkan di aplikasi, terbaru di atas" flush>
           <DataTableShell
             bare
             caption="Daftar pembatalan"

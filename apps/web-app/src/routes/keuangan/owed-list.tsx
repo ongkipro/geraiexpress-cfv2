@@ -17,7 +17,7 @@ export function OwedList({ page, onPage }: Pick<ListProps, "page" | "onPage">) {
   const check = (r: Owed) => (r.blocked ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Retur atau hilang, periksa dulu</StatusBadge> : null)
   return (
     <div className={fade(stale)} aria-busy={stale}>
-      <SectionCard id="utang-cod" icon={HandCoinsIcon} title="Belum dibayarkan ke pengirim" description="Terlama di atas. Buka INV untuk mencatat pembayaran ke pengirim." flush>
+      <SectionCard id="utang-cod" icon={HandCoinsIcon} tone="warn" title="Belum dibayarkan ke pengirim" description="Terlama di atas. Buka INV untuk mencatat pembayaran ke pengirim." flush>
         <DataTableShell
           bare
           caption="COD belum dibayarkan ke pengirim"

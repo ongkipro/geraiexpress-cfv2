@@ -149,7 +149,7 @@ export function KeuanganPage() {
         ) : null}
       </div> : null}
       {tab === "ringkasan" ? (
-        <SectionCard id="laba" icon={TrendingUpIcon} title="Ringkasan laba" className={tabChanged ? "gx-swap" : undefined}>
+        <SectionCard id="laba" icon={TrendingUpIcon} tone="safe" title="Ringkasan laba" className={tabChanged ? "gx-swap" : undefined}>
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
             <Figure label="Estimasi Laba" value={stale ? "…" : s.estimated_margin_idr === null ? "—" : rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
             <Separator orientation="vertical" className="hidden sm:block" />

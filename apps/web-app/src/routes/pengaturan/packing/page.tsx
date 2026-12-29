@@ -94,7 +94,7 @@ export function PackingPage() {
           </>
         )}
       </SectionCard>
-      <SectionCard icon={BanknoteIcon} title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
+      <SectionCard icon={BanknoteIcon} tone="safe" title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
         <ToggleRow id="fee-on" title="Aktifkan biaya layanan" description="Kasir bisa mengaktifkan atau menonaktifkannya per kiriman." checked={f.serviceFeeEnabled} onCheckedChange={(v) => s.setForm({ ...f, serviceFeeEnabled: v, serviceFeeIdr: f.serviceFeeIdr ?? 2000 })}>
           {f.serviceFeeEnabled ? (
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>

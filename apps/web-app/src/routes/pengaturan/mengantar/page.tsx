@@ -319,6 +319,7 @@ export function PengaturanMengantarPage() {
         <>
           <SectionCard
             icon={PlugZapIcon}
+            tone={st.tone === "safe" ? "safe" : st.tone === "danger" ? "danger" : st.tone === "warn" ? "warn" : "primary"}
             title="Status koneksi"
             description={st.help}
             action={
