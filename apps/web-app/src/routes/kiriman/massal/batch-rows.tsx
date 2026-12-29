@@ -10,7 +10,7 @@ import { Field, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
 import { api, ApiError } from "../../../lib/api"
-import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
+import { sanitizeCm, sanitizeDigits, sanitizePhone, wholeCm } from "../../../lib/input"
 import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { DISPATCH_LABEL } from "./batch-actions"
@@ -84,8 +84,10 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
     if (pending) return
     setPending(true)
     setMsg(null)
+    // Whole cm like the counter; a size that cannot be read goes as typed and the row check names it.
+    const sizes = Object.fromEntries(["lengthCm", "widthCm", "heightCm"].flatMap((k) => (cells[k]?.trim() && Number.isFinite(wholeCm(cells[k])) ? [[k, String(wholeCm(cells[k]))]] : [])))
     try {
-      onChange(await api<BulkView>(`/bulk/${batch}/rows/${r.row_no}`, { body: remove ? { remove: true } : { cells, areaId: area?.id, areaLabel: area?.label } }))
+      onChange(await api<BulkView>(`/bulk/${batch}/rows/${r.row_no}`, { body: remove ? { remove: true } : { cells: { ...cells, ...sizes }, areaId: area?.id, areaLabel: area?.label } }))
     } catch (e) {
       setMsg(e instanceof ApiError ? e.body.message : "Gagal menyimpan baris.")
     } finally {
@@ -140,7 +142,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
         <Field><FieldLabel htmlFor={`fv${r.row_no}`}>Nilai barang (Rp)</FieldLabel><Input id={`fv${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.declaredIdr ?? ""} onChange={(e) => set("declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>
         <div role="group" aria-label="Ukuran paket" className="grid grid-cols-3 gap-3 md:col-span-3">
           {([["lengthCm", "Panjang (cm)"], ["widthCm", "Lebar (cm)"], ["heightCm", "Tinggi (cm)"]] as const).map(([k, label]) => (
-            <Field key={k}><FieldLabel htmlFor={`${k}${r.row_no}`}>{label}</FieldLabel><Input id={`${k}${r.row_no}`} inputMode="numeric" maxLength={3} className="tabular-nums" value={cells[k] ?? ""} onChange={(e) => set(k, sanitizeDigits(e.target.value, 3))} /></Field>
+            <Field key={k}><FieldLabel htmlFor={`${k}${r.row_no}`}>{label}</FieldLabel><Input id={`${k}${r.row_no}`} inputMode="decimal" maxLength={5} className="tabular-nums" value={cells[k] ?? ""} onChange={(e) => set(k, sanitizeCm(e.target.value))} /></Field>
           ))}
         </div>
         <Field className="md:col-span-3"><FieldLabel htmlFor={`ft${r.row_no}`}>Catatan untuk kurir (opsional)</FieldLabel><Input id={`ft${r.row_no}`} maxLength={200} value={cells.note ?? ""} onChange={(e) => set("note", e.target.value)} placeholder="Maksimal 120 huruf, tanpa tautan" /></Field>

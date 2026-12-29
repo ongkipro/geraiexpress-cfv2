@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseWeight, weightUnitFix } from "./input"
+import { parseWeight, sanitizeCm, weightUnitFix, wholeCm } from "./input"
 
 describe("weight unit-mistake fix (spec 03 Path B.1)", () => {
   it("reads the same typed number in the other unit", () => {
@@ -13,5 +13,12 @@ describe("weight unit-mistake fix (spec 03 Path B.1)", () => {
   it("parses Indonesian separators per unit", () => {
     expect(parseWeight("1.500", "gram")).toBe(1500)
     expect(parseWeight("1,25", "kg")).toBe(1250)
+  })
+})
+
+describe("parcel size", () => {
+  it("12,5 cm is 13 cm, never 125", () => {
+    for (const [typed, cm] of [["12,5", 13], ["12.5", 13], ["12 cm", 12], ["100,25", 101], ["", 0]] as const) expect(wholeCm(sanitizeCm(typed)), typed).toBe(cm)
+    expect(wholeCm("1,2,3")).toBeNaN()
   })
 })
