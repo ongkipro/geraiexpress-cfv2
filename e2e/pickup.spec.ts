@@ -198,8 +198,8 @@ test("Pickup: gagal memperbarui tidak menghapus antrean", async ({ page }) => {
   await expect(start).toBeVisible()
 })
 
-// TASK-1235: each sheet keeps its own scans; one closed on another device shows as closed, with the refused parcel still
-// named; Anteraja has no agent.
+// TASK-1235: each sheet keeps its own scans; one closed meanwhile shows as closed, with the refused parcel still named;
+// Anteraja has no agent.
 test("Pickup: pindah Surat Jalan saat memindai, ditutup di perangkat lain, Anteraja tanpa agen", async ({ page }) => {
   await stubWorkspace(page, "cashier")
   const sheet = (id: string, courier_code: string, slugs: string[], over: Record<string, unknown> = {}) => ({ id, courier_code, status: "open", scanned_count: slugs.length, driver_name: null, handed_over_at: null, items: slugs.map((slug) => ({ slug, awb: `RESI-${slug}`, recipient: null, weight_gram: 1000, unpaid_warning: 0 })), missing: [], ...over })
@@ -215,6 +215,12 @@ test("Pickup: pindah Surat Jalan saat memindai, ditutup di perangkat lain, Anter
   await page.route("**/api/app/pickup/b-jt/scan", (r) => {
     jt = sheet("b-jt", "JT", ["aaaaaa3"], { status: "handed_over", driver_name: "Budi", handed_over_at: Date.UTC(2026, 11, 29, 7) })
     return r.fulfill(refused("BATCH_CLOSED", "Surat Jalan ini sudah ditutup."))
+  })
+  let save = () => {}
+  const saved = new Promise<void>((done) => { save = done })
+  await page.route("**/api/app/pickup/b-jt/handover", async (r) => {
+    await saved
+    await r.fulfill({ json: { ok: true, data: { batch: jt } } })
   })
   await page.goto(`${APP}/kiriman/pickup/b-ant`)
   await expect(page.getByRole("heading", { name: "Surat Jalan Anteraja" })).toBeVisible()
@@ -232,11 +238,16 @@ test("Pickup: pindah Surat Jalan saat memindai, ditutup di perangkat lain, Anter
   await expect(page.getByRole("button", { name: "Memindai…" })).toBeVisible()
   await page.evaluate(() => window.history.pushState(null, "", "/kiriman/pickup/b-jt"))
   await expect(page.getByRole("heading", { name: "Surat Jalan J&T" })).toBeVisible()
+  await page.getByRole("button", { name: "Serahkan ke Kurir" }).click()
   await scan("RESI-aaaaaa5")
   await expect(page.getByText(/^Diserahkan ke kurir · 1 paket · Kurir: Budi/)).toBeVisible()
-  await expect(page.getByRole("alert")).toHaveText("Surat Jalan ini sudah ditutup. (RESI-aaaaaa5)")
   await expect(page.getByRole("link", { name: "Cetak Surat Jalan" })).toBeVisible()
   await expect(box).toHaveCount(0)
+  // The handover is answered last: it clears what stood there when the button was pressed, never this newer refusal.
+  const reread = page.waitForResponse("**/api/app/pickup/b-jt")
+  save()
+  await reread
+  await expect(page.getByRole("alert")).toHaveText("Surat Jalan ini sudah ditutup. (RESI-aaaaaa5)")
   const late = page.waitForResponse("**/api/app/pickup/b-ant/scan")
   answer()
   await late
