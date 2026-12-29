@@ -105,7 +105,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await expect(list.getByText("Gerai sudah tidak ada")).toHaveCount(1)
   await expect(list.getByText("paket.contoh-b.test")).toBeVisible()
   await expect(list.getByRole("link", { name: "Gerai Contoh A", exact: true })).toHaveAttribute("href", "/gerai/contoh-a")
-  await expect(page.getByText("Pemantau luar berjalan terpisah tiap 10 menit")).toBeVisible()
+  await expect(page.getByText("Pemantau luar mengirim peringatannya sendiri")).toBeVisible()
 
   // The test message says what happened to it.
   const answers = ["sent", "suppressed", "failed", "not_configured"]
@@ -145,7 +145,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await expect(check).toBeDisabled()
   await mail.getByLabel(/Alasan/).fill("tidak menerima kode")
   await check.click()
-  await expect(mail.getByText(/^Diterima layanan email pukul \d{2}\.\d{2}\. Minta cek folder spam\.$/)).toBeVisible()
+  await expect(mail.getByText(/^Diterima layanan email pukul \d{2}\.\d{2} WIB\. Minta cek folder spam\.$/)).toBeVisible()
   await expect(mail.getByText("Kedaluwarsa sebelum terkirim")).toBeVisible()
   await expect(mail.getByText("Alamat ini pernah terpental dan diblokir")).toBeVisible()
   await expect(mail.getByText(/Setelah dibuka, email berikutnya akan dicoba lagi\. Bila terpental, alamat ini diblokir kembali\./)).toBeVisible()
@@ -273,7 +273,7 @@ test("Pengawasan and Gerai: condition per gerai on request, owner contact, refus
   })
   await page.goto(`${OWNER}/pengawasan`)
   const card = page.getByRole("region", { name: "Kondisi per Gerai" })
-  await expect(card.getByText("Balasan tiket dilakukan oleh gerai.")).toBeVisible()
+  await expect(card.getByText("Belum diperiksa", { exact: true })).toBeVisible()
   expect(reads).toBe(0)
   await card.getByRole("button", { name: "Periksa Kondisi Gerai" }).click()
   const seen = (text: string) => card.getByText(text, { exact: true }).filter({ visible: true })
@@ -330,7 +330,7 @@ test("Pengawasan and Gerai: condition per gerai on request, owner contact, refus
     const state = new URL(r.request().url()).searchParams.get("state")
     return r.fulfill(ok({ items: state === "rejected" ? rejected : state === "all" ? [...rejected, { ...app, id: "p2", state: "approved", business_name: "Gerai Disetujui", slug: "disetujui", decision_reason: null }] : [] }))
   })
-  await page.goto(`${OWNER}/gerai`)
+  await page.goto(`${OWNER}/gerai?tab=pengajuan`)
   await expect(page.getByText("Tidak ada pengajuan yang perlu ditinjau")).toBeVisible()
   const filters = page.getByRole("group", { name: "Saring pengajuan" })
   await filters.getByRole("button", { name: "Semua" }).click()

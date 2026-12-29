@@ -26,7 +26,7 @@ export function PengawasanPage() {
   const current: Tab = tab ?? "kiriman"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Pengawasan" description="Hanya baca · lintas gerai." />
+      <PageHeader title="Pengawasan" description="Semua gerai" />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian pengawasan" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
@@ -57,17 +57,16 @@ const nf = new Intl.NumberFormat("id-ID")
 
 /** `Antrean Sinkronisasi` (DEC-244): the cross-tenant stuck queues from `/pengawasan/antrean`, plus the finance fan-out. */
 function SyncQueues({ queues }: { queues: ReturnType<typeof useApi<Antrean>> }) {
-  const { data, error, loading, reload } = queues
+  const { data, error, loading, refreshing, reload } = queues
   const n = (status: string) => data?.queues.find((q) => q.status === status)?.n ?? 0
   return (
     <SectionCard
       id="antrean-sinkronisasi"
       icon={ActivityIcon}
       title="Antrean Sinkronisasi"
-      description="Kiriman yang menunggu penyelesaian di semua gerai."
       action={
         <span className="flex flex-wrap gap-2">
-          <ReloadButton size="sm" loading={loading} onClick={reload} />
+          <ReloadButton size="sm" loading={loading || refreshing} onClick={reload} />
           <RecheckButton
             size="sm"
             label="Sinkronkan Keuangan Semua Gerai"
@@ -164,15 +163,15 @@ function ShipmentSearch() {
     setError(null)
   }
   return (
-    <SectionCard id="cari-kiriman-section" icon={SearchIcon} title="Cari kiriman di semua gerai" description="Pencarian cepat berdasarkan nomor INV atau resi ekspedisi." flush>
+    <SectionCard id="cari-kiriman-section" icon={SearchIcon} title="Cari kiriman di semua gerai" flush>
       <div className={`flex flex-col gap-3 p-4 md:p-5 ${items !== null ? "border-b border-slate-100" : ""}`}>
-        <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row sm:items-end" role="search">
-          <Field className="flex-1">
+        <form onSubmit={search} className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" role="search">
+          <Field>
             <FieldLabel htmlFor="cari-kiriman">INV atau nomor resi</FieldLabel>
-            <Input id="cari-kiriman" value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 atau JNE0001" autoComplete="off" />
-            <FieldDescription>Minimal 4 karakter (contoh: kode INV atau nomor resi ekspedisi).</FieldDescription>
+            <Input id="cari-kiriman" value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 atau JNE0001" autoComplete="off" aria-describedby="cari-kiriman-help" />
           </Field>
-          <Button type="submit" disabled={pending || q.trim().length < 4} className="sm:mb-[22px]">{pending ? "Mencari…" : "Cari"}</Button>
+          <Button type="submit" disabled={pending || q.trim().length < 4} className="max-sm:order-last">{pending ? "Mencari…" : "Cari"}</Button>
+          <FieldDescription id="cari-kiriman-help">Minimal 4 karakter.</FieldDescription>
         </form>
         {error ? <FormAlert tone="danger">{error}</FormAlert> : null}
       </div>
@@ -249,7 +248,7 @@ function RiskRadar() {
               <Input id="hp-risiko" inputMode="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
             </Field>
             <Field>
-              <FieldLabel htmlFor="alasan-risiko">Alasan (wajib)</FieldLabel>
+              <FieldLabel htmlFor="alasan-risiko">Alasan (min. 5 karakter)</FieldLabel>
               <Textarea id="alasan-risiko" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
               <FieldDescription>Misalnya: laporan gerai tentang penerima COD.</FieldDescription>
             </Field>

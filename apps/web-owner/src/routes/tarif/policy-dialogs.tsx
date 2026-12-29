@@ -103,7 +103,7 @@ export function CourierBandDialog({ courier, platform, onClose, onSaved }: { cou
             </Field>
           </div>
           <Field>
-            <FieldLabel htmlFor="cb-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
+            <FieldLabel htmlFor="cb-reason">Alasan perubahan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id="cb-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} />
           </Field>
           {err ? <FieldError>{err}</FieldError> : null}
@@ -204,7 +204,7 @@ export function MasterScheduleDialog({ courier, onClose, onSaved }: { courier: C
             <FieldDescription>Ditampilkan di bawah nama ekspedisi pada tabel kebijakan.</FieldDescription>
           </Field>
           <Field>
-            <FieldLabel htmlFor="ms-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
+            <FieldLabel htmlFor="ms-reason">Alasan perubahan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id="ms-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} />
           </Field>
           {err ? <FieldError>{err}</FieldError> : null}

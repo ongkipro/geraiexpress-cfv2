@@ -10,7 +10,7 @@ import { Button } from "@shared/components/ui/button"
 import { CauseBadges, DEMO_NOTE, DiscountBadge, formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { agoLabel, deadlineDate } from "@shared/routes/tiket/model"
-import { bpsText, CAUSE_TILE, recheckText, type CauseCounts, type DiscountCause } from "../../lib/discount"
+import { bpsText, CAUSE_TILE, recheckText, syncText, type CauseCounts, type DiscountCause } from "../../lib/discount"
 import { dayText, volumeText } from "../../lib/directory"
 import { errorHint, KYC } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
@@ -269,7 +269,7 @@ export function GeraiDetailPage() {
         <SectionCard icon={SlidersHorizontalIcon} title="Kontrol">
           <ul className="flex flex-col divide-y divide-slate-100">
             <li className="flex flex-wrap items-center justify-between gap-3 pb-3">
-              <span className="flex flex-col"><span className="text-sm font-medium">Masking label</span><span className="text-xs text-muted-foreground">{data.masking_enabled ? "Aktif" : "Nonaktif"} · kuota harian <span className="tabular-nums">{data.masking_daily_quota ?? "tanpa batas"}</span></span></span>
+              <span className="flex flex-col"><span className="text-sm font-medium">Masking label</span><span className="text-xs text-muted-foreground">{data.masking_enabled ? "Aktif" : "Nonaktif"} · kuota harian <span className="tabular-nums">{data.masking_daily_quota?.toLocaleString("id-ID") ?? "tanpa batas"}</span></span></span>
               <span className="flex flex-wrap gap-2">
                 <ReasonAction
                   label="Ubah kuota"
@@ -297,8 +297,8 @@ export function GeraiDetailPage() {
               <ReasonAction label={data.custom_domain_enabled ? "Cabut izin domain sendiri" : "Izinkan domain sendiri"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/custom-domain`} extra={{ enabled: !data.custom_domain_enabled }} onDone={reload} target={data.name} hint="Mencabut izin tidak menghapus domain yang sudah aktif; hapus lewat tab Domain Mitra." />
             </li>
             <li className="flex flex-wrap items-center justify-between gap-3 pt-3">
-              <span className="flex flex-col"><span className="text-sm font-medium">{data.status === "suspended" ? "Gerai dibekukan" : "Bekukan gerai"}</span><span className="text-xs text-muted-foreground">Membekukan menutup situs gerai (403) dan ruang kerja dalam 30 detik.</span></span>
-              <ReasonAction label={data.status === "suspended" ? "Aktifkan kembali" : "Bekukan gerai"} confirmLabel={data.status === "suspended" ? "Aktifkan" : "Bekukan"} variant={data.status === "suspended" ? "outline" : "destructive"} path={`/gerai/${data.slug}/status`} extra={{ status: data.status === "suspended" ? "active" : "suspended" }} onDone={reload} target={data.name} hint={data.status === "suspended" ? "Situs gerai dan ruang kerja gerai dibuka kembali." : "Situs gerai menjawab 403 dan ruang kerja tertutup dalam 30 detik."} />
+              <span className="flex flex-col"><span className="text-sm font-medium">{data.status === "suspended" ? "Gerai dibekukan" : "Bekukan gerai"}</span><span className="text-xs text-muted-foreground">{data.status === "suspended" ? "Situs gerai dan ruang kerja sedang ditutup." : "Membekukan menutup situs gerai dan ruang kerja dalam 30 detik."}</span></span>
+              <ReasonAction label={data.status === "suspended" ? "Aktifkan kembali" : "Bekukan gerai"} confirmLabel={data.status === "suspended" ? "Aktifkan" : "Bekukan"} variant={data.status === "suspended" ? "outline" : "destructive"} path={`/gerai/${data.slug}/status`} extra={{ status: data.status === "suspended" ? "active" : "suspended" }} onDone={reload} target={data.name} hint={data.status === "suspended" ? "Situs gerai dan ruang kerja gerai dibuka kembali." : "Situs gerai dan ruang kerja ditutup dalam 30 detik."} />
             </li>
           </ul>
         </SectionCard>
@@ -335,7 +335,9 @@ export function GeraiDetailPage() {
                 confirmLabel="Tarik & Terapkan"
                 variant="outline"
                 path={`/tarif/gerai/${data.id}/tarik-mengantar`}
+                size="sm"
                 onDone={reload}
+                done={(d) => syncText(d as Parameters<typeof syncText>[0])}
                 target={data.name}
                 hint={TARIK_HINT}
               />

@@ -160,6 +160,12 @@ export function recheckText(d: { tenants: number; observed: number; unread?: Arr
   return { text: `${parts.join(". ")}.`, warn: by.size > 0 }
 }
 
+/** Answer of `Tarik dari Mengantar`: a skipped service had no figure to read, so it is always said. */
+export const syncText = (d: { synced: number; unchanged: number; skipped: number }) => `${d.synced} layanan disamakan, ${d.unchanged} tetap, ${d.skipped} dilewati.`
+
+/** Answer of `terapkan-standar`. */
+export const applyText = (d: { updated: number; unchanged: number }) => `${d.updated} layanan diubah, ${d.unchanged} tetap.`
+
 /** Answer for all gerai: one run checks at most 20, the cron goes on with the rest. */
 export const recheckAllText = (d: { tenants: number; observed: number; remaining: number }) =>
   d.remaining > 0 ? `${d.tenants} gerai diperiksa, ${d.remaining} lainnya dilanjutkan otomatis tiap 5 menit.` : `${d.tenants} gerai diperiksa, ${d.observed} layanan terbaca dari Mengantar.`

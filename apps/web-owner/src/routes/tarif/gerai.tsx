@@ -17,7 +17,7 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
 import { stepUp, takeDraft } from "../../lib/step-up"
-import { bpsText, recheckText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
+import { applyText, bpsText, recheckText, syncText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
 
 interface PartnerSchedule {
   masterDiscountBps: number
@@ -176,6 +176,7 @@ export function TarifGeraiPage() {
           variant="outline"
           path={`/tarif/gerai/${data.tenant.id}/terapkan-standar`}
           onDone={reload}
+          done={(d) => applyText(d as Parameters<typeof applyText>[0])}
           target={data.tenant.name}
           hint="Menyamakan diskon layanan reguler ke target kebijakan aktif per ekspedisi (layanan Cargo yang sudah teramati di bawah plafon tetap mengikuti angka aktual Mengantar). Layanan yang berubah statusnya menjadi Belum diterapkan."
         />
@@ -185,6 +186,7 @@ export function TarifGeraiPage() {
           variant="outline"
           path={`/tarif/gerai/${data.tenant.id}/tarik-mengantar`}
           onDone={reload}
+          done={(d) => syncText(d as Parameters<typeof syncText>[0])}
           target={data.tenant.name}
           hint={TARIK_HINT}
         />
@@ -360,7 +362,7 @@ function EditRuleDialog({ tenantId, rule, draft, onClose, onSaved }: { tenantId:
             </div>
           ) : null}
           <Field>
-            <FieldLabel htmlFor="rule-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
+            <FieldLabel htmlFor="rule-reason">Alasan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id="rule-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Contoh: Penyesuaian diskon sesuai tier volume gerai" />
           </Field>
           {err ? <FieldError>{err}</FieldError> : null}
