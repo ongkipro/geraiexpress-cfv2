@@ -95,7 +95,7 @@ export function ReserveList({ rows }: { rows: Reserve[] }) {
           { key: "jumlah", header: "Jumlah", align: "right", cell: (r) => <span className="font-medium">{rp(r.amount_idr)}</span> },
         ]}
         mobile={(r) => (
-          <div className="flex flex-col gap-1 text-base">
+          <div className="flex flex-col gap-1 text-base md:text-sm">
             <span className="flex items-center justify-between gap-2"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="font-medium tabular-nums">{rp(r.amount_idr)}</span></span>
             <span className="text-muted-foreground">{reserveLabel(r)}</span>
           </div>

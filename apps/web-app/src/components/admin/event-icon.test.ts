@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { BikeIcon, CircleDotIcon, PackageCheckIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react"
-import { bareEdgePadding } from "./data-table"
+import { bareEdgePadding, DataTableShell } from "./data-table"
 import { eventKind } from "./event-icon"
 import { PageNav, paginate } from "./pagination"
 import { linkTo } from "./shell"
@@ -49,6 +49,23 @@ describe("paginate", () => {
   })
 })
 
+describe("DataTableShell follows the width of its card, not of the screen", () => {
+  const html = renderToStaticMarkup(createElement(DataTableShell<{ id: string }>, {
+    caption: "Daftar contoh",
+    rows: [{ id: "a1" }],
+    rowKey: (r) => r.id,
+    columns: [{ key: "inv", header: "INV", cell: (r) => r.id }, { key: "wilayah", header: "Wilayah", wide: true, cell: () => "Tebet" }],
+  }))
+  it("swaps table and list at one and the same width", () => {
+    expect(html).toContain('<div class="@container"><div class="hidden overflow-hidden md:@[38rem]:block')
+    expect(html).toMatch(/<ul class="[^"]*md:@\[38rem\]:hidden/)
+  })
+  it("adds a wide column, header and cell, by the card alone", () => {
+    expect(html.match(/ hidden @\[56rem\]:table-cell/g)).toHaveLength(2)
+    expect(html).not.toMatch(/[ ":]lg:/)
+  })
+})
+
 describe("bareEdgePadding", () => {
   it("aligns first and last columns to the 20px CardHeader inset", () => {
     const cols = [{}, { wide: true }, {}]
@@ -56,11 +73,11 @@ describe("bareEdgePadding", () => {
     expect(bareEdgePadding(1, cols)).toBe("")
     expect(bareEdgePadding(2, cols)).toBe("pr-5")
   })
-  it("adjusts edge inset across md and lg when edge columns are wide-only", () => {
+  it("moves the inset with the edge columns that show only in a wide card", () => {
     const cols = [{ wide: true }, {}, { wide: true }]
-    expect(bareEdgePadding(0, cols)).toBe("lg:pl-5")
-    expect(bareEdgePadding(1, cols)).toBe("md:pl-5 lg:pl-3 md:pr-5 lg:pr-3")
-    expect(bareEdgePadding(2, cols)).toBe("lg:pr-5")
+    expect(bareEdgePadding(0, cols)).toBe("@[56rem]:pl-5")
+    expect(bareEdgePadding(1, cols)).toBe("pl-5 @[56rem]:pl-3 pr-5 @[56rem]:pr-3")
+    expect(bareEdgePadding(2, cols)).toBe("@[56rem]:pr-5")
   })
   it("pads both sides on a single-column table", () => {
     expect(bareEdgePadding(0, [{}])).toBe("pl-5 pr-5")

@@ -367,7 +367,7 @@ export function GeraiDetailPage() {
               ),
             },
             { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => bpsText(r.assigned_bps) },
-            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <span className="font-medium">{bpsText(r.observed_bps)}</span> },
+            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <><span className="font-medium">{bpsText(r.observed_bps)}</span>{r.observed_at ? <span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{formatDate(r.observed_at)}</span> : null}</> },
             { key: "state", header: "Status", cell: (r) => <DiscountBadge rule={r} /> },
             { key: "at", header: "Dibaca", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
           ]}

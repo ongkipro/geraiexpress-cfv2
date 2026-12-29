@@ -114,7 +114,7 @@ export function OwnerDashboard() {
             empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
             columns={[
               { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
-              { key: "kurir", header: "Ekspedisi", cell: (r) => <>{courierLabel(r.courier)}{/* 768–1023 px: the Penerima column is hidden. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground lg:hidden">{r.recipient ?? "—"}</span></> },
+              { key: "kurir", header: "Ekspedisi", cell: (r) => <>{courierLabel(r.courier)}{/* Below 56rem of card the Penerima column is hidden. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{r.recipient ?? "—"}</span></> },
               { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true, wrap: true },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => rp(r.due) },
               { key: "bayar", header: "Pembayaran", cell: (r) => <PaymentBadge payment={r.payment} method={r.method} /> },

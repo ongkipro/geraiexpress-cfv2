@@ -133,7 +133,7 @@ function Applications({ refreshTick, decision }: { refreshTick: number; decision
           }
           columns={[
             { key: "name", header: "Gerai", wrap: true, cell: (a) => <ApplicationName a={a} className="font-medium text-primary underline-offset-4 hover:underline" /> },
-            { key: "slug", header: "Alamat gerai", wrap: true, cell: (a) => <span className="font-mono text-xs break-all">{geraiHost(a.slug)}</span> },
+            { key: "slug", header: "Alamat gerai", wrap: true, cell: (a) => <><span className="font-mono text-xs break-all">{geraiHost(a.slug)}</span>{decision && a.area ? <span className="block text-xs text-muted-foreground @[56rem]:hidden">{a.area}</span> : null}</> },
             ...(decision ? [{ key: "keputusan", header: "Keputusan", wrap: true, cell: (a: AppItem) => <DecisionText a={a} /> }] : []),
             { key: "area", header: "Wilayah titik jemput", wrap: true, wide: Boolean(decision), cell: (a) => a.area ?? "—" },
             { key: "submitted", header: "Diajukan", cell: (a) => <span className="text-muted-foreground tabular-nums">{formatDate(a.submitted_at)}</span> },
@@ -253,6 +253,7 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
                     </span>
                     <span className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</span>
                     {g.demo ? <span className="text-xs text-muted-foreground">{DEMO_NOTE}</span> : null}
+                    <span className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">Terakhir kirim: {dayText(g.terakhir_kirim)} · Retur 30 hari: {returnRateText(g.returns)}</span>
                   </div>
                 ),
               },
@@ -372,6 +373,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
                 <div className="max-w-52">
                   <span className="font-mono text-xs break-all text-slate-950">{d.hostname}</span>
                   {d.role === "redirect" ? <div className="text-xs text-muted-foreground">www → domain utama</div> : null}
+                  <div className="text-xs text-muted-foreground @[56rem]:hidden">Domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}{d.probe_failures ? ` · gagal ${d.probe_failures}×` : ""}</div>
                 </div>
               ),
             },

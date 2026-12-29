@@ -109,7 +109,7 @@ export function PenerimaPage() {
                 key: "nama",
                 header: "Nama & nomor HP",
                 wrap: true,
-                className: "min-w-0 lg:min-w-36",
+                className: "min-w-0 @[56rem]:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline">
@@ -123,7 +123,7 @@ export function PenerimaPage() {
                 key: "alamat",
                 header: "Kecamatan & alamat",
                 wrap: true,
-                className: "min-w-0 lg:min-w-36",
+                className: "min-w-0 @[56rem]:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <span>{r.subdistrict_name ?? "—"}{r.postal_code ? ` ${r.postal_code}` : ""}</span>
@@ -135,7 +135,6 @@ export function PenerimaPage() {
                 key: "kiriman",
                 header: "Kiriman",
                 align: "right",
-                wide: true,
                 cell: (r) => (
                   <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
                     {r.shipments_count ?? 0}

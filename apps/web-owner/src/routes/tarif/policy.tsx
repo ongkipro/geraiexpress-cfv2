@@ -34,6 +34,7 @@ export function Policy() {
           <div className="min-w-0">
             <div className="font-medium text-slate-950">{c.name}</div>
             {c.schedule?.extraPromoNote ? <div className="max-w-48 text-xs whitespace-normal text-muted-foreground">{c.schedule.extraPromoNote}</div> : null}
+            <div className="max-w-48 text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden">{bandText(c.band ?? data.platform)}{c.band ? " · khusus kurir" : ""}</div>
           </div>
         </div>
       ),
@@ -205,7 +206,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
   const value = (b: BaseLine) => (b.minBps === undefined || b.maxBps === undefined ? "—" : rangeText(b.minBps, b.maxBps))
   const changed = (b: BaseLine) =>
     b.changedAt && now - b.changedAt < RECENT_MS ? (
-      <StatusBadge tone="warn">
+      <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">
         Berubah {formatDate(b.changedAt)}
         {b.prevMinBps !== null && b.prevMinBps !== undefined && b.prevMaxBps !== null && b.prevMaxBps !== undefined ? ` (dari ${rangeText(b.prevMinBps, b.prevMaxBps)})` : ""}
       </StatusBadge>
@@ -223,7 +224,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
     },
     { key: "base", header: "Dasar Mengantar", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
     { key: "target", header: "Target Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
-    { key: "chg", header: "Perubahan", wrap: true, wide: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
+    { key: "chg", header: "Perubahan", wrap: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
   ]
   return (
     <SectionCard

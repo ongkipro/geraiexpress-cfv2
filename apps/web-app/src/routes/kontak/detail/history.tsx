@@ -109,6 +109,8 @@ export function ContactHistorySection({
                       INV {r.slug.toUpperCase()}
                     </Link>
                     <span className="block text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>
+                    {/* Below 56rem of card the other contact has no column of its own. */}
+                    <span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{otherLabel}: {r.counterparty_name ?? "—"}</span>
                   </div>
                 ),
               },
@@ -117,7 +119,7 @@ export function ContactHistorySection({
                 header: "Kurir & resi",
                 cell: (r) => (
                   <div className="flex items-center gap-2.5">
-                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 lg:inline-flex" />
+                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 @[56rem]:inline-flex" />
                     <div className="min-w-0">
                       <span className="font-medium">{courierLabel(r.courier_code)}</span>
                       <span className="block font-mono text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>

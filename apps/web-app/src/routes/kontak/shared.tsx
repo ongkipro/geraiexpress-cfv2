@@ -119,6 +119,7 @@ export function RiskChip({
   delivered: number
   rts: number
   rtsBps: number | null
+  /** In a table cell: the figures stand under the label in a card narrower than 56rem. */
   stackOnTablet?: boolean
 }) {
   const stats = badge === "baru" ? null : `${delivered} sukses / ${rts} retur (${Math.round((rtsBps ?? 0) / 100)}%)`
@@ -128,9 +129,9 @@ export function RiskChip({
       <div className="flex flex-col items-start gap-0.5">
         <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
           {RISK[badge].label}
-          <span className="hidden lg:inline"> · {stats}</span>
+          <span className="hidden @[56rem]:inline"> · {stats}</span>
         </StatusBadge>
-        <span className="text-xs text-muted-foreground tabular-nums lg:hidden">{stats}</span>
+        <span className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">{stats}</span>
       </div>
     )
   }

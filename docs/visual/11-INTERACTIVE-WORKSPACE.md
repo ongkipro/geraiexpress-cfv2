@@ -128,6 +128,9 @@ Kiriman                                                                        [
                  └──────────────────────────────────────────────┘
 ```
 
+- **Width**: from 768 px the card decides, not the screen, because the sidebar and `Ukuran Teks` take their share of it:
+  a table from 38 rem, its secondary columns from 56 rem, below that the stacked list phones always show. What the row
+  needs from a hidden column stands as a small line in another cell, never in both places.
 - **Side panel** (≥ 1024 px, 480 px wide, right): header (INV, status pill, `Buka halaman penuh ↗`, ✕), tabs
   `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it can be shared and Back closes it; Esc
   closes it and returns focus to the row. The panel reads the existing detail endpoint. Payment, cancel and re-issue

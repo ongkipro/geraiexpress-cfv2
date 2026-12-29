@@ -175,7 +175,7 @@ export function AnggotaPage() {
             {
               key: "aktivitas",
               header: "Aktivitas",
-              wide: true,
+              className: "whitespace-normal",
               cell: (r) => (
                 <span className="flex flex-col text-xs text-muted-foreground tabular-nums">
                   <span>{r.kind === "member" ? "Terakhir aktif" : "Berlaku sampai"}</span>

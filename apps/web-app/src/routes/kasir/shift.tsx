@@ -105,7 +105,6 @@ export function ShiftPage() {
                 key: "modal",
                 header: "Modal awal",
                 align: "right",
-                wide: true,
                 cell: (s) => rp(s.opening_float_idr),
               },
               {
