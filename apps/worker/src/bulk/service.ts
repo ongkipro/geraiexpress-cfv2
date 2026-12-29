@@ -133,7 +133,9 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
       if (!card || !card.available) check = { kind: "needs_fix", errors: [card?.unavailableReason?.replace(/\.$/, "") ?? "Kurir tidak melayani rute"] }
       else {
         const snap = frozenFrom("pending", q, card)
-        check = { kind: "ready", areaId: area.id, areaLabel: area.label, postalCode: area.postalCode, serviceCode: card.serviceCode, P: card.P, F: card.F, due: card.flow.counterDueIdr, C: card.flow.codCollectionTotalIdr, payable: card.flow.senderCodPayableIdr, margin: card.flow.outletMarginIdr, quoteJson: JSON.stringify(snap), quotedAt: q.quotedAt }
+        // The listed code comes unchecked. A contact takes five digits only: any other code would refuse the row at create.
+        const postalCode = /^\d{5}$/.test(area.postalCode ?? "") ? area.postalCode : null
+        check = { kind: "ready", areaId: area.id, areaLabel: area.label, postalCode, serviceCode: card.serviceCode, P: card.P, F: card.F, due: card.flow.counterDueIdr, C: card.flow.codCollectionTotalIdr, payable: card.flow.senderCodPayableIdr, margin: card.flow.outletMarginIdr, quoteJson: JSON.stringify(snap), quotedAt: q.quotedAt }
       }
     } catch (e) {
       if (e instanceof AppError && (e.status === 429 || e.status === 502 || e.status === 503)) return { more: true, checked }
