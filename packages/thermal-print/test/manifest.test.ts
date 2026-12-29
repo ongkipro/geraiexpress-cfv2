@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { initials, MM, suratJalanPdf, type ManifestData } from "../src"
+import { initials, MM, suratJalanPdf, textWidthMm, type ManifestData } from "../src"
 
 const base: ManifestData = {
   outlet: { name: "Gerai Sinar Jaya", address: "Jl. Dago No. 1, Coblong, Kota Bandung", phone: "08xx-xxxx-7890" },
@@ -8,6 +8,7 @@ const base: ManifestData = {
   handedOverAt: "16 Nov 2026 15.40 WIB",
   printedAt: "17 Nov 2026 09.00 WIB",
   driver: { name: "Budi Kurir", phone: "081299990000", vehicleNo: "D 1234 ABC" },
+  signed: null,
   mode: "handed_over",
   items: [
     { inv: "8k4m2p7", awb: "JT4719667079", recipientInitials: initials("Rina Kartika"), weightGram: 1000 },
@@ -47,7 +48,30 @@ describe("Surat Jalan PDF", () => {
     expect(t).toContain("1 paket dibatalkan dari serah terima")
     expect(text(suratJalanPdf(base))).not.toContain("dibatalkan")
   })
-  it("28 rows per page; footer only on the last page; branch drop-off has no signature boxes", () => {
+  it("a full last page keeps the handover sentence and the signature captions on the paper", () => {
+    const rows = (n: number) => text(suratJalanPdf({ ...base, items: Array.from({ length: n }, () => base.items[0]!) }))
+    for (const n of [25, 26, 52]) {
+      const y = [...rows(n).matchAll(/ ([\d.-]+) Td \((?:Dengan menandatangani|Tanda tangan)/g)].map((m) => Number(m[1]) / MM)
+      expect(y).toHaveLength(3)
+      for (const v of y) expect(v, `${n} rows`).toBeGreaterThanOrEqual(10)
+    }
+    expect(rows(26).match(/\/MediaBox/g)).toHaveLength(1)
+  })
+  it("the courier's box says how it was signed, and stays empty before that", () => {
+    expect(text(suratJalanPdf({ ...base, signed: "screen" }))).toContain("(Sudah ditandatangani di layar)")
+    expect(text(suratJalanPdf({ ...base, signed: "paper" }))).toContain("(Sudah ditandatangani, lihat foto Surat Jalan)")
+    expect(textWidthMm("Sudah ditandatangani, lihat foto Surat Jalan", 7)).toBeLessThan(58)
+    expect(text(suratJalanPdf(base))).not.toContain("ditandatangani")
+  })
+  it("a long outlet address wraps clear of the sheet number", () => {
+    const address = "Jl. Contoh Raya Panjang No. 128 Blok C7, RT 004 RW 012, Kelurahan Sukamaju, Kecamatan Contoh, Kabupaten Contoh Barat, Jawa Barat"
+    const t = text(suratJalanPdf({ ...base, outlet: { ...base.outlet, address } }))
+    const lines = [...t.matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]!)
+    const at = lines.findIndex((l) => l.startsWith("Jl. Contoh"))
+    expect(`${lines[at]} ${lines[at + 1]}`).toBe(address)
+    expect(textWidthMm(lines[at]!, 8)).toBeLessThanOrEqual(115)
+  })
+  it("26 rows per page; footer only on the last page; branch drop-off has no signature boxes", () => {
     const many = { ...base, items: Array.from({ length: 30 }, (_, i) => ({ inv: `abc${String(i).padStart(4, "0")}`, awb: `JT${i}`, recipientInitials: "A.", weightGram: 1000 })) }
     const t = text(suratJalanPdf(many))
     expect(t.match(/\/MediaBox/g)).toHaveLength(2)

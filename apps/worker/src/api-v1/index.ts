@@ -274,7 +274,7 @@ const ShipmentResponse = z.looseObject({
       sender_contact_id: z.string().nullable().optional().describe(`${CONTACTS_ONLY}; \`null\` when the sender's identity is hidden on the label`),
       recipient_contact_id: z.string().nullable().optional().describe(CONTACTS_ONLY),
       true_sender_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, brand } from issue on; \`null\` when the sender's identity is hidden on the label`),
-      true_recipient_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, street, area } from issue on`),
+      true_recipient_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, street, note, area, postal } from issue on`),
     })
     .describe("The fields to rely on; the answer also carries weights, dates and amounts of the record. Phone numbers, addresses and contact ids need `contacts:read`"),
   quote: z

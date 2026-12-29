@@ -19,13 +19,14 @@ import {
   PAPER_HINT,
   PrintError,
   printPdf,
+  printRollHtml,
   setDeviceDensity,
   type Format,
   type RollPreviewLine,
 } from "./print"
 
 // Print drawer (visual 04 §5): 2x2 paper format cards, live true-paper preview for both 100 mm PDFs and 58 mm rolls,
-// thermal density toggle, duplicate-print guard (`Cetak Ulang Label (sudah dicetak n×)` + reason), and instant PDF fallback.
+// thermal density toggle, duplicate-print guard (`Cetak Ulang Label (sudah dicetak n×)` + reason), and a system-print fallback (PDF, or the 58 mm roll).
 const FORMATS: Format[] = ["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"]
 
 const svgDataUri = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
@@ -172,15 +173,16 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
         // Connect first: the print is recorded (print_count) only when the printer is really there.
         const write = await connectBluetooth()
         if (!write) {
-          setError("Printer Bluetooth tidak tersedia. Gunakan Buka PDF / Cetak Sistem.")
+          setError("Printer Bluetooth tidak tersedia. Gunakan Cetak lewat Sistem.")
           return
         }
         const { blob } = await fetchPrint({ slugs: [slug], format, reason: reprint ? reason : undefined, density })
         await write(new Uint8Array(await blob.arrayBuffer()))
+      } else if (format === "roll_58mm") {
+        // USB printers and browsers without Bluetooth: the same 58 mm roll through the system print dialog.
+        printRollHtml(await fetchRollPreview(slug, { reason: reprint ? reason : undefined }), density, `Label INV ${slug.toUpperCase()}`)
       } else {
-        // 58 mm bytes are not a PDF: the system-print fallback uses the 10×15 label PDF.
-        const pdfFormat = format === "roll_58mm" ? "label_10x15_with_stub" : format
-        const { blob } = await fetchPrint({ slugs: [slug], format: pdfFormat, reason: reprint ? reason : undefined, density })
+        const { blob } = await fetchPrint({ slugs: [slug], format, reason: reprint ? reason : undefined, density })
         if (mode === "download") {
           const url = URL.createObjectURL(blob)
           const a = document.createElement("a")
@@ -289,7 +291,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
               <Button onClick={() => go("auto")} disabled={!ready || pending || reasonInvalid}>
                 <PrinterIcon aria-hidden /> {pending ? "Menyiapkan…" : format === "roll_58mm" ? (reprint ? "Cetak Ulang Bluetooth" : "Cetak Bluetooth") : reprint ? "Cetak Ulang" : "Cetak"}
               </Button>
-              <Button variant="outline" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>Buka PDF / Cetak Sistem</Button>
+              <Button variant="outline" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>{format === "roll_58mm" ? "Cetak lewat Sistem" : "Buka PDF / Cetak Sistem"}</Button>
               {format !== "roll_58mm" ? (
                 <Button variant="ghost" onClick={() => go("download")} disabled={!ready || pending || reasonInvalid}><DownloadIcon aria-hidden /> Unduh PDF</Button>
               ) : null}

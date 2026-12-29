@@ -984,7 +984,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         setDispatchStatus(sql, slug, "issuing_in_flight", claimedAt, {
           dispatch_state: "issuing_in_flight",
           true_sender_json: JSON.stringify({ id: ready.sender.id, name: ready.sender.true_name, phone: ready.sender.true_phone, brand: ready.sender.display_brand_name }),
-          true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, area: ready.recipient.subdistrict_name }),
+          true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, note: ready.recipient.address_note, area: ready.recipient.subdistrict_name, postal: ready.recipient.postal_code }),
           outlet_id: pickup.value.outletId,
           mask_snapshot_json: JSON.stringify({ preset, ...printed }),
           pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId, slotAt: pickup.value.type === "scheduledPickup" ? pickup.value.slotAt : null }),

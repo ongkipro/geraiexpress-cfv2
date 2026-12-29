@@ -8,7 +8,7 @@ import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { APP, appGet, appPost } from "../webhooks/helpers"
-import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
+import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -102,6 +102,28 @@ describe("print API", () => {
     expect(text).not.toContain("1,5 kg)")
     const pdf = new TextDecoder("latin1").decode(new Uint8Array(await (await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub", preview: true })).arrayBuffer()))
     expect(pdf).toContain("Berat: 2 kg")
+  })
+
+  it("the label prints the saved landmark and postcode; a reprinted receipt keeps the issue date", async () => {
+    const t = await checkoutGerai("cetakalamat")
+    const res = await post("/contacts/recipients", t.cookie, { name: "Rina Kartika", phone: "085712348822", street: "Jl. Dago Asri No. 14", note: "pagar hijau", areaId: DEST, areaLabel: "Dago, Coblong, Kota Bandung, Jawa Barat", postalCode: "40135" })
+    const recipient = ((await res.json()) as { data: { item: { id: string } } }).data.item.id
+    const slug = await readyInv({ ...t, recipient })
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    // Issued 14 Nov 2026 23.30 WIB, printed today; without a sorting code the black bar shows kecamatan and postcode.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => void st.storage.sql.exec("UPDATE shipments SET issued_at = ?, sorting_code = NULL WHERE slug = ?", Date.UTC(2026, 10, 14, 16, 30), slug))
+    const text = async () => ((await (await print(t.cookie, { slugs: [slug], format: "roll_58mm", as: "text", preview: true })).json()) as { data: { lines: string[][] } }).data.lines[0]!.map((l) => l.trim())
+    const lines = await text()
+    expect(lines).toContain("COBLONG 40135")
+    expect(lines).toContain("Jl. Dago Asri No. 14 - pagar")
+    expect(lines).toContain("DAGO, COBLONG, KOTA BANDUNG,")
+    expect(lines).toContain("JAWA BARAT 40135")
+    expect(lines).toContain("Tanggal  : 14/11/2026 23:30 WIB")
+    // An INV issued before both were stored prints as it did.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => void st.storage.sql.exec("UPDATE shipments SET true_recipient_json = json_remove(true_recipient_json, '$.note', '$.postal') WHERE slug = ?", slug))
+    const old = await text()
+    expect(old).toContain("COBLONG")
+    expect(old).toContain("Jl. Dago Asri No. 14")
   })
 
   it("no AWB → no label (draft and unpaid hold refused)", async () => {

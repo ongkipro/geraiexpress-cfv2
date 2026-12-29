@@ -143,4 +143,15 @@ test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halam
   await expect(page.getByText("Masuk Surat Jalan: SPX0000002")).toBeVisible()
   await expect(page.getByRole("alert")).toHaveText("Paket ini tidak terdaftar di gerai ini. (SALAH1)")
   expect(sent).toEqual(["SALAH1", "SPX0000002"])
+
+  // A signature or photo covers the parcels listed when it was made: taking one out asks for it again, the driver stays.
+  await page.route("**/api/app/media?purpose=evidence", (r) => r.fulfill({ json: { ok: true, data: { id: "foto-1" } } }))
+  await page.route("**/api/app/pickup/b-spx/unscan", (r) => r.fulfill({ json: { ok: true, data: { batch: { ...batch, scanned_count: 1, items: items.slice(1) } } } }))
+  await page.getByLabel("Nama kurir").fill("Budi Kurir")
+  await page.locator('input[type="file"]').setInputFiles({ name: "sj.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff]) })
+  await expect(page.getByText("Foto: sj.jpg")).toBeVisible()
+  await page.getByRole("button", { name: "Keluarkan" }).first().click()
+  await expect(page.getByRole("alert").filter({ hasText: "Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang." })).toBeVisible()
+  await expect(page.getByText("Foto: sj.jpg")).toHaveCount(0)
+  await expect(page.getByLabel("Nama kurir")).toHaveValue("Budi Kurir")
 })

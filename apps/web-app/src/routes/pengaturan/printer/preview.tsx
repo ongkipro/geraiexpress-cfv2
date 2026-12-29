@@ -71,6 +71,7 @@ function buildSampleLabel({
   const common = {
     inv: "8k4m2p7",
     printedAt: "25/11 09:30",
+    issuedAt: "25/11/2026 09:30",
     sortingCode: kind === "cod" ? "BDG-CBL-01" : "SUB-GUB-04",
     destinationFallback: kind === "cod" ? "COBLONG 40132" : "GUBENG 60281",
     destinationLine: kind === "cod" ? "KEC. COBLONG · KOTA BANDUNG 40132" : "KEC. GUBENG · KOTA SURABAYA 60281",
