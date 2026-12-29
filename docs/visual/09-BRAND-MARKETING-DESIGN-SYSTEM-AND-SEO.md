@@ -384,3 +384,11 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 
 - **Beranda:** hero (DEC-341) → Berapa untungnya? → sembilan ekspedisi → Cocok untuk toko Anda → Begini cara kerjanya → Mulai Rp 0 → Masih ragu? → penutup.
 - **Fitur:** enam langkah + Dipakai setiap hari. **Cara Kerja:** lima langkah, Uangnya ke mana?, Alat di meja loket. **Biaya:** geser jumlah paket, dua cara bermitra. **Ekspedisi:** pilih jenis kiriman, kurir yang menerima tetap menyala. **Jenis Usaha:** enam toko, dua kelebihan, satu hal yang perlu diperhatikan. **Tentang:** empat pihak. **Hubungi:** dua pintu. **Panduan:** isi §7 tetap.
+
+### 9.6 Header menyatu dan hero setinggi layar (DEC-343)
+
+- Beranda, posisi paling atas: header tanpa latar; malam hari tulisannya putih. Setelah digulir 8 px: header putih seperti halaman lain. Tanpa JavaScript selalu putih. Warna bilah peramban mengikuti langit.
+- Tinggi hero `100svh` (cadangan `100vh`), sebagai tinggi minimum. Jangan memakai `100vh` saja: Safari iOS dan peramban di dalam aplikasi menghitung area di balik bilahnya.
+- Di bawah 960 px gambar gerai mengisi sisa tinggi (minimum 148 px). Angka `517px` di `street.ts` adalah tinggi isi lainnya pada 390 px; ubah bila isi hero berubah.
+- HP miring (lebar 641–959 px, tinggi ≤ 500 px): kata dan isian di kiri, gerai di kanan, langkah di bawah.
+- Tepi halaman memakai `env(safe-area-inset-*)`.

@@ -148,9 +148,9 @@ test("Brand hero interaktif: buka loket, pilih kurir cetak label, pindai kurir s
     expect(tabs.y - (scene.y + scene.height)).toBeLessThanOrEqual(24)
     expect(form.y).toBeGreaterThanOrEqual(work.y + work.height)
     expect(stepsFirst).toBe(true)
-    // The whole picture and the step being worked fit in one view.
-    expect(work.y + work.height - sign.y).toBeLessThanOrEqual(600)
-    if (isPhone(info)) expect(work.y + work.height).toBeLessThanOrEqual(844)
+    // The whole picture and the step being worked fit in one view (DEC-343: the picture takes the height that is left).
+    expect(sign.y).toBeGreaterThanOrEqual(0)
+    expect(work.y + work.height).toBeLessThanOrEqual(page.viewportSize()!.height)
   }
   // Pagi: starts partly closed with JS + normal motion; clicking Buka loket rolls shutter up and flips plate.
   await expect(hero).toHaveAttribute("data-open", "0")
@@ -461,6 +461,35 @@ test("Brand DEC-247: validasi form berbahasa Indonesia di browser en-US", async 
 
 // DEC-247A (supervisor visual check): the product screenshot on the home pedestal must really load — served as
 // image/webp through BRAND_ASSETS and decoded (eager since DEC-250, so a fast scroll never shows a blank pedestal).
+// DEC-343: the header stands in the sky of the hero, and the hero is one small viewport high (svh, so browser bars and
+// in-app browsers never cover its end).
+test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua ukuran", async ({ page }) => {
+  await page.goto(`${APP.replace("app.", "")}/`)
+  const hdr = page.locator(".hdr")
+  const surface = () => hdr.evaluate((h) => getComputedStyle(h).backgroundColor)
+  const bar = () => page.locator('meta[name="theme-color"]').getAttribute("content")
+  await expect.poll(surface).toBe("rgba(0, 0, 0, 0)")
+  await page.locator('.hero [data-d="malam"]').click()
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+  await expect.poll(bar).toBe("#08123d")
+  await expect(page.locator(".hdr .brand-by")).toHaveCSS("color", "rgb(255, 255, 255)")
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }))
+  await expect.poll(surface).toBe("rgba(255, 255, 255, 0.9)")
+  await expect.poll(bar).toBe("#ffffff")
+  await expect(page.locator(".hdr .brand-by")).not.toHaveCSS("color", "rgb(255, 255, 255)")
+
+  // 390x664 is what Safari leaves visible on a 390x844 iPhone; 844x340 is a phone on its side.
+  for (const [width, height] of [[390, 664], [390, 844], [430, 932], [768, 954], [844, 340], [1280, 720], [1920, 1000]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${APP.replace("app.", "")}/`)
+    const at = `${width}x${height}`
+    const m = await page.evaluate(() => ({ hero: document.querySelector(".hero")!.getBoundingClientRect().height, cta: document.querySelector(".h-form .cta")!.getBoundingClientRect().bottom, ox: document.documentElement.scrollWidth - document.documentElement.clientWidth }))
+    expect(m.hero, at).toBeGreaterThanOrEqual(height - 1)
+    expect(m.cta, at).toBeLessThanOrEqual(height)
+    expect(m.ox, at).toBe(0)
+  }
+})
+
 // DEC-342: the step block shared by the home, /fitur and /cara-kerja, and the people behind the counter.
 test("Brand DEC-342: langkah di loket berganti gambar, paket berpindah tangan, bisa lewat keyboard dan tautan", async ({ page, browser }, info) => {
   const apex = APP.replace("app.", "")
@@ -768,7 +797,12 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
     }
   })
   await expect.poll(
-    () => page.locator("figure.gshot img").evaluateAll((els) => els.filter((i) => !((i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)).length),
+    // Safari skips lazy pictures that only flash by, so the first one still missing is brought back into view; a broken one never passes.
+    () => page.locator("figure.gshot img").evaluateAll((els) => {
+      const missing = els.filter((i) => !((i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))
+      missing[0]?.scrollIntoView({ behavior: "instant", block: "center" })
+      return missing.length
+    }),
     { timeout: 15_000 },
   ).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

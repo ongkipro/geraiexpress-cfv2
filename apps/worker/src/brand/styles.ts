@@ -4,8 +4,8 @@
 // FAQ dividers and the footer top. 90% neutral ink + one brand signal (#0B4FE3) for CTAs, active and winning states.
 // The first screen (the gerai from morning to night) has its own CSS in `street.ts` (DEC-328).
 
-export const BRAND_CSS = `:root{color-scheme:light;--hdr-h:64px;--navy:#012676;--ink:#0F172A;--body:#475569;--slate:#5B6A80;--muted:#94A3B8;--action:#0B4FE3;--action-h:#083CB3;--tint:#EFF6FF;--canvas:#FFFFFF;--tile:#F4F6FA;--hairline:1px solid rgba(15,23,42,.07);--shadow-float:0 20px 50px -12px rgba(15,23,42,.08),0 2px 6px -1px rgba(15,23,42,.04);--ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media(min-width:768px){:root{--hdr-h:68px}}
+export const BRAND_CSS = `:root{color-scheme:light;--hdr-h:calc(64px + env(safe-area-inset-top,0px));--navy:#012676;--ink:#0F172A;--body:#475569;--slate:#5B6A80;--muted:#94A3B8;--action:#0B4FE3;--action-h:#083CB3;--tint:#EFF6FF;--canvas:#FFFFFF;--tile:#F4F6FA;--hairline:1px solid rgba(15,23,42,.07);--shadow-float:0 20px 50px -12px rgba(15,23,42,.08),0 2px 6px -1px rgba(15,23,42,.04);--ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media(min-width:768px){:root{--hdr-h:calc(68px + env(safe-area-inset-top,0px))}}
 *{box-sizing:border-box}html{font-size:16px;-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 a,button,summary,label{-webkit-tap-highlight-color:transparent}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
@@ -14,12 +14,18 @@ body:not([data-home]){padding-top:var(--hdr-h)}
 .hidden{display:none!important}
 a{color:var(--action);text-underline-offset:3px;transition:color .15s}a:hover{color:var(--action-h)}a:active{color:#062F8F}
 code{font-family:var(--mono);font-size:.92em;overflow-wrap:break-word}
-.wrap{max-width:1160px;margin:0 auto;padding-left:16px;padding-right:16px}@media(min-width:768px){.wrap{padding-left:32px;padding-right:32px}}
+.wrap{--gut:16px;max-width:1160px;margin:0 auto;padding-left:max(var(--gut),env(safe-area-inset-left,0px));padding-right:max(var(--gut),env(safe-area-inset-right,0px))}@media(min-width:768px){.wrap{--gut:32px}}
 .skip{position:absolute;left:-9999px;top:8px;z-index:70;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600}.skip:focus{left:16px}
 input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #60A5FA;outline-offset:2px}
 .hdr{position:fixed;top:0;left:0;right:0;z-index:50;background:rgba(255,255,255,.9);backdrop-filter:blur(10px) saturate(180%);-webkit-backdrop-filter:blur(10px) saturate(180%)}
-.hdr[data-menu-open]{background:#fff}.hdr[data-menu-open] .hact .cta,.hdr[data-menu-open] .acct{visibility:hidden}
-.top{display:flex;align-items:center;gap:8px;height:var(--hdr-h)}
+.hdr{transition:background-color .25s ease}.hdr[data-menu-open]{background:#fff}
+.js .hdr[data-top]:not([data-menu-open]){background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.js .hdr[data-top]:not([data-menu-open]) .brand-by{color:#26375c}.js .hdr[data-top]:not([data-menu-open]) .hround{background:rgba(255,255,255,.62);border-color:transparent}
+.js .hdr[data-top]:not([data-menu-open]) :is(.dnav>a,.dmore>summary,.login-lk):hover{color:var(--navy)}
+.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .brand{--wm-a:#fff;--wm-b:#fff}
+.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) :is(.brand-by,.dnav>a,.dmore>summary,.login-lk,.hround){color:#fff}
+.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .hround{background:rgba(255,255,255,.16)}.hdr[data-menu-open] .hact .cta,.hdr[data-menu-open] .acct{visibility:hidden}
+.top{display:flex;align-items:center;gap:8px;height:var(--hdr-h);padding-top:env(safe-area-inset-top,0px)}
 .brand{--wm-a:#012676;--wm-b:#0B4FE3;display:inline-grid;gap:1px;align-content:center;text-decoration:none;min-height:44px;flex-shrink:0;margin-right:auto}
 .brand .wm{display:block;height:20px;width:auto}@media(min-width:380px){.brand .wm{height:24px}}@media(min-width:480px){.brand .wm{height:28px}}
 .brand-by{font-size:.75rem;font-weight:600;color:var(--slate);line-height:1.1;padding-left:2px}
