@@ -43,6 +43,11 @@ async function fillShipmentTicket(page: Page) {
   await sheet.getByLabel("Pesan *").fill("Terlalu pendek")
   await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
   await expect(sheet.getByText("Pesan minimal 30 karakter.")).toBeVisible()
+  // A click on the page behind (wide screens only) keeps the sheet and its text.
+  if (page.viewportSize()!.width >= 1024) {
+    await page.mouse.click(20, 400)
+    await expect(sheet.getByLabel("Pesan *")).toHaveValue("Terlalu pendek")
+  }
   await sheet.getByLabel("Pesan *").fill(MESSAGE)
   await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
   await expect(sheet).toHaveCount(0)
@@ -56,7 +61,7 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
   await page.goto(`${APP}/`)
   await openTiketFromSidebar(page, phone)
   await expect(page.getByText("Belum ada tiket", { exact: true })).toBeVisible()
-  await expect(page.getByText("Buat tiket dari Detail Kiriman bila paket bermasalah.")).toBeVisible()
+  await expect(page.getByText("Paket bermasalah? Buat tiket di sini.")).toBeVisible()
 
   await page.goto(`${APP}/kiriman/${slug}`)
   const section = page.getByRole("region", { name: "Tiket", exact: true })
@@ -301,7 +306,7 @@ test("Klaim: a draft opens as a filled-in ticket with its photos; closing sends 
   await expect(thread.getByRole("link", { name: "Foto 1" })).toBeVisible()
   await expect(thread.getByRole("link", { name: "Foto 2" })).toHaveCount(0)
   await expect(page.getByText("Paket: belum diterima")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Buka Mengantar" })).toHaveAttribute("href", "https://sandbox.mengantar.com")
+  await expect(page.getByRole("link", { name: "Tutup atau prioritaskan di Mengantar" })).toHaveAttribute("href", "https://sandbox.mengantar.com")
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await page.getByRole("button", { name: "Salin nomor tiket" }).click()
   await expect(page.getByText("Tersalin", { exact: true })).toBeVisible()

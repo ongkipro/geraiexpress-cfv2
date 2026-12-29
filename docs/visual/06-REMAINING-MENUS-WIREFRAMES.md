@@ -42,9 +42,9 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 ├──────────────────────────┬───────────────────────────┬──────────────────┬────────────┬─────────────┤
 │ Pengirim Asli (WA Retur) │ Nama Tercetak ("Sebagai") │ Preset Default   │ Volume     │ Aksi        │
 ├──────────────────────────┼───────────────────────────┼──────────────────┼────────────┼─────────────┤
-│ Ibu Siti Nisa            │ TOKO HIJAB NISA           │ Dropship Toko    │ 94 kiriman │ [Riwayat]   │
-│ WA: 08xx-xxxx-7890 ✓     │ HP Label: 08xx-xxxx-7890  │ (Tanpa Gerai)    │ Bulan ini  │ [Ubah]      │
-│ Bpk Hendra Wijaya        │ Hendra Wijaya             │ Standar Gerai    │ 29 kiriman │ [Riwayat]   │
+│ Ibu Siti Nisa            │ TOKO HIJAB NISA           │ Dropship Toko    │ 94 kiriman │ [Ubah]      │
+│ WA: 08xx-xxxx-7890 ✓     │ HP Label: 08xx-xxxx-7890  │ (Tanpa Gerai)    │ Bulan ini  │             │
+│ Bpk Hendra Wijaya        │ Hendra Wijaya             │ Standar Gerai    │ 29 kiriman │ [Ubah]      │
 └──────────────────────────┴───────────────────────────┴──────────────────┴────────────┴─────────────┘
 
 ┌─ KONTAK > PENERIMA (`/kontak/penerima`) ──────────────────────────────────── [+ Tambah Penerima] ──┐
@@ -68,7 +68,7 @@ keeps its own record.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ KEUANGAN & REKONSILIASI MENGANTAR        Sync Terakhir: 2 mnt lalu ✓  [🔄 Sinkronkan Sekarang]     │
+│ KEUANGAN & REKONSILIASI MENGANTAR        Sinkron terakhir 14.05 WIB   [🔄 Sinkronkan Sekarang]     │
 ├────────────────────────┬────────────────────────┬─────────────────────────┬────────────────────────┤
 │ SALDO MENGANTAR (SYNC) │ SALDO AMAN TERSEDIA    │ COD MENUNGGU CAIR (MGT) │ KAS FISIK LOKET HARI   │
 │ Rp 915.000             │ Rp 840.000             │ Rp 4.850.000 (31 INV)   │ Tunai Laci : Rp 762.000│
@@ -124,7 +124,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │ [Perlu Dibalas 2] [Diproses 5]          │ TK-0001234 · Masalah Pengiriman                        │
 │ [Selesai 41] [Semua 48]                 │ ● Perlu Dibalas · Tidak ada update · Mendesak          │
 │ [🔍 INV, resi, atau nomor tiket     ]   │ INV K7P2QXA ↗ · J&T · JX0000001234                     │
-│ Jenis: (Semua) (Pengiriman) (Klaim)     │ Menutup atau memprioritaskan tiket … [Buka Mengantar]  │
+│ Jenis: (Semua) (Pengiriman) (Klaim)     │ [Tutup atau prioritaskan di Mengantar ↗]               │
 │        (Klaim Ditolak)                  │ ────────────────────────────────────────────────────── │
 │ ─────────────────────────────────────── │ Anda · 18 Des 09.12                                    │
 │ ● TK-0001234  Tidak ada update  10.15   │ Paket belum bergerak sejak 14 Des, mohon dicek.        │
@@ -133,7 +133,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │   INV M3R8TZB · SiCepat · Dicek         │                               Kurir · 19 Des 10.15     │
 │   TK-0001102  Klaim Retur · Disetujui   │               Paket tertahan di gudang transit, …      │
 │   INV P9W4LKC · SPX           12 Des    │ ────────────────────────────────────────────────────── │
-│ …                                       │ [Tulis balasan… (min. 5 karakter)              ]       │
+│ …                                       │ [Tulis balasan…                                ]       │
 │ [‹] Halaman 1 dari 3 [›]                │ [📎 Lampiran 0/9] [Template]         [Kirim Balasan]   │
 └─────────────────────────────────────────┴────────────────────────────────────────────────────────┘
 ```
@@ -143,12 +143,13 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 - List row chips (`rowChips`): the status in `Semua` and `Diproses` only, `Tinggi` / `Mendesak` for a shipment ticket above
   normal priority, `Diprioritaskan` when Mengantar prioritized it. The second line wraps; a status is never cut off.
 - `Klaim Ditolak` filters refused claims over every status, so it selects the tab `Semua`.
-- No ticket selected → right pane shows a quiet empty state (`Pilih tiket untuk melihat percakapan`).
+- No ticket selected → right pane shows a quiet empty state (`Pilih tiket`); it stays empty while there is no ticket at all, and
+  the list says `Paket bermasalah? Buat tiket di sini.`
 - Claim header adds `Batas klaim: 22 Des 2026` (`Batas klaim rusak` and `Batas klaim hilang` when Mengantar gives two
   different dates; `Lewat batas waktu` once past) and, for the owner only, `Nilai klaim Rp 150.000`.
 - Header: `Salin nomor tiket` and `Salin resi` icon buttons (`Tersalin` for two seconds); claims show `Paket: sudah diterima`
-  / `Paket: belum diterima` (nothing when Mengantar gives no answer); a quiet line `Menutup atau memprioritaskan tiket
-  dilakukan di dashboard Mengantar.`, with `Buka Mengantar` (seller web home of the connection's environment) for the owner.
+  / `Paket: belum diterima` (nothing when Mengantar gives no answer); for the owner only, the link `Tutup atau
+  prioritaskan di Mengantar` (seller web home of the connection's environment).
 - Above the composer, one notice at most: a refused claim `Klaim ditolak. Balas dengan alasan dan bukti baru untuk mengajukan
   banding.` with the button `Kirim Banding`; else a closed ticket `Tiket sudah ditutup. Anda masih bisa membalas.` No appeal
   deadline is stated (Mengantar gives none) and Mengantar's own closing reason is never shown.

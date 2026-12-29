@@ -56,7 +56,15 @@ export function CreateTicketSheet({
   prefill?: TicketPrefill
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    // Like ContactDialog: a tap on the page behind never throws away the message and its attachments.
+    <Sheet
+      open={open}
+      disablePointerDismissal
+      onOpenChange={(next, details) => {
+        if (!next && (details.reason === "outside-press" || details.reason === "focus-out")) details.cancel()
+        else onOpenChange(next)
+      }}
+    >
       <SheetContent side="right" className="w-full gap-0 data-[side=right]:w-full sm:max-w-[480px] data-[side=right]:sm:max-w-[480px]">
         <SheetHeader className="border-b border-slate-100 pr-14">
           <SheetTitle>Buat Tiket</SheetTitle>
