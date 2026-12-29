@@ -32,7 +32,8 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await expect(page.getByText("Harga sudah termasuk biaya layanan loket Rp 2.000.")).toBeVisible()
   await expect(list.getByText("Termurah").first()).toBeVisible()
   // Cheapest first among the available rows; switching tabs or the margin view costs no request.
-  const prices = await list.getByRole("listitem").evaluateAll((rows) => rows.map((r) => /Rp ([\d.]+)/.exec(r.textContent ?? "")?.[1]).filter(Boolean).map((v) => Number(v!.replace(/\./g, ""))))
+  const prices = await list.getByRole("listitem").evaluateAll((rows) => rows.filter((r) => !/(minimal|maksimal) Rp/.test(r.textContent ?? "")).map((r) => /Rp ([\d.]+)/.exec(r.textContent ?? "")?.[1]).filter(Boolean).map((v) => Number(v!.replace(/\./g, ""))))
+  expect(prices.length).toBeGreaterThan(3)
   expect(prices).toEqual([...prices].sort((a, b) => a - b))
   expect(quotes).toBe(1)
   // PRICE-05: a half-filled size drops the rates and waits; clearing it makes the earlier rates valid without a request.

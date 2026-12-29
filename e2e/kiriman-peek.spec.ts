@@ -31,7 +31,7 @@ test("Kiriman 1280: panel samping, Esc mengembalikan fokus, bar pilihan → Ceta
   await expect(peekBtn).toBeVisible()
 
   // A click on the row (not its INV link) opens the panel; the URL carries it.
-  await row.getByText(/Rina Kartika/).click()
+  await row.getByText(/Rina Kartika/).filter({ visible: true }).click()
   await expect(page).toHaveURL(new RegExp(`lihat=(%22)?${slug}`))
   const panel = page.getByRole("dialog", { name: INV })
   await expect(panel).toBeVisible()

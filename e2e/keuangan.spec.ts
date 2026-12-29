@@ -103,6 +103,8 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   // Left open past midnight WIB: the dates move with the next reading.
   const label = await main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ }).getAttribute("aria-label")
   await page.clock.setFixedTime(Date.now() + 86_400_000)
+  // Answered here: the server allows one sync per 30 seconds, and the first one of this test can be younger than that.
+  await page.route("**/api/app/finance/sync", (r) => r.fulfill({ json: { ok: true, data: { rows: 0, newRows: 0, error: null } } }), { times: 1 })
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ })).not.toHaveAttribute("aria-label", label!)
   // The figures belong to the new day too, and do not stay on "…".
