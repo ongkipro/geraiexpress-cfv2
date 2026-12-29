@@ -55,6 +55,7 @@ export function mountPickup(r: Route): void {
       handedOverAt: v.handed_over_at === null ? null : fmt(v.handed_over_at),
       printedAt: fmt(Date.now()),
       driver: { name: v.driver_name, phone: v.driver_phone, vehicleNo: v.driver_vehicle_no },
+      signed: v.signature_r2_key ? "screen" : v.signed_manifest_photo_r2_key ? "paper" : null,
       mode: v.status === "dropped_at_branch" ? "dropped_at_branch" : "handed_over",
       items: v.items.map((i) => ({ inv: i.slug, awb: i.awb ?? "-", recipientInitials: initials(i.recipient), weightGram: i.weight_gram, undone: i.undone_at !== null })),
     })

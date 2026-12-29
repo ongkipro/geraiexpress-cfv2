@@ -116,7 +116,21 @@ describe("pickup manifest", () => {
     const text = new TextDecoder("latin1").decode(await pdf.arrayBuffer())
     expect(text).toContain("SURAT JALAN")
     expect(text).toContain("Nama: Budi Kurir")
+    expect(text).toContain("Sudah ditandatangani di layar")
     expect(text).not.toContain("Rina")
+  })
+
+  it("queue, scan list and Surat Jalan show the weight of the label, not the one before the courier rounds", async () => {
+    const t = await checkoutGerai("pickupberat")
+    const slug = await readyInv(t, { weightGram: 1450 })
+    const awb = ((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { awb: string } }).data.awb
+    const { groups } = ((await (await appGet("/pickup", t.cookie)).json()) as { data: { groups: Array<{ weight_gram: number }> } }).data
+    expect(groups[0]!.weight_gram).toBe(2000)
+    const open = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
+    const scanned = ((await (await post(`/pickup/${open}/scan`, t.cookie, { code: awb })).json()) as { data: { batch: { items: Array<{ weight_gram: number }> } } }).data.batch
+    expect(scanned.items[0]!.weight_gram).toBe(2000)
+    const text = new TextDecoder("latin1").decode(await (await appGet(`/pickup/${open}/surat-jalan.pdf`, t.cookie)).arrayBuffer())
+    expect(text).toContain("Total 1 paket \\267 2 kg")
   })
 
   it("paper path: the open sheet carries no handover time; an evidence photo alone completes the handover", async () => {

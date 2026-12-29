@@ -7,6 +7,7 @@ import { pickupCutoff, type PickupCutoff } from "@gx/domain/pickup"
 import { FOUND_CATEGORIES, isLossReport } from "@gx/domain/status"
 import { recordCustody, undoHandoverCustody } from "../status"
 import { noResi } from "../dispatch/cause"
+import { BILLED_GRAM_SQL } from "../exceptions"
 
 export type PickupError = { status: number; code: string; message: string; fields?: Record<string, string> }
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): { ok: false; error: PickupError } => ({ ok: false, error: { status, code, message, fields } })
@@ -66,7 +67,7 @@ export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
     .toArray()
   const groups = sql
     .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null; next_slot_at: number | null }>(
-      `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(s.billable_weight_gram, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
+      `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(${BILLED_GRAM_SQL}, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
               (SELECT id FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS open_batch,
               (SELECT scanned_count FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS scanned,
               MIN(${SLOT_AT}) AS next_slot_at
@@ -147,13 +148,13 @@ export function unscan(sql: SqlStorage, batchId: string, slug: string): { ok: tr
 
 export type BatchView = BatchRow & { items: Array<{ slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number; scanned_at: number; undone_at: number | null }>; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 
-/** `unpaid_warning` is the live payment state while the batch is open, and the state at handover once it is closed. */
+/** `weight_gram` is the weight on the label (PRICE-03). `unpaid_warning` is the live payment state while the batch is open, and the state at handover once it is closed. */
 export function batchView(sql: SqlStorage, id: string): BatchView | null {
   const b = readBatch(sql, id)
   if (!b) return null
   const items = sql
     .exec<BatchView["items"][number]>(
-      `SELECT i.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient, s.billable_weight_gram AS weight_gram,
+      `SELECT i.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient, ${BILLED_GRAM_SQL} AS weight_gram,
               CASE WHEN ? = 'open' THEN s.counter_payment_status = 'unpaid' ELSE i.unpaid_warning END AS unpaid_warning, i.scanned_at, i.undone_at
        FROM pickup_batch_items i JOIN shipments s ON s.slug = i.slug WHERE i.batch_id = ? ORDER BY i.scanned_at`,
       b.status,
