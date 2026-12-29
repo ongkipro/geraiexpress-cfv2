@@ -16,17 +16,17 @@ export const PAPER_HINT: Record<Format, string> = { label_10x15_with_stub: "Paka
 
 export type RollPreviewLine = { text: string; bold?: boolean; invert?: boolean } | { barcode: string } | { qr: string } | { cut: true }
 
-/** 58 mm lines: the on-screen label preview, or with `part: "proof"` the receipt that goes to the system print dialog. */
-export async function fetchRollPreview(slug: string, part?: "proof"): Promise<RollPreviewLine[]> {
+/** 58 mm lines: the on-screen preview, or with `print` the ones that go to the system print dialog. */
+export async function fetchRollPreview(slug: string, print?: { part?: "proof"; reason?: string }): Promise<RollPreviewLine[]> {
   const res = await fetch("/api/app/print", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    // The proof is a real print, so the server must audit it like the PDF and Bluetooth ones.
-    body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: part !== "proof", as: "text", part }),
+    // A real print, so the server must record it like the PDF and Bluetooth ones.
+    body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: !print, as: "text", ...print }),
   })
   const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { styled?: RollPreviewLine[][] }; error?: { code?: string; message?: string } } | null
-  if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? "Pratinjau 58 mm gagal dimuat.")
+  if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? print ? "Gagal menyiapkan label." : "Pratinjau 58 mm gagal dimuat.")
   return j.data?.styled?.[0] ?? []
 }
 
@@ -164,9 +164,9 @@ svg{display:block;width:${sizeMm.w}mm;height:${sizeMm.h}mm}
 export function printRollHtml(lines: RollPreviewLine[], density: "normal" | "tebal", title = "Cetak Uji Roll 58 mm"): void {
   const rows = lines
     .map((line) => {
-      if ("cut" in line) return `<div class="cut">--- Potong kertas di sini ---</div>`
+      if ("cut" in line) return "" // the end of the paper; the Bluetooth path prints no text here either
       if ("barcode" in line) return `<div class="bar">${code128Svg(line.barcode)}</div>`
-      if ("qr" in line) return `<div class="qr">${qrSvg(line.qr, { title: "QR Lacak" })}<div class="qrcap">Pindai untuk lacak paket</div></div>`
+      if ("qr" in line) return `<div class="qr">${qrSvg(line.qr, { title: "QR Lacak" })}</div>`
       if (line.text.includes("Potong di sini")) return `<div class="cut">--- Potong di sini ---</div>`
       const cls = [line.invert ? "inv" : "", line.bold ? "b" : ""].filter(Boolean).join(" ")
       return `<div class="ln${cls ? ` ${cls}` : ""}">${escHtml(line.text) || "&nbsp;"}</div>`
@@ -184,7 +184,6 @@ body{margin:0;padding:2mm 0;width:58mm;background:#fff;color:#000;font-family:ui
 .inv{background:#000;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0.4mm 0}
 .bar{margin:1.5mm 0;text-align:center}.bar svg{width:100%;height:11mm;display:block;margin:0 auto}
 .qr{margin:2mm 0;text-align:center}.qr svg{width:24mm;height:24mm;display:block;margin:0 auto}
-.qrcap{font-size:7pt;margin-top:0.8mm}
 .cut{margin:2.5mm 0;padding:1mm 0;border-top:1px dashed #000;border-bottom:1px dashed #000;text-align:center;font-size:7pt}
 </style></head><body><div class="roll">${rows}</div></body></html>`
   const frame = document.createElement("iframe")

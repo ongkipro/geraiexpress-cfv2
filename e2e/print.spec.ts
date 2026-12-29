@@ -39,6 +39,11 @@ test("Cetak: drawer, PDF, cetak ulang dengan alasan, cetak massal", async ({ pag
   await page.getByRole("button", { name: /Cetak Ulang Label/ }).click()
   await page.getByLabel("Alasan cetak ulang (dicatat)").fill("label sobek")
   await expect(page.getByRole("button", { name: "Cetak Ulang", exact: true })).toBeEnabled()
+  // A USB 58 mm printer gets the 58 mm roll, not a 100 mm PDF, and the print is counted.
+  await page.getByRole("radio", { name: /Roll 58 mm/ }).click()
+  await page.getByRole("button", { name: "Cetak lewat Sistem" }).click()
+  await expect(page.locator('iframe[data-print-frame="roll58"]')).toHaveCount(1)
+  await expect.poll(async () => ((await (await api.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: { print_count: number } } }).data.shipment.print_count).toBe(2)
 
   await page.goto(`${APP}/kiriman/cetak-massal`)
   await page.getByRole("button", { name: "Sudah Cetak" }).click()

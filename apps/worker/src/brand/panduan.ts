@@ -308,9 +308,9 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Pilih ukuran kertas yang terpasang di printer: ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")} (untuk printer thermal Bluetooth).`),
+          s(`Pilih ukuran kertas yang terpasang di printer: ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")} (untuk printer thermal Bluetooth atau USB).`),
           s(`Periksa pratinjau: nama penerima, tujuan, dan tulisan ${b("NON-COD")} atau ${b("COD")} harus benar.`),
-          s(`Tekan ${b("Cetak")} (atau ${b("Cetak Bluetooth")} untuk roll 58 mm). Di komputer dengan printer biasa atau bila ingin mencetak lewat dialog sistem, pakai ${b("Buka PDF / Cetak Sistem")} atau ${b("Unduh PDF")}.`),
+          s(`Tekan ${b("Cetak")} (untuk roll 58 mm: ${b("Cetak Bluetooth")} atau ${b("Cetak lewat Sistem")}). Di komputer dengan printer biasa atau bila ingin mencetak lewat dialog sistem, pakai ${b("Buka PDF / Cetak Sistem")} atau ${b("Unduh PDF")}.`),
         ],
         shot: shot("cetak-1-laci", "Jendela Pratinjau dan Atur Cetak: empat pilihan ukuran kertas, tombol Cetak dan Buka PDF, serta pratinjau label 100×150 mm", "Pratinjau menampilkan label persis seperti yang akan tercetak."),
       },
