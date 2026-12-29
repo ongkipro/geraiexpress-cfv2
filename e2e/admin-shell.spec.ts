@@ -802,3 +802,38 @@ test("Ukuran Teks 125%: Kasir dan Detail Kiriman tidak bergeser ke samping", asy
     }
   }
 })
+
+// DEC-351 for Pengaturan and Tiket: beside the settings rail or a conversation the column is narrow at 1024 px, and
+// large text makes it narrower still. Cards and tabs follow the width of their column, not of the window.
+test("Ukuran Teks 125%: kartu Pengaturan dan daftar Tiket utuh di 1024 px", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "the size is set in the test")
+  await seeded(page, "e2e-rapi-lebar")
+  await page.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  await page.setViewportSize({ width: 1024, height: 768 })
+  for (const section of ["profil", "data-usaha", "ekspedisi", "printer", "label-privasi", "packing", "mengantar", "api-mcp"]) {
+    await page.goto(`${APP}/pengaturan/${section}`)
+    const cards = page.locator("main [data-slot=card]")
+    await expect(cards.first()).toBeVisible()
+    await expect(page.locator("main [data-slot=skeleton]")).toHaveCount(0)
+    // A card clips its content: a control past the card's edge is cut.
+    const cut = await cards.evaluateAll((all) =>
+      all.flatMap((card) => [...card.querySelectorAll("button, a, input")].filter((e) => e.getBoundingClientRect().right > card.getBoundingClientRect().right).map((e) => e.textContent || e.id)),
+    )
+    expect(cut, `cut off in ${section}`).toEqual([])
+    if (section !== "ekspedisi") continue
+    // The pickup choice stands under the services, not on them.
+    const jt = page.getByRole("listitem").filter({ has: page.getByRole("switch", { name: "Aktifkan J&T Express" }) })
+    const service = (await jt.getByText("Reguler", { exact: true }).boundingBox())!
+    expect((await jt.getByRole("radiogroup", { name: "Penjemputan J&T Express" }).boundingBox())!.y).toBeGreaterThanOrEqual(service.y + service.height)
+  }
+
+  await page.goto(`${APP}/tiket`)
+  const list = page.getByRole("region", { name: "Daftar tiket" })
+  await expect(list.getByText("Belum ada tiket", { exact: true })).toBeVisible()
+  // The tabs wrap, so every status is in view; the empty state scrolls inside the pane instead of running out of it.
+  for (const name of [/^Perlu Dibalas/, /^Diproses/, /^Selesai/, /^Semua/]) await expect(list.getByRole("tab", { name })).toBeInViewport({ ratio: 0.9 })
+  const create = list.getByRole("button", { name: "Buat Tiket" })
+  await create.scrollIntoViewIfNeeded()
+  const [pane, button] = [(await list.boundingBox())!, (await create.boundingBox())!]
+  expect(button.y + button.height).toBeLessThanOrEqual(pane.y + pane.height)
+})
