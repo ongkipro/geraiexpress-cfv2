@@ -152,7 +152,7 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
    blocks the counter. Rows still in `Perlu Diperbaiki` are not created: their number is stated next to `Buat n Kiriman`,
    and afterwards they stay listed with their reasons and counted in the summary (`Tidak ikut dibuat n`), as do rows
-   refused while creating. The batch is closed for them; they need a new one. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
+   refused while creating. The batch is closed for them; they need a new one. A quote that would expire within the batch's issuing time (15 per minute; the other 5 of the gerai's 20 stay free for the counter) plus 2 minutes is
    checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with their cause (spec 09 §3.2–3.3); no blind retry. While the batch is `ready`, the panel with `Buat n Kiriman` carries the balance advice for its Non-COD rows.
    A gerai suspended meanwhile issues no further row: the batch stays `dispatching` with its rows unattempted, and
    opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).

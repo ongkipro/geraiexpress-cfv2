@@ -31,10 +31,11 @@ const err = (status: number, code: string, message: string): { ok: false; error:
 
 /**
  * What a payment at the counter may be recorded for (alias `a`; `markPaid` enforces it, lists and batch bills use it):
- * not a cancelled INV, not one whose cancel is still running or unknown, not one the courier refused for good.
+ * not a cancelled INV, not one whose cancel is still running or unknown, not one the courier refused for good or cancelled.
  */
 export const payableWhere = (a: string) =>
-  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown') AND NOT (${a}.dispatch_state = 'failed' AND ${a}.mengantar_order_code IS NOT NULL))`
+  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown') AND NOT (${a}.dispatch_state = 'failed' AND ${a}.mengantar_order_code IS NOT NULL)
+    AND NOT (${a}.dispatch_state = 'issued' AND ${a}.provider_status IS 'cancelled'))`
 
 function existing(sql: SqlStorage, key: string): Receipt | null {
   return (sql.exec("SELECT * FROM counter_receipts WHERE idempotency_key = ?", key).toArray()[0] as unknown as Receipt) ?? null
@@ -54,7 +55,7 @@ export function markPaid(
     if (sql.exec("SELECT 1 FROM counter_receipts WHERE voids_receipt_id = ?", prior.id).toArray().length > 0) return err(409, "PAYMENT_VOIDED", "Pembayaran ini sudah dibatalkan. Muat ulang halaman, lalu catat pembayaran baru.")
     return { ok: true, value: prior, replayed: true }
   }
-  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code FROM shipments WHERE slug = ?", p.slug).toArray()[0]
+  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null; provider_status: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code, provider_status FROM shipments WHERE slug = ?", p.slug).toArray()[0]
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   if (s.dispatch_state === "cancelled") return err(409, "SHIPMENT_CANCELLED", "Kiriman sudah dibatalkan.")
   // The parcel may already be deleted at Mengantar: no money is taken until the cancel is settled one way or the other.
@@ -68,6 +69,8 @@ export function markPaid(
     if (q && q.expires_at < now) return err(409, "QUOTE_EXPIRED", `Ongkir INV ${p.slug.toUpperCase()} sudah kedaluwarsa, pembayaran belum dicatat. Buka halaman kiriman dan hitung ulang ongkir dulu.`)
   }
   if (s.counter_payment_status !== "unpaid") return err(409, "NOT_UNPAID", s.counter_payment_status === "paid" ? "Kiriman ini sudah lunas." : "Kiriman ini tidak perlu dibayar di loket.")
+  // The parcel will not travel under this resi, so nothing is owed for it.
+  if (s.dispatch_state === "issued" && s.provider_status === "cancelled") return err(409, "COURIER_CANCELLED", "Ekspedisi sudah membatalkan kiriman ini. Pembayaran tidak dicatat.")
   // The amount the operator saw and collected: a re-quote from another screen may have changed the bill meanwhile.
   if (p.expectedDueIdr !== undefined && p.expectedDueIdr !== s.counter_due_idr) return err(409, "AMOUNT_CHANGED", `Tagihan INV ${p.slug.toUpperCase()} sudah berubah, pembayaran belum dicatat. Buka halaman kiriman dan periksa tagihan terbaru.`)
   const method = p.method as PayMethod

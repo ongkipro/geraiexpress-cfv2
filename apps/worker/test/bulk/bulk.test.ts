@@ -67,15 +67,15 @@ describe("Paket Massal", () => {
     expect(steps).toBeGreaterThan(4) // 45 rows, 10 per step: past what three retries could reach
     expect(retries).toBe(0)
     expect((await view(t.cookie, id)).batch).toMatchObject({ state: "ready", ready_count: 45 })
-    // Dispatch: the 20-per-minute issue limit stops the first step, which hands over to a new message.
+    // Dispatch: the batch's 15 issues per minute stop the first step, which hands over to a new message.
     expect(await t.vault.bulkMaterialize(t.tenantId, id, "u", true)).toMatchObject({ ok: true, value: { created: 45 } })
     // The limit counts in the wall-clock minute and the step reads the clock per parcel: start with >= 10 s left, or a
-    // step that straddles the minute issues some parcels in one window and all 20 of the next (seen as 35, not 20).
+    // step that straddles the minute issues some parcels in one window and all of the next one's.
     if (Date.now() % 60_000 > 50_000) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000) + 50))
     expect(await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })).toBe(true)
     expect(sent).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
     expect(retries).toBe(0)
-    expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(20)
+    expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(15)
   })
 
   it("a step that meets a gerai being migrated, or throws, is retried (and the throw is logged), never dropped", async () => {
@@ -324,7 +324,7 @@ describe("Paket Massal", () => {
       const id = await seedBatch(t)
       expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
       await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET counter_payment_status = 'paid' WHERE slug = (SELECT shipment_slug FROM bulk_import_rows WHERE batch_id = ? AND shipment_slug IS NOT NULL ORDER BY row_no LIMIT 1)", id))
-      expect(await t.vault.bulkCancelUnissued(t.tenantId, id, t.userId)).toEqual({ ok: true, value: { cancelled: 1, skipped: 1 } })
+      expect(await t.vault.bulkCancelUnissued(t.tenantId, id, t.userId)).toEqual({ ok: true, value: { cancelled: 1, skipped: 1, paid: 1, failed: 0 } })
       await still(t, id, 5)
       expect(await visit(t)).toEqual([])
       await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })
@@ -926,6 +926,25 @@ describe("Paket Massal", () => {
     }))
     expect(state).toEqual({ receipts: 0, paid: 0, batch: "unpaid" })
   })
+
+  it("Paket Massal stops at 15 issues in a minute; the counter still has the rest, and the batch waiting takes none of it", async () => {
+    const t = await checkoutGerai("massalsisih")
+    const id = await seedBatch(t)
+    const counter = await readyInv(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 2 } })
+    // The window is the wall-clock minute: start with 10 s left at least.
+    if (Date.now() % 60_000 > 50_000) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000) + 50))
+    const rate = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, s) => fn(s.storage.sql))
+    await rate((s) => {
+      s.exec("CREATE TABLE IF NOT EXISTS vault_rate (op TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL)")
+      s.exec("INSERT INTO vault_rate (op, window_start, count) VALUES ('issue', ?, 14)", Math.floor(Date.now() / 60_000) * 60_000)
+    })
+    const go = () => t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    expect(await go()).toMatchObject({ ok: true, value: { issued: 1, more: true } })
+    expect(await go()).toMatchObject({ ok: true, value: { issued: 0, more: true } })
+    expect(await rate((s) => s.exec<{ count: number }>("SELECT count FROM vault_rate WHERE op = 'issue'").one().count)).toBe(15)
+    expect((await post(`/shipments/${counter}/dispatch`, t.cookie, {})).status).toBe(200)
+  }, 30_000)
 
   it("dispatch failure keeps the provider error, no blind retry; Batalkan yang Belum Terbit cancels only unissued INVs", async () => {
     const t = await checkoutGerai("massalgagal")

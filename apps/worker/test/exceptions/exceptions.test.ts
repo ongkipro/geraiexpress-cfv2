@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mapMengantarCategory } from "@gx/domain/status"
 import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockSeller, mockTickets, resetMock } from "../../src/mengantar/mock"
-import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { flagStuck, recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
 import { addCashier, addInv, bell, claimOf, MSG, rewind, tiketGerai } from "../tickets/helpers"
 import { appGet, configureWebhook, deliver } from "../webhooks/helpers"
@@ -18,7 +18,7 @@ beforeEach(() => {
   hostCache.clear()
 })
 
-type Row = { slug: string; band: string | null; claim_kind: string | null; deadline_at: number | null; countdown: { label: string; expired: boolean } | null; claim: { id: string; status: string } | null; adjustment_idr: number | null }
+type Row = { slug: string; last_scan_at: number | null; handed_over_at: number | null; band: string | null; claim_kind: string | null; deadline_at: number | null; countdown: { label: string; expired: boolean } | null; claim: { id: string; status: string } | null; adjustment_idr: number | null }
 type List = { counts: Record<string, number>; rows: Row[] }
 const list = async (cookie: string, bucket: string) => ((await (await appGet(`/exceptions?bucket=${bucket}`, cookie)).json()) as { data: List }).data
 
@@ -54,6 +54,77 @@ describe("Kendala & Klaim", () => {
     // J&T lost: 3×24 h from the lost status.
     expect(claimable).toMatchObject({ slug: lost.slug, claim_kind: "hilang", countdown: { label: "sisa 3 hari", expired: false } })
     expect(claimable.deadline_at! - (now + 60_000)).toBeLessThanOrEqual(72 * 3600_000)
+  })
+
+  it("a scan that changes no status is a scan: the parcel is not stuck; a loss report or a booking event is none", async () => {
+    const t = await checkoutGerai("kendalapindai")
+    const H = 3600_000
+    const now = Date.now()
+    const x = await issued(t)
+    const sql = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
+    const scan = (category: string, at: number, mapped: "in_transit" | "ready_for_pickup" | null = null) => sql((s) => void recordProviderObservation(s, { slug: x.slug, eventKey: `${category}-${at}`, source: "poll", rawCategory: category, mapped, eventAt: at, eventAtText: null }, now))
+    const stuck = async () => {
+      const l = await list(t.cookie, "tidak_bergerak")
+      const macet = ((await (await appGet("/shipments?macet=2", t.cookie)).json()) as { data: { items: unknown[] } }).data.items.length
+      return [l.counts.tidak_bergerak, macet, l.rows[0]?.last_scan_at ?? null]
+    }
+    await sql((s) => void s.exec("UPDATE shipments SET last_provider_event_at = ? WHERE slug = ?", now - 80 * H, x.slug))
+    await scan("PICKED UP", now - 72 * H, "in_transit")
+    const picked = Math.floor((now - 72 * H) / 60_000) * 60_000
+    // The event keeps its own milliseconds, the projection its minute: both are the same scan.
+    expect(await stuck()).toEqual([1, 1, now - 72 * H])
+    await sql((s) => expect(flagStuck(s, now)).toBe(1))
+    await scan("PARCEL LOST", now - 2 * H)
+    await scan("PENDING PICKUP", now - 2 * H, "ready_for_pickup")
+    await scan("PICKUP_FAILED_API", now - 2 * H)
+    expect((await stuck()).slice(0, 2)).toEqual([1, 1])
+    for (const code of ["OUTGOING", "D02"]) {
+      await sql((s) => void s.exec("DELETE FROM shipment_events WHERE slug = ? AND raw_category IN ('OUTGOING','PARCEL LOST')", x.slug))
+      await scan(code, now - H)
+      expect(await stuck(), code).toEqual([0, 0, null])
+    }
+    // The flag went by the same rule, and the ordering key did not move.
+    expect(await sql((s) => s.exec("SELECT stuck_attention_at AS f, last_provider_event_at AS e, status FROM shipments WHERE slug = ?", x.slug).one())).toEqual({ f: null, e: picked, status: "in_transit" })
+    await sql((s) => expect(flagStuck(s, now)).toBe(0))
+  })
+
+  it("a parcel handed over long after its resi stands still from the handover, which is no courier scan", async () => {
+    const t = await checkoutGerai("kendalaserah")
+    const H = 3600_000
+    const now = Date.now()
+    const x = await issued(t)
+    const at = (handover: number) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET status = 'handed_to_courier', custody_stage = 'handed_to_courier', last_provider_event_at = ?, custody_at = ? WHERE slug = ?", now - 65 * H, handover, x.slug))
+    await at(now)
+    expect((await list(t.cookie, "tidak_bergerak")).counts.tidak_bergerak).toBe(0)
+    await at(now - 49 * H)
+    expect((await list(t.cookie, "tidak_bergerak")).rows).toMatchObject([{ slug: x.slug, handed_over_at: now - 49 * H, last_scan_at: now - 65 * H, band: "48j-4h" }])
+  })
+
+  it("history shows a step once when the webhook and the poll both report it; a different category stays", async () => {
+    const t = await checkoutGerai("kendalariwayat")
+    const x = await issued(t)
+    const now = Date.now()
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("DELETE FROM shipment_events WHERE slug = ?", x.slug)
+      for (const [source, category, ago] of [["poll", "PICKED UP", 60], ["webhook", "PICKED UP", 58], ["webhook", "ON DELIVERY", 30], ["webhook", "UNDELIVERED", 10], ["poll", "UNDELIVERED", 200]] as const)
+        recordProviderObservation(st.storage.sql, { slug: x.slug, eventKey: `${source}-${category}`, source, rawCategory: category, mapped: mapMengantarCategory(category), eventAt: now - ago * 60_000, eventAtText: null }, now)
+    })
+    const events = ((await (await appGet(`/shipments/${x.slug}`, t.cookie)).json()) as { data: { events: Array<{ source: string; raw_category: string }> } }).data.events
+    expect(events.map((e) => `${e.source} ${e.raw_category}`)).toEqual(["webhook UNDELIVERED", "webhook ON DELIVERY", "poll PICKED UP", "poll UNDELIVERED"])
+    expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipment_events WHERE slug = ?", x.slug).one().n)).toBe(5)
+  })
+
+  it("an unpaid INV the courier cancelled takes no counter payment and is owed nowhere", async () => {
+    const t = await checkoutGerai("kendalabatalbayar")
+    const s = await readyInv(t)
+    await post(`/shipments/${s}/dispatch`, t.cookie, {})
+    const owed = async () => ((await (await appGet("/shipments?tab=belum-dibayar", t.cookie)).json()) as { data: { items: unknown[] } }).data.items.length
+    const kpi = async () => ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { unpaidCount: number } } } }).data.data.kpi.unpaidCount
+    expect([await owed(), await kpi()]).toEqual([1, 1])
+    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: s, eventKey: "batal", source: "webhook", rawCategory: "CANCELED", mapped: "cancelled", eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
+    const r = await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, "bayar-batal")
+    expect([r.status, ((await r.json()) as { error: { code: string } }).error.code]).toEqual([409, "COURIER_CANCELLED"])
+    expect([await owed(), await kpi()]).toEqual([0, 0])
   })
 
   it("weight appeal: counts from the order month (not the later resi) or the final status, only in `Selisih Berat`; Kasir gets no amount", async () => {
