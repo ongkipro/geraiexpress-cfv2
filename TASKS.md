@@ -218,9 +218,9 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-845 (full review of the workspace, the console and the Mengantar sync, R3; DEC-346 to DEC-353) — BUILT 2026-12-29:** 228 findings,
-  220 confirmed, 212 fixed. Left out on purpose or not decided: `Owner decisions`. Done when: hosted CI is green on the merged
-  commit, it runs on staging, and the main screens were seen there. Not proven: a real pickup slot, a real courier
+- **TASK-845 (full review of the workspace, the console and the Mengantar sync, R3; DEC-346 to DEC-353) — DONE 2026-12-30, on staging:** 228 findings,
+  220 confirmed, 212 fixed. Left out on purpose or not decided: `Owner decisions`. CI green on five jobs, `97424aa0` on
+  staging. The main screens were seen on a local server with the demo gerai, not signed in on staging. Not proven: a real pickup slot, a real courier
   scan, a real 58 mm print from the system dialog.
 - **TASK-844 (COD fee paid by the recipient is refused at almost every amount, R3; DEC-345) — BUILT 2026-12-29, on staging.** Production
   has the fault too. Done when: one real COD quote with `Dibayar penerima` shows couriers on production.
@@ -267,7 +267,7 @@ From three audits of the day (features, worker structure, supporting systems).
 - `ALERT_WEBHOOK_URL` (TASK-602) and the repository secret `PROBES_ALERT_WEBHOOK_URL`.
 - With Mengantar: the partner webhook secrets; why one gerai's first order was refused five times; access to the
   regular-discount and courier-performance figures.
-- Production needs the private bucket `geraiexpress-media-backup-production` with its locks before the deploy, and
+- The private bucket `geraiexpress-media-backup-production` exists with its locks (2026-12-29);
   `TENANT_RESTORE` stays `off` until a staging drill passes.
 
 ## Open

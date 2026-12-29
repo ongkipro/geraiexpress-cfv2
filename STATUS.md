@@ -1,8 +1,8 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `33a148d4` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2, the framed sheet of Masuk, DEC-339, the new Beranda, DEC-340, enlarged text, TASK-839, the interactive homepage, DEC-341, and the redesign of all public pages with the new hero, DEC-342 to DEC-344), Worker `5a555847-c6e0-4670-a3f1-caa9f7d56df8`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
+State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `97424aa0` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2, the framed sheet of Masuk, DEC-339, the new Beranda, DEC-340, enlarged text, TASK-839, the interactive homepage, DEC-341, and the redesign of all public pages with the new hero, DEC-342 to DEC-344, the COD fee paid by the recipient, DEC-345, and the full review of the workspace, the console and the Mengantar sync, DEC-346 to DEC-353), Worker `ff791842-062d-4f64-af9f-12a606f11887`, tenant schema 29. TASK-807 is done; production waits for the owner's approval of the prepared release.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
 Independent-Review-Head: `7c6e52fa` for the whole of `main` (§12.3; the answers to it in `fc5b774f` and the layout, logo and recheck work up to `0d1cdba7` are R2 at most and were not read by the second family); the R3 range merged in `35811a08` was read by the second family on its own, verdict APPROVE (§13, §13.1), and so were `3dfd5217..46f49740` (§13.2) and `c6241d6d..0fa04250` (§13.3)
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
@@ -16,7 +16,7 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
 - **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
-  the four staging proofs of TASK-807. Procedure: `docs/WORKFLOW.md` §8.
+  the four staging proofs of TASK-807 (done). Procedure: `docs/WORKFLOW.md` §8.
 - **Roll-forward only.** This release carries tenant schema 29 (28 `pickup_hour`,
   29 `ways_out`). Once a gerai has migrated, a Worker from before it refuses that gerai with
   `TENANT_NOT_READY`, so a problem is fixed with a new release, not with a rollback (DEC-254). Control migrations
@@ -56,14 +56,10 @@ of an export for a large gerai is still unmeasured.
 
 ## Next
 
-1. **TASK-807 part (1):** a person signs in on `app.` and `owner.` and sends one mini-site form and one custom-domain
-   form through the real Turnstile check on staging. Parts (2) to (4) are done. The same person opens Mode Demo there
-   and presses `Daftar Gerai Gratis` (TASK-833): the demo sign-in sits behind the same check, so no agent has pressed it
-   on staging. Then ask the owner for the production release.
-2. **Before the production deploy:** create the private media backup bucket with its locks
-   (`docs/runbooks/backups-and-restore.md`; owner approval), count old `deposit` receipts per gerai (read only), and
-   keep `TENANT_RESTORE` at `off`. Expect one extra new-device email per person, and one round of announcements for
-   discount gaps that were never announced.
+1. **Production release:** the run of `deploy-production.yml` for `97424aa0` waits for the owner's approval in GitHub.
+   Afterwards check the site, Masuk, the gerai count and the probes, and one COD quote with `Dibayar penerima` (TASK-844).
+2. **Before that click:** the media backup bucket exists with its locks; keep `TENANT_RESTORE` at `off`. Expect one extra
+   new-device email per person, and one round of announcements for discount gaps that were never announced.
 3. **After `main`:** `pnpm deploy:prober` (TASK-775).
 4. **Owner decisions** are listed in `TASKS.md`; nothing accepted is left unbuilt.
 5. **Owner on-device checks (open):** one Kiriman Satuan to a printed 58 mm label, one Paket Massal of 2 to 3 rows, one
