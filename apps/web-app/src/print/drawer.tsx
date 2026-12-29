@@ -226,7 +226,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
     <>
       {/* Phones: full width in the page's commit bar; a long reprint label wraps instead of running off the screen. */}
       <Button size="lg" variant={reprint ? "outline" : "default"} className={`max-md:h-auto max-md:min-h-11 max-md:w-full max-md:whitespace-normal ${reprint ? "border-warn text-warn" : ""}`} onClick={() => setOpen(true)}>
-        <PrinterIcon aria-hidden /> {reprint ? <span>Cetak Ulang Label (<span className="max-md:sr-only">sudah dicetak </span>{`${printCount}×${time ? ` · ${time}` : ""})`}</span> : "Cetak Label"}
+        <PrinterIcon aria-hidden /> {reprint ? <span>Cetak Ulang<span className="max-md:sr-only"> Label</span> (<span className="max-md:sr-only">sudah dicetak </span>{`${printCount}×${time ? ` · ${time}` : ""}`})</span> : "Cetak Label"}
       </Button>
       <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent side="right" className="overflow-y-auto data-[side=right]:w-[92vw] data-[side=right]:sm:max-w-lg">

@@ -219,12 +219,16 @@ export function CetakMassalPage() {
                       <span className="flex min-w-0 flex-1 items-center gap-2.5">
                         <CourierLogo code={r.courier} name={courierLabel(r.courier)} decorative className="hidden shrink-0 sm:inline-flex" />
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="flex flex-wrap items-baseline gap-x-1.5 font-medium tabular-nums">
-                            <span>INV {r.slug.toUpperCase()}</span>
-                            <span className="text-muted-foreground">· {courierLabel(r.courier)}</span>
-                            <span className="font-mono text-xs break-all text-muted-foreground sm:text-sm">{r.awb}</span>
+                          <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums">
+                            <span className="font-medium whitespace-nowrap">INV {r.slug.toUpperCase()}</span>
+                            <span className="text-xs whitespace-nowrap text-muted-foreground">{when(r.issued_at)}</span>
                           </span>
-                          <span className="truncate text-xs text-muted-foreground tabular-nums sm:text-sm">{r.recipient} · {when(r.issued_at)}{r.print_count ? ` · dicetak ${r.print_count}×` : ""}</span>
+                          <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground sm:text-sm">
+                            <span>{courierLabel(r.courier)}</span>
+                            <span aria-hidden>·</span>
+                            <span className="font-mono break-all tabular-nums">{r.awb}</span>
+                          </span>
+                          <span className="text-xs text-muted-foreground tabular-nums sm:text-sm">{r.recipient}{r.print_count ? ` · dicetak ${r.print_count}×` : ""}</span>
                         </span>
                       </span>
                     </CheckboxField>
