@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures"
 import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
+const refused = (code: string, message: string) => ({ status: 409, json: { ok: false, error: { code, message, field_errors: {} } } })
+
 // TASK-403: Pickup & Manifest — start a J&T manifest, a SiCepat parcel is blocked with the red banner, the J&T parcel
 // goes in with the amber unpaid warning, driver fields + signature → handed over → Surat Jalan link.
 test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket masih di gerai", async ({ page, context, request }, info) => {
@@ -154,4 +156,25 @@ test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halam
   await expect(page.getByRole("alert").filter({ hasText: "Isi Surat Jalan berubah. Minta tanda tangan atau foto ulang." })).toBeVisible()
   await expect(page.getByText("Foto: sj.jpg")).toHaveCount(0)
   await expect(page.getByLabel("Nama kurir")).toHaveValue("Budi Kurir")
+})
+
+// TASK-1235: the connection drops while the courier waits. The queue stays, with its age, until it can be read again.
+test("Pickup: gagal memperbarui tidak menghapus antrean", async ({ page }) => {
+  await stubWorkspace(page, "cashier")
+  let down = false
+  const group = { courier_code: "JT", ready: 3, scanned: 1, weight_gram: 3000, vehicle: "Motor", unpaid: 0, drop_off: 0, next_slot_at: null, next_slot_count: 0, overdue: [], open_batch: "b-jt", pickup_cutoff: null }
+  await page.route("**/api/app/pickup", (r) => r.fulfill(down ? { ...refused("TENANT_NOT_READY", "Data gerai sedang diperbarui."), status: 503 } : { json: { ok: true, data: { groups: [group] } } }))
+  await page.goto(`${APP}/kiriman?tab=pickup`)
+  const main = page.locator("main")
+  const start = main.getByRole("button", { name: "Lanjutkan Pindai (1)" })
+  const notice = main.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(start).toBeVisible()
+  down = true
+  await main.getByRole("button", { name: "Perbarui" }).click()
+  await expect(notice).toBeVisible()
+  await expect(start).toBeVisible()
+  down = false
+  await notice.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(start).toBeVisible()
 })

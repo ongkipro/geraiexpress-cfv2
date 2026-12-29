@@ -15,6 +15,7 @@ import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { PageNav } from "../../../components/admin/pagination"
 import { courierLabel } from "../../../lib/status"
 import { pickupTime } from "../../../lib/utils"
+import { RefreshFailed } from "../../index/work-cards"
 import { cutoffText, missedHelp, slotText } from "./slot"
 
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
@@ -77,6 +78,7 @@ export function PickupQueue() {
   const [history, setHistory] = useState<History | null>(null)
   const [histPage, setHistPage] = useState(1)
   const [error, setError] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
   const [starting, setStarting] = useState<string | null>(null)
   const [actErr, setActErr] = useState<string | null>(null)
   const { loadedAt, mark } = useLoadedAt()
@@ -99,8 +101,15 @@ export function PickupQueue() {
       .catch((e) => {
         if (mine === gen.current) setError(e instanceof ApiError ? e.body.message : "Antrean pickup tidak dapat dimuat.")
       })
+      .finally(() => {
+        if (mine === gen.current) setRetrying(false)
+      })
   }, [mark, histPage])
   useEffect(load, [load])
+  const retry = () => {
+    setRetrying(true)
+    load()
+  }
   // The remaining time keeps counting while the queue stays open on the desk; a slot that passes is read again as missed.
   useEffect(() => {
     const t = setInterval(() => {
@@ -124,11 +133,11 @@ export function PickupQueue() {
       setStarting(null)
     }
   }
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error && !groups) return <ErrorState message={error} onRetry={load} />
   if (!groups) return <LoadingState label="Memuat antrean pickup" />
   return (
     <div className="mb-5 flex flex-col gap-5">
-      <FreshLine at={loadedAt} onRefresh={load} />
+      {error ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : <FreshLine at={loadedAt} onRefresh={load} />}
       {actErr ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{actErr}</p> : null}
       {!groups.length ? (
         <EmptyState who="k-arrive" title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
@@ -199,7 +208,8 @@ export function PickupQueue() {
             ))}
           </ul>
           <div className="border-t border-slate-100 px-4 py-3 md:px-5">
-            <PageNav page={history.page} totalPages={history.totalPages} total={history.total} pageSize={history.pageSize} onPageChange={setHistPage} itemLabel="surat jalan" />
+            {/* After a failed read `histPage` is already the page that was pressed: pressing it again reads it again. */}
+            <PageNav page={history.page} totalPages={history.totalPages} total={history.total} pageSize={history.pageSize} onPageChange={(p) => (p === histPage ? load() : setHistPage(p))} itemLabel="surat jalan" />
           </div>
         </SectionCard>
       ) : null}
