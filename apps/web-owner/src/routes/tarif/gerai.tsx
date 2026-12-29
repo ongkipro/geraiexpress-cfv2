@@ -84,7 +84,7 @@ export function TarifGeraiPage() {
           <div className="min-w-0">
             <div className="font-medium text-slate-950">{r.display_name}</div>
             <div className="text-xs text-muted-foreground tabular-nums">Batas {bpsText(r.band.minBps)}–{bpsText(r.band.maxBps)}</div>
-            {r.schedule && r.service_class !== "cargo" ? <div className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">Master {bpsText(r.schedule.masterDiscountBps)}</div> : null}
+            {r.schedule && r.service_class !== "cargo" ? <div className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">Master {bpsText(r.schedule.masterDiscountBps)}{r.schedule.extraPromoBps > 0 ? <span className="ml-1 text-primary">+{bpsText(r.schedule.extraPromoBps)}*</span> : null}</div> : null}
           </div>
         </div>
       ),
@@ -110,7 +110,7 @@ export function TarifGeraiPage() {
       key: "assigned",
       header: "Diskon Gerai",
       align: "right",
-      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}</span></>,
+      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}{r.observed_at ? <span className="block">Dibaca {formatDate(r.observed_at)}</span> : null}</span></>,
     },
     {
       key: "margin",

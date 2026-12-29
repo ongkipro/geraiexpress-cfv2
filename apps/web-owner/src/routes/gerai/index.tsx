@@ -373,7 +373,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
                 <div className="max-w-52">
                   <span className="font-mono text-xs break-all text-slate-950">{d.hostname}</span>
                   {d.role === "redirect" ? <div className="text-xs text-muted-foreground">www → domain utama</div> : null}
-                  <div className="text-xs text-muted-foreground @[56rem]:hidden">Domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}{d.probe_failures ? ` · gagal ${d.probe_failures}×` : ""}</div>
+                  <div className="text-xs text-muted-foreground @[56rem]:hidden">Domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}{d.probe_ok_at ? ` · dicek ${formatDate(d.probe_ok_at)}` : ""}{d.probe_failures ? <> · <span className="font-medium text-danger">gagal {d.probe_failures}×</span></> : null}</div>
                 </div>
               ),
             },

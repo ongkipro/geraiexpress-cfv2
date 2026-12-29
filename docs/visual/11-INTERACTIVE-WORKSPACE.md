@@ -131,10 +131,10 @@ Kiriman                                                                        [
 - **Width**: from 768 px the card decides, not the screen, because the sidebar and `Ukuran Teks` take their share of it:
   a table from 38 rem, its secondary columns from 56 rem, below that the stacked list phones always show. What the row
   needs from a hidden column stands as a small line in another cell, never in both places.
-- **Side panel** (≥ 1024 px, 480 px wide, right): header (INV, status pill, `Buka halaman penuh ↗`, ✕), tabs
-  `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it can be shared and Back closes it; Esc
-  closes it and returns focus to the row. The panel reads the existing detail endpoint. Payment, cancel and re-issue
-  stay on the full page (a button there, not in the panel).
+- **Side panel** (≥ 1024 px, 480 px wide, right; a row of the stacked list opens the full page): header (INV, status
+  pill, `Buka halaman penuh ↗`, ✕), tabs `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it
+  can be shared and Back closes it; Esc closes it and returns focus to the row. The panel reads the existing detail
+  endpoint. Payment, cancel and re-issue stay on the full page (a button there, not in the panel).
 - **Bulk bar**: appears on first selection, shows the count, and offers only the non-money bulk action that already
   exists: `Cetak Resi` opens Cetak Massal with the selection preselected (`?pilih=<slug>,…`, at most 50). ✕ clears.
   Shift-click selects a range. Rows without a resi cannot be selected.
