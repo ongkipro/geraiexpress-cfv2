@@ -11,13 +11,14 @@ import { Separator } from "../../components/ui/separator"
 import { useWibDay } from "../../hooks/use-wib-day"
 import { api, ApiError } from "../../lib/api"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
+import { RefreshFailed } from "../index/work-cards"
 import { rp } from "../kasir/quote-panel"
 import { ActivityView } from "./activity"
 import { Discrepancies, ReserveList } from "./discrepancies"
 import { Mutations } from "./mutations"
 import { OwedList } from "./owed-list"
 import { Profits } from "./profits"
-import { type SyncAnswer, syncedLabel, syncMessage } from "./model"
+import { heldAdvice, type SyncAnswer, syncedLabel, syncMessage } from "./model"
 import { type Finance, TABS, JENIS, PERIOD_TABS, type Tab, when, type Search, usePeriodData, Figure } from "./types"
 
 export function KeuanganPage() {
@@ -33,7 +34,7 @@ export function KeuanganPage() {
   // A finished sync may have added rows: the figures and the open list are read again.
   const [syncs, setSyncs] = useState(0)
   const version = `${today}-${syncs}`
-  const { data: d, loadedAt, stale, error, load } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
+  const { data: d, loadedAt, stale, error, refreshFailed, load, retry, retrying } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string; key?: boolean } | null>(null)
   const [syncing, setSyncing] = useState(false)
   const owedOpen = search.daftar === "utang"
@@ -68,7 +69,7 @@ export function KeuanganPage() {
       <Button onClick={sync} disabled={syncing}><RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : "Sinkronkan Sekarang"}</Button>
     </PageTitle>
   )
-  if (error) return <div>{header}<ErrorState message={error} onRetry={load} /></div>
+  if (error) return <div>{header}<ErrorState message={error} onRetry={retry} pending={retrying} /></div>
   if (!d) return <div>{header}<LoadingState label="Memuat keuangan" rows={4} /></div>
   const s = d.summary
   const cash = ([["Tunai", s.counterToday.tunai], ["QRIS", s.counterToday.qris], ["Transfer", s.counterToday.transfer]] as const).filter(([, idr]) => idr)
@@ -76,6 +77,7 @@ export function KeuanganPage() {
     <div className="flex min-w-0 flex-col gap-4 md:gap-5">
       {header}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`-mt-2 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
+      {refreshFailed ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : null}
       {syncFailed ? (
         <CalloutAlert title="Sinkron terakhir gagal">
           {s.lastSync.at ? `Saldo dan mutasi di halaman ini per ${when(s.lastSync.at)} WIB.` : "Saldo dan mutasi belum pernah tersinkron."}{msg?.key ? null : " Tekan Sinkronkan Sekarang untuk mencoba lagi."}
@@ -96,7 +98,7 @@ export function KeuanganPage() {
             title={`${s.unpaidHold.count} kiriman${s.unpaidHold.amount === null ? "" : ` (${rp(s.unpaidHold.amount)})`} menunggu saldo Mengantar`}
             action={<LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "menunggu-saldo" } as never}>Lihat kiriman</LinkButton>}
           >
-            Isi saldo di aplikasi Mengantar, lalu tekan Sinkronkan Sekarang — resinya diterbitkan otomatis.
+            {heldAdvice(s.balance, s.unpaidHold.amount)}
           </CalloutAlert>
         ) : null}
       </div>
