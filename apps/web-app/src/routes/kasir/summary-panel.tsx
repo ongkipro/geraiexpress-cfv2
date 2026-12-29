@@ -47,7 +47,7 @@ export function SummaryPanel({
 }: {
   card: QuoteCard | null
   sel: { req: QuoteRequest; card: QuoteCard } | null
-  frozen: { slug: string; sig: string; card: QuoteCard; paid: boolean } | null
+  frozen: { slug: string; sig: string; card: QuoteCard; paid: boolean; sent: boolean } | null
   sender: Contact | null
   recipient: Recipient | null
   areaLabel: string | null | undefined
@@ -181,7 +181,7 @@ export function SummaryPanel({
                 {sel.req.dangerousGoods ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
               </CheckboxField>
               {errors.prohibitedAck ? <p role="alert" className="text-xs text-danger">{errors.prohibitedAck}</p> : null}
-              {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
+              {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : frozen.sent ? " · diproses" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
               {locked ? <p role="alert" className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</p> : null}
               {bar ? null : message}
               <Button className="hidden w-full lg:inline-flex" size="lg" onClick={submit} disabled={disabled}>

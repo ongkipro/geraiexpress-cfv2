@@ -162,6 +162,32 @@ test("a lost payment answer keeps the INV locked as paid", async ({ page }) => {
   await expect(page.getByText("Kembalian Rp 7.500").first()).toBeVisible()
 })
 
+// The order can exist although its answer is lost: the INV is read again, so another courier never gets a second one.
+test("a lost issue answer never leads to a second INV for the same parcel", async ({ page }) => {
+  await seeded(page, "e2e-jaga-ht")
+  await quoteJt(page)
+  await parties(page)
+  await page.getByRole("button", { name: "Bayar nanti" }).click()
+  let freezes = 0
+  page.on("request", (r) => void (r.url().endsWith("/api/app/quotes/freeze") && freezes++))
+  await page.route("**/api/app/shipments/*/dispatch", async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Koneksi terputus.", visible: true })).toBeVisible()
+  await page.getByRole("radio", { name: /^JNE/ }).first().click()
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: /Penerbitan resi sudah berjalan di INV [0-9A-Z]{7}\. Lanjutkan di halaman kiriman\./, visible: true })).toBeVisible()
+  await expect(page.getByText(/^INV [0-9A-Z]{7} · diproses/)).toBeVisible()
+  // Back on its own courier the same INV shows its resi.
+  await page.unroute("**/api/app/shipments/*/dispatch")
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await primary(page).click()
+  await expect(page.getByText("Resi terbit").first()).toBeVisible()
+  expect(freezes).toBe(1)
+})
+
 // The fee and the packing come from the counter settings: without them no price is shown.
 test("counter settings that fail to load stop the quote until they are read", async ({ page }) => {
   await seeded(page, "e2e-jaga-bl")

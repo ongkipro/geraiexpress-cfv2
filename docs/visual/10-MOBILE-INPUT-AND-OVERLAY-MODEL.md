@@ -41,7 +41,7 @@ layout with approvals and discount edits (visual 07 §2, DEC-290) and keeps its 
 | Screen | Before | Rule applied |
 |---|---|---|
 | A. Phone header | 7 items, title cut (`Kiriman S…`) | §1.6 |
-| B. `/kasir` new sender / recipient | full-screen sheet; area search stacked on it | form unfolds inside card 1 / 2, `Simpan & pakai`; the container is kept as opened (no remount on rotation); checkout waits while it is open; `Batal` returns focus to `X baru` |
+| B. `/kasir` new sender / recipient | full-screen sheet; area search stacked on it | form unfolds inside card 1 / 2, `Simpan & pakai`; the container is kept as opened (no remount on rotation); checkout waits while it is open and the commit bar says so; `Batal` returns focus to `X baru` |
 | C. Area field (all forms) | full-screen search on every tap (TASK-719) | §1.3–1.4 in-flow results |
 | D. Weight, packing | `Select` popup over the next fields | packing: chips with the price (≤ 6), else the shadcn `Select` (DEC-265); weight was already inline (number + gram/kg toggle) |
 | E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, one `Filter` button that unfolds in place (DEC-340; each choice applies at once, active filters are chips) with the period `Select` (§2 F), the movement filter as the shadcn `Select` (DEC-265), `⋯` (`Aksi lain`) for Paket Massal / Cetak Resi Massal / Ekspor CSV, whole card (padding included) is the target, `Tandai Lunas` above it |

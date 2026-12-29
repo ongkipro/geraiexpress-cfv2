@@ -22,7 +22,7 @@ import { PickupChip } from "./pickup-chip"
 import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, type QuoteCard, type QuoteInitial, type QuoteRequest } from "./quote-panel"
 import { ScanBox } from "./scan-box"
 import { SummaryPanel } from "./summary-panel"
-import { type Claim, type Method, type Recipient, type Cause, type Issued, type Cash, newKey, amountsOf, cashOf, contentReady, paymentUnknown, NO_BOOKING } from "./types"
+import { type Claim, type Method, type Recipient, type Cause, type Issued, type Cash, newKey, amountsOf, cashOf, contentReady, paymentUnknown, issueUnknown, mayBeIssued, NO_BOOKING } from "./types"
 
 export function KasirPage() {
   const w = useWorkspace()
@@ -130,7 +130,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   const [pending, setPending] = useState(false)
   // The INV this screen froze (kept across a failed attempt so a retry never allocates twice).
   // `card` is the server's frozen card: once an INV exists it is the only source of the amounts on screen and paid.
-  // `sent`: a payment request went out and no answer says yet whether it was recorded.
+  // `sent`: a payment or an issue request went out and no answer says yet what became of it.
   const [frozen, setFrozen] = useState<{ slug: string; sig: string; paid: boolean; sent: boolean; payKey: string; card: QuoteCard; cash: Cash | null } | null>(null)
   const [issued, setIssued] = useState<Issued | null>(null)
   const [prints, setPrints] = useState(0)
@@ -293,6 +293,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     setMsg(null)
     let inv = frozen
     let paying = false
+    let issuing = false
     const readInv = (slug: string) => api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string; mask_preset: MaskPreset }; sender: Contact | null; receipts: Parameters<typeof cashOf>[0] }>(`/shipments/${slug}`)
     const gen = checkoutGen.current
     // A press superseded while it waited (the quote went stale, the recipient changed) stops without touching state.
@@ -322,12 +323,14 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         throw new ApiError(422, { code: "NOT_READY", message: gaps.length === 1 ? gaps[0]!.message : `Lengkapi dulu: ${gaps.map((g) => g.name).join(", ")}.`, field_errors: Object.fromEntries(gaps.map((g) => [g.field, g.error])) })
       }
       if (inv?.sent && inv.sig !== sig) {
-        // Another courier after a lost payment answer: never freeze a second INV before this one is known to be unpaid.
+        // Another courier after a lost answer: never freeze a second INV before this one is known to be unpaid and no order.
         const cur = await readInv(inv.slug)
         const paid = cur.shipment.counter_payment_status === "paid"
-        inv = { ...inv, sent: false, paid, cash: paid ? cashOf(cur.receipts) : null }
+        const sent = mayBeIssued(cur.shipment.dispatch_state)
+        inv = { ...inv, sent, paid, cash: paid ? cashOf(cur.receipts) : null }
         setFrozen(inv)
         if (superseded()) return
+        if (sent && !paid) throw new ApiError(409, { code: "LOCKED", message: `Penerbitan resi sudah berjalan di INV ${inv.slug.toUpperCase()}. Lanjutkan di halaman kiriman.`, field_errors: {} })
       }
       if (!inv || inv.sig !== sig) {
         if (inv && (inv.paid || claim)) throw new ApiError(409, { code: "LOCKED", message: `Pembayaran atau kode QR sudah tercatat di INV ${inv.slug.toUpperCase()}. Lanjutkan di halaman kiriman.`, field_errors: {} })
@@ -350,8 +353,9 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         // A retry after a lost response: the INV may already be issued or held — show it, never re-send parties.
         const cur = await readInv(inv.slug)
         const paid = cur.shipment.counter_payment_status === "paid"
-        // Kept on screen at once: whatever stops the resi below, this INV stays locked as paid.
-        inv = { ...inv, sent: false, ...(paid ? { paid, cash: cashOf(cur.receipts) } : {}) }
+        // Kept on screen at once: whatever stops the resi below, this INV stays locked as paid, and as sent once it may be
+        // an order.
+        inv = { ...inv, sent: mayBeIssued(cur.shipment.dispatch_state), ...(paid ? { paid, cash: cashOf(cur.receipts) } : {}) }
         setFrozen(inv)
         if (superseded()) return
         if (["issued", "provider_unpaid_hold", "issuing_in_flight", "reconciliation_needed"].includes(cur.shipment.dispatch_state)) {
@@ -369,8 +373,10 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         await api(`/shipments/${inv.slug}/payment`, { idempotencyKey: inv.payKey, body: { method, expectedDueIdr: inv.card.counterDueIdr, cashReceivedIdr: method === "tunai" ? cashNum : undefined } })
         paying = false
         inv = { ...inv, paid: true, sent: false, cash: method === "tunai" ? { receivedIdr: cashNum, changeIdr: cashNum - inv.card.counterDueIdr } : null }
-        setFrozen(inv)
       }
+      inv = { ...inv, sent: true }
+      setFrozen(inv)
+      issuing = true
       const d = await api<Pick<Issued, "state" | "awb" | "pickup"> & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
       setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
     } catch (err) {
@@ -380,6 +386,9 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           const cur = paymentUnknown(err) ? await readInv(inv.slug).catch(() => null) : null
           if (cur?.shipment.counter_payment_status === "paid") inv = { ...inv, paid: true, sent: false, cash: cashOf(cur.receipts) }
           else if (!paymentUnknown(err)) inv = { ...inv, sent: false }
+          setFrozen(inv)
+        } else if (inv && issuing && !issueUnknown(err)) {
+          inv = { ...inv, sent: false }
           setFrozen(inv)
         }
         setErrors(err.body.field_errors)
@@ -425,7 +434,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   const pickedArea = recipient && recipientArea ? null : areaOnly || (recipient && !recipientArea)
 
   return (
-    <div className={`flex flex-col gap-4 lg:pb-24 ${msg ? "pb-52" : "pb-28"}`}>
+    <div className={`flex flex-col gap-4 lg:pb-24 ${msg ? "pb-52" : addingParty.size > 0 ? "pb-36" : "pb-28"}`}>
       {/* TASK-729: one line of context (the pickup point) and one row of tools — the steps start right under them. */}
       {/* Stacked header (TASK-730): beside the title the tools dropped a line once the pickup address loaded. */}
       <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={f.pos?.outlet} owner={owner} loaded={f.pos !== null} failed={f.posFailed} />}>
@@ -557,6 +566,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
       {card ? (
         <StickyActionBar mode="compact" className="flex-wrap">
           {bar && message ? <div className="w-full">{message}</div> : null}
+          {/* On phones the open form can be screens above this bar: say why the button is grey. */}
+          {addingParty.size > 0 ? <p className="w-full text-sm text-muted-foreground">Simpan atau batalkan dulu formulir kontak baru.</p> : null}
           <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">{due > 0 && method === "later" && !alreadyPaid ? "Belum dibayar" : "Bayar di loket"}</span><strong className="text-lg text-primary">{rp(due)}</strong></span>
           <Button className="flex-1" size="lg" onClick={submit} disabled={disabled}>
             {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}

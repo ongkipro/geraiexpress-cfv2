@@ -22,6 +22,12 @@ export function SummaryCheck({ done, label, value }: { done: boolean; label: str
   )
 }
 
+/** What the counter still collects: a COD parcel with nothing due here was never unpaid. */
+export function PaymentState({ paid, dueIdr }: Pick<Issued, "paid" | "dueIdr">) {
+  if (paid) return <StatusBadge tone="safe">Lunas</StatusBadge>
+  return dueIdr > 0 ? <StatusBadge tone="warn">Belum dibayar</StatusBadge> : <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
+}
+
 export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Issued; prints: number; onPrinted: () => void; onNew: (senderId?: string) => void; actions?: ReactNode }) {
   const w = useWorkspace()
   const ok = issued.state === "issued"
@@ -53,7 +59,7 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-sm font-semibold text-safe md:text-base"><CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit</p>
-              {issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}
+              <PaymentState paid={issued.paid} dueIdr={issued.dueIdr} />
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm tabular-nums">
               <CourierLogo code={issued.courierCode} name={issued.courier} decorative />
