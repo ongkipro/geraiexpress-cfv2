@@ -88,6 +88,14 @@ test("Kiriman 1280: panel samping, Esc mengembalikan fokus, bar pilihan → Ceta
   await expect(item.getByRole("checkbox")).toBeChecked()
   await expect(page.getByText("1 / 50 dipilih")).toBeVisible()
 
+  // The label was counted without this page knowing (a lost answer, a second device): the refusal brings the reason field
+  // and keeps the tick.
+  expect((await context.request.post(`${APP}/api/app/print`, { headers: { origin: APP }, data: { slugs: [slug], format: "label_10x10" } })).status()).toBe(200)
+  await page.getByRole("button", { name: "Cetak (1)" }).click()
+  await expect(page.getByLabel("Alasan cetak ulang (dicatat)")).toBeVisible()
+  await expect(page.getByText("1 / 50 dipilih")).toBeVisible()
+  await expect(item).toContainText("dicetak 1×")
+
   // ✕ clears the selection; a filter change clears it too.
   await page.goto(`${APP}/kiriman`)
   await row.getByRole("checkbox", { name: `Pilih ${INV} untuk cetak` }).click()

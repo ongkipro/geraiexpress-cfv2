@@ -36,8 +36,8 @@ export function CetakMassalPage() {
   const search = useSearch({ strict: false }) as Record<string, unknown> & { periode?: string; dari?: string; sampai?: string }
   const navigate = useNavigate()
   const [mountedAt] = useState(() => Date.now())
-  // Read once: the preselection applies to the first list only; later loads (after printing) clear as before.
-  const [wanted] = useState(() => (search.pilih === undefined || search.pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
+  // The preselection applies to the next list only; later loads (after printing) clear as before.
+  const [wanted, setWanted] = useState(() => (search.pilih === undefined || search.pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
   const pre = useRef(wanted.length > 0)
   const [status, setStatus] = useState<Status>(search.status === "belum" || search.status === "sudah" || search.status === "semua" ? search.status : wanted.length ? "semua" : "belum")
   const [courier, setCourier] = useState(typeof search.kurir === "string" ? search.kurir : "")
@@ -129,6 +129,13 @@ export function CetakMassalPage() {
       load()
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal mencetak." })
+      if (e instanceof PrintError && e.code === "REPRINT_REASON_REQUIRED") {
+        // Counted without this page knowing (the answer of an earlier press got lost): the same ticks again, now with
+        // their print count, so the reason can be typed.
+        pre.current = true
+        setWanted([...sel])
+        refilter(() => setStatus("semua"))
+      }
     } finally {
       setPending(false)
     }
