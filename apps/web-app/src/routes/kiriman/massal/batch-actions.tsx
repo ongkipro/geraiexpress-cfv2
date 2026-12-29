@@ -7,22 +7,21 @@ import { Field, FieldDescription, FieldLabel } from "../../../components/ui/fiel
 import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
-import { usePosConfig } from "../../../lib/pos-config"
+import type { PosConfig } from "../../../lib/pos-config"
 import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
 import { rp } from "../../kasir/quote-panel"
-import type { BulkView } from "./shared"
+import { feeLeftOut, labelPart, type BulkView } from "./shared"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
-// totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (≤ 50 per PDF).
+// totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (50 labels a press).
 export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 export const DISPATCH_LABEL: Record<string, string> = { issued: "Resi terbit", provider_unpaid_hold: "Menunggu saldo", failed: "Perlu tindakan", draft: "Menunggu antrean", issuing_in_flight: "Diterbitkan…", reconciliation_needed: "Diperiksa", cancelled: "Dibatalkan" }
 
 /** Who pays the COD fee of this batch's COD rows. A `none` batch still sends rows with a COD amount as buyer-pays. */
-export const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Ditanggung pengirim" : mode === "cod_all_in" ? "Termasuk harga COD" : "Ditanggung pembeli")
+export const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Dipotong pengirim" : mode === "cod_all_in" ? "Termasuk harga COD" : "Dibayar penerima")
 
-export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
+export function Totals({ v, owner, pos }: { v: BulkView; owner: boolean; pos: PosConfig | null }) {
   const t = v.totals
-  const fee = usePosConfig().pos?.serviceFeeIdr
   const hasCod = v.rows.some((r) => r.cod_goods_idr > 0)
   const item = (label: string, value: number, highlight = false) => (
     <div className={highlight ? "flex flex-col rounded-lg bg-brand-tint px-3 py-2" : "flex flex-col py-1"}>
@@ -45,7 +44,7 @@ export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
       {item("Hak pengirim", t.senderPayable)}
       {owner && t.estimated_margin_idr !== undefined ? item("Perkiraan laba", t.estimated_margin_idr) : null}
     </Panel>
-    {fee && v.rows.some((r) => r.cod_goods_idr === 0 && (r.state === "ready" || r.state === "created")) ? <p className="mt-2 text-base text-muted-foreground md:text-sm">Belum termasuk biaya layanan loket dan packing.</p> : null}
+    {feeLeftOut(pos, v.rows) ? <p className="mt-2 text-base text-muted-foreground md:text-sm">Belum termasuk biaya layanan loket dan packing.</p> : null}
     </>
   )
 }
@@ -110,9 +109,8 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   const [printing, setPrinting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState("")
-  const issued = v.rows.filter((r) => r.awb_number).map((r) => r.shipment_slug!)
-  // Any label printed before makes the server ask for a reason (it is recorded), as in Cetak Resi Massal.
-  const reprint = v.rows.some((r) => r.awb_number && (r.print_count ?? 0) > 0)
+  const [part, setPart] = useState<number | null>(null)
+  const labels = labelPart(v.rows, part)
   // As the server cancels them: a held or unknown INV exists at Mengantar and is cancelled on its own page.
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && ["draft", "failed"].includes(r.dispatch_state ?? ""))
   // Mengantar refused the account: the run waits instead of failing every row (spec 09 §3.3).
@@ -141,27 +139,22 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       setPending(false)
     }
   }
-  async function printAll() {
-    if (printing || !issued.length) return
+  async function printLabels() {
+    if (printing || !labels.slugs.length) return
     setPrinting(true)
     setMsg(null)
-    const skipped: Skipped = []
-    let left = 0
+    // These labels stay the ones to print until their file is here: an answer that got lost may have counted them.
+    setPart(labels.index)
     try {
-      const format = await savedPdfFormat()
-      // Print first batch of up to 50 labels; if more than 50, open subsequent chunks sequentially.
-      for (let i = 0; i < issued.length; i += 50) {
-        const { blob, refused, reasons } = await fetchPrint({ slugs: issued.slice(i, i + 50), format, reason: reprint ? reason.trim() : undefined })
-        printPdf(blob)
-        left += refused
-        skipped.push(...reasons)
-      }
-      setReason("")
-      setMsg({ tone: "safe", text: `${issued.length - left} label disiapkan${left ? `, ${left} dilewati` : ""}.`, skipped })
+      const { blob, refused, reasons } = await fetchPrint({ slugs: labels.slugs, format: await savedPdfFormat(), reason: labels.reprint ? reason.trim() : undefined })
+      printPdf(blob)
+      setPart(labels.next)
+      if (labels.next === null) setReason("")
+      setMsg({ tone: "safe", text: `${labels.slugs.length - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.`, skipped: reasons })
     } catch (e) {
-      setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label.", skipped })
+      setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label." })
     } finally {
-      // Also after an error: labels of an earlier part may already count as printed.
+      // Also after an error: the labels may already count as printed.
       reload()
       setPrinting(false)
     }
@@ -216,7 +209,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       )}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
       <SkippedLabels items={msg?.skipped ?? []} />
-      {reprint ? (
+      {labels.reprint ? (
         <Field>
           <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>
           <Input id="alasan-paket" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
@@ -224,7 +217,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
         </Field>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={printing || issued.length === 0 || (reprint && reason.trim().length < 3)} onClick={printAll}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : `Cetak Semua (${issued.length})`}</Button>
+        <Button variant="outline" disabled={printing || labels.slugs.length === 0 || (labels.reprint && reason.trim().length < 3)} onClick={printLabels}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : labels.label}</Button>
         {unissued.length ? <ConfirmButton variant="ghost" disabled={cancelling} confirmLabel={`Ya, batalkan ${unissued.length} kiriman`} onConfirm={() => void cancelUnissued()}>{cancelling ? "Membatalkan…" : `Batalkan yang Belum Terbit (${unissued.length})`}</ConfirmButton> : null}
       </div>
     </Panel>
