@@ -136,6 +136,16 @@ const int = (s: string) => {
   return m ? Number(m[1]!.replace(/\./g, "")) : Number.NaN
 }
 
+/**
+ * A size in whole cm, rounded up like the counter form (`20,5` is 21, DEC-351). Three digits after the dot or comma could
+ * be a thousands group: an error here too.
+ */
+const cm = (s: string) => {
+  const t = s.replace(/\s/g, "")
+  if (t === "") return null
+  return /^\d{1,3}(?:[.,](?!\d{3}$)\d+)?$/.test(t) ? Math.ceil(Number(t.replace(",", "."))) : Number.NaN
+}
+
 /** Field validation (area matching happens on the server against Mengantar). Indonesian reasons per row. */
 export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok: false; errors: string[] } {
   const errors: string[] = []
@@ -149,7 +159,7 @@ export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok
   const w = int(r.weightGram)
   if (w === null) errors.push("Berat kosong")
   else if (!Number.isSafeInteger(w) || w < 10 || w > 100_000) errors.push("Berat 10 g sampai 100 kg")
-  const dimsRaw = [int(r.lengthCm), int(r.widthCm), int(r.heightCm)]
+  const dimsRaw = [cm(r.lengthCm), cm(r.widthCm), cm(r.heightCm)]
   const anyDim = dimsRaw.some((d) => d !== null)
   if (anyDim && !dimsRaw.every((d) => d !== null && Number.isSafeInteger(d) && d >= 1 && d <= 300)) errors.push("Ukuran harus panjang, lebar, tinggi 1–300 cm")
   const cod = int(r.codIdr)
