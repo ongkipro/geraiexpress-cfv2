@@ -815,10 +815,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const hidden = !["draft", "failed"].includes(String(s0.dispatch_state)) && s0.mask_preset !== null && s0.mask_preset !== "standar_gerai"
     // The contact id goes too: it opens the same name and phone in the contact book.
     const s = hidden ? { ...s0, true_sender_json: null, sender_contact_id: null } : s0
+    // Being issued from the first step on, not only from the journal: the lookups before it can take a minute, and an INV
+    // that still reads `draft` then would let the counter make a second one after a lost answer.
+    const issuing = this.dispatching.has(slug) && ["draft", "failed"].includes(String(s0.dispatch_state))
     return {
       ok: true,
       value: {
-        shipment: s,
+        shipment: issuing ? { ...s, dispatch_state: "issuing_in_flight" } : s,
         quote: q as unknown as Record<string, SqlStorageValue> | null,
         // lazy: the smallest promo this INV was ever quoted with, as only a borne difference raises it and no screen edits
         // a promo; an editable promo needs its own column for the borne part.
