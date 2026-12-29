@@ -91,8 +91,9 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
               <p className="text-sm font-semibold text-warn md:text-base">{issued.cause === "balance" ? "Menunggu saldo Mengantar" : issued.cause === "awb_pending" ? "Menunggu nomor resi" : "Status penerbitan sedang dipastikan"}</p>
               <StatusBadge tone="warn">Belum terbit</StatusBadge>
             </div>
-            {issued.cause_message ? <p className="text-sm">{issued.cause === "balance" && !isOwner(w) ? "Beri tahu pemilik gerai. " : ""}{issued.cause_message}</p> : null}
-            <p className="text-sm">Kiriman sudah tercatat. Lanjutkan di halaman kiriman; jangan buat ulang kiriman ini.</p>
+            {/* Who tops up differs per role; the unknown outcome says itself that the sale is not made again. */}
+            {issued.cause === "balance" ? <p className="text-base md:text-sm">{isOwner(w) ? "Isi saldo di aplikasi Mengantar, lalu buka INV ini dan terbitkan resinya." : "Beri tahu pemilik gerai untuk mengisi saldo Mengantar."}</p> : issued.cause_message ? <p className="text-base md:text-sm">{issued.cause_message}</p> : null}
+            {issued.cause === "unknown" ? null : <p className="text-base font-medium md:text-sm">Kiriman sudah tercatat, jangan dibuat ulang.</p>}
           </>
         )}
         <div className="flex flex-wrap gap-2 border-t pt-4">

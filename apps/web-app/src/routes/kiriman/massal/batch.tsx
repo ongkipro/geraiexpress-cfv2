@@ -24,25 +24,28 @@ export function BatchPage() {
   const [errState, setErrState] = useState<{ batch: string; msg: string } | null>(null)
   const [tabChoice, setTabChoice] = useState<"ready" | "fix" | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
-  const gen = useRef(0)
+  // Reads are numbered. An answer counts unless a later one, or a change made here, is on screen already: a connection
+  // slower than the poll still moves the progress, and an old answer never overwrites a new row.
+  const asked = useRef(0)
+  const shown = useRef(0)
   const load = useCallback(() => {
-    const mine = ++gen.current
+    const mine = ++asked.current
+    const show = (apply: () => void) => {
+      if (mine <= shown.current) return
+      shown.current = mine
+      apply()
+    }
     api<BulkView>(`/bulk/${batch}`)
-      .then((d) => {
-        if (mine !== gen.current) return
+      .then((d) => show(() => {
         setErrState(null)
         setV(d)
         mark()
         setLoadedBatch(batch)
-      })
-      .catch((e) => {
-        if (mine !== gen.current) return
-        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Paket Massal tidak dapat dimuat." })
-      })
+      }))
+      .catch((e) => show(() => setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Paket Massal tidak dapat dimuat." })))
   }, [batch, mark])
   const updateView = useCallback((next: BulkView) => {
-    // Invalidate any in-flight poll so stale rows never overwrite a freshly applied local mutation.
-    gen.current++
+    shown.current = asked.current
     setErrState(null)
     setV(next)
     mark()
@@ -50,8 +53,8 @@ export function BatchPage() {
   }, [batch, mark])
   useEffect(() => {
     load()
-    const g = gen
-    return () => { g.current++ }
+    const [a, s] = [asked, shown]
+    return () => { s.current = a.current }
   }, [load])
   // Checking and dispatch run in the background queue: refresh while they are in progress.
   const busy = v && loadedBatch === batch && (v.batch.state === "checking" || v.batch.state === "dispatching")

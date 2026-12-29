@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { api, ApiError } from "../../../lib/api"
 import type { PosConfig } from "../../../lib/pos-config"
 import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
-import { rp } from "../../kasir/quote-panel"
+import { money, rp } from "../../kasir/quote-panel"
 import { feeLeftOut, labelPart, type BulkView } from "./shared"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
@@ -31,7 +31,8 @@ export function Totals({ v, owner, pos }: { v: BulkView; owner: boolean; pos: Po
   )
   return (
     <>
-    <Panel as="dl" className="grid grid-cols-2 items-center gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    {/* As many columns as the panel has room for: beside the sidebar and with enlarged text it is far narrower than the window. */}
+    <Panel as="dl" className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,45%),1fr))] items-center gap-3">
       {item("Total tagihan loket", t.due, true)}
       {item("Ongkir", t.ongkir)}
       {item("COD ditagih", t.codCollected)}
@@ -198,7 +199,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
             <Field>
               <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Input id="uang" inputMode="numeric" className="w-40 tabular-nums" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
+                <Input id="uang" inputMode="numeric" className="w-40 tabular-nums" value={cash} onChange={(e) => setCash(money(e.target.value))} />
                 <Button type="button" variant="outline" size="sm" onClick={() => setCash(outstanding.toLocaleString("id-ID"))}>Uang pas</Button>
               </div>
               {cashNum >= outstanding ? <p className="text-xs font-medium text-safe tabular-nums">Kembalian {rp(cashNum - outstanding)}</p> : <p className="text-xs text-muted-foreground">Minimal {rp(outstanding)}.</p>}
