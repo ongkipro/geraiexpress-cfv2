@@ -290,15 +290,17 @@ export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone =
 }
 
 const PART: Record<StatusTone, string> = { safe: "bg-safe", warn: "bg-warn-fill", danger: "bg-danger", violet: "bg-violet", primary: "bg-primary", muted: "bg-slate-300" }
-/** One amount split into coloured parts (DEC-365), for the eye only: every part's figure is written beside it. */
-export function SplitBar({ parts, className }: { parts: Array<{ value: number; tone: StatusTone }>; className?: string }) {
-  const shown = parts.filter((p) => p.value > 0)
+/** One amount split into coloured parts (DEC-365), for the eye only: each part's figure is written beside it, with the same
+ *  dot. What is left of `total` stays grey. */
+export function SplitBar({ parts, total, className }: { parts: Array<{ value: number; tone: StatusTone }>; total: number; className?: string }) {
   return (
-    <span aria-hidden className={cn("flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100", className)}>
-      {shown.map((p) => <span key={p.tone} className={cn("min-w-1 transition-[flex-grow] duration-300 motion-reduce:transition-none", PART[p.tone])} style={{ flex: `${p.value} 1 0%` }} />)}
+    <span aria-hidden className={cn("flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-200", className)}>
+      {parts.map((p) => p.value > 0 ? <span key={p.tone} className={cn("min-w-1 shrink-0", PART[p.tone])} style={{ width: `${Math.min(100, (p.value / Math.max(1, total)) * 100)}%` }} /> : null)}
     </span>
   )
 }
+/** The dot that ties a written figure to its part of a `SplitBar`. */
+export const PartDot = ({ tone }: { tone: StatusTone }) => <span aria-hidden className={cn("mr-1.5 inline-block size-2 rounded-full align-[0.05em]", PART[tone])} />
 
 /** Proportional bar for a share of a total (e.g. order sources); value text is always shown beside it. */
 export function ShareBar({ label, value, total, suffix }: { label: string; value: number; total: number; suffix?: string }) {

@@ -12,7 +12,7 @@ import { api, ApiError } from "../../../lib/api"
 import { sanitizePhone } from "../../../lib/input"
 import { prepareImage } from "../../../lib/prepare-image"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
-import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { Panel, SectionCard, SplitBar, StatusBadge } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { PageNav } from "../../../components/admin/pagination"
 import { courierLabel } from "../../../lib/status"
@@ -167,6 +167,7 @@ export function PickupQueue() {
               {g.pickup_cutoff ? <p className={`text-base md:text-sm tabular-nums ${g.pickup_cutoff.late ? "font-medium text-warn" : "text-muted-foreground"}`}>{cutoffText(g.pickup_cutoff)}</p> : null}
               {g.overdue?.length ? <Missed rows={g.overdue} courier={g.courier_code} label="lewat jadwal jemput" badge="Jadwal" /> : null}
               {g.pickup_failed?.length ? <Missed rows={g.pickup_failed} courier={g.courier_code} label="gagal dijemput" badge="Penjemputan gagal" /> : null}
+              {g.open_batch && g.ready ? <SplitBar total={Math.max(g.ready, g.scanned)} parts={[{ value: g.scanned, tone: "safe" }]} /> : null}
               <div className="mt-auto pt-1"><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}

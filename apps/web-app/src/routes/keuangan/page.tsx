@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { BanknoteIcon, RefreshCwIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, WalletIcon } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 import { LinkButton } from "../../components/admin/link-button"
-import { CalloutAlert, MetricCard, MetricGrid, SectionCard, TabStrip } from "../../components/admin/page"
+import { CalloutAlert, MetricCard, MetricGrid, PartDot, SectionCard, SplitBar, TabStrip } from "../../components/admin/page"
 import { FormAlert } from "../../components/auth/auth-card"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { Button } from "../../components/ui/button"
@@ -88,7 +88,10 @@ export function KeuanganPage() {
       <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${tab === "ringkasan" ? "" : "max-md:hidden"}`}>
         <MetricGrid>
           <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
-          <MetricCard icon={ShieldCheckIcon} tone="safe" label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>Cadangan retur <span className="whitespace-nowrap">{rp(s.reserve)}</span></>} />
+          <MetricCard icon={ShieldCheckIcon} tone="safe" label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : <span className="inline-block gx-stabilo">{rp(s.safeBalance)}</span>} footer={<>
+            {s.balance !== null && s.balance > 0 ? <SplitBar className="mt-0.5 mb-2" total={s.balance} parts={[{ value: s.safeBalance ?? 0, tone: "safe" }, { value: s.reserve, tone: "warn" }]} /> : null}
+            <PartDot tone="warn" />Cadangan retur <span className="whitespace-nowrap">{rp(s.reserve)}</span>
+          </>} />
           <MetricCard icon={BanknoteIcon} tone="violet" label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`Perkiraan dari ${s.codWaiting.count} INV · termasuk hak pengirim`} />
           <MetricCard icon={StoreIcon} tone="safe" label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} fullFooter footer={cash.length ? cash.map(([label, idr], i) => <Fragment key={label}>{i ? " · " : ""}<span className="whitespace-nowrap">{label} {rp(idr)}</span></Fragment>) : undefined} />
         </MetricGrid>

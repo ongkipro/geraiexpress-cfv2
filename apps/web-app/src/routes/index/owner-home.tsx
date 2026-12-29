@@ -5,7 +5,7 @@ import { CourierLogo } from "../../components/admin/courier-logo"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { LinkButton } from "../../components/admin/link-button"
-import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge } from "../../components/admin/page"
+import { EmptyState, ErrorState, LoadingState, PageHeader, PartDot, SectionCard, ShareBar, SplitBar, StatusBadge } from "../../components/admin/page"
 import { readTime } from "../../components/balance-advice"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { useIsMobile } from "../../hooks/use-mobile"
@@ -147,16 +147,19 @@ export function OwnerDashboard() {
                 key: "kurir",
                 header: "Kurir",
                 cell: (c) => (
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
-                    <span>{courierLabel(c.courier)}</span>
+                  <span className="flex min-w-36 flex-col gap-1.5 font-medium">
+                    <span className="inline-flex items-center gap-2">
+                      <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
+                      <span>{courierLabel(c.courier)}</span>
+                    </span>
+                    <SplitBar total={c.shipments} parts={[{ value: c.delivered, tone: "safe" }, { value: c.rts, tone: "violet" }]} />
                   </span>
                 ),
               },
               { key: "paket", header: "Paket", align: "right", cell: (c) => nf.format(c.shipments) },
               { key: "laba", header: "Estimasi Laba", align: "right", cell: (c) => rp(c.estimated_margin_idr) },
-              { key: "terkirim", header: "Terkirim", align: "right", cell: (c) => nf.format(c.delivered) },
-              { key: "retur", header: "Retur", align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
+              { key: "terkirim", header: <><PartDot tone="safe" />Terkirim</>, align: "right", cell: (c) => nf.format(c.delivered) },
+              { key: "retur", header: <><PartDot tone="violet" />Retur</>, align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
             ]}
             mobile={(c) => (
               <div className="flex flex-col gap-1.5 text-sm">
@@ -167,10 +170,11 @@ export function OwnerDashboard() {
                   </span>
                   <span className="font-semibold tabular-nums">{nf.format(c.shipments)} paket</span>
                 </div>
+                <SplitBar total={c.shipments} parts={[{ value: c.delivered, tone: "safe" }, { value: c.rts, tone: "violet" }]} />
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
                   <span>Estimasi Laba {rp(c.estimated_margin_idr)}</span>
-                  <span>Terkirim {nf.format(c.delivered)}</span>
-                  <span>Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
+                  <span><PartDot tone="safe" />Terkirim {nf.format(c.delivered)}</span>
+                  <span><PartDot tone="violet" />Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
                 </div>
               </div>
             )}
