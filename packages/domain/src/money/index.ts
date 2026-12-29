@@ -241,14 +241,14 @@ export function computeFlow(mode: CodFeeMode, input: FlowInput): Flow {
   assertIdr("G", G)
 
   if (isCodGoodsMode(mode) && (G < COD_GOODS_MIN_IDR || G > COD_GOODS_MAX_IDR)) {
-    throw new MoneyRuleError("COD_GOODS_OUT_OF_RANGE", "Harga barang COD harus antara Rp10.000 dan Rp5.000.000.")
+    throw new MoneyRuleError("COD_GOODS_OUT_OF_RANGE", "Harga barang COD harus antara Rp 10.000 dan Rp 5.000.000.")
   }
   if (S !== 0) {
     if (isCodGoodsMode(mode)) {
       throw new MoneyRuleError("SERVICE_FEE_NOT_ALLOWED", "Biaya Layanan Loket hanya untuk kiriman Non-COD atau COD Ongkir.")
     }
     if (S < SERVICE_FEE_MIN_IDR || S > SERVICE_FEE_MAX_IDR) {
-      throw new MoneyRuleError("SERVICE_FEE_OUT_OF_RANGE", "Biaya Layanan Loket harus antara Rp1.000 dan Rp200.000.")
+      throw new MoneyRuleError("SERVICE_FEE_OUT_OF_RANGE", "Biaya Layanan Loket harus antara Rp 1.000 dan Rp 200.000.")
     }
   }
   const promoCap = mode === "none" ? P + I0 + K + S : K + S

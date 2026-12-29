@@ -153,7 +153,7 @@ export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok
   const anyDim = dimsRaw.some((d) => d !== null)
   if (anyDim && !dimsRaw.every((d) => d !== null && Number.isSafeInteger(d) && d >= 1 && d <= 300)) errors.push("Ukuran harus panjang, lebar, tinggi 1–300 cm")
   const cod = int(r.codIdr)
-  if (cod !== null && (!Number.isSafeInteger(cod) || (cod !== 0 && (cod < 10_000 || cod > 5_000_000)))) errors.push("COD di luar batas (Rp10.000–Rp5.000.000)")
+  if (cod !== null && (!Number.isSafeInteger(cod) || (cod !== 0 && (cod < 10_000 || cod > 5_000_000)))) errors.push("COD di luar batas (Rp 10.000–Rp 5.000.000)")
   const declared = int(r.declaredIdr)
   if (declared !== null && (!Number.isSafeInteger(declared) || declared < 0)) errors.push("Nilai barang tidak valid")
   const content = inv(cleanText(r.content || "Paket", 60))

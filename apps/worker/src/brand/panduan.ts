@@ -327,7 +327,7 @@ export const GUIDES: Guide[] = [
     title: "Kiriman COD dan pencairan ke pengirim",
     who: "Pemilik & Kasir",
     intro: "Untuk pelanggan yang berjualan online: pembeli membayar ke kurir saat paket tiba. Setelah dana masuk ke saldo Mengantar, hak penjual dicairkan dari halaman detail kiriman.",
-    need: ["Nomor WhatsApp pengirim sudah terverifikasi (lihat tanda “WA terverifikasi” di bawah namanya)", "Harga barang yang harus ditagih ke pembeli (minimal Rp10.000)"],
+    need: ["Nomor WhatsApp pengirim sudah terverifikasi (lihat tanda “WA terverifikasi” di bawah namanya)", "Harga barang yang harus ditagih ke pembeli (minimal Rp 10.000)"],
     parts: [
       {
         title: "Membuat kiriman COD",

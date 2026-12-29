@@ -275,7 +275,7 @@ describe("mini-site identity (DEC-247)", () => {
     // Server validation stays authoritative: COD without a price is refused in Indonesian.
     const r = await postForm(`${t.base}/kirim`, { cod: "1", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14", content: "Pakaian", weight: "1000", "cf-turnstile-response": "ok" })
     expect(r.status).toBe(422)
-    expect(await r.text()).toContain("Harga barang COD Rp10.000–Rp5.000.000.")
+    expect(await r.text()).toContain("Harga barang COD Rp 10.000–Rp 5.000.000.")
   })
 
   it("WhatsApp: never in the header — in the Lokasi & Jam Buka card beside Buka Peta and as the phone menu's last row; < 35 KB, no cookies", async () => {

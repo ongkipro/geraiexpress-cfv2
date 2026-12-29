@@ -35,7 +35,7 @@ export function parseQuoteInput(b: Record<string, unknown>, originAreaId: string
   const anyDim = dimsRaw.some((d) => d > 0)
   if (anyDim && !dimsRaw.every((d) => Number.isSafeInteger(d) && d >= 1 && d <= 300)) errors.dims = "Isi panjang, lebar dan tinggi (1–300 cm) atau kosongkan semuanya."
   const G = mode === "none" || mode === "dfod" ? 0 : int(b.codGoodsIdr, 0)
-  if (mode !== "none" && mode !== "dfod" && (!Number.isSafeInteger(G) || G < 10_000 || G > 5_000_000)) errors.codGoodsIdr = "Harga barang COD Rp10.000–Rp5.000.000."
+  if (mode !== "none" && mode !== "dfod" && (!Number.isSafeInteger(G) || G < 10_000 || G > 5_000_000)) errors.codGoodsIdr = "Harga barang COD Rp 10.000–Rp 5.000.000."
   const K = int(b.packingIdr, 0)
   const S = int(b.serviceFeeIdr, 0)
   const V = int(b.promoIdr, 0)
@@ -43,7 +43,7 @@ export function parseQuoteInput(b: Record<string, unknown>, originAreaId: string
   // DEC-238: Non-COD goods value (`goodsValue`); COD sends `COD` instead. This is only a plain upper bound: the couriers
   // with a maximum of their own (Anteraja, Pos, SPX) are refused one by one from the catalog.
   const D = mode === "none" ? int(b.declaredValueIdr, 0) : 0
-  if (!Number.isSafeInteger(D) || D < 0 || D > MAX_GOODS_VALUE_IDR) errors.declaredValueIdr = "Nilai barang Rp0–Rp999.999.999."
+  if (!Number.isSafeInteger(D) || D < 0 || D > MAX_GOODS_VALUE_IDR) errors.declaredValueIdr = "Nilai barang Rp 0–Rp 999.999.999."
   if (b.dangerousGoods !== undefined && typeof b.dangerousGoods !== "boolean") errors.dangerousGoods = "Pilihan barang berbahaya tidak valid."
   if (Object.keys(errors).length) throw new AppError(422, "INVALID_QUOTE", Object.values(errors)[0]!, errors)
   return {

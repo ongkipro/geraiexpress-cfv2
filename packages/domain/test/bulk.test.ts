@@ -53,7 +53,7 @@ describe("row validation", () => {
   it("bad rows list every reason in Indonesian", () => {
     expect(validateRow({ ...base, name: "", phone: "021", weightGram: "", codIdr: "5000", lengthCm: "10" })).toEqual({
       ok: false,
-      errors: ["Nama penerima kosong", "No HP tidak valid", "Berat kosong", "Ukuran harus panjang, lebar, tinggi 1–300 cm", "COD di luar batas (Rp10.000–Rp5.000.000)"],
+      errors: ["Nama penerima kosong", "No HP tidak valid", "Berat kosong", "Ukuran harus panjang, lebar, tinggi 1–300 cm", "COD di luar batas (Rp 10.000–Rp 5.000.000)"],
     })
   })
 })
