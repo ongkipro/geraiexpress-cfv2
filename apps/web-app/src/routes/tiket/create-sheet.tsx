@@ -245,7 +245,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
             <ShipmentPicker value={ship} onChange={(s) => { setShip(s); setType(null); setErrors({}) }} />
           )}
           {errors.slug ? <FieldError>{errors.slug}</FieldError> : null}
-          {ship && elig.isError ? <FieldError>{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</FieldError> : null}
+          {ship && elig.isError ? <p role="alert" className="text-sm text-danger">{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</p> : null}
         </Field>
 
         {/* The rest of the form appears once the INV is known (its eligibility decides the types). */}

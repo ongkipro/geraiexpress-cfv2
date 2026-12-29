@@ -146,7 +146,7 @@ export function ReasonAction(props: {
             <Button type="button" variant="outline" onClick={() => { setOpen(false); setError(null); setValueError(null); setRestored(false) }} disabled={pending}>
               Batal
             </Button>
-            <Button type="submit" variant={props.variant === "destructive" ? "destructive" : "default"} disabled={pending || reason.trim().length < 5}>
+            <Button type="submit" variant={props.variant === "destructive" ? "destructive" : "default"} disabled={pending || props.disabled || reason.trim().length < 5}>
               {pending ? "Memproses…" : props.confirmLabel}
             </Button>
           </DialogFooter>
