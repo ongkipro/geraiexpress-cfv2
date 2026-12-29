@@ -123,6 +123,6 @@ export async function assertSameAccount(env: Env, tenantId: string, key: string,
   if (reads.some((order) => order)) return
   if (await currentKeyRejected(env, tenantId, now)) return
   if (reads.includes(undefined)) throw new AppError(503, "MENGANTAR_UNAVAILABLE", "Mengantar belum menjawab. Coba lagi.")
-  if (reads.length > 0) throw new AppError(409, "KEY_OTHER_ACCOUNT", "API key ini milik akun Mengantar lain. Selesaikan dulu kiriman yang masih berjalan.")
+  if (reads.length > 0) throw new AppError(409, "KEY_OTHER_ACCOUNT", "API key ini milik akun Mengantar lain. Selesaikan dulu kiriman yang belum selesai.")
   throw new AppError(409, "SHIPMENT_UNRESOLVED", "Selesaikan dulu kiriman yang statusnya belum pasti di Kendala & Klaim › Perlu Tindakan.")
 }

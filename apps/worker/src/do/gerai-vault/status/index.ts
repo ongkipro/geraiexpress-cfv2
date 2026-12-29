@@ -6,7 +6,7 @@ import type { OrderItem } from "@gx/mengantar-sdk"
 import { redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting } from "../../../notifications"
 import { enqueueOutbox } from "../core/outbox"
-import { claimUnfiled, isReportedLost, LAST_MOVED_SQL } from "../exceptions"
+import { CANCEL_WAITS, claimUnfiled, isReportedLost, LAST_MOVED_SQL } from "../exceptions"
 
 export type ShipmentRow = {
   tenant_id: string
@@ -413,13 +413,16 @@ export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
     .toArray()
 }
 
-/** The newest orders still running at Mengantar (three at most), and whether the outcome of any INV is unknown there. */
+/**
+ * The newest orders still running at Mengantar (three at most), and whether the outcome of any INV is unknown there. One
+ * the courier cancelled runs until our own cancel has finished it: Mengantar returns its fee only then.
+ */
 export function openOrders(sql: SqlStorage): { orderIds: string[]; unresolved: boolean } {
   return {
     orderIds: sql
       .exec<{ id: string }>(
-        `SELECT mengantar_order_code AS id FROM shipments WHERE mengantar_order_code IS NOT NULL AND dispatch_state IN ('issued','provider_unpaid_hold')
-           AND status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender') AND return_closed_elsewhere_at IS NULL ORDER BY created_at DESC LIMIT 3`,
+        `SELECT s.mengantar_order_code AS id FROM shipments s WHERE s.mengantar_order_code IS NOT NULL AND s.dispatch_state IN ('issued','provider_unpaid_hold')
+           AND (s.status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender') OR ${CANCEL_WAITS}) AND s.return_closed_elsewhere_at IS NULL ORDER BY s.created_at DESC LIMIT 3`,
       )
       .toArray()
       .map((r) => r.id),

@@ -233,7 +233,7 @@ const COURIER_CANCELLED = "s.dispatch_state = 'issued' AND s.provider_status = '
 const CANCEL_REFUSED = `COALESCE((SELECT j.error GLOB 'NOT_DELETED*' AND j.created_at >= COALESCE((SELECT MIN(e.recorded_at) FROM shipment_events e WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status = 'cancelled'), 0)
     FROM dispatch_journal j WHERE j.slug = s.slug AND j.op = 'cancel_order' ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1), 0)`
 /** The courier cancelled it and our own cancel still has to finish it. */
-const CANCEL_WAITS = `(${COURIER_CANCELLED} AND NOT ${CANCEL_REFUSED})`
+export const CANCEL_WAITS = `(${COURIER_CANCELLED} AND NOT ${CANCEL_REFUSED})`
 /** The same two answers for one INV: our cancel still has to finish it, or Mengantar refused and only a ticket helps. */
 export function courierCancel(sql: SqlStorage, slug: string): { courier_cancelled: boolean; cancel_refused: boolean } {
   const r = sql.exec<{ waits: number | null; refused: number | null }>(`SELECT ${CANCEL_WAITS} AS waits, (${COURIER_CANCELLED} AND ${CANCEL_REFUSED}) AS refused FROM shipments s WHERE s.slug = ?`, slug).toArray()[0]
