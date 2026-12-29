@@ -20,7 +20,7 @@ export function ShipmentProgress({ dispatchState, status, events = [], createdAt
   // The current step (0-based; 4 = all done). An issued resi finishes "Dibuat & Resi", so waiting for the courier is
   // the Pickup step; once the courier has the parcel it is on its way.
   const cur = dispatchState !== "issued" ? 0 : status === "delivered" ? 4 : last.tone ? 3 : status === "handed_to_courier" || status === "in_transit" ? 2 : 1
-  const at = stepTimes(events, createdAt ?? null, cur)
+  const at = stepTimes(events, createdAt ?? null, cur, status)
   if (isCancelled) {
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-muted-foreground">

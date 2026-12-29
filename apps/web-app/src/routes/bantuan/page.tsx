@@ -84,7 +84,7 @@ const GUIDES: Guide[] = [
       "Pilih COD Barang (atau COD Ongkir), isi Harga barang (COD), lalu pilih penanggung Biaya COD (Dibayar penerima, Dipotong pengirim, atau COD all-in).",
       "Kurir menagih pembeli; dana COD masuk ke saldo Mengantar setelah paket diterima.",
       "Buka Kiriman › detail INV › bagian Hak COD pengirim, isi Nominal pencairan, pilih Tunai/Transfer, lalu tekan Cairkan ke Pengirim.",
-      "Pemilik bisa membayar lebih dulu sebelum dana cair dengan mengisi alasan, atau mengizinkan kasir mencairkan COD yang sudah cair lewat Pengaturan › Anggota.",
+      "Pemilik bisa membayar sebelum dana cair lewat Bayar Lebih Dulu dengan mengisi alasan, atau mengizinkan kasir mencairkan COD yang sudah cair lewat Pengaturan › Anggota.",
       "Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir. Untuk barang berharga, pilih Non-COD dan isi Nilai barang.",
     ],
     link: { to: "/kiriman", label: "Buka Daftar Kiriman" },

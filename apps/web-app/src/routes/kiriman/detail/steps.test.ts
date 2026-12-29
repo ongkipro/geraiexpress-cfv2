@@ -9,17 +9,23 @@ describe("stepTimes", () => {
   const booked = ev(10, "PICKUP REQUESTED", "ready_for_pickup")
   it("a finished step shows when it ended, not when it began", () => {
     const events = newestFirst(booked, ev(20, "PICKED UP", "in_transit"), ev(30, "ON DELIVERY", "in_transit"), ev(40, "DELIVERED", "delivered"))
-    expect(stepTimes(events, 5, 4)).toEqual([5, 20, 40, 40])
-    expect(stepTimes(events.slice(1), 5, 2)).toEqual([5, 20, 20, null])
+    expect(stepTimes(events, 5, 4, "delivered")).toEqual([5, 20, 40, 40])
+    expect(stepTimes(events.slice(1), 5, 2, "in_transit")).toEqual([5, 20, 20, null])
   })
-  it("while waiting for the courier the pickup step shows since when", () => expect(stepTimes([booked], 5, 1)).toEqual([5, 10, null, null]))
+  it("while waiting for the courier the pickup step shows since when", () => expect(stepTimes([booked], 5, 1, "ready_for_pickup")).toEqual([5, 10, null, null]))
   it("the gerai's own handover counts when it came before the first scan, unless it was taken back", () => {
     const handed = ev(15, "handed_to_courier", null, "local")
-    expect(stepTimes(newestFirst(booked, handed, ev(20, "PICKED UP", "in_transit")), 5, 2)[1]).toBe(15)
-    expect(stepTimes(newestFirst(booked, handed), 5, 2)).toEqual([5, 15, null, null])
-    expect(stepTimes(newestFirst(booked, handed, ev(16, "handover_undone", null, "local"), ev(20, "PICKED UP", "in_transit")), 5, 2)[1]).toBe(20)
+    expect(stepTimes(newestFirst(booked, handed, ev(20, "PICKED UP", "in_transit")), 5, 2, "in_transit")[1]).toBe(15)
+    expect(stepTimes(newestFirst(booked, handed), 5, 2, "handed_to_courier")).toEqual([5, 15, null, null])
+    expect(stepTimes(newestFirst(booked, handed, ev(16, "handover_undone", null, "local"), ev(20, "PICKED UP", "in_transit")), 5, 2, "in_transit")[1]).toBe(20)
   })
-  it("says nothing when the history does not", () => expect(stepTimes([booked], null, 4)).toEqual([null, null, null, null]))
+  it("the last step shows when its own status came, not an earlier failed delivery or the start of the return", () => {
+    const failed = newestFirst(booked, ev(20, "PICKED UP", "in_transit"), ev(30, "UNDELIVERED", "undelivery_hold"))
+    expect(stepTimes(newestFirst(...failed, ev(50, "DELIVERED", "delivered")), 5, 4, "delivered")).toEqual([5, 20, 30, 50])
+    const back = newestFirst(...failed, ev(40, "RTS", "rts_in_transit"), ev(60, "rts_at_gerai", null, "local"), ev(70, "rts_returned_to_sender", null, "local"))
+    expect(stepTimes(back, 5, 3, "rts_returned_to_sender")[3]).toBe(70)
+  })
+  it("says nothing when the history does not", () => expect(stepTimes([booked], null, 4, "delivered")).toEqual([null, null, null, null]))
 })
 
 describe("finalStep", () => {

@@ -4,20 +4,22 @@ const FINAL = ["delivered", "undelivery_hold", "lost", "rts_in_transit", "provid
 
 /**
  * When each step (`Dibuat & Resi`, `Pickup Kurir`, `Dalam Perjalanan`, the last one) was reached. A finished step shows
- * when it ended, the current one (`cur`) when it began; null = the history does not say. Events are newest first.
+ * when it ended, the current one (`cur`) when it began, and the last one when the shown `status` was first recorded, not an
+ * earlier failed delivery or the start of the return. null = the history does not say. Events are newest first.
  */
-export function stepTimes(events: ShipmentEvent[], createdAt: number | null, cur: number): Array<number | null> {
+export function stepTimes(events: ShipmentEvent[], createdAt: number | null, cur: number, status: string): Array<number | null> {
   const first = (keys: string[]) => {
     const hit = events.filter((e) => e.mapped_status && keys.includes(e.mapped_status)).at(-1)
     return hit ? Number(hit.event_at) : null
   }
   const moving = first(["in_transit"])
-  const final = first(FINAL)
+  // Custody recorded at the gerai carries its status in `raw_category`.
+  const last = events.filter((e) => (e.mapped_status ?? e.raw_category) === status).at(-1)
   // The gerai's own handover has no mapped status; one that was taken back does not count.
   const desk = events.find((e) => e.raw_category === "handed_to_courier" || e.raw_category === "handover_undone")
   const handed = desk?.raw_category === "handed_to_courier" ? Number(desk.event_at) : null
   const pickedUp = moving !== null && handed !== null ? Math.min(moving, handed) : (moving ?? handed)
-  return [createdAt, cur > 1 ? pickedUp : first(["ready_for_pickup"]), cur > 2 ? final : moving, final]
+  return [createdAt, cur > 1 ? pickedUp : first(["ready_for_pickup"]), cur > 2 ? first(FINAL) : moving, cur > 2 && last ? Number(last.event_at) : null]
 }
 
 export interface FinalStep { label: string; note: string; state: string; tone: "danger" | "neutral" | null }
