@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { loadPosConfig } from "../../lib/pos-config"
-import { CourierResults, pickupNote, priceOf, type QuoteCard, type QuoteForm, type QuoteRequest } from "./quote-panel"
+import { CourierResults, money, pickupNote, priceOf, type QuoteCard, type QuoteForm, type QuoteRequest } from "./quote-panel"
 
 const DEST = "5fc64714f8f44b34aa4cdd60"
 
@@ -139,6 +139,12 @@ describe("cheapest first", () => {
   })
 })
 
+it("an amount field keeps nine digits: a scanned resi never turns into another number", () => {
+  expect(money("20000")).toBe("20.000")
+  expect(money("12345678901234567890")).toBe("123.456.789")
+  expect(money("tunai")).toBe("")
+})
+
 describe("billed weight (PRICE-03)", () => {
   it("`tagih` shows the weight of the price, not the raw one", () => {
     const html = renderResults([card({ billableWeightGram: 1500, billedWeightGram: 2000 })])
@@ -158,7 +164,7 @@ describe("next pickup on the info line", () => {
   })
 
   it("today, past the courier's same-day cut-off: the pickup may not come today", () => {
-    expect(pickupNote(wib(5, 15), "JT", wib(5, 13))).toBe("lewat batas 12.00, mungkin tidak dijemput hari ini")
+    expect(pickupNote(wib(5, 15), "JT", wib(5, 13))).toBe("lewat batas 12.00 WIB, mungkin tidak dijemput hari ini")
     expect(pickupNote(wib(5, 14), "JT", wib(5, 12))).toBeNull()
     expect(pickupNote(wib(5, 15), "JNE", wib(5, 13))).toBeNull()
     expect(pickupNote(wib(5, 15), "tanpa-data", wib(5, 13))).toBeNull()

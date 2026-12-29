@@ -4,7 +4,7 @@ import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
-import { rp } from "../../kasir/quote-panel"
+import { money, rp } from "../../kasir/quote-panel"
 import { type Detail, newKey, noCodPayout } from "./types"
 
 /** Owner-only reversal of one recorded sender payout (spec 03 §1.2, `void_sender_payout`); corrects the record only. */
@@ -105,7 +105,7 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
           {canPay && (settled || early) ? (
             <>
               <div className="flex flex-wrap items-end gap-2">
-                <Field><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="w-40 tabular-nums" /></Field>
+                <Field><FieldLabel htmlFor="cair">Nominal pencairan</FieldLabel><Input id="cair" inputMode="numeric" value={amount} onChange={(e) => setAmount(money(e.target.value))} className="w-40 tabular-nums" /></Field>
                 <ToggleGroup value={[method]} onValueChange={(v) => v[0] && setMethod(v[0] as "tunai" | "transfer")} variant="outline" aria-label="Cara pencairan">
                   <ToggleGroupItem value="tunai">Tunai</ToggleGroupItem>
                   <ToggleGroupItem value="transfer">Transfer</ToggleGroupItem>

@@ -287,7 +287,7 @@ test("Cek Ongkir: jemput pada hari lain dan lewat batas jemput disebut di kartu"
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen, 7 Des 10.00 WIB")
   // 17.00 WIB, past J&T's 12.00 cut-off, with a slot still today.
-  await expect(list.locator("#kurir-JT")).toContainText("lewat batas 12.00, mungkin tidak dijemput hari ini")
+  await expect(list.locator("#kurir-JT")).toContainText("lewat batas 12.00 WIB, mungkin tidak dijemput hari ini")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/cek-ongkir-jemput-${info.project.name}.png`, fullPage: true })
 })

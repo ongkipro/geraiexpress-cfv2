@@ -9,7 +9,7 @@ import { CheckboxField, KeyValueList, KeyValueRow, Panel } from "../../component
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { BalanceAdvice, type BalanceInfo } from "../../components/balance-advice"
 import type { Contact } from "../kiriman/detail"
-import { StepTitle, rp, type QuoteCard, type QuoteRequest } from "./quote-panel"
+import { StepTitle, money, rp, type QuoteCard, type QuoteRequest } from "./quote-panel"
 import { SummaryCheck } from "./issued-panel"
 import { contentReady, type Method, type Recipient } from "./types"
 
@@ -160,7 +160,7 @@ export function SummaryPanel({
                   {method === "tunai" ? (
                     <Field data-invalid={errors.cashReceivedIdr ? true : undefined}>
                       <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
-                      <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="tabular-nums" />
+                      <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(money(e.target.value))} className="tabular-nums" />
                       <div className="flex flex-wrap gap-1.5">
                         {[due, Math.ceil(due / 10000) * 10000, Math.ceil(due / 50000) * 50000, 100000].filter((v, i, a) => v >= due && a.indexOf(v) === i).slice(0, 3).map((v) => (
                           <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:text-xs">

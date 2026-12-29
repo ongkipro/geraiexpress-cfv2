@@ -316,6 +316,32 @@ test("Detail Kiriman: COD yang hilang atau retur tidak menawarkan pencairan", as
   await expect(page.getByLabel("Nominal pencairan")).toHaveCount(0)
 })
 
+test("Detail Kiriman: Tandai Lunas terkunci selama disimpan dan tertutup bila ekspedisi membatalkan INV", async ({ page }) => {
+  await openDetail(page, "gerai_admin", { shipment: { counter_payment_status: "unpaid" } })
+  let answer = () => {}
+  const held = new Promise<void>((r) => (answer = r))
+  await page.route(`**/api/app/shipments/${DETAIL}/payment`, async (r) => {
+    await held
+    return r.fulfill({ status: 409, json: { ok: false, error: { code: "COURIER_CANCELLED", message: "Ekspedisi membatalkan kiriman ini.", field_errors: {} } } })
+  })
+  await page.getByRole("button", { name: "Tandai Lunas", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: /^Tandai Lunas INV/ })
+  await dialog.getByRole("button", { name: "Tunai" }).click()
+  const cash = dialog.getByLabel("Uang diterima")
+  // A scanned resi stays a readable amount.
+  await cash.fill("12345678901234567890")
+  await expect(cash).toHaveValue("123.456.789")
+  await dialog.getByRole("button", { name: "Uang pas" }).click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  for (const name of ["QRIS", "Tunai", "Transfer", "Uang pas"]) await expect(dialog.getByRole("button", { name, exact: true })).toBeDisabled()
+  await expect(cash).toBeDisabled()
+  // The page reads the INV again after the refusal: the courier cancelled it meanwhile, so nothing is left to pay.
+  await page.route(`**/api/app/shipments/${DETAIL}`, async (r) => r.fulfill({ json: { ok: true, data: { shipment: { slug: DETAIL, status: "cancelled", provider_status: "cancelled", dispatch_state: "issued", custody_stage: "none", counter_payment_status: "unpaid", counter_due_idr: 15500, awb_number: "RESI-CONTOH", courier_code: "JT", cod_fee_mode: "none", publish_shipping_idr: 12500, packing_addon_idr: 3000, cod_collection_total_idr: 0, sender_cod_payable_idr: 0, dispatch_error: null, content_declaration_text: "Pakaian", prohibited_ack_at: 1, mask_preset: "standar_gerai", mask_snapshot_json: null, print_count: 0 }, quote: null, sender: null, recipient: null, receipts: [], events: [], serverNow: Date.now() } } }))
+  answer()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toHaveCount(0)
+})
+
 // PRD-02: a pre-booking made on the mini-site is visible to the gerai before its QR is scanned.
 test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-drafqr")
