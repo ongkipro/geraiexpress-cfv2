@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { localMailbox } from "../../src/email/mailer"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { mockCreated, mockFaults, mockForeignKeys, mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockForeignKeys, mockRejectedKeys, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, readyInv } from "../dispatch/helpers"
 import { configureWebhook, deliver } from "../webhooks/helpers"
 import { adminSession, appPost, ownerPost, submit } from "./helpers"
@@ -147,6 +147,28 @@ describe("a new key while parcels are running", () => {
     await run(t, "UPDATE shipments SET status = 'provider_returned'")
     expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
     expect((await appPost(`/returns/${t.order.destinationMark.toLowerCase()}/elsewhere`, t.cookie, { reason: "diterima di alamat retur lama" })).status).toBe(200)
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
+  it("waits for a parcel the courier cancelled until our own cancel brought its shipping cost back, unless Mengantar refused that cancel", async () => {
+    const t = await shippingGerai("kuncikurirbatal")
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    const cancel = async (order: typeof t.order) => (await appPost(`/shipments/${order.destinationMark.toLowerCase()}/cancel`, t.cookie, { reason: "dibatalkan kurir" })).status
+    const before = mockSeller.balanceIdr
+    Object.assign(t.order, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect(await cancel(t.order)).toBe(200)
+    expect(mockSeller.balanceIdr).toBe(before + t.order.cost)
+    // The tracking of this one does not show it was cancelled before pickup: Mengantar skips the delete, for good.
+    const inv = await readyInv(t)
+    expect((await appPost(`/shipments/${inv}/dispatch`, t.cookie, {})).status).toBe(200)
+    const kept = [...mockCreated.values()].find((o) => o.destinationMark === inv.toUpperCase())!
+    Object.assign(kept, { status: "CANCELED", statusCategory: "CANCELED" })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect(await cancel(kept)).toBe(409)
     expect(await save(t, body)).toEqual([200, "ok"])
   })
 
