@@ -9,7 +9,7 @@ const BLUE = "#2e47ba"
 const SKY = "#00a6ff"
 const CARTON = "#e9b872"
 
-export const STREET_ASSETS = ["/pemilik-gerai.webp", "/pelanggan-gerai.webp", "/kurir-gerai.webp"]
+export const STREET_ASSETS = ["/pelanggan-gerai.webp", "/kurir-gerai.webp"]
 
 const parcel = (x: number, y: number, w: number, h: number) =>
   `<rect x="${x}" y="${y - h}" width="${w}" height="${h}" rx="3" fill="${CARTON}"/><rect x="${x + w / 2 - 5}" y="${y - h}" width="10" height="${Math.min(18, Math.round(h * 0.45))}" fill="#f6dcb0"/>`
@@ -38,33 +38,31 @@ export const DAYS: Day[] = [
     key: "pagi",
     name: "Pagi",
     title: "Loket dibuka",
-    text: "Loket siap di HP atau laptop yang sudah ada.",
+    text: "Cukup HP atau laptop yang sudah ada.",
     act: `<button type="button" id="h-open-btn" class="ha-btn ha-pri" aria-pressed="false">Buka loket</button><span id="h-pagi-st" class="ha-st"></span><button type="button" class="ha-go" data-go="siang">Ke Siang →</button>`,
   },
   {
     key: "siang",
     name: "Siang",
     title: "Paket diterima",
-    text: "Pilih kurir contoh (Tebet 1 kg). Struk pelanggan memakai tarif publik.",
+    text: "Pilih kurir. Harga contoh, tujuan Tebet 1 kg.",
     act: `<span class="ha-grp" role="group" aria-label="Pilih kurir contoh"><button type="button" class="ha-btn" data-h-k="lion" aria-pressed="false">Lion Parcel · Rp 11.000</button><button type="button" class="ha-btn" data-h-k="jne" aria-pressed="false">JNE · Rp 12.000</button><button type="button" class="ha-btn" data-h-k="sicepat" aria-pressed="false">SiCepat · Rp 13.000</button></span><span id="h-siang-st" class="ha-st"></span><button type="button" class="ha-go" data-go="sore">Ke Sore →</button>`,
   },
   {
     key: "sore",
     name: "Sore",
     title: "Kurir menjemput",
-    text: "Pindai paket per kurir sebelum Surat Jalan ditandatangani.",
+    text: "Kurir menjemput. Pindai dulu paketnya.",
     act: `<span class="ha-grp" role="group" aria-label="Pindai resi pickup"><button type="button" id="h-scan-ok" class="ha-btn">Pindai INV 8K4M · JNE</button><button type="button" id="h-scan-bad" class="ha-btn">Pindai INV 3T9B · SPX</button></span><span id="h-sore-st" class="ha-st"></span><button type="button" class="ha-go" data-go="malam">Ke Malam →</button>`,
   },
   {
     key: "malam",
     name: "Malam",
     title: "Kas dicocokkan",
-    text: "Cocokkan kas loket dengan mutasi akun Mengantar; dana dipegang Mengantar.",
+    text: "Cocokkan uang di laci dengan catatan Mengantar.",
     act: `<span class="ha-grp" role="group" aria-label="Cocokkan baris kas"><button type="button" id="h-match-ok" class="ha-btn">Cocokkan INV 8K4M</button><button type="button" id="h-match-miss" class="ha-btn">Cocokkan INV 9P2L (COD)</button></span><span id="h-malam-st" class="ha-st"></span>`,
   },
 ]
-
-const PRESETS = ["Berkah Jaya", "Melati ATK", "Warung Maju"]
 
 const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" aria-hidden="true">
 <defs>
@@ -91,7 +89,7 @@ const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" aria-hidden="true">
 <rect x="72" y="140" width="496" height="420" fill="#fff0d4"/>
 <path d="M72 300h496v9H72zM72 420h496v9H72z" fill="#e3c391"/>
 ${parcel(88, 300, 52, 40)}${parcel(146, 300, 36, 58)}${parcel(92, 420, 74, 52)}${parcel(448, 300, 44, 52)}${parcel(498, 300, 58, 36)}${parcel(476, 420, 70, 62)}
-<image class="owner" href="/pemilik-gerai.webp" x="168" y="180" width="304" height="396"/>
+<g class="owner" data-tk="p" data-pose="rest"><image href="/tokoh/p.svg" x="137" y="176" width="366" height="397"/></g>
 <g clip-path="url(#h-slot-clip)"><g class="at siang label"><path d="M100 424h50v80h-50z" fill="#fff" stroke="#dbe3f4" stroke-width="1.5"/><path d="M107 434h36M107 441h24" stroke="${NAVY}" stroke-width="3" stroke-linecap="round"/><path d="M108 450v21M113 450v21M117 450v21M124 450v21M128 450v21M135 450v21M141 450v21" stroke="#0f172a" stroke-width="2.5"/><text id="h-lbl-kurir" x="125" y="486" text-anchor="middle" font-size="11" font-weight="750" fill="${NAVY}">JNE</text><text x="125" y="497" text-anchor="middle" font-size="7.5" font-weight="650" fill="#475569">INV 8K4M</text></g></g>
 <rect x="88" y="502" width="74" height="46" rx="8" fill="${NAVY}"/><rect x="96" y="508" width="58" height="5" rx="2.5" fill="#fff" fill-opacity=".4"/><circle class="led" cx="150" cy="534" r="4" fill="${SKY}"/>
 <rect x="484" y="518" width="70" height="8" rx="4" fill="#8b97b8"/><path d="M494 526h50l6 22h-62z" fill="#dce2f7"/><rect x="502" y="529" width="34" height="14" rx="3" fill="${NAVY}"/>
@@ -120,17 +118,15 @@ export const renderHero = (app: string) => `<section class="hero" data-day="pagi
 <div class="h-dots" aria-hidden="true"></div>
 <div class="wrap h-grid">
 <div class="h-copy">
-<p class="h-kicker"><span class="h-kdot" aria-hidden="true"></span>Aplikasi kasir multi-ekspedisi · 9 kurir mitra</p>
 <h1 id="h-title">Buka agen kirim paket di toko Anda</h1>
-<p>Layani sembilan ekspedisi dari satu meja kasir. Pelanggan membayar tarif publik, toko Anda mendapat selisih diskon ongkir sampai 25%.</p>
+<p>Satu meja kasir, sembilan ekspedisi. Untung dari diskon ongkir sampai 25%.</p>
 </div>
 <div class="h-scene">${SCENE}</div>
 <form class="h-form" action="${e(app)}/daftar" method="get">
 <label for="h-name">Coba tulis nama toko Anda</label>
 <div class="h-field"><input id="h-name" name="nama" type="text" maxlength="80" placeholder="Contoh: Berkah Jaya" autocomplete="organization" autocapitalize="words" enterkeyhint="go"><button class="cta" type="submit">Daftarkan gerai ini</button></div>
 <p class="h-url">Halaman gerai Anda: <b id="h-url">namatoko.geraimitra.com</b></p>
-<p class="h-note">Rp 0 untuk mendaftar. Tanpa biaya waralaba, tanpa sewa mesin.</p>
-<div class="h-presets" aria-label="Contoh cepat nama toko"><span>Contoh:</span>${PRESETS.map((p) => `<button type="button" data-preset="${e(p)}">${e(p)}</button>`).join("")}</div>
+<p class="h-note">Rp 0. Tanpa waralaba, tanpa sewa mesin.</p>
 </form>
 </div>
 <div class="h-days"><div class="wrap" role="group" aria-label="Satu hari di gerai">
@@ -188,19 +184,22 @@ export const HERO_SCRIPT = `<script>
     if(scanOk)scanOk.textContent="Pindai INV 8K4M · "+c.n;
     if(rk1)rk1.textContent="INV 8K4M · "+c.n;
     kBtns.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-h-k")===code?"true":"false")});
+    if(h.getAttribute("data-day")==="siang")act("label");
     done("siang");note(siangSt,"✓ Label INV 8K4M · "+c.n+" ("+c.p+") tercetak.","ok");
     note(soreSt,"");
     if(!fromEst){say("Label INV 8K4M untuk "+c.n+" tercetak, tarif contoh "+c.p+".");document.dispatchEvent(new CustomEvent("gx:parcel",{detail:{src:"hero",courier:code}}))}
   }
+  var pk=h.querySelector('[data-tk="p"]');
+  function act(p){if(pk)pk.setAttribute("data-pose",p)}
   function people(){h.querySelectorAll("image[data-href]").forEach(function(m){m.setAttribute("href",m.getAttribute("data-href"));m.removeAttribute("data-href")})}
-  function setDay(b,focus){people();h.setAttribute("data-day",b.getAttribute("data-d"));days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
+  function setDay(b,focus){people();var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.printed?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
   i.addEventListener("input",paint);i.addEventListener("blur",function(){i.scrollLeft=0});paint();addEventListener("pageshow",paint);
   presets.forEach(function(b){b.addEventListener("click",function(){i.value=b.getAttribute("data-preset")||"";paint();i.focus()})});
   if(openBtn)openBtn.addEventListener("click",function(){setOpen(!st.open,false)});
   if(shut)shut.addEventListener("click",function(){if(h.getAttribute("data-day")==="pagi")setOpen(!st.open,false)});
   kBtns.forEach(function(b){b.addEventListener("click",function(){pickCourier(b.getAttribute("data-h-k"),false)})});
-  if(scanOk)scanOk.addEventListener("click",function(){st.sOk=true;h.setAttribute("data-sore-ok","1");done("sore");var m="✓ INV 8K4M masuk Surat Jalan "+C[cur].n+".";note(soreSt,m,"ok");say(m)});
-  if(scanBad)scanBad.addEventListener("click",function(){st.sBad=true;h.setAttribute("data-sore-bad","1");done("sore");var m="✕ INV 3T9B (SPX) ditolak — milik kurir lain.";note(soreSt,m,"err");say(m)});
+  if(scanOk)scanOk.addEventListener("click",function(){act("handover");st.sOk=true;h.setAttribute("data-sore-ok","1");done("sore");var m="✓ INV 8K4M masuk Surat Jalan "+C[cur].n+".";note(soreSt,m,"ok");say(m)});
+  if(scanBad)scanBad.addEventListener("click",function(){act("refuse");st.sBad=true;h.setAttribute("data-sore-bad","1");done("sore");var m="✕ INV 3T9B (SPX) ditolak — milik kurir lain.";note(soreSt,m,"err");say(m)});
   if(mOk)mOk.addEventListener("click",function(){st.mOk=true;h.setAttribute("data-m-ok","1");done("malam");updateRecon();var m="✓ INV 8K4M cocok 1:1 dengan mutasi Mengantar.";note(malamSt,m,"ok");say(m)});
   if(mMiss)mMiss.addEventListener("click",function(){st.mMiss=true;h.setAttribute("data-m-miss","1");done("malam");updateRecon();var m="! INV 9P2L belum cocok — menunggu mutasi Mengantar.";note(malamSt,m,"warn");say(m)});
   h.querySelectorAll("[data-go]").forEach(function(b){b.addEventListener("click",function(){var t=h.querySelector('[data-d="'+b.getAttribute("data-go")+'"]');if(t)setDay(t,true)})});
