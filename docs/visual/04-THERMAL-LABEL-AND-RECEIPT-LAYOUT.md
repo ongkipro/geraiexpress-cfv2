@@ -321,7 +321,8 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 - As built, sizes differ from the original targets: the smallest text is 5.6 pt (header eyebrow), the recipient name
   is 9.4 pt (11.2 pt on `10×15 · Paket saja`), and the destination bar is 9.2–10.2 pt, shrinking to 6.6 pt for long
   names.
-- Text clamps from §1.4 apply; the street wraps to 3 lines (2 on COD, 4 on `10×15 · Paket saja`).
+- Text clamps from §1.4 apply; the street wraps to 3 lines (4 on `10×15 · Paket saja`); on a compact COD label a
+  third street line leaves the area one line, which keeps its postcode.
 - Output is a vector PDF sized exactly to the paper (no margins added by the app) and an SVG preview of the same
   page; 100 mm printers are driven through the OS print driver. No TSPL or raster path exists. `print_count` and
   `first_printed_at` track duplicates (§5).

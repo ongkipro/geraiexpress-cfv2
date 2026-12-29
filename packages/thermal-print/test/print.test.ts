@@ -266,6 +266,35 @@ describe("COD receipt adds up (visual 04 §2.2, spec 02 §3.4)", () => {
   })
 })
 
+describe("100 mm label with long fields", () => {
+  const street = "Perumahan Griya Asri Permai Blok C7 No. 21 RT 004 RW 012 Jalan Kenanga Raya sebelah masjid, pagar hijau, gang kedua di kiri setelah pos ronda, rumah cat putih"
+  const area = "Sukamaju, Kecamatan Contoh, Kabupaten Contoh Barat, Jawa Barat 40999"
+  const d = { ...codDropship, deliveryInstruction: "Titip pos satpam dekat gerbang utama, jangan dilempar, telepon dahulu", recipient: { ...codDropship.recipient, name: "Muhammad Contoh Panjang Sekali Namanya Bin Contoh Panjang Sekali", street, area } }
+  type Text = Extract<PdfPage["ops"][number], { kind: "text" }>
+  const texts = (f: "label_10x10" | "label_10x15") => labelPage(d, f).ops.filter((o): o is Text => o.kind === "text")
+  it("compact COD: three street lines and one area line with the postcode, above the divider", () => {
+    const block = texts("label_10x10").filter((t) => t.x === 41.5 && t.size <= 7.3 && t.text !== "Kepada:")
+    expect(block).toHaveLength(4)
+    expect(block[3]!.text).toMatch(/^Sukamaju.*… 40999$/)
+    expect(block[3]!.y).toBeLessThan(80)
+    // A short street keeps both area lines.
+    const short = labelPage({ ...d, recipient: { ...d.recipient, street: "Jl. Dago Asri No. 14" } }, "label_10x10").ops.filter((o): o is Text => o.kind === "text" && o.x === 41.5 && o.size === 7 && o.font === "B")
+    expect(short).toHaveLength(2)
+  })
+  it("10×15 parcel only: no line crosses the INV barcode", () => {
+    const rects = labelPage(d, "label_10x15").ops.filter((o): o is Extract<PdfPage["ops"][number], { kind: "rect" }> => o.kind === "rect")
+    const bars = rects.filter((o) => o.h === 9.5)
+    const [top, bottom] = [bars[0]!.y, bars[0]!.y + 9.5]
+    expect(bars.length).toBeGreaterThan(10)
+    expect(rects.filter((o) => o.w === 94 && o.h === 0.3 && o.y + o.h > top && o.y < bottom)).toEqual([])
+  })
+  it("the stub keeps area and billed weight beside a long recipient name", () => {
+    const t = proofPage(d).ops.find((o): o is Text => o.kind === "text" && o.text.startsWith("Tujuan:"))!
+    expect(t.text).toMatch(/… \(COBLONG 40132\) · Tagih 2 kg$/)
+    expect(textWidthMm(t.text, t.size)).toBeLessThanOrEqual(94)
+  })
+})
+
 describe("receipt date and destination", () => {
   const long = { ...nonCodStandard, destinationFallback: "TANJUNG PRIOK 14310", recipient: { ...nonCodStandard.recipient, name: "Muhammad Contoh" } }
   it("receipt, stub and proof carry the issue date; the print date stays on the parcel part", () => {

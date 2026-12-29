@@ -245,14 +245,16 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
   ry += roomy ? 4.0 : 3.3
   p.text(rightX, ry, rPhonePt, clampText(d.recipient.phone, rightW, rPhonePt, "B"), { font: "B" })
   const streetPt = roomy ? 8.4 : 7.3
-  const maxStreetLines = roomy ? 4 : d.cod ? 2 : 3
-  for (const line of wrapMm(d.recipient.street, rightW, streetPt, "R", maxStreetLines)) {
+  const street = wrapMm(d.recipient.street, rightW, streetPt, "R", roomy ? 4 : 3)
+  // The compact COD label has room for four lines in all: a long street takes one from the area, which the bar repeats.
+  const maxAreaLines = !roomy && d.cod && street.length > 2 ? 1 : 2
+  for (const line of street) {
     ry += leadR
     p.text(rightX, ry, streetPt, line)
   }
   if (d.recipient.area) {
     const areaPt = roomy ? 8.2 : 7.0
-    for (const line of areaLines(d.recipient.area, rightW, areaPt, 2)) {
+    for (const line of areaLines(d.recipient.area, rightW, areaPt, maxAreaLines)) {
       ry += roomy ? leadR : 2.95
       p.text(rightX, ry, areaPt, line, { font: "B" })
     }
@@ -298,7 +300,7 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
     drawBarcode(p, d.inv.toUpperCase(), 34, invBarY, 63, invBarH)
   } else {
     // Spacious 10×15 parcel-only lower band: Order ID barcode + clean bottom tracking strip with isolated QR.
-    const invBarY = Math.max(y + 4.5, 108)
+    const invBarY = Math.min(Math.max(y + 4.5, 108), 119) // the 9.5 mm bars end above the strip divider (129.4)
     p.text(PAD, invBarY + 3.8, 7.6, "Order ID", { font: "B" })
     p.text(PAD, invBarY + 8.0, 10.5, `INV ${d.inv.toUpperCase()}`, { font: "B" })
     drawBarcode(p, d.inv.toUpperCase(), 34, invBarY, 63, 9.5)
@@ -381,7 +383,8 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
   y += 3.6
   p.text(PAD, y, 7.6, clampText(`${d.courierName} · ${d.serviceName} · Resi ${groupAwb(d.awb)}`, IW, 7.6, "B"), { font: "B" })
   y += 3.4
-  p.text(PAD, y, 7.2, clampText(`Tujuan: ${d.recipient.name} (${d.destinationFallback}) · Tagih ${kg(d.billableWeightGram)}`, IW, 7.2, "R"))
+  const billed = ` (${d.destinationFallback}) · Tagih ${kg(d.billableWeightGram)}`
+  p.text(PAD, y, 7.2, `${clampText(`Tujuan: ${d.recipient.name}`, IW - textWidthMm(billed, 7.2), 7.2)}${billed}`)
   y += 3.4
   const vol = volumeMath(d)
   if (vol) {
