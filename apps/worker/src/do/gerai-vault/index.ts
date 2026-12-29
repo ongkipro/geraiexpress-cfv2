@@ -7,6 +7,7 @@ import { normalizeSlug } from "@gx/domain/slug"
 import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
+import { isDemoTenantId } from "../../demo/constants"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
 import { isReturnFinished } from "@gx/domain/claims"
 import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
@@ -377,6 +378,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const b = this.knownBalance()
       return { synced_balance_idr: b.idr, balance_at: b.at, balance_note: note }
     }
+    // The demo gerai has no Mengantar account to ask: its example balance counts as just read.
+    if (isDemoTenantId(tenantId)) return { ...view(null), balance_at: Date.now() }
     if (recent(this.knownBalance().at)) return view(null)
     if (this.restricted()) return view("Saldo belum bisa dibaca karena akun Mengantar gerai ini sedang dibatasi.")
     const failed = () => kv.get<{ at: number; note: string }>("balance_read_failed")

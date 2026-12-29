@@ -1,4 +1,4 @@
-// Idempotent transactional seeder for the demo GeraiVaultDO (68 issued/active shipments + 2 QR drafts across 45 days,
+// Idempotent transactional seeder for the demo GeraiVaultDO (78 issued/active shipments + 2 QR drafts across 45 days,
 // 24 senders, 32 recipients, rich Mengantar checkpoint timelines with `status_text`, Book 1 counter receipts,
 // Book 2 Mengantar mirror invoices + discrepancies, 4 pickup manifests, 3 bulk batches, returns, claims, shifts,
 // 24 notifications).
@@ -183,12 +183,14 @@ interface SeedPlan {
   recipientIdx: number
   weightGram: number
   packingIdr: number
+  /** Row of this Paket Massal batch (index in `BULK`). */
+  bulk?: number
 }
 
-// 68 realistic shipments across 45 days:
+// 78 realistic shipments across 45 days (10 of them are the rows of `BULK`):
 // - 8 today ("Hari Ini")
-// - 24 in last 7 days
-// - 52 in last 30 days (triggers 3-page PageNav: 20 + 20 + 12 on /kiriman!)
+// - 28 in last 7 days
+// - 62 in last 30 days (4 pages of 20 on /kiriman)
 // - 16 in days 31..44 (previous 30-day window for realistic growth trend badges & 4 pages in 90-day view)
 // Covers every single tab & workstation: Belum Dibayar, Menunggu Saldo, Pickup, Cetak Massal, Riwayat Massal,
 // Meja Retur (di gerai, dalam perjalanan, selesai), Kendala & Klaim (semua 6 bucket), Keuangan (Mutasi, Laba, Cadangan, Selisih).
@@ -203,7 +205,7 @@ const PLANS: SeedPlan[] = [
   { daysAgo: 0, hoursOffset: 7, status: "handed_to_courier", cod: true, unpaid: false, printed: true, courierIdx: 1, senderIdx: 7, recipientIdx: 14, weightGram: 2000, packingIdr: 5000 },
   { daysAgo: 0, hoursOffset: 8, status: "in_transit", cod: false, unpaid: false, printed: true, courierIdx: 5, senderIdx: 9, recipientIdx: 25, weightGram: 1000, packingIdr: 3000 },
 
-  // ---- Days 1..6 (16 shipments -> 24 in last 7 days) ----
+  // ---- Days 1..6 (16 shipments) ----
   { daysAgo: 1, hoursOffset: 2, status: "ready_for_pickup", dispatchState: "provider_unpaid_hold", cod: false, unpaid: true, printed: false, courierIdx: 0, senderIdx: 10, recipientIdx: 26, weightGram: 2000, packingIdr: 3000 },
   { daysAgo: 1, hoursOffset: 3, status: "ready_for_pickup", dispatchState: "provider_unpaid_hold", cod: false, unpaid: false, printed: false, courierIdx: 1, senderIdx: 11, recipientIdx: 27, weightGram: 1000, packingIdr: 0 },
   { daysAgo: 1, hoursOffset: 4, status: "in_transit", cod: true, printed: true, courierIdx: 1, senderIdx: 0, recipientIdx: 1, weightGram: 1000, packingIdr: 3000 },
@@ -221,7 +223,7 @@ const PLANS: SeedPlan[] = [
   { daysAgo: 5, hoursOffset: 8, status: "rts_at_gerai", cod: true, printed: true, courierIdx: 1, senderIdx: 5, recipientIdx: 22, weightGram: 1000, packingIdr: 3000 },
   { daysAgo: 6, hoursOffset: 4, status: "delivered", cod: true, codPaidOut: true, printed: true, courierIdx: 2, senderIdx: 0, recipientIdx: 19, weightGram: 1000, packingIdr: 0 },
 
-  // ---- Days 7..29 (28 shipments -> 52 in last 30 days = 3 full pages of 20 on /kiriman!) ----
+  // ---- Days 7..29 (28 shipments) ----
   { daysAgo: 7, hoursOffset: 2, status: "in_transit", cod: true, stuck: true, printed: true, courierIdx: 4, senderIdx: 6, recipientIdx: 13, weightGram: 1000, packingIdr: 3000 },
   { daysAgo: 7, hoursOffset: 6, status: "rts_in_transit", cod: true, printed: true, courierIdx: 7, senderIdx: 9, recipientIdx: 25, weightGram: 2000, packingIdr: 5000 },
   { daysAgo: 8, hoursOffset: 3, status: "delivered", cod: false, printed: true, courierIdx: 0, senderIdx: 15, recipientIdx: 15, weightGram: 1000, packingIdr: 0 },
@@ -251,7 +253,7 @@ const PLANS: SeedPlan[] = [
   { daysAgo: 27, hoursOffset: 5, status: "delivered", cod: false, printed: true, courierIdx: 6, senderIdx: 22, recipientIdx: 18, weightGram: 1000, packingIdr: 0 },
   { daysAgo: 28, hoursOffset: 7, status: "delivered", cod: true, codPaidOut: true, printed: true, courierIdx: 1, senderIdx: 23, recipientIdx: 27, weightGram: 1000, packingIdr: 3000 },
 
-  // ---- Days 31..44 (16 shipments in previous 30-day period -> 68 total shipments!) ----
+  // ---- Days 31..44 (16 shipments in previous 30-day period) ----
   { daysAgo: 31, hoursOffset: 4, status: "delivered", cod: false, printed: true, courierIdx: 0, senderIdx: 0, recipientIdx: 0, weightGram: 1000, packingIdr: 3000 },
   { daysAgo: 32, hoursOffset: 6, status: "delivered", cod: true, codPaidOut: true, printed: true, courierIdx: 1, senderIdx: 1, recipientIdx: 3, weightGram: 1000, packingIdr: 3000 },
   { daysAgo: 33, hoursOffset: 5, status: "delivered", cod: false, printed: true, courierIdx: 2, senderIdx: 2, recipientIdx: 5, weightGram: 2000, packingIdr: 5000 },
@@ -268,6 +270,21 @@ const PLANS: SeedPlan[] = [
   { daysAgo: 42, hoursOffset: 8, status: "delivered", cod: true, codPaidOut: true, printed: true, courierIdx: 3, senderIdx: 11, recipientIdx: 28, weightGram: 1000, packingIdr: 3000 },
   { daysAgo: 43, hoursOffset: 4, status: "delivered", cod: false, printed: true, courierIdx: 0, senderIdx: 3, recipientIdx: 21, weightGram: 1000, packingIdr: 3000 },
   { daysAgo: 44, hoursOffset: 6, status: "delivered", cod: false, printed: true, courierIdx: 7, senderIdx: 12, recipientIdx: 29, weightGram: 2000, packingIdr: 5000 },
+]
+
+// Paket Massal as the app makes it: one sender and one service per batch, Non-COD, without packing or counter fee.
+// 36-char UUIDs, so `/kiriman/massal/$batch` opens cleanly.
+const BULK = [
+  { id: "00000000-0000-4000-8000-000000000201", senderIdx: 0, courierIdx: 0, file: "order-butik-melati.csv", state: "done", pay: "paid", daysAgo: 3, recipients: [0, 1, 19, 31] },
+  { id: "00000000-0000-4000-8000-000000000202", senderIdx: 1, courierIdx: 1, file: "kiriman-kopi-nusantara.csv", state: "done", pay: "paid", daysAgo: 8, recipients: [2, 3, 27] },
+  { id: "00000000-0000-4000-8000-000000000203", senderIdx: 2, courierIdx: 2, file: "skincare-promo-nov.csv", state: "partially_failed", pay: "unpaid", daysAgo: 13, recipients: [4, 5, 20] },
+]
+
+const ALL_PLANS: SeedPlan[] = [
+  ...PLANS,
+  ...BULK.flatMap(({ senderIdx, courierIdx, pay, daysAgo, recipients }, bulk) =>
+    recipients.map((recipientIdx): SeedPlan => ({ bulk, daysAgo, hoursOffset: 0, status: "delivered", cod: false, unpaid: pay === "unpaid", printed: true, courierIdx, senderIdx, recipientIdx, weightGram: 1000, packingIdr: 0 })),
+  ),
 ]
 
 export async function seedDemoVault(
@@ -374,7 +391,7 @@ export async function seedDemoVault(
 
   // Count shipments per sender for accurate `shipments_count`.
   const senderCounts = new Array<number>(SENDERS.length).fill(0)
-  for (const p of PLANS) senderCounts[p.senderIdx]! += 1
+  for (const p of ALL_PLANS) senderCounts[p.senderIdx]! += 1
 
   SENDERS.forEach((s, i) => {
     const created = now - (45 - Math.min(40, i)) * DAY
@@ -467,13 +484,8 @@ export async function seedDemoVault(
     )
   }
 
-  // 3 Historical bulk import batches (36-char UUIDs so `/kiriman/massal/$batch` opens cleanly).
-  const bulkBatches = [
-    { id: "00000000-0000-4000-8000-000000000201", senderIdx: 0, file: "order-butik-melati.csv", service: "JNE", state: "done", pay: "paid", daysAgo: 3, rows: 0, max: 4 },
-    { id: "00000000-0000-4000-8000-000000000202", senderIdx: 1, file: "kiriman-kopi-nusantara.csv", service: "JT", state: "done", pay: "paid", daysAgo: 8, rows: 0, max: 3 },
-    { id: "00000000-0000-4000-8000-000000000203", senderIdx: 2, file: "skincare-promo-nov.csv", service: "SiCepat", state: "partially_failed", pay: "unpaid", daysAgo: 13, rows: 0, max: 3 },
-  ]
-  for (const bb of bulkBatches) {
+  for (const bb of BULK) {
+    const failed = bb.state === "partially_failed" ? 1 : 0
     sql.exec(
       `INSERT INTO bulk_import_batches (id, tenant_id, sender_contact_id, source, file_name, mask_preset, cod_fee_mode, service_code, row_count, ready_count, failed_count, state, counter_payment_status, created_by, created_at, updated_at)
        VALUES (?1, ?2, ?3, 'csv', ?4, 'dropship_toko', 'none', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)`,
@@ -481,10 +493,10 @@ export async function seedDemoVault(
       tenantId,
       SENDERS[bb.senderIdx]!.id,
       bb.file,
-      bb.service,
-      bb.max + (bb.state === "partially_failed" ? 1 : 0),
-      bb.max,
-      bb.state === "partially_failed" ? 1 : 0,
+      COURIERS[bb.courierIdx]!.serviceCode,
+      bb.recipients.length + failed,
+      bb.recipients.length,
+      failed,
       bb.state,
       bb.pay,
       actorId,
@@ -516,7 +528,7 @@ export async function seedDemoVault(
   let discrepancySlug2: string | null = null
   let refundSlug: string | null = null
 
-  PLANS.forEach((plan, i) => {
+  ALL_PLANS.forEach((plan, i) => {
     const slug = demoSlug(i)
     const c = COURIERS[plan.courierIdx]!
     const sender = SENDERS[plan.senderIdx]!
@@ -527,20 +539,25 @@ export async function seedDemoVault(
       plan.daysAgo === 0
         ? Math.max(wibMidnight + 60_000, now - plan.hoursOffset * 12 * 60_000)
         : now - plan.daysAgo * DAY - plan.hoursOffset * HOUR
+    // `h` hours after the issue; today's parcels squeeze the same steps into the time that has passed, never the future.
+    const after = (h: number) => issuedAt + (plan.daysAgo === 0 ? Math.round((Math.max(0, now - 60_000 - issuedAt) * h) / 24) : h * HOUR)
+    // The time of the last line of the timeline below.
     const updatedAt =
-      plan.status === "delivered"
-        ? issuedAt + 2 * DAY
-        : plan.status === "rts_at_gerai"
-          ? issuedAt + 4 * DAY
-          : plan.status === "rts_returned_to_sender"
-            ? now - (((i % 5) + 1) * DAY)
-            : plan.stuck
-              ? issuedAt + 6 * HOUR
-              : issuedAt + 4 * HOUR
+      plan.status === "delivered" || plan.status === "rts_in_transit" || plan.status === "lost"
+        ? after(48)
+        : plan.status === "undelivery_hold"
+          ? after(30)
+          : plan.status === "rts_at_gerai"
+            ? after(96)
+            : plan.status === "rts_returned_to_sender"
+              ? now - ((i % 5) + 1) * DAY
+              : plan.status === "in_transit"
+                ? after(plan.stuck ? 6 : 22)
+                : after(4)
     const kgBillable = Math.max(1, Math.ceil(plan.weightGram / 1000))
     const publishShipping = c.baseShip + (kgBillable - 1) * (c.serviceClass === "cargo" ? 4500 : 8000) + ((i % 3) * 1000)
     const providerNet = Math.round((publishShipping * (10_000 - c.bps)) / 10_000)
-    const serviceFee = plan.cod ? 0 : 1000
+    const serviceFee = plan.cod || plan.bulk !== undefined ? 0 : 1000
     const codGoods = plan.cod ? 120_000 + (i % 6) * 35_000 : 0
     const codFee = plan.cod ? Math.max(3000, Math.round(((codGoods + publishShipping) * 3) / 100)) : 0
     const codCollection = plan.cod ? codGoods + publishShipping + codFee : 0
@@ -553,14 +570,7 @@ export async function seedDemoVault(
     const quoteId = `demo-q-${slug}`
     const method = METHODS[i % METHODS.length]!
 
-    // Assign to one of the 3 bulk batches if matching sender/window.
-    let attachBulk: string | null = null
-    for (const bb of bulkBatches) {
-      if (!attachBulk && hasAwb && !plan.cod && bb.rows < bb.max && plan.daysAgo >= bb.daysAgo && plan.daysAgo <= bb.daysAgo + 5) {
-        attachBulk = bb.id
-        bb.rows++
-      }
-    }
+    const attachBulk = plan.bulk === undefined ? null : BULK[plan.bulk]!.id
     // Same entry_channel keys as live dispatch (`counter_multi` for Paket Massal), so Beranda names every source.
     const channel = attachBulk ? "counter_multi" : CHANNELS[i % CHANNELS.length]!
     const isPaid = dispatchState !== "cancelled" && !plan.unpaid
@@ -699,7 +709,7 @@ export async function seedDemoVault(
       updatedAt,
       providerRank,
       custodyStage,
-      custodyStage === "none" ? null : issuedAt + 3 * HOUR,
+      custodyStage === "none" ? null : after(3),
       plan.conflict ? now - 10 * HOUR : null,
       plan.stuck ? now - 12 * HOUR : null,
       now - 15 * 60_000,
@@ -721,7 +731,7 @@ export async function seedDemoVault(
       String(kgBillable),
       trueSenderJson,
       trueRecipientJson,
-      ITEMS[i % ITEMS.length]!,
+      ITEMS[plan.senderIdx % ITEMS.length]!,
       publishShipping,
       providerNet,
       plan.packingIdr,
@@ -761,19 +771,18 @@ export async function seedDemoVault(
     }
 
     if (attachBulk) {
-      const bb = bulkBatches.find((x) => x.id === attachBulk)!
       sql.exec(
         `INSERT INTO bulk_import_rows (batch_id, row_no, raw_json, recipient_name, recipient_phone, street, area_text, area_id, area_label, postal_code, content, weight_gram, cod_goods_idr, publish_shipping_idr, cod_fee_idr, counter_due_idr, cod_collection_total_idr, sender_cod_payable_idr, estimated_margin_idr, service_code, state, shipment_slug)
          VALUES (?1, ?2, '{}', ?3, ?4, ?5, ?6, ?7, ?6, ?8, ?9, ?10, 0, ?11, 0, ?12, 0, 0, ?13, ?14, 'created', ?15)`,
         attachBulk,
-        bb.rows,
+        BULK[plan.bulk!]!.recipients.indexOf(plan.recipientIdx) + 1,
         recipient.name,
         recipient.phone,
         recipient.street,
         `${recipient.district}, ${recipient.city}`,
         recipient.areaId,
         recipient.postal,
-        ITEMS[i % ITEMS.length]!,
+        ITEMS[plan.senderIdx % ITEMS.length]!,
         plan.weightGram,
         publishShipping,
         counterDue,
@@ -784,7 +793,7 @@ export async function seedDemoVault(
     }
 
     // Rich Indonesian Mengantar checkpoint timeline (`status_text` populated for /kiriman/$slug & /kontak/*).
-    const addEv = (n: number, source: "local" | "webhook" | "poll", rawCat: string, mapped: string | null, statusText: string, at: number) => {
+    const addEv = (n: number, source: "local" | "webhook" | "poll", rawCat: string | null, mapped: string | null, statusText: string, at: number) => {
       sql.exec(
         `INSERT INTO shipment_events (event_key, slug, source, raw_category, mapped_status, status_text, event_at, event_at_text, recorded_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6, ?7)`,
@@ -803,13 +812,13 @@ export async function seedDemoVault(
     if (dispatchState === "cancelled") {
       addEv(2, "local", "CANCELLED", "cancelled", "Kiriman dibatalkan atas permintaan pengirim sebelum pickup", issuedAt + 30 * 60_000)
     } else if (dispatchState === "provider_unpaid_hold") {
-      addEv(2, "local", "UNPAID_HOLD", null, "Menunggu saldo Mengantar untuk penerbitan resi", issuedAt + 2 * 60_000)
+      addEv(2, "local", null, null, "Menunggu saldo Mengantar untuk penerbitan resi", issuedAt + 2 * 60_000)
     } else if (plan.status !== "ready_for_pickup") {
-      addEv(2, "local", "PICKED_UP", "handed_to_courier", `Paket diserahkan ke kurir pickup ${c.label}`, issuedAt + 2 * HOUR)
+      addEv(2, "local", "PICKED_UP", "handed_to_courier", `Paket diserahkan ke kurir pickup ${c.label}`, after(2))
       if (plan.status !== "handed_to_courier") {
-        addEv(3, "webhook", "ON_PROCESS", "in_transit", `Paket tiba di Gudang Sortir ${c.label} Bandung`, issuedAt + 5 * HOUR)
+        addEv(3, "webhook", "ON_PROCESS", "in_transit", `Paket tiba di Gudang Sortir ${c.label} Bandung`, after(5))
         if (!plan.stuck) {
-          addEv(4, "poll", "ON_PROCESS", "in_transit", `Paket tiba di Hub ${c.label} ${recipient.city}`, issuedAt + 22 * HOUR)
+          addEv(4, "poll", "ON_PROCESS", "in_transit", `Paket tiba di Hub ${c.label} ${recipient.city}`, after(22))
         }
       }
       if (plan.status === "delivered") {
@@ -818,7 +827,7 @@ export async function seedDemoVault(
       } else if (plan.status === "undelivery_hold") {
         addEv(5, "webhook", "UNDELIVERY", "undelivery_hold", `Gagal antar di ${recipient.district}: rumah kosong / penerima belum bisa dihubungi`, updatedAt)
       } else if (plan.status === "rts_in_transit") {
-        addEv(5, "webhook", "UNDELIVERY", "undelivery_hold", "Gagal antar 3× percobaan — paket diproses retur", issuedAt + 30 * HOUR)
+        addEv(5, "webhook", "UNDELIVERY", "undelivery_hold", "Gagal antar 3× percobaan — paket diproses retur", after(30))
         addEv(6, "webhook", "RTS", "rts_in_transit", `Paket retur dalam perjalanan kembali ke ${DEMO_TENANT_NAME}`, updatedAt)
       } else if (plan.status === "rts_at_gerai") {
         addEv(5, "webhook", "RTS", "provider_returned", "Paket retur tiba di gerai asal", updatedAt - HOUR)

@@ -32,7 +32,7 @@ describe("Demo Account", () => {
     expect(seed1.status).toBe(201)
     const d1 = ((await seed1.json()) as { data: { shipments: number; senders: number; recipients: number; slug: string } }).data
     expect(d1.slug).toBe("demo")
-    expect(d1.shipments).toBe(68)
+    expect(d1.shipments).toBe(78)
     expect(d1.senders).toBe(24)
     expect(d1.recipients).toBe(32)
     expect(await env.DB.prepare("SELECT schema_version, state FROM tenant_schema_versions WHERE tenant_id = 'demo-tenant-001'").first()).toEqual({
@@ -91,6 +91,36 @@ describe("Demo Account", () => {
 
     const todayDash = ((await (await get("/dashboard?periode=hari-ini")).json()) as { data: { kind: string; data: { kpi: { shipments: number } } } }).data
     expect(todayDash.data.kpi.shipments).toBe(8)
+
+    // The samples tell one story, as the app itself would: no line in the future or behind the status it led to, one
+    // sender and one service per Paket Massal without packing or counter fee, and a held INV whose balance can be read.
+    const story = await runInDurableObject(vaultFor(env, "demo-tenant-001"), (_i: GeraiVaultDO, s) => ({
+      future: s.storage.sql.exec("SELECT slug FROM shipment_events WHERE event_at > ?", Date.now()).toArray(),
+      behind: s.storage.sql
+        .exec(
+          `SELECT slug, status FROM shipments s WHERE status IN ('handed_to_courier','in_transit','undelivery_hold','rts_in_transit','lost','delivered')
+             AND status IS NOT (SELECT mapped_status FROM shipment_events e WHERE e.slug = s.slug ORDER BY event_at DESC LIMIT 1)`,
+        )
+        .toArray(),
+      batches: s.storage.sql
+        .exec(
+          `SELECT b.file_name AS file, COUNT(*) AS n, COUNT(DISTINCT s.sender_contact_id) AS senders, MIN(s.sender_contact_id = b.sender_contact_id) AS own, MIN(s.courier_code = b.service_code) AS service,
+             SUM(s.packing_addon_idr + s.counter_service_fee_idr) AS extra, MIN(s.counter_payment_status = b.counter_payment_status) AS pay
+           FROM bulk_import_batches b JOIN bulk_import_rows r ON r.batch_id = b.id JOIN shipments s ON s.slug = r.shipment_slug GROUP BY b.id ORDER BY b.id`,
+        )
+        .toArray(),
+      held: s.storage.sql.exec<{ slug: string }>("SELECT slug FROM shipments WHERE dispatch_state = 'provider_unpaid_hold' LIMIT 1").one().slug,
+    }))
+    expect(story.future).toEqual([])
+    expect(story.behind).toEqual([])
+    const one = { senders: 1, own: 1, service: 1, extra: 0, pay: 1 }
+    expect(story.batches).toEqual([
+      { file: "order-butik-melati.csv", n: 4, ...one },
+      { file: "kiriman-kopi-nusantara.csv", n: 3, ...one },
+      { file: "skincare-promo-nov.csv", n: 3, ...one },
+    ])
+    const heldDetail = ((await (await get(`/shipments/${story.held}`)).json()) as { data: { preflight: unknown } }).data
+    expect(heldDetail.preflight).toMatchObject({ balance_sufficient: true, balance_note: null })
 
     // 20/page pagination works across shipments (>50 in 30d => 3 pages), senders (24 => 2 pages), recipients (32 => 2 pages).
     const list = ((await (await get("/shipments?tab=semua&page=1&limit=20")).json()) as {
