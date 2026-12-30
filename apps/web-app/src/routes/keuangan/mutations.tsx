@@ -1,5 +1,5 @@
 import { ArrowLeftRightIcon, ChevronDownIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { SectionCard, StatusBadge } from "../../components/admin/page"
 import { PageNav } from "../../components/admin/pagination"
@@ -16,7 +16,7 @@ const invs = (m: Mutation) => (m.slugs.length ? `INV ${m.slugs.map((s) => s.toUp
 
 export function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: ListProps & { jenis: string }) {
   const qs = jenis === "semua" ? periodQs : `${periodQs}&jenis=${jenis}`
-  const { data: d, stale, error, load } = usePeriodData<Paged<Mutation> & { orderLines: number }>(`/finance/rows?kind=mutasi&${qs}&page=${page}`, "Mutasi tidak dapat dimuat.")
+  const { data: d, stale, error, notice, load } = usePeriodData<Paged<Mutation> & { orderLines: number }>(`/finance/rows?kind=mutasi&${qs}&page=${page}`, "Mutasi tidak dapat dimuat.")
   // One open row, read once here: the table and the phone list show the same answer.
   const [open, setOpen] = useState<{ id: string; page: number } | null>(null)
   const openPath = open ? `/finance/mutasi/${encodeURIComponent(open.id)}?page=` : null
@@ -39,6 +39,7 @@ export function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: Li
     ) : null
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
+      {notice}
       <CsvCut total={d.total} />
       <CsvCut total={d.orderLines} file="CSV rincian" />
       <SectionCard
@@ -56,7 +57,7 @@ export function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: Li
           rowKey={(m) => m.invoice_id}
           expanded={(m) =>
             open?.id === m.invoice_id ? (
-              <MutationLines name={m.inv_number ?? m.invoice_id} settled={m.settled} data={lines.from?.startsWith(openPath!) ? lines.data : null} stale={lines.stale} error={lines.error} onRetry={lines.load} onPage={(n) => setOpen({ id: m.invoice_id, page: n })} />
+              <MutationLines name={m.inv_number ?? m.invoice_id} settled={m.settled} data={lines.from?.startsWith(openPath!) ? lines.data : null} stale={lines.stale} notice={lines.notice} error={lines.error} onRetry={lines.load} onPage={(n) => setOpen({ id: m.invoice_id, page: n })} />
             ) : null
           }
           empty={<EmptyState icon={ArrowLeftRightIcon} title="Tidak ada mutasi" body={jenis === "semua" ? `Belum ada mutasi tersinkron pada ${periodLabel}. Pilih periode lain atau tekan Sinkronkan Sekarang.` : `Tidak ada mutasi jenis ini pada ${periodLabel}. Pilih jenis atau periode lain.`} />}
@@ -85,7 +86,7 @@ export function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: Li
 }
 
 /** The orders behind one mutation, opened under its row. `Jumlah` adds up to a COD payout. */
-export function MutationLines({ name, settled, data: d, stale, error, onRetry, onPage }: { name: string; settled: boolean; data: Paged<Line> | null; stale: boolean; error: string | null; onRetry: () => void; onPage: (n: number) => void }) {
+export function MutationLines({ name, settled, data: d, stale, notice, error, onRetry, onPage }: { name: string; settled: boolean; data: Paged<Line> | null; stale: boolean; notice: ReactNode; error: string | null; onRetry: () => void; onPage: (n: number) => void }) {
   if (error) return <div className="p-4"><ErrorState message={error} onRetry={onRetry} /></div>
   if (!d) return <div className="p-4"><LoadingState label="Memuat rincian" rows={2} /></div>
   if (!d.total) return <p className="px-4 py-3 text-base text-muted-foreground md:px-5 md:text-sm">Mengantar tidak mengirim rincian untuk mutasi ini.</p>
@@ -93,6 +94,7 @@ export function MutationLines({ name, settled, data: d, stale, error, onRetry, o
   const money = (v: number | null) => (v === null ? "—" : rp(v))
   return (
     <div className={fade(stale)} aria-busy={stale}>
+      {notice}
       <DataTableShell
         bare
         caption={`Rincian ${name}`}

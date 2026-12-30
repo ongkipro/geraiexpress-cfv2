@@ -10,7 +10,7 @@ export function Summary({ d, owner }: { d: Detail; owner: boolean }) {
   const s = d.shipment
   const cod = s.cod_fee_mode !== "none"
   // Marked while it still has to be collected.
-  const toCollect = s.counter_payment_status === "unpaid" && s.counter_due_idr > 0
+  const toCollect = s.counter_payment_status === "unpaid" && s.counter_due_idr > 0 && s.dispatch_state !== "cancelled" && s.provider_status !== "cancelled"
   return (
     <SectionCard id="ringkasan" icon={ReceiptTextIcon} title="Ringkasan">
       <dl className="flex flex-col gap-2 text-base md:text-sm tabular-nums">

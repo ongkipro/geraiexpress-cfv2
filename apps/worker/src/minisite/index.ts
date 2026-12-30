@@ -172,7 +172,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
   // The form posts to `#hasil`: the prices, or without them this card, whose top says why.
   const form = `<div class="stage"><div class="card"${result ? "" : ' id="hasil"'}><form method="post" action="/#hasil">
 <h2>Cek ongkir</h2><p class="hint sub">Harga publik, dari ${e(s.outlet.name)}.</p>
-${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : ""}
+${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.values(errors).some(Boolean) ? `<p class="err" role="alert">Periksa kembali isian yang ditandai.</p>` : ""}
 ${areaField("dest", "Kecamatan tujuan", v, errors.destinationAreaId)}
 <div class="grid2 pair"><div>${field("weight", "Berat paket", { value: v.weight, attrs: ' inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)?" data-msg-invalid="Isi berat dengan angka, contoh 1000 atau 1,5."', error: errors.weightGram })}</div>
 <fieldset><legend>Satuan</legend><div class="seg unit">${radio("unit", "g", "gram", v.unit !== "kg")}${radio("unit", "kg", "kg", v.unit === "kg")}</div></fieldset></div>

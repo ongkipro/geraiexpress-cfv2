@@ -12,7 +12,6 @@ import { Separator } from "../../components/ui/separator"
 import { useWibDay } from "../../hooks/use-wib-day"
 import { api, ApiError } from "../../lib/api"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
-import { RefreshFailed } from "../index/work-cards"
 import { rp } from "../kasir/quote-panel"
 import { ActivityView } from "./activity"
 import { Discrepancies, ReserveList } from "./discrepancies"
@@ -35,7 +34,7 @@ export function KeuanganPage() {
   // A finished sync may have added rows: the figures and the open list are read again.
   const [syncs, setSyncs] = useState(0)
   const version = `${today}-${syncs}`
-  const { data: d, loadedAt, stale, error, refreshFailed, load, retry, retrying } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
+  const { data: d, loadedAt, stale, error, notice, load, retry, retrying } = usePeriodData<Finance>(`/finance?${periodQs}`, "Keuangan tidak dapat dimuat.", version)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string; key?: boolean } | null>(null)
   const [syncing, setSyncing] = useState(false)
   const owedOpen = search.daftar === "utang"
@@ -78,7 +77,8 @@ export function KeuanganPage() {
     <div className="flex min-w-0 flex-col gap-4 md:gap-5">
       {header}
       {msg ? <FormAlert tone={msg.tone} className="-mt-2">{msg.text}</FormAlert> : null}
-      {refreshFailed ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : null}
+      {/* Phone: a tab with its own list says so itself, and the cards this is about are hidden there. */}
+      {notice ? <div className={PERIOD_TABS.has(tab) && tab !== "ringkasan" ? "max-md:hidden" : ""}>{notice}</div> : null}
       {syncFailed ? (
         <CalloutAlert title="Sinkron terakhir gagal">
           {s.lastSync.at ? `Saldo dan mutasi di halaman ini per ${when(s.lastSync.at)} WIB.` : "Saldo dan mutasi belum pernah tersinkron."}{msg?.key ? null : " Tekan Sinkronkan Sekarang untuk mencoba lagi."}

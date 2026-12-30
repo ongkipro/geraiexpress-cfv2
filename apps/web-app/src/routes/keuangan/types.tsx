@@ -6,6 +6,7 @@ import { CalloutAlert } from "../../components/admin/page"
 import { api, ApiError } from "../../lib/api"
 import { useTabReturnReload } from "../../lib/use-fresh"
 import { dashboardState } from "../index/types"
+import { RefreshFailed } from "../index/work-cards"
 import { rp } from "../kasir/quote-panel"
 
 // `Keuangan` (visual 06 §3, visual 07 `/keuangan`, spec 09; owner only — the API refuses Kasir): synced balance,
@@ -74,7 +75,7 @@ export type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: stri
  * One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is
  * true. `version` reads the same path again when it changes: a new WIB day (a preset then means other dates) or a
  * finished sync. It is also read again when the owner comes back to a tab left for more than 5 minutes (visual 11 §5).
- * A re-read that fails keeps `data` and sets `refreshFailed`, as on Beranda.
+ * A re-read that fails keeps `data` and gives `notice`: its time and `Coba lagi`, as on Beranda.
  */
 export function usePeriodData<T>(path: string | null, fallback: string, version?: string) {
   const [got, setGot] = useState<{ path: string; version?: string; data: T; at: number } | null>(null)
@@ -108,7 +109,8 @@ export function usePeriodData<T>(path: string | null, fallback: string, version?
     load()
   }
   const { error, refreshFailed } = dashboardState(path ?? "", got?.path ?? null, failed)
-  return { data: got?.data ?? null, loadedAt: got?.at ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error, refreshFailed, load, retry, retrying }
+  const notice = refreshFailed ? <RefreshFailed at={got?.at ?? null} retrying={retrying} onRetry={retry} /> : null
+  return { data: got?.data ?? null, loadedAt: got?.at ?? null, from: got?.path ?? null, stale: got !== null && (got.path !== path || got.version !== version), error, notice, load, retry, retrying }
 }
 
 export function Figure({ label, value, note, children }: { label: string; value: string; note?: string; children?: ReactNode }) {

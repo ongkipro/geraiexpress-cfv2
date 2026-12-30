@@ -14,11 +14,12 @@ const ProfitNotes = ({ p }: { p: Profit }) => (
 )
 
 export function Profits({ qs, page, onPage, periodLabel }: ListProps) {
-  const { data: d, stale, error, load } = usePeriodData<Paged<Profit>>(`/finance/rows?kind=laba&${qs}&page=${page}`, "Laba per kiriman tidak dapat dimuat.")
+  const { data: d, stale, error, notice, load } = usePeriodData<Paged<Profit>>(`/finance/rows?kind=laba&${qs}&page=${page}`, "Laba per kiriman tidak dapat dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat laba per kiriman" rows={5} />
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
+      {notice}
       <CsvCut total={d.total} />
       <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit. Laba Kas setelah cocok dengan Mengantar, dikurangi ongkir retur dan penyesuaian yang sudah dipotong." action={<CsvButton kind="laba" qs={qs} total={d.total} />} flush>
         <DataTableShell

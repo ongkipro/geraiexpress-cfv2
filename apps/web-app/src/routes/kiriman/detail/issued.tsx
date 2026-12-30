@@ -474,7 +474,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         ) : null}
       </div>
 
-      <PayDialog open={payOpen && s.counter_payment_status === "unpaid" && !courierCancelled} slug={s.slug} dueIdr={s.counter_due_idr} busy={pending} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} />
+      <PayDialog open={payOpen && s.counter_payment_status === "unpaid" && s.provider_status !== "cancelled"} slug={s.slug} dueIdr={s.counter_due_idr} busy={pending} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} />
     </div>
   )
 }

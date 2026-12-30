@@ -117,7 +117,8 @@ export async function assertKeyAccepted(env: Env, tenantId: string, key: string,
  */
 export async function assertSameAccount(env: Env, tenantId: string, key: string, now: number): Promise<void> {
   const open = await vaultFor(env, tenantId).openOrders(tenantId)
-  if (!open.ok || (open.value.orderIds.length === 0 && !open.value.unresolved)) return
+  if (!open.ok) throw new AppError(503, "VAULT_UNAVAILABLE", "Kiriman yang berjalan belum bisa diperiksa. Coba lagi.")
+  if (open.value.orderIds.length === 0 && !open.value.unresolved) return
   const client = publicClient(env, key, tenantId)
   const reads = await Promise.all(open.value.orderIds.map((orderId) => client.getOrder({ orderId }).catch(() => undefined)))
   if (reads.some((order) => order)) return

@@ -13,7 +13,7 @@ const ROLE_LABEL = { gerai_admin: "Pemilik", cashier: "Kasir" }
 
 /** Who recorded what (TASK-1225): records in this app, listed by name — no ranking and no netting. */
 export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
-  const { data: d, stale, error, load } = usePeriodData<Activity>(`/finance/activity?${qs}&page=${page}`, "Aktivitas anggota tidak dapat dimuat.")
+  const { data: d, stale, error, notice, load } = usePeriodData<Activity>(`/finance/activity?${qs}&page=${page}`, "Aktivitas anggota tidak dapat dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat aktivitas anggota" rows={5} />
   const sum = (x: Sum) => (x.count ? <span>{rp(x.idr)}<span className="block text-xs text-muted-foreground">{x.count} kali</span></span> : <span className="text-muted-foreground">—</span>)
@@ -50,6 +50,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
+      {notice}
       <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Catatan di aplikasi, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
         <DataTableShell
           bare
@@ -125,11 +126,12 @@ const ACCESS_LABEL: Record<Access["action"], string> = { "label.reprint": "Cetak
 /** Reprints and opened sender identities (IAM-05). Its own page number: `?page=` belongs to the cancellation list. */
 export function AccessLog({ qs }: { qs: string }) {
   const [page, setPage] = useState(1)
-  const { data: d, stale, error, load } = usePeriodData<Paged<Access>>(`/finance/access-log?${qs}&page=${page}`, "Riwayat cetak ulang tidak dapat dimuat.")
+  const { data: d, stale, error, notice, load } = usePeriodData<Paged<Access>>(`/finance/access-log?${qs}&page=${page}`, "Riwayat cetak ulang tidak dapat dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat riwayat cetak ulang" rows={2} />
   return (
-    <div className={fade(stale)} aria-busy={stale}>
+    <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
+      {notice}
       <SectionCard id="cetak-ulang" icon={PrinterIcon} title="Cetak Ulang & Buka Data Pengirim" description="Siapa yang mencetak ulang atau membuka data pengirim yang disamarkan, terbaru di atas" flush>
         <DataTableShell
           bare

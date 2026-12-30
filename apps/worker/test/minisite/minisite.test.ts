@@ -137,6 +137,8 @@ describe("mini-site", () => {
     expect(refused).toContain('<p class="err" role="alert">Verifikasi keamanan gagal.')
     // An area typed but not chosen is marked at its field, in the same card.
     expect(await top("/", { ...ask, destId: "", ...OK })).toContain('<div class="card" id="hasil">')
+    // A refused field says so at the top as well: the browser lands there.
+    expect(await top("/", { ...ask, destId: "", ...OK })).toContain("Periksa kembali isian yang ditandai.")
     const priced = await (await postForm(`${t.base}/`, { ...ask, ...OK })).text()
     expect(priced.match(/id="hasil"/g)).toHaveLength(1)
     expect(priced).toContain('<div class="out" id="hasil"><h2>Ongkir Reguler ke Tebet</h2>')
