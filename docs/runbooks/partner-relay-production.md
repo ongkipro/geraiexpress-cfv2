@@ -41,6 +41,11 @@ approves each one** before it runs. `BUILD-LOG.md` (2026-11-23) records the rela
 3. Resource limits: memory 128 MB; read-only root filesystem; drop all capabilities; non-root user (`node`);
    restart `unless-stopped`. Own project `geraiexpress-relay`, never inside the `99ribu` project.
 4. Traefik access logs for this router stay default (no headers/bodies).
+5. **How it is really built (read 2026-12-31):** the application holds one inline Dockerfile with `relay.mjs` and
+   `server.mjs` as base64, so a push to `main` never changes the relay. To update: save the current `dockerfile` field,
+   replace only the two base64 blobs with the files of the verified commit, build and try it locally, then
+   `app update <uuid> --dockerfile "$(base64 -w0 <file>)"` (the API refuses plain text with 422), read it back, and
+   deploy. Coolify starts the new container beside the old one and switches after its health check. Then run §5 step 2.
 
 ## 3. DNS and edge (owner, Cloudflare `geraiexpress.com`)
 
@@ -81,5 +86,5 @@ reachable.
   Worker reads relay URL, relay secret, Partner id and Partner secret from D1 `platform_partner_config` first
   (Super Admin `Sistem & Audit › Integrasi Mengantar`) and only then from the Worker var or secret: when an override
   is saved there, rotate the value there, otherwise the Worker-secret update has no effect.
-- Rollback: redeploy the previous image digest in Coolify; the Worker has no direct-fetch fallback in production
+- Rollback: put the saved `dockerfile` back the same way (§2 step 5) and deploy; the Worker has no direct-fetch fallback in production
   (spec 10 §4.3), so onboarding pauses (`registration_pending`) while the relay is down; counters keep working.

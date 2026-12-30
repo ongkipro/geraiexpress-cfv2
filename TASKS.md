@@ -217,7 +217,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 - **TASK-862 (a new gerai connects to Mengantar without the 15 minutes, owner 2026-12-31, DEC-375, R3) — BUILT
   2026-12-31:** longer wait for a registration in the relay and the Worker, a first retry after 2 minutes. The relay part
-  needs a redeploy on Coolify (owner approval); the Worker part works with the old relay too.
+  was installed on Coolify 2026-12-31 (owner: "ya pasang dan sempurnakan"); the Worker part follows with the next release.
 - **TASK-861 (picture texts and answers for search and answer engines, owner 2026-12-31, R1) — BUILT 2026-12-31:** the shops
   of Jenis Usaha, the counter equipment, the app screen, the courier logos and the scene of the home say what they show;
   figures and icons beside the same words stay `aria-hidden` or `alt=""`. Tanya Jawab answers how to register as an
