@@ -23,7 +23,10 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
         expect(res.status, `${origin}${p}`).toBe(200)
         expect(res.headers.get("cache-control")).toBe("no-cache")
         expect(res.headers.get("x-frame-options")).toBe("DENY")
-        expect(await res.text()).toContain(title)
+        expect(res.headers.get("x-robots-tag")).toBe("noindex")
+        const html = await res.text()
+        expect(html).toContain(title)
+        expect(html).toMatch(/<meta name="robots" content="noindex" ?\/?>/)
       }
     }
   })

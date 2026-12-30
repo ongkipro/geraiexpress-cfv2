@@ -215,6 +215,9 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-859 (agency search words on the public pages, noindex header on the workspaces, DEC-374, R1) — BUILT 2026-12-31:**
+  eleven titles, headings and descriptions; `app.` and `owner.` already said `noindex` in the page, now also in `X-Robots-Tag`
+  on every file. Open: Search Console and Bing verification (owner), then judge the words on real queries.
 - **TASK-858 (the audit row of the platform policy names what it replaced, P3 of `DISPOSITION.md` §21, R2) — BUILT 2026-12-30:**
   `updatePlatformPolicy` reads `from` inside its batch, like `updatePartnerSchedule`. `docs/WORKFLOW.md` §1 names the codemap.
 - **TASK-857 (Mengantar docs of 2026-12-30: Public 2.3.3, Partner 2.2.1, R2) — BUILT 2026-12-30:** a registration refused with the

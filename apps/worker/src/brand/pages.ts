@@ -308,7 +308,7 @@ const FITUR_STEPS: FlowStep[] = [
 ]
 
 export function renderFitur(app: string): string {
-  return `${pageHead("Fitur kasir loket, cetak resi &amp; keuangan agen", "Tekan satu ikon untuk melihat kerjanya.", null)}
+  return `${pageHead("Aplikasi agen ekspedisi untuk toko", "Tekan satu ikon untuk melihat kerjanya.", null)}
 <section class="sec band pertama" aria-label="Enam fitur utama"><div class="wrap">${flow("Enam fitur utama", FITUR_STEPS, "six")}</div></section>
 <section class="sec" aria-labelledby="layar-title"><div class="wrap">
 <h2 id="layar-title">Ini layar kasirnya</h2>
@@ -355,7 +355,7 @@ export function renderEkspedisi(app: string): string {
     ["cod", "COD", all, "Semua bisa, dengan batas nilai tiap ekspedisi."],
     ["battery", "Baterai, cairan", ["sicepat", "idexpress"], "Hanya layanan reguler dua ekspedisi ini."],
   ]
-  return `${pageHead("Daftar ekspedisi reguler, kargo &amp; layanan COD", "Mau kirim apa? Pilih, lalu lihat siapa yang bisa.", null)}
+  return `${pageHead("Daftar ekspedisi untuk agen: reguler, kargo &amp; COD", "Mau kirim apa? Pilih, lalu lihat siapa yang bisa.", null)}
 <section class="sec band pertama" aria-labelledby="jaringan-title"><div class="wrap kurir" data-kurir>
 <h2 id="jaringan-title" class="sr">Ekspedisi menurut jenis kiriman</h2>
 <div class="pick" role="group" aria-label="Jenis kiriman">${kinds.map(([ic, n, on, t], i) => `<button type="button" aria-pressed="${i === 0}" data-on="${on.join(" ")}" data-t="${t}">${icon(ic, 28)}<b>${n}</b></button>`).join("")}</div>
@@ -439,7 +439,7 @@ const CARA_STEPS: FlowStep[] = [
 const chain = (items: Array<[IconName, string]>) => `<ol class="chain">${items.map(([i, t]) => `<li>${icon(i, 30)}<span>${t}</span></li>`).join("")}</ol>`
 
 export function renderCaraKerja(app: string): string {
-  return `${pageHead("Cara daftar &amp; peralatan buka loket kirim paket", "Lima langkah, dari daftar sampai kurir berangkat.", null)}
+  return `${pageHead("Cara daftar agen multi ekspedisi", "Lima langkah, dari daftar sampai kurir berangkat.", null)}
 <section class="sec band pertama" aria-label="Lima langkah membuka loket"><div class="wrap">${flow("Lima langkah membuka loket", CARA_STEPS, "five")}</div></section>
 
 <section class="sec" aria-labelledby="alur-title"><div class="wrap">
@@ -526,7 +526,7 @@ function compareTable(): string {
 }
 
 export function renderBiaya(app: string): string {
-  return `${pageHead("Biaya Rp 0 &amp; diskon ongkir mitra sampai 25%", "Pelanggan membayar tarif publik. Selisih diskonnya untuk toko Anda.", null)}
+  return `${pageHead("Modal &amp; keuntungan agen ekspedisi", "Daftar Rp 0. Modalnya alat loket dan saldo kiriman.", null)}
 <section class="sec band pertama" aria-labelledby="untung-title"><div class="wrap hitung" data-profit data-look>
 <div class="hi-in"><h2 id="untung-title">Hitung untung toko</h2>
 <label for="pkt"><b data-out-vol>30</b> paket sehari</label>
@@ -702,7 +702,7 @@ export const SEL_SCRIPT = `<script>
 </script>`
 
 export function renderSimulasi(app: string): string {
-  return `${pageHead("Simulasi meja kasir &amp; struk agen kirim paket", "Coba sendiri. Data contoh, tidak ada tagihan.", null)}
+  return `${pageHead("Simulasi aplikasi agen ekspedisi", "Coba sendiri. Data contoh, tidak ada tagihan.", null)}
 <section class="sec tight"><div class="wrap sim">
 <form class="sim-stage" id="sim" aria-labelledby="sim-1">
 <h2 id="sim-1">1. Rincian paket pelanggan</h2>
@@ -744,9 +744,9 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "pendaftaran-lokasi",
     "Pendaftaran &amp; Lokasi",
     [
-      ["Apa itu GeraiExpress?", "GeraiExpress adalah aplikasi kasir untuk toko yang membuka loket kirim paket. Dari satu layar: bandingkan tarif sembilan ekspedisi, terbitkan resi, cetak label, dan catat pembayaran. Pengiriman memakai akun Mengantar milik gerai sendiri."],
-      ["Apa bedanya dengan menjadi agen satu ekspedisi?", "Agen satu ekspedisi hanya menerima paket untuk perusahaan itu. Dengan GeraiExpress, satu loket melayani sembilan ekspedisi, jadi pelanggan bisa memilih menurut tarif, estimasi, atau layanan COD."],
-      ["Berapa biaya mendaftar menjadi mitra GeraiExpress?", "Rp 0, tanpa waralaba dan tanpa sewa mesin. Yang Anda siapkan: HP atau laptop, timbangan digital, printer thermal, dan saldo kiriman di akun Mengantar milik gerai."],
+      ["Apa itu GeraiExpress?", "GeraiExpress adalah aplikasi agen multi ekspedisi untuk toko yang membuka loket kirim paket. Dari satu layar: bandingkan tarif sembilan ekspedisi, terbitkan resi, cetak label, dan catat pembayaran. Pengiriman memakai akun Mengantar milik gerai sendiri."],
+      ["Apa itu agen multi ekspedisi?", "Toko yang menerima paket untuk banyak ekspedisi dari satu loket. Agen satu ekspedisi hanya melayani perusahaan itu. Dengan GeraiExpress, sembilan ekspedisi berjalan lewat satu akun Mengantar, tanpa kontrak agen dengan tiap ekspedisi."],
+      ["Berapa modal dan biaya daftar jadi agen?", "Rp 0, tanpa waralaba dan tanpa sewa mesin. Yang Anda siapkan: HP atau laptop, timbangan digital, printer thermal, dan saldo kiriman di akun Mengantar milik gerai."],
       ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, kelontong, koperasi, dan usaha rumahan bisa mendaftar, asalkan motor atau mobil kurir bisa masuk dan jam bukanya jelas."],
       ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim. Akun Mengantar dibuat otomatis; paket bisa dikirim setelah akun itu terhubung. Pengajuan yang pernah ditolak kami periksa dulu."],
       ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Itu situs toko Anda sendiri, tanpa nama gerai lain. Bagikan ke grup WhatsApp: pelanggan bisa cek ongkir, mengisi data paket dari rumah menjadi kode QR, dan melacak resi."],
@@ -765,7 +765,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "saldo-cod-keuangan",
     "Saldo, Diskon Ongkir &amp; Pencairan COD",
     [
-      ["Dari mana keuntungan pemilik gerai berasal?", "Pelanggan membayar tarif publik, sedangkan saldo gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25%, mengikuti layanan yang aktif. Selisihnya, ditambah jasa packing bila ada, menjadi laba kotor loket Anda."],
+      ["Dari mana keuntungan agen ekspedisi berasal?", "Pelanggan membayar tarif publik, sedangkan saldo gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25%, mengikuti layanan yang aktif. Selisihnya, ditambah jasa packing bila ada, menjadi laba kotor loket Anda."],
       ["Siapa yang memegang saldo kiriman dan dana COD?", "Mengantar. Saldo kiriman dan dana COD ada di akun Mengantar milik gerai. GeraiExpress hanya mencatat dan tidak menyimpan uang."],
       ["Bagaimana alur uang untuk paket COD (Bayar di Tempat)?", "Penerima membayar kurir saat paket tiba. Biaya COD ditambahkan ke tagihan penerima atau dipotong dari hak pengirim, sesuai pilihan saat kiriman dibuat. Setelah Terkirim, dana masuk ke akun Mengantar gerai dan dicocokkan per resi."],
       ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Perkiraan saldo yang bebas ditarik: saldo Mengantar dikurangi ongkir pergi-pulang paket retur, tertahan, atau menunggu tagihan retur (paling lama 14 hari), dan penyesuaian berat yang belum dipotong."],
@@ -794,7 +794,7 @@ const HOME_FAQ: Array<[string, string]> = [faqAt(0, 3), faqAt(1, 0), faqAt(2, 0)
 
 /** `/panduan`: illustrated step-by-step guide. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
-  return `${pageHead("Panduan pakai aplikasi kasir gerai kirim paket", "Cari topiknya, ikuti gambarnya.", ["i", "point"])}
+  return `${pageHead("Panduan aplikasi agen ekspedisi", "Cari topiknya, ikuti gambarnya.", ["i", "point"])}
 ${renderPanduanBody()}
 ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 }
@@ -802,7 +802,7 @@ ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 export function renderTanyaJawab(app: string): string {
   const ic: IconName[] = ["store", "print", "cash", "back"]
   const index = `<nav class="faq-index" aria-label="Kelompok pertanyaan">${FAQ_GROUPS.map(([id, title], i) => `<a href="#${id}">${icon(ic[i]!, 26)}<span>${title}</span></a>`).join("")}</nav>`
-  return `${pageHead("Tanya jawab syarat &amp; operasional agen paket", "Tekan pertanyaannya, jawabannya pendek.", ["p", "rest"], index)}
+  return `${pageHead("Syarat jadi agen ekspedisi &amp; tanya jawab", "Tekan pertanyaannya, jawabannya pendek.", ["p", "rest"], index)}
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
 </div></section>
@@ -812,7 +812,7 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 export function renderHubungi(l: Legal | null, app: string): string {
   const email = l?.support_email || "bantuan@geraiexpress.com"
   const waDigits = l?.support_whatsapp ? l.support_whatsapp.replace(/\D/g, "").replace(/^(62|0)/, "") : ""
-  return `${pageHead("Hubungi tim kemitraan &amp; bantuan agen paket", "Mau buka gerai, atau mencari paket?", ["i", "rest"])}
+  return `${pageHead("Hubungi kami", "Mau buka gerai, atau mencari paket?", ["i", "rest"])}
 <section class="sec band pertama"><div class="wrap dua">
 <section aria-labelledby="mitra-title">
 <h2 id="mitra-title">Mau buka gerai</h2>
@@ -888,13 +888,13 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
 export function renderJenisUsaha(app: string): string {
-  return `${pageHead("Buka agen paket di konter, fotokopi, atau warung", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
+  return `${pageHead("Usaha agen paket di toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
 ${jenisUsahaBody()}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 
 export function renderTentang(l: Legal | null, app: string): string {
-  return `${pageHead("Tentang GeraiExpress", "Aplikasi kasir untuk toko yang membuka loket kirim paket. Uang kiriman dipegang Mengantar.", ["i", "rest"])}
+  return `${pageHead("Tentang GeraiExpress", "Aplikasi agen multi ekspedisi untuk toko. Uang kiriman dipegang Mengantar.", ["i", "rest"])}
 ${tentangBody(l)}
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }

@@ -33,9 +33,10 @@ describe("brand site", () => {
       expect(r.status, p).toBe(200)
       expect(r.headers.get("set-cookie"), p).toBeNull()
       const h = await r.text()
-      const t = /<title>([^<]+) - GeraiExpress<\/title>/.exec(h)
+      // The home opens with the brand, every other page ends with it (DEC-374).
+      const t = (p === "/" ? /<title>(GeraiExpress: [^<]+)<\/title>/ : /<title>([^<]+ - GeraiExpress)<\/title>/).exec(h)
       expect(t, p).not.toBeNull()
-      const fullTitle = `${t![1]} - GeraiExpress`
+      const fullTitle = t![1]!.replaceAll("&amp;", "&")
       expect(fullTitle.length, `${p} title: ${fullTitle.length}`).toBeGreaterThanOrEqual(55)
       expect(fullTitle.length, `${p} title: ${fullTitle.length}`).toBeLessThanOrEqual(70)
       const d = /<meta name="description" content="([^"]+)">/.exec(h)![1]!
@@ -90,7 +91,7 @@ describe("brand site", () => {
     const sm = await (await get("/sitemap.xml")).text()
     expect(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect([...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual(PAGES.map((p) => `https://geraiexpress.localhost${p}`))
-    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-30</lastmod>")
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-31</lastmod>")
     expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")
   })
@@ -431,7 +432,7 @@ describe("brand site DEC-247", () => {
     const h = await html("/")
     // First screen: what it is, one field that submits to the registration form of the app, and a complete picture.
     const hero = h.slice(h.indexOf('<section class="hero"'), h.indexOf("</section>", h.indexOf('<section class="hero"')))
-    expect(hero).toContain('<h1 id="h-title">Buka agen kirim paket di toko Anda</h1>')
+    expect(hero).toContain('<h1 id="h-title">Buka agen multi ekspedisi di toko Anda</h1>')
     expect(hero).toMatch(/<form class="h-form" action="[^"]+\/daftar" method="get">\n<label for="h-name">/)
     expect(hero).toContain('<input id="h-name" name="nama" type="text" maxlength="80"')
     expect([...hero.matchAll(/data-d="(\w+)" aria-pressed="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(["pagi true", "siang false", "sore false", "malam false"])

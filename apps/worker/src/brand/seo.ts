@@ -21,6 +21,8 @@ export interface BrandPageMeta {
   crumb: string
   /** Core page title before ` - {brand}` (calibrated so total rendered `<title>` stays 55–70 chars). */
   titleStem: string
+  /** The home opens with the brand, `{brand}: {titleStem}` (DEC-374); every other page ends with it. */
+  brandFirst?: true
   /** Unique 120–155 char summary ending in a full stop. */
   description: string
   /** Alt text for the Open Graph preview image (10–125 chars). */
@@ -42,89 +44,90 @@ const ogPath = (meta: BrandPageMeta, type: (typeof OG_TYPES)[number] = "webp") =
 export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/": {
     crumb: "Beranda",
-    titleStem: "Buka Agen Kirim Paket, Diskon Ongkir Sampai 25%",
-    description: "Aplikasi kasir agen kirim paket multi-ekspedisi dengan diskon ongkir mitra sampai 25%, cetak resi 100 mm, kelola COD, dan rekonsiliasi saldo otomatis.",
+    brandFirst: true,
+    titleStem: "Buka Agen Multi Ekspedisi, Diskon Ongkir Sampai 25%",
+    description: "Aplikasi agen multi ekspedisi untuk toko: daftar Rp 0, sembilan ekspedisi dalam satu loket, diskon ongkir mitra sampai 25%, cetak resi, dan COD.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/fitur": {
     crumb: "Fitur",
-    titleStem: "Fitur Kasir Loket, Cetak Resi & Keuangan Agen",
-    description: "Enam modul operasional gerai kirim paket: cek tarif, kasir Non-COD dan COD, kirim massal Excel/CSV, Surat Jalan kurir, Meja Retur, dan buku kas dua sisi.",
+    titleStem: "Aplikasi Agen Ekspedisi: Cek Ongkir, Cetak Resi, COD",
+    description: "Aplikasi agen ekspedisi untuk kasir toko: cek ongkir, cetak resi thermal, kiriman COD, paket massal Excel, Surat Jalan kurir, retur, dan catatan kas.",
     ogAlt: "Laptop, printer resi, dan timbangan di meja loket, dengan tulisan Satu aplikasi untuk loket paket",
     og: "fitur",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/ekspedisi": {
     crumb: "Ekspedisi",
-    titleStem: "Daftar Ekspedisi Reguler, Kargo & Layanan COD",
+    titleStem: "Daftar Ekspedisi untuk Agen: Reguler, Kargo & COD",
     description: "Sembilan ekspedisi mitra Mengantar dalam satu loket gerai: J&T, JNE, SiCepat, SAP, Lion Parcel, iDexpress, Anteraja, Pos Indonesia, dan SPX.",
     ogAlt: "Logo sembilan ekspedisi mitra, dengan tulisan Sembilan ekspedisi, satu loket",
     og: "ekspedisi",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/cara-kerja": {
     crumb: "Cara Kerja",
-    titleStem: "Cara Daftar & Peralatan Buka Loket Kirim Paket",
-    description: "Panduan lima langkah membuka loket kirim paket di toko Anda: isi titik jemput, koneksi Mengantar, peralatan kasir standar, dan serah terima kurir.",
+    titleStem: "Cara Daftar Agen Multi Ekspedisi dan Alat Loketnya",
+    description: "Cara daftar jadi agen multi ekspedisi dalam lima langkah: isi titik jemput, akun Mengantar, alat loket, terima paket, sampai serah terima ke kurir.",
     ogAlt: "Kurir berdiri di depan toko yang baru buka, dengan tulisan Buka loket dalam lima langkah",
     og: "cara-kerja",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/biaya-dan-paket": {
     crumb: "Biaya & Paket",
-    titleStem: "Biaya Rp 0 & Diskon Ongkir Mitra Sampai 25%",
-    description: "Buka loket kirim paket tanpa biaya pendaftaran: nikmati diskon ongkir mitra sampai 25%, halaman publik gratis, dan opsi domain toko sendiri (Pro).",
+    titleStem: "Modal & Keuntungan Agen Ekspedisi, Daftar Rp 0",
+    description: "Modal dan keuntungan agen ekspedisi di GeraiExpress: daftar Rp 0, diskon ongkir mitra sampai 25%, contoh hitungan sebulan, dan opsi domain sendiri.",
     ogAlt: "Penjaga toko menghitung uang di meja loket, dengan tulisan Mulai Rp 0, diskon ongkir mitra sampai 25%",
     og: "biaya",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/simulasi-kasir": {
     crumb: "Simulasi Kasir",
-    titleStem: "Simulasi Meja Kasir & Struk Agen Kirim Paket",
-    description: "Simulasi interaktif meja kasir GeraiExpress dengan data contoh: hitung ongkir per gram atau kargo, pilih layanan COD, dan tinjau struk pelanggan loket.",
+    titleStem: "Simulasi Aplikasi Agen Ekspedisi, Coba Tanpa Login",
+    description: "Coba aplikasi agen ekspedisi tanpa login dengan data contoh: hitung ongkir per gram atau kargo, pilih layanan COD, lalu lihat struk pelanggannya.",
     ogAlt: "Layar meja kasir GeraiExpress, dengan tulisan Coba meja kasirnya, tanpa login",
     og: "simulasi",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/jenis-usaha": {
     crumb: "Jenis Usaha",
-    titleStem: "Buka Agen Paket di Konter, Fotokopi, atau Warung",
-    description: "Apa yang cocok, disiapkan, dan diperhatikan saat membuka loket kirim paket di konter pulsa, fotokopi, warung, laundry, koperasi, atau toko online.",
+    titleStem: "Usaha Agen Paket untuk Konter, Fotokopi & Warung",
+    description: "Usaha agen paket untuk konter pulsa, fotokopi, warung, laundry, koperasi, dan toko online: apa yang cocok, disiapkan, dan perlu diperhatikan.",
     ogAlt: "Konter pulsa, fotokopi, dan warung berjajar, dengan tulisan Semua bisa jadi agen paket",
     og: "jenis-usaha",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/panduan": {
     crumb: "Panduan",
-    titleStem: "Panduan Pakai Aplikasi Kasir Gerai Kirim Paket",
+    titleStem: "Panduan Aplikasi Agen Ekspedisi dan Cetak Resi",
     description: "Panduan bergambar langkah demi langkah untuk pemilik gerai dan kasir: daftar, cek ongkir, buat kiriman, cetak resi, COD, serah ke kurir, hingga retur.",
     ogAlt: "Penjaga toko menempel label pada paket, dengan tulisan Panduan bergambar untuk kasir",
     og: "panduan",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/tanya-jawab": {
     crumb: "Tanya Jawab",
-    titleStem: "Tanya Jawab Syarat & Operasional Agen Paket",
-    description: "Jawaban seputar syarat lokasi gerai, modal saldo kiriman, alur dana COD, penanganan paket retur, kirim massal Excel/CSV, dan akses kasir.",
+    titleStem: "Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra",
+    description: "Syarat jadi agen ekspedisi di GeraiExpress: lokasi, modal, alat, keuntungan, alur dana COD, paket retur, kirim massal Excel/CSV, dan akses kasir.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/tentang-kami": {
     crumb: "Tentang Kami",
-    titleStem: "Tentang Kami, Aplikasi Kasir Agen Kirim Paket",
+    titleStem: "Tentang Kami, Aplikasi Agen Multi Ekspedisi",
     description: "Siapa yang mengurus paket dan siapa yang memegang uang: peran gerai mitra, GeraiExpress, Mengantar, dan ekspedisi, serta identitas penyelenggara layanan.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     type: "AboutPage",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/hubungi-kami": {
     crumb: "Hubungi Kami",
-    titleStem: "Hubungi Tim Kemitraan & Bantuan Agen Paket",
+    titleStem: "Hubungi Kami: Daftar Mitra Agen & Bantuan Gerai",
     description: "Saluran resmi tim GeraiExpress melalui email dan WhatsApp untuk konsultasi pendaftaran gerai mitra baru, kerja sama jaringan loket, serta bantuan teknis.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     type: "ContactPage",
-    updated: "2026-12-30",
+    updated: "2026-12-31",
   },
   "/ketentuan": {
     crumb: "Ketentuan Layanan",
@@ -272,7 +275,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
     name: brand,
     alternateName: "Gerai Express",
     url: `${origin}/`,
-    description: "Penyedia aplikasi kasir untuk toko yang membuka loket kirim paket multi-ekspedisi di Indonesia.",
+    description: "Aplikasi agen multi ekspedisi untuk toko yang membuka loket kirim paket di Indonesia.",
     areaServed: "ID",
     logo: {
       "@type": "ImageObject",
@@ -300,7 +303,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
         "@type": "SoftwareApplication",
         name: brand,
         applicationCategory: "BusinessApplication",
-        applicationSubCategory: "Point of sale untuk agen kirim paket",
+        applicationSubCategory: "Aplikasi kasir agen multi ekspedisi",
         operatingSystem: "Web, Windows, macOS, Android",
         description: meta.description,
         url: `${origin}/`,
@@ -347,7 +350,7 @@ export function renderShell(o: {
   const l = o.legal
   const brand = l?.brand_name || "GeraiExpress"
   const publisher = l?.legal_name || brand
-  const title = fitTitle(o.meta.titleStem, brand)
+  const title = o.meta.brandFirst ? `${brand}: ${o.meta.titleStem}` : fitTitle(o.meta.titleStem, brand)
   const canonical = `https://${o.host}${o.path === "/" ? "/" : o.path}`
   const origin = `https://${o.host}`
   const legalLines = [
@@ -412,7 +415,7 @@ ${breadcrumbHtml}
 <div class="wrap">
 <div class="fgrid">
 <div class="fbrand"><a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(40)}<span class="brand-by">by Mengantar</span></a>
-<p class="fbrand-p">Aplikasi kasir untuk toko yang membuka loket kirim paket, sembilan ekspedisi dari satu meja.</p></div>
+<p class="fbrand-p">Aplikasi agen multi ekspedisi untuk toko, sembilan ekspedisi dari satu meja.</p></div>
 <nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h2 id="ft-produk">Aplikasi</h2><ul>
 <li><a href="/fitur">Fitur</a></li>
 <li><a href="/ekspedisi">Ekspedisi &amp; Kargo</a></li>
