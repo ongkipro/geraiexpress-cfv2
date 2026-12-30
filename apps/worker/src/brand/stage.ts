@@ -13,10 +13,13 @@ export const BENDA = [
 export type Benda = (typeof BENDA)[number]
 export const STAGE_ASSETS = ["/tokoh.js", "/tokoh/poses.json", ...[...Object.keys(TOKOH), "k-full", "c-full"].map((c) => `/tokoh/${c}.svg`), ...BENDA.map((b) => `/benda/${b}.svg`), ...["konter-pulsa", "fotokopi", "warung", "laundry", "koperasi", "toko-online"].map((t) => `/toko/${t}.svg`)]
 /** Unfolds every step again when `/tokoh.js` does not arrive, so nothing stays behind a button that does nothing. */
-const UNFOLD = `<script>addEventListener("error",function(v){if(!v.target||!/tokoh\\.js/.test(v.target.src||""))return;[].forEach.call(document.querySelectorAll(".flow-on"),function(f){f.classList.remove("flow-on");[].forEach.call(f.querySelectorAll(".fl-say,.tb-pane"),function(x){x.hidden=false})})},true)</script>`
+const UNFOLD = `<script>addEventListener("error",function(v){if(v.target&&/tokoh\\.js/.test(v.target.src||""))[].forEach.call(document.querySelectorAll(".flow-on"),function(f){f.classList.remove("flow-on")})},true)</script>`
 export const STAGE_SCRIPT = `${UNFOLD}<script src="/tokoh.js" defer></script>`
-/** Folds a step block while the page is read, before its first paint; `/tokoh.js` comes later and would move the page (TASK-856). */
-const FOLD = `<script>!function(f){f.classList.add("flow-on");[].forEach.call(f.querySelectorAll("[data-pane]"),function(x){if(x.closest("[data-flow]")===f)x.hidden=x.getAttribute("data-pane").split(" ").indexOf("0")<0})}(document.currentScript.parentNode)</script>`
+/**
+ * First child of a step block: folded from its first line, also when the rest of the block arrives after a paint.
+ * `/tokoh.js` comes later and would move the page (TASK-856). Until it sets `data-at`, CSS shows the first step only.
+ */
+const FOLD = `<script>document.currentScript.parentNode.classList.add("flow-on")</script>`
 
 /** A figure from the waist up. Decorative: the words beside it carry the meaning. */
 export const tokoh = (c: Tokoh, pose: string = TOKOH[c], cls = "") =>
@@ -28,18 +31,18 @@ export type FlowStep = { icon: IconName; name: string; say: string; poses: strin
 export function flow(label: string, steps: FlowStep[], cls = ""): string {
   const cast = [...new Set(steps.flatMap((s) => s.poses.split(" ").map((q) => q.split(":")[0] as Tokoh)))]
   const first = Object.fromEntries(steps[0]!.poses.split(" ").map((q) => q.split(":")))
-  return `<div class="flow${cls ? ` ${cls}` : ""}" data-flow style="--n:${steps.length}">
+  return `<div class="flow${cls ? ` ${cls}` : ""}" data-flow style="--n:${steps.length}">${FOLD}
 <div class="fl-stage"><div class="fl-cast">${cast.map((c) => tokoh(c, first[c], first[c] ? "" : "tk-off")).join("")}</div>
 <div class="fl-desk" aria-hidden="true"></div>${steps.map((s, i) => `<div class="fl-things" data-pane="${i}"${i ? " hidden" : ""} aria-hidden="true">${s.things.map((t) => benda(t)).join("")}</div>`).join("")}</div>
 <ol class="fl-steps" aria-label="${e(label)}">${steps.map((s, i) => `<li><button type="button" data-step data-poses="${s.poses}"${s.then ? ` data-then="${s.then}"` : ""} aria-pressed="${i === 0}"${s.id ? ` id="${s.id}"` : ""}>${icon(s.icon)}<b>${s.name}</b></button><p class="fl-say" data-pane="${i}">${s.say}</p></li>`).join("")}</ol>
-<button type="button" class="fl-next" data-next="Lanjut" data-again="Ulangi">Lanjut</button>${FOLD}
+<button type="button" class="fl-next" data-next="Lanjut" data-again="Ulangi">Lanjut</button>
 </div>`
 }
 
 export type Tab = { icon: IconName; name: string; html: string; id?: string }
 /** Same engine as `flow` without the counter: one choice, one answer. Every answer is readable without JS. */
-export const tabs = (label: string, items: Tab[], cls = "") => `<div class="tabs${cls ? ` ${cls}` : ""}" data-flow style="--n:${items.length}">
-<ul class="tb-list" aria-label="${e(label)}">${items.map((t, i) => `<li><button type="button" data-step aria-pressed="${i === 0}"${t.id ? ` id="${t.id}"` : ""}>${icon(t.icon, 26)}<b>${t.name}</b></button><div class="tb-pane" data-pane="${i}">${t.html}</div></li>`).join("")}</ul>${FOLD}
+export const tabs = (label: string, items: Tab[], cls = "") => `<div class="tabs${cls ? ` ${cls}` : ""}" data-flow style="--n:${items.length}">${FOLD}
+<ul class="tb-list" aria-label="${e(label)}">${items.map((t, i) => `<li><button type="button" data-step aria-pressed="${i === 0}"${t.id ? ` id="${t.id}"` : ""}>${icon(t.icon, 26)}<b>${t.name}</b></button><div class="tb-pane" data-pane="${i}">${t.html}</div></li>`).join("")}</ul>
 </div>`
 
 /** The shop's own awning: it closes the day and opens the evening part of every page. */
@@ -68,6 +71,7 @@ export const STAGE_CSS = `.ic{flex-shrink:0}
 .fl-steps button[data-past]{color:var(--action)}
 .fl-say{margin:0;font-size:1.0625rem;font-weight:600;line-height:1.4;color:var(--navy);text-align:center;text-wrap:balance}
 .fl-next{display:none}
+.flow-on:not([data-at]) li:not(:first-child)>:is(.fl-say,.tb-pane){display:none}
 .flow-on .fl-steps{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.flow-on .fl-steps>li{display:contents}
 .flow-on .fl-steps button{grid-row:1}.flow-on .fl-steps button[aria-pressed=true]{background:var(--action);color:#fff}
 .flow-on .fl-say{grid-row:2;grid-column:1/-1;min-height:3em;padding:8px 8px 0}
