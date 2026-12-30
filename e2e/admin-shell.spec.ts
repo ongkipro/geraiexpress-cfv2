@@ -803,11 +803,15 @@ test("Ukuran Teks 125%: Kasir dan Detail Kiriman tidak bergeser ke samping", asy
   expect(held && issued).toBeTruthy()
   for (const [width, height] of [[1024, 768], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
-    for (const path of ["/kasir", `/kiriman/${issued!.slug}`, `/kiriman/${held!.slug}`]) {
+    for (const path of ["/kasir", `/kiriman/${issued!.slug}`, `/kiriman/${held!.slug}`, "/keuangan"]) {
       await page.goto(APP + path)
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
       await page.waitForLoadState("networkidle")
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} at ${width}px`).toBe(0)
+      if (path !== "/keuangan") continue
+      // The marker keeps an amount on one line: the tile must be wide enough for it.
+      const over = (el: Element) => el.getBoundingClientRect().right - el.closest("[data-metric]")!.getBoundingClientRect().right
+      expect(await page.locator("[data-metric] .gx-stabilo").first().evaluate(over), `amount at ${width}px`).toBeLessThanOrEqual(0)
     }
   }
 })

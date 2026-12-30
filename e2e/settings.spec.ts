@@ -539,6 +539,13 @@ test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   await expect(field).toHaveText("Secepatnya")
   await expect(page.getByText("Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.")).toBeVisible()
   if (isPhone(info)) expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // In a narrow list the switch stands at the end of the courier's title row.
+  if (isPhone(info)) {
+    const name = (await page.getByText("J&T Express", { exact: true }).filter({ visible: true }).boundingBox())!
+    const toggle = (await page.getByRole("switch", { name: "Aktifkan J&T Express" }).boundingBox())!
+    expect(Math.abs(toggle.y + toggle.height / 2 - (name.y + name.height / 2))).toBeLessThanOrEqual(4)
+    expect(toggle.x).toBeGreaterThan(name.x + name.width)
+  }
   await field.click()
   await expect(page.getByRole("option")).toHaveCount(10)
   await page.getByRole("option", { name: "16.00 WIB" }).click()

@@ -182,7 +182,7 @@ export function PengaturanEkspedisiPage() {
                       <CourierLogo code={r.courierCode} name={r.name} decorative className={cn(!r.enabled && "opacity-60")} />
                       <span className={cn("truncate text-sm font-semibold text-slate-950 @[40rem]:hidden", !r.enabled && "text-muted-foreground")}>{r.name}</span>
                     </div>
-                    <div className="col-span-2 flex min-w-0 flex-col gap-1.5 @[40rem]:col-span-1 @[40rem]:flex-1">
+                    <div className="order-1 col-span-2 flex min-w-0 flex-col gap-1.5 @[40rem]:col-span-1 @[40rem]:flex-1">
                       <span className={cn("hidden text-sm font-semibold text-slate-950 @[40rem]:block", !r.enabled && "text-muted-foreground")}>{r.name}</span>
                       <span className="flex flex-wrap gap-1.5">
                         {r.services.map((s) => (

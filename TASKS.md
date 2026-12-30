@@ -218,6 +218,11 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-846 (second review of the whole, colour, light motion, R3; DEC-354 to DEC-365) — BUILT 2026-12-30, @STATE@:** the second family read the
+  full diff of TASK-845 for the first time and a fresh pass read the parts no one had read: 73 findings, 69 confirmed (no P1), and
+  about 20 of the second family's points held; all fixed or listed under `Owner decisions`. Kendala, Meja Retur, Pickup and both
+  consoles were looked at in pictures this time. Not proven: COD on a real Mengantar order, a real pickup slot, a real 58 mm
+  print, a real iPhone. The demo gerai needs a new seed before it shows a pickup time.
 - **TASK-845 (full review of the workspace, the console and the Mengantar sync, R3; DEC-346 to DEC-353) — DONE 2026-12-30, on staging:** 228 findings,
   220 confirmed, 212 fixed. Left out on purpose or not decided: `Owner decisions`. CI green on five jobs, `97424aa0` on
   staging. The main screens were seen on a local server with the demo gerai, not signed in on staging. Not proven: a real pickup slot, a real courier
@@ -259,7 +264,6 @@ From three audits of the day (features, worker structure, supporting systems).
 - SPX gives part of the shipping cost back on a returned Non-COD parcel: count it in Laba Kas (TASK-845, `laba-kas-5`)?
 - A transit scan that arrives before the pickup scan: move the parcel out of `Siap dijemput` at once (`sync-status-4`)?
 - Paket Massal and API drafts charge no counter fee; the page says so (DEC-349): charge it there too?
-- Old Selisih are closed one by one: allow closing several at once, with one reason?
 
 ### Owner actions (an agent cannot do these)
 
