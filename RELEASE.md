@@ -1,31 +1,26 @@
-Release-ID: REL-2026-12-25-completion-pass
-Base: 799f263
-Head: 2861d60
+Release-ID: REL-2026-12-30-second-wave
+Base: 2861d60
+Head: be8ac2bc
 Environment: production
 Declared-Risk: R4
-Staging-Worker: 7d07dc86-8f25-400d-aa42-9deccc69aa50
-Production-Worker: 62ad56e3-23a1-4420-8a65-14ac78722367
-Rollback-Ref: 00a2ddab-1977-47a3-81f1-8c13292ad5a9
-Rollback-Command: pnpm exec wrangler rollback 00a2ddab-1977-47a3-81f1-8c13292ad5a9 --env production
-Backup-Proof: D1 Time Travel bookmark 000028b9-00000028-0000514b-089b036090ddd35844805748ca478c53 (production `DB`, read 2026-12-25 before deploy; no migration in this release)
-Status: DEPLOYED (2026-12-25)
+Staging-Worker: e0a0f655-4495-4bfe-8d39-3a11986a63d8
+Production-Worker: bed9bf0c-a5b4-4d00-b8ec-52ab4717e569
+Rollback-Ref: none (roll-forward only, tenant schema 27 to 29)
+Rollback-Command: none; fix forward and release again (DEC-254)
+Backup-Proof: no D1 bookmark was read before this deploy. D1 Time Travel can still address the minutes before 2026-12-30T05:21Z by timestamp within its retention; migrations 0028 to 0031 only add.
+Status: DEPLOYED (2026-12-30)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-TASK-763 (DEC-283 to DEC-289). The live production Worker before this release was `00a2ddab` (`799f263`,
-REL-2026-12-20-auth-navigation, tenant schema v27). Owner approval: "lanjut production", then the owner's own click on
-the GitHub `production` environment (2026-12-25).
+TASK-765 to TASK-824, TASK-829 to TASK-834, TASK-838 to TASK-846 (up to DEC-365). The production Worker before it was
+`62ad56e3` (`2861d60`, REL-2026-12-25-completion-pass, tenant schema v27). Owner approval: "Deploy ke production", then
+the owner's own approval of the GitHub `production` environment (2026-12-30).
 
-- `Base` is the last deployed commit and is an ancestor of `Head`. App code equals `345cd93`, the commit tested on
-  staging; `2861d60` adds documents only.
-- **First release through `deploy-production.yml`** (DEC-263/DEC-288): run 51638263153, `verify` then `deploy`;
-  bundle-audit PASS (244 files, 0 maps, 0 secrets), no D1 migration, 11 tenants already current at v27, probes 6/6.
-  Repeated from this workspace after the deploy: probes 6/6, live version `62ad56e3` at 100%.
-- **Independent review:** agy (Gemini 4 Neon XHigh) gave CHANGES REQUIRED with 25 findings; none was judged to block
-  this release, because the P1 items already existed in production or were not worse than it. The fixes follow in the
-  next release.
-- **Not proven on a real order:** cancel read-back, a courier refusal (`status: "error"`), the ticket round-trip.
-- **Expected after the deploy:** the first polls move the backlog of delivered and returned parcels at once, and COD
-  risk counters follow.
-- **Rollback rule:** code-only and the previous Worker already runs schema v27, so `Rollback-Command` is safe.
+- Released by `deploy-production.yml`, run 52674173697: `verify`, then `deploy`; bundle audit PASS (367 files, 0 maps,
+  0 secrets), D1 `0028` to `0031`, 13 of 13 tenant objects v27 to v29, probes 6/6.
+- **Independent review:** `docs/review/WAVE-2026-12-25/DISPOSITION.md` §12 to §17.1. The last fixes and the colour and
+  motion work were not read by the second family.
+- **Not proven on a real order:** see `STATUS.md` › `Now`. TASK-844 still needs one real COD quote.
+- **Rollback rule:** never `wrangler rollback` past this release; an older Worker refuses every migrated gerai.
+- **Not in this release:** `684439c5` (marker on the homepage, DEC-366).

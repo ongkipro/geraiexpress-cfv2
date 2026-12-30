@@ -1,23 +1,23 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
 Updated: 2026-12-30
-Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `be8ac2bc` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2, the framed sheet of Masuk, DEC-339, the new Beranda, DEC-340, enlarged text, TASK-839, the interactive homepage, DEC-341, and the redesign of all public pages with the new hero, DEC-342 to DEC-344, the COD fee paid by the recipient, DEC-345, the full review of the workspace, the console and the Mengantar sync, DEC-346 to DEC-353, and the second review with colour and light motion, DEC-354 to DEC-365, then `684439c5` with the marker on the homepage, DEC-366), Worker `9229e9b8-d166-4149-966c-588d2ed9dba2`, tenant schema 29. TASK-807 is done; production waits for the owner's approval of the prepared release.
+Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `be8ac2bc` (REL-2026-12-30-second-wave), Worker `bed9bf0c-a5b4-4d00-b8ec-52ab4717e569`, D1 at control `0031`, tenant schema 29.
+State: LIVE; the wave of 2026-12-25 runs in production since 2026-12-30 at `be8ac2bc`, and on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `be8ac2bc` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2, the framed sheet of Masuk, DEC-339, the new Beranda, DEC-340, enlarged text, TASK-839, the interactive homepage, DEC-341, and the redesign of all public pages with the new hero, DEC-342 to DEC-344, the COD fee paid by the recipient, DEC-345, the full review of the workspace, the console and the Mengantar sync, DEC-346 to DEC-353, and the second review with colour and light motion, DEC-354 to DEC-365, then `684439c5` with the marker on the homepage, DEC-366), Worker `9229e9b8-d166-4149-966c-588d2ed9dba2`, tenant schema 29. Only `684439c5` (DEC-366) is on staging and not in production.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
 Independent-Review-Head: `7c6e52fa` for the whole of `main` (§12.3; the answers to it in `fc5b774f` and the layout, logo and recheck work up to `0d1cdba7` are R2 at most and were not read by the second family); the R3 range merged in `35811a08` was read by the second family on its own, verdict APPROVE (§13, §13.1), and so were `3dfd5217..46f49740` (§13.2) and `c6241d6d..0fa04250` (§13.3); `33a148d4..97424aa0` and the answers up to `40e369e4` were read on 2026-12-30, claims answered (§17, §17.1)
-Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
+Primary-Worker: `bed9bf0c-a5b4-4d00-b8ec-52ab4717e569`
 
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
 - **Next wave:** branch `task-1227-recheck-r3`, on `origin` with the new Beranda merged in (full browser run green on 2026-12-28). It continues `next-1226` (TASK-825 to TASK-828,
   TASK-835) and adds TASK-836 and TASK-837 (Mengantar dispatch, the owner's release of an unknown INV); built, reviewed,
-  `main` merged into it. It joins `main` after this release. `TASKS.md` › `Agent-ready`.
+  `main` merged into it. The release is out, so it can join `main` now. `TASKS.md` › `Agent-ready`.
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
-- **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
-  the four staging proofs of TASK-807 (done). Procedure: `docs/WORKFLOW.md` §8.
-- **Roll-forward only.** This release carries tenant schema 29 (28 `pickup_hour`,
+- **Production needs** the owner's own approval of each release in GitHub and green hosted CI on the exact SHA.
+  Procedure: `docs/WORKFLOW.md` §8.
+- **Roll-forward only.** The live release carries tenant schema 29 (28 `pickup_hour`,
   29 `ways_out`). Once a gerai has migrated, a Worker from before it refuses that gerai with
   `TENANT_NOT_READY`, so a problem is fixed with a new release, not with a rollback (DEC-254). Control migrations
   `0028` to `0031` only add. An older Worker also cannot read a format 2 export (DEC-308).
@@ -25,7 +25,7 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Now
 
-**Wave of 2026-12-25, built, not in production.** The main changes:
+**Wave of 2026-12-25, in production since 2026-12-30.** The main changes:
 
 - **Account:** sign-in on `app.` with an emailed code, forgot password, Masuk and Daftar as different pages, limits
   taken before every comparison, link tokens out of request addresses (DEC-303 to DEC-305).
@@ -56,7 +56,7 @@ of an export for a large gerai is still unmeasured.
 
 ## Next
 
-1. **Production release:** the run of `deploy-production.yml` for `be8ac2bc` (52674173697) waits for the owner's approval in GitHub.
+1. **After the release:** one real COD quote with `Dibayar penerima` in a signed-in gerai (TASK-844); nobody has looked at signed-in screens on production yet.
    Afterwards check the site, Masuk, the gerai count and the probes, and one COD quote with `Dibayar penerima` (TASK-844).
 2. **Before that click:** the media backup bucket exists with its locks; keep `TENANT_RESTORE` at `off`. Expect one extra
    new-device email per person, and one round of announcements for discount gaps that were never announced.

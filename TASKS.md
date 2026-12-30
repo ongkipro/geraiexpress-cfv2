@@ -139,7 +139,7 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
   the outlet moves to another pickup area, R3):** `2987d56a`.
 
-## Done 2026-12-25 (second wave, TASK-816 to TASK-824; on staging, not in production)
+## Done 2026-12-25 (second wave, TASK-816 to TASK-824; in production since 2026-12-30)
 
 From three audits of the day (features, worker structure, supporting systems).
 
@@ -229,8 +229,8 @@ From three audits of the day (features, worker structure, supporting systems).
   220 confirmed, 212 fixed. Left out on purpose or not decided: `Owner decisions`. CI green on five jobs, `97424aa0` on
   staging. The main screens were seen on a local server with the demo gerai, not signed in on staging. Not proven: a real pickup slot, a real courier
   scan, a real 58 mm print from the system dialog.
-- **TASK-844 (COD fee paid by the recipient is refused at almost every amount, R3; DEC-345) — BUILT 2026-12-29, on staging.** Production
-  has the fault too. Done when: one real COD quote with `Dibayar penerima` shows couriers on production.
+- **TASK-844 (COD fee paid by the recipient is refused at almost every amount, R3; DEC-345) — BUILT 2026-12-29, in production since 2026-12-30.**
+  Done when: one real COD quote with `Dibayar penerima` shows couriers on production.
 - **TASK-843 (home hero: one strip, one sentence with one button, one field, R1; DEC-344) — DONE 2026-12-29, on staging.**
 - **TASK-842 (home: header in the sky of the hero, hero one visible screen high on phones, in-app browsers and iOS, R1; DEC-343) —
   DONE 2026-12-29, on staging:** seven screen sizes in `e2e/brand.spec.ts`; Safari's engine runs in hosted CI only. Not seen on a real iPhone yet.
