@@ -243,7 +243,7 @@ test("Diskon Ongkir › Aturan Diskon: one rule per courier, a hand-made band st
   })
   await page.goto(`${OWNER}/tarif?tab=kebijakan`)
   await expect(page.getByRole("heading", { name: "Aturan Diskon", level: 1 })).toBeVisible()
-  await expect(page.getByText(/^Mengikuti aturan/).filter({ visible: true })).toHaveCount(2)
+  await expect(page.getByText(/^Minimum \d/).filter({ visible: true })).toHaveCount(2)
   await expect(page.getByText("Batas khusus", { exact: true }).filter({ visible: true })).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Kembalikan Semua ke Aturan" })).toBeVisible()
   await expect(page.getByText(/cashback/i)).toHaveCount(0)
@@ -405,7 +405,8 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   await page.route("**/api/owner/overview", async (r) => {
     const res = await r.fetch()
     const b = (await res.json()) as { data: { kpi: Record<string, unknown>; volume: unknown } }
-    Object.assign(b.data.kpi, { restricted: 1, kyc_rejected: 1 })
+    Object.assign(b.data.kpi, { restricted: 1, kyc_rejected: 1, health: "ok" })
+    Object.assign(b.data, { signals: [{ id: "peringatan", title: "Kanal Peringatan", detail: "Webhook peringatan belum dipasang." }] })
     b.data.volume = { mengirim: 1, sepi: 0, belum_mulai: 1 }
     await r.fulfill({ response: res, json: b })
   })
@@ -423,6 +424,8 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   })
   await page.goto(OWNER)
   await expect(page.getByRole("link", { name: "1 gerai mengirim minggu ini" })).toBeVisible()
+  // Work named under `Perlu perhatian` is never "Baik" in the figure above it.
+  await expect(page.getByRole("link", { name: /Kesehatan sinkron & relay.*Perlu dicek/ })).toBeVisible()
   await page.screenshot({ path: info.outputPath("ringkasan.png"), fullPage: true })
   await expect(page.getByRole("link", { name: /1 gerai ditolak verifikasinya/ })).toBeVisible()
   await page.getByRole("link", { name: /1 gerai dibatasi Mengantar/ }).click()

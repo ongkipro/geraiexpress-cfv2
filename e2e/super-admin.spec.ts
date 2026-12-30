@@ -50,7 +50,7 @@ test("TASK-106 Super Admin: password → enrol TOTP (QR once) → console; wrong
   await expect(page.getByRole("heading", { name: "Ringkasan" }).first()).toBeVisible()
   // SITE-05: Domain Mitra names the manual step that opens the forms of a new domain.
   await page.goto(`${OWNER}/gerai?tab=domain`)
-  await expect(page.getByText("Setelah domain aktif, tambahkan host ke widget Turnstile (runbook 2.1).")).toBeVisible()
+  await expect(page.getByText("Setelah domain aktif, daftarkan juga di Turnstile Cloudflare.")).toBeVisible()
   await page.screenshot({ path: info.outputPath("domain-mitra.png") })
   // The app cookie never opens the owner console and vice versa.
   const r = await page.request.get(`${APP}/api/app/auth/me`)

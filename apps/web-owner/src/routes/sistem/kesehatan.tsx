@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { CircleCheckIcon, GaugeIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
+import { ActivityIcon, CircleCheckIcon, GaugeIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { formatDate, HashTarget, ONBOARDING_LABEL, RecheckButton } from "../../components/page"
@@ -52,7 +52,7 @@ function SignalLink({ id }: { id: string }) {
 }
 
 // `Kesehatan & Relay` (DEC-244, AdsBookCMS OperationalStatus): verdict banner + `Periksa Ulang Semua Sinyal` (runs the
-// operator checks now and refreshes the topbar icon), nine signal cards sorted problem-first, then what a card cannot
+// operator checks now and refreshes the topbar icon), a card per signal that needs work, the others as one list, then what a card cannot
 // carry: the alerts of the week, the calls to Mengantar's Public API, the emails, and the counters the cards do not
 // already state. Seller key rotation lives on the gerai detail page (fixed tenant).
 export function Health() {
@@ -71,6 +71,8 @@ export function Health() {
   const ready = !alerts.loading && !calls.loading && !mails.loading
   const verdict = VERDICT[healthLook(h.overall.tone, h.signals.map((s) => s.state))]
   const sortedSignals = [...h.signals].sort((a, b) => SIG[a.state].rank - SIG[b.state].rank)
+  const work = sortedSignals.filter((s) => s.state === "degraded" || s.state === "attention")
+  const calm = sortedSignals.filter((s) => s.state === "unknown" || s.state === "healthy")
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <section
@@ -97,18 +99,40 @@ export function Health() {
         />
       </section>
       <HashTarget id="sinyal" ready={ready}>
-        <div className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-          {sortedSignals.map((x) => (
-            <article key={x.id} aria-labelledby={`sig-${x.id}`} className={`flex flex-col gap-2 rounded-xl border p-4 md:p-5 ${SIG[x.state].cardClass}`}>
-              <div className="flex items-start justify-between gap-2">
-                <h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3>
-                <StatusBadge tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusBadge>
+        <div className="flex flex-col gap-4 md:gap-5">
+          {work.length ? (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] gap-3 md:gap-4">
+              {work.map((x) => (
+                <article key={x.id} aria-labelledby={`sig-${x.id}`} className={`flex flex-col gap-2 rounded-xl border p-4 md:p-5 ${SIG[x.state].cardClass}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3>
+                    <StatusBadge tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusBadge>
+                  </div>
+                  <p className="text-sm text-slate-700">{x.detail}</p>
+                  <SignalLink id={x.id} />
+                  {x.lastAt ? <p className="mt-auto text-xs text-muted-foreground tabular-nums">Terakhir {formatDate(x.lastAt)}</p> : null}
+                </article>
+              ))}
+            </div>
+          ) : null}
+          {calm.length ? (
+            <SectionCard icon={ActivityIcon} title={work.length ? "Sinyal lainnya" : "Semua sinyal"} flush>
+              <div className="flex flex-col divide-y divide-slate-100">
+                {calm.map((x) => (
+                  <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex items-start justify-between gap-3 px-4 py-3 md:px-5">
+                    <div className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+                      <h3 id={`sig-${x.id}`} className="text-sm font-medium text-slate-950">{x.title}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        {x.detail}
+                        {x.lastAt ? <span className="block text-xs tabular-nums">Terakhir {formatDate(x.lastAt)}</span> : null}
+                      </p>
+                    </div>
+                    <StatusBadge tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusBadge>
+                  </article>
+                ))}
               </div>
-              <p className="text-sm text-slate-700">{x.detail}</p>
-              {x.state === "degraded" || x.state === "attention" ? <SignalLink id={x.id} /> : null}
-              {x.lastAt ? <p className="mt-auto text-xs text-muted-foreground tabular-nums">Terakhir {formatDate(x.lastAt)}</p> : null}
-            </article>
-          ))}
+            </SectionCard>
+          ) : null}
         </div>
       </HashTarget>
       <AlertWeek alerts={alerts} ready={ready} />

@@ -124,7 +124,7 @@ function DateField({ id, value, onChange }: { id: string; value: string; onChang
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex gap-2">
-        <Button ref={field} id={id} type="button" variant="outline" aria-expanded={open} aria-describedby={`${id}-nilai`} onClick={() => setOpen(!open)} className="h-11 min-w-0 flex-1 justify-between px-3 text-base font-normal md:h-9 md:text-sm">
+        <Button ref={field} id={id} type="button" variant="outline" aria-expanded={open} aria-describedby={`${id}-nilai`} onClick={() => setOpen(!open)} className="gx-field h-11 min-w-0 flex-1 justify-between px-2.5 text-base font-normal md:h-9 md:text-sm">
           <span id={`${id}-nilai`} className={`truncate tabular-nums ${value ? "" : "text-muted-foreground"}`}>{isDay(value) ? dayLong(value) : value || "Belum diisi"}</span>
           <CalendarIcon aria-hidden />
         </Button>

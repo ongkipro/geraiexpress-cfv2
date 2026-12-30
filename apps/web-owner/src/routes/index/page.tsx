@@ -87,6 +87,8 @@ export function RingkasanPage() {
     k.email_failed_7d ? { key: "email", tone: "warn", label: `${nf.format(k.email_failed_7d)} email gagal atau terpental (7 hari)`, to: "/sistem", hash: "email", action: "Lihat Email" } : null,
     ...alertRows.filter((r) => r.tone === "muted"),
   ].filter((x): x is Attention => x !== null)
+  // The same words as the banner of `Kesehatan`: work for today is never "Baik", and green needs every signal (DEC-352).
+  const healthy = k.health === "ok" && data.signals.length === 0
   const hasActiveIssue = rows.some((r) => r.tone === "danger" || r.tone === "warn")
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -103,10 +105,10 @@ export function RingkasanPage() {
             priority="secondary"
             icon={ActivityIcon}
             label="Kesehatan sinkron & relay"
-            value={k.health === "ok" ? "Baik" : "Perlu dicek"}
+            value={healthy ? "Baik" : "Perlu dicek"}
             footer={k.partnerQuota ? `Kuota Partner: ${k.partnerQuota.minute}/60 per menit` : "Relay & kuota Partner"}
             to="/sistem"
-            tone={k.health === "ok" ? "safe" : "warn"}
+            tone={!healthy ? "warn" : data.unknown_signals ? undefined : "safe"}
           />
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
-import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { EmptyState, ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
@@ -112,9 +112,15 @@ export function Policy() {
           rowKey={(c) => c.courierCode}
           mobile={(c) => (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2.5">
-                  <CourierLogo code={c.courierCode} name={c.name} decorative />
-                  <span className="font-medium text-slate-950">{c.name}</span>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CourierLogo code={c.courierCode} name={c.name} decorative />
+                    <span className="font-medium text-slate-950">{c.name}</span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <Button type="button" size="sm" variant="outline" onClick={() => setEditMasterCourier(c)}>Ubah</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setEditBandCourier(c)}>Batas</Button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs tabular-nums">
                   <div>
@@ -132,10 +138,6 @@ export function Policy() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
                   <BandState courier={c} platform={data.platform} />
-                </div>
-                <div className="flex gap-1.5">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setEditMasterCourier(c)}>Ubah</Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditBandCourier(c)}>Batas</Button>
                 </div>
               </div>
           )}
@@ -175,9 +177,9 @@ export function Policy() {
   )
 }
 
-/** `Mengikuti aturan`, or the band someone set by hand. */
+/** The lowest discount of a courier that follows the rule, or the band someone set by hand. */
 function BandState({ courier, platform }: { courier: CourierPolicyRow; platform: Band }) {
-  if (courier.schedule && !isCustomBand(courier, platform)) return <span className="text-xs text-muted-foreground tabular-nums">Mengikuti aturan, minimum {bpsText((courier.band ?? platform).minBps)}</span>
+  if (courier.schedule && !isCustomBand(courier, platform)) return <span className="text-xs text-muted-foreground tabular-nums">Minimum {bpsText((courier.band ?? platform).minBps)}</span>
   return (
     <div className="flex flex-col items-start gap-1 text-xs tabular-nums">
       <StatusBadge tone={courier.schedule ? "warn" : "muted"}>{courier.band ? "Batas khusus" : "Batas umum"}</StatusBadge>
@@ -219,12 +221,13 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
     },
     { key: "base", header: "Seller biasa", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
     { key: "target", header: "Diskon Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
-    { key: "chg", header: "Perubahan", wrap: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
+    // The column is there only while a service changed; a column of dashes says nothing.
+    ...(rows.some((b) => changed(b)) ? [{ key: "chg", header: "Perubahan", wrap: true, cell: (b: BaseLine) => changed(b) ?? <span className="text-muted-foreground">—</span> }] : []),
   ]
   return (
     <SectionCard
       icon={PercentIcon} title="Pembanding: Diskon Seller Biasa"
-      description={`Diskon yang didapat seller Mengantar tanpa GeraiExpress, dibaca tiap hari pukul 02.00 WIB dari tiga rute contoh. Hanya pembanding, tidak mengubah aturan. ${data.baseObservedAt ? `Terakhir dicek ${formatDate(data.baseObservedAt)}.` : "Belum pernah dicek."}`}
+      description={`Diskon yang didapat seller Mengantar tanpa GeraiExpress, dibaca tiap hari pukul 02.00 WIB. Tidak mengubah aturan.${data.baseObservedAt ? ` Terakhir dicek ${formatDate(data.baseObservedAt)}.` : ""}`}
       action={
         <RecheckButton
           label="Cek Sekarang"
@@ -242,7 +245,8 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
         bare
         caption="Diskon seller biasa per layanan"
         columns={cols}
-        rows={rows}
+        rows={data.baseObservedAt ? rows : []}
+        empty={<EmptyState icon={PercentIcon} title="Belum pernah dicek" body="Tekan Cek Sekarang untuk membacanya dari Mengantar." />}
         rowKey={(b) => b.serviceCode}
         mobile={(b) => (
           <div className="flex flex-col gap-1.5">

@@ -353,7 +353,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
   return (
     <SectionCard
       icon={GlobeIcon} title="Domain Mitra"
-      description={`${quota}. Setelah domain aktif, tambahkan host ke widget Turnstile (runbook 2.1).`}
+      description={`${quota}. Setelah domain aktif, daftarkan juga di Turnstile Cloudflare.`}
       action={<RecheckButton size="sm" label="Periksa Semua Domain" path="/domains/periksa" onDone={reload} done={done} />}
       flush
     >
@@ -368,7 +368,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
           rows={paged.items}
           rowKey={(d) => d.hostname}
           footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="domain" /> : undefined}
-          empty={<EmptyState icon={GlobeIcon} title="Belum ada domain sendiri" body="Setiap gerai aktif memakai alamat <slug>.geraimitra.com. Domain sendiri gerai Pro tampil di sini." />}
+          empty={<EmptyState icon={GlobeIcon} title="Belum ada domain sendiri" body="Domain sendiri milik gerai Pro tampil di sini." />}
           columns={[
             {
               key: "host",
