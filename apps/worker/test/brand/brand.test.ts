@@ -69,11 +69,28 @@ describe("brand site", () => {
     expect((await get("/fitur")).headers.get("x-robots-tag")).toBe("noindex")
   })
 
+  it("DEC-367: every page has a WebP preview that is served, then the PNG for readers that do not take WebP", async () => {
+    const own = new Set<string>()
+    for (const p of PAGES) {
+      const h = await (await get(p)).text()
+      const shown = [...h.matchAll(/<meta property="og:image" content="https:\/\/geraiexpress\.localhost([^"]+)">\n<meta property="og:image:type" content="([^"]+)">/g)].map((m) => [m[1]!, m[2]!])
+      expect(shown.map((s) => s[1]), p).toEqual(["image/webp", "image/png"])
+      for (const [src, type] of shown) {
+        const r = await get(src!)
+        expect([r.status, r.headers.get("content-type")], `${p} ${src}`).toEqual([200, type])
+        // Small enough for a chat app on a slow phone.
+        expect((await r.arrayBuffer()).byteLength, src).toBeLessThan(300 * 1024)
+      }
+      own.add(shown[0]![0]!)
+    }
+    expect(own.size).toBe(8)
+  })
+
   it("sitemap lists all thirteen pages, with a day only where the content change was recorded; robots points to it", async () => {
     const sm = await (await get("/sitemap.xml")).text()
     expect(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect([...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual(PAGES.map((p) => `https://geraiexpress.localhost${p}`))
-    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-25</lastmod>")
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-30</lastmod>")
     expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")
   })
@@ -102,6 +119,8 @@ describe("brand site", () => {
       ["/couriers/jne.svg", "image/svg+xml"],
       ["/couriers/spx.svg", "image/svg+xml"],
       ["/og-geraiexpress.png", "image/png"],
+      ["/og/beranda.webp", "image/webp"],
+      ["/og/panduan.webp", "image/webp"],
       ["/logo-192.png", "image/png"],
       ["/tokoh.js", "text/javascript"],
       ["/tokoh/p.svg", "image/svg+xml"],
@@ -399,7 +418,7 @@ describe("brand site DEC-247", () => {
 
   it("/tanya-jawab: open hairline <details> rows, no boxed cards", async () => {
     const h = await html("/tanya-jawab")
-    expect(h.slice(h.indexOf("<main"), h.indexOf("</main>")).match(/<details[ >]/g)?.length).toBe(16)
+    expect(h.slice(h.indexOf("<main"), h.indexOf("</main>")).match(/<details[ >]/g)?.length).toBe(18)
     // DEC-247B: four 4fr/8fr groups, each reachable from a pill in the page head.
     const ids = [...h.matchAll(/<section class="fgroup" id="([a-z-]+)"/g)].map((m) => m[1])
     expect(ids).toEqual(["pendaftaran-lokasi", "perangkat-cetak", "saldo-cod-keuangan", "operasional-retur"])

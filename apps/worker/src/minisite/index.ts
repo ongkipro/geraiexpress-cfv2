@@ -64,13 +64,16 @@ async function shell(env: Env, c: Ctx, tab: Shell["tab"], title: string, descrip
   const p = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId, (await platformOf(env, c.tenantId)).maskingEnabled)
   if (!p.ok || !p.value) return null
   const apex = env.PLATFORM_APEX
-  const place = [p.value.name, district(p.value.area)].filter(Boolean).join(", ")
+  const area = district(p.value.area)
+  const place = [p.value.name, area].filter(Boolean).join(", ")
+  // People search for a counter near them: the front page names its area, as long as the title is not cut in the results.
+  const local = tab === "ongkir" ? [area, area?.split(",")[0]].map((a) => a && `Cek Ongkir & Kirim Paket di ${a} - ${p.value!.name}`).find((x) => x && x.length <= 70) : null
   return {
     host: c.host,
     brandOrigin: env.GX_ENV === "local" ? `http://${apex}${c.host.includes(":") ? `:${c.host.split(":")[1]}` : ""}` : `https://${env.GX_ENV === "staging" ? `staging.${apex}` : apex}`,
     outlet: p.value,
     tab,
-    title: `${title} - ${p.value.name}`,
+    title: local || `${title} - ${p.value.name}`,
     description: typeof description === "string" ? description : description(place),
     canonical: `https://${c.canonicalHost ?? c.host}${path}`,
     noindex,

@@ -1,4 +1,4 @@
-// `Kendala & Klaim` (TASK-405, spec 04 §3): five sub-filters over this tenant's INVs, per-courier claim countdowns
+// `Kendala & Klaim` (TASK-405, spec 04 §3): six sub-filters over this tenant's INVs, per-courier claim countdowns
 // (data in `@gx/domain/claims`), claim records with a ready-to-send packet, conflict notes, and the stuck sweep.
 import { claimLimit, countdown, holdLimit, isRefused, isReturnFinished, stuckBand, weightAppeal, type Anchors, type ClaimKind, type ClaimLimit, type Countdown, type HoldLimit, type WeightAppeal } from "@gx/domain/claims"
 import { FOUND_CATEGORIES, HUB_CATEGORIES, FOUND_STATUSES, isLossReport, LOSS_WORDS } from "@gx/domain/status"
