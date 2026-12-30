@@ -218,9 +218,9 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-851 (soft fields with one clear bottom edge, R1; DEC-371) — DONE 2026-12-30.**
-- **TASK-850 (one area input: Kecamatan, Kelurahan, kode pos by itself; Paket Massal rows and file, R1; DEC-369) — DONE
-  2026-12-30.**
+- **TASK-851 (soft fields with one clear bottom edge, R1; DEC-371) — DONE 2026-12-30, on staging (`6deba2ba`).**
+- **TASK-850 (one area input: Kecamatan, Kelurahan, kode pos by itself; Paket Massal rows and file, R1; DEC-369, DEC-370) — DONE
+  2026-12-30, on staging (`2c5244a4`).**
 - **TASK-849 (still frame, search, date panel, area search, softer fields, R1; DEC-368) — DONE 2026-12-30, on staging
   (`5f81a80f`).** Not part of the production release of `5539749b` that waits for the owner.
 - **TASK-848 (search, answer engines, link previews, codemap, R1; DEC-367) — DONE 2026-12-30, on staging.** Open for the owner: Google Search Console and Bing
