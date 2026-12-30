@@ -287,8 +287,16 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
   const sla = input.applySlaMinutes
   if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: minimum ≤ default ≤ maksimum, 0–100%.")
   if (typeof sla !== "number" || !Number.isSafeInteger(sla) || sla < 1 || sla > 7 * 24 * 60) throw new AppError(422, "INVALID_SLA", "Waktu penerapan tidak valid.")
-  const before = await platformPolicy(env.DB)
   await env.DB.batch([
+    // The audit row reads `from` inside this batch, so it names what this save replaced, whatever another admin saved a
+    // moment before (TASK-858).
+    env.DB.prepare(
+      `INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, reason, metadata_json)
+       SELECT ?1, ?2, 'super_admin', ?3, NULL, 'pricing.platform_policy_update', 'platform_pricing_policy', NULL, ?4, json_object(
+         'from', json_object('defaultBps', default_discount_bps, 'minBps', min_discount_bps, 'maxBps', max_discount_bps, 'applySlaMinutes', apply_sla_minutes),
+         'to', json(?5))
+       FROM platform_pricing_policy WHERE id = 1`,
+    ).bind(crypto.randomUUID(), input.now, input.actorId, input.reason, JSON.stringify({ ...band, applySlaMinutes: sla })),
     // First, while the old minimum is still stored: every band that follows its rule takes the new minimum, and a
     // courier with a rule but no band gets one, so the platform ceiling never applies to it. A hand-made band stays.
     // lazy: "follows its rule" is read from the values. A `Batas Khusus` that changes only the minimum (lower, higher or pinned at the rule) and equals the
@@ -304,7 +312,6 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
        ${ON_BAND_CONFLICT}`,
     ).bind(band.minBps, input.now, input.actorId),
     env.DB.prepare("UPDATE platform_pricing_policy SET default_discount_bps = ?, min_discount_bps = ?, max_discount_bps = ?, apply_sla_minutes = ?, updated_at = ?, updated_by = ? WHERE id = 1").bind(band.defaultBps, band.minBps, band.maxBps, sla, input.now, input.actorId),
-    auditStatement(env, { actorId: input.actorId, action: "pricing.platform_policy_update", targetType: "platform_pricing_policy", reason: input.reason, metadata: { from: before, to: { ...band, applySlaMinutes: sla } }, now: input.now }),
   ])
   return platformPolicy(env.DB)
 }

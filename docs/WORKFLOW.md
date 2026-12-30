@@ -8,7 +8,9 @@ and model routing live in the device's local profile, never here. It does not re
 ## 1. Start a session
 
 1. `git status`, `git log --oneline -5`; read the top of `STATUS.md` and the task in `TASKS.md`.
-2. Run `ai-memory-route "<task>" --repo .` for the smallest context; open only the specs the task names.
+2. Run `ai-memory-route "<task>" --repo .` for the smallest context; open only the specs the task names. Find code with
+   `codemap --find <terms>` before scanning; after adding, removing or moving a module, `codemap --changed <base>`, then
+   `codemap --check`.
 3. Disk and executable checks beat prose. A document that disagrees with the code is fixed in the same change.
 4. Never print or commit secrets. `.dev.vars` is device-local; create it from `.dev.vars.example`.
 

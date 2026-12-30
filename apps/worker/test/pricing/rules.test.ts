@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { mockDiscountBps, mockDiscountExtraBps, mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
-import { announceMismatches, applyScheduleBands, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier, updatePartnerSchedule, updateRule } from "../../src/pricing/rules"
+import { announceMismatches, applyScheduleBands, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier, updatePartnerSchedule, updatePlatformPolicy, updateRule } from "../../src/pricing/rules"
 import { DISCOUNT_CAUSES, REQUESTABLE_CAUSES, WORK_CAUSES } from "../../src/pricing/rules/causes"
 import * as consoleLib from "../../../web-owner/src/lib/discount"
 import { adminSession, appUser, ownerGet, ownerPost, submit } from "../onboarding/helpers"
@@ -550,6 +550,11 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
     await applyScheduleBands({ ...env, DB: withBefore(() => platform(2000)) } as Env, { actorId: "admin-uji", reason: "simpan bersamaan", now: Date.now() })
     expect(await band()).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
     expect((await audit("pricing.courier_policy_preset_apply")).bands.JNE).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
+    // Two saves of the platform policy: the later row names the minimum it replaced, not the one it had read (TASK-858).
+    const own = { band: { minBps: 1700, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 90, actorId: "admin-uji", reason: "simpan bersamaan", now: Date.now() }
+    await updatePlatformPolicy({ ...env, DB: withBefore(() => platform(1900)) } as Env, own)
+    expect(await audit("pricing.platform_policy_update")).toEqual({ from: { defaultBps: 2500, minBps: 1900, maxBps: 2500, applySlaMinutes: 60 }, to: { ...own.band, applySlaMinutes: 90 } })
+    await platform(2000)
   })
 
   it("a gerai discount is held to the ceiling stored at its commit, and a refused save writes no audit row", async () => {
