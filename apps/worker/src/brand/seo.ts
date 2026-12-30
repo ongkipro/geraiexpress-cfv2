@@ -1,5 +1,6 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { escapeHtml as e } from "../http/pages"
+import { icon } from "./icons"
 import { BRAND_CSS } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
@@ -14,6 +15,12 @@ export type Legal = {
   support_whatsapp: string | null
   privacy_contact_email: string | null
   pse_registration_number: string | null
+}
+
+/** The public contact of GeraiExpress (owner 2026-12-31, TASK-860). What `Profil Perusahaan` in Super Admin holds comes first. */
+export function contactOf(l: Legal | null) {
+  const digits = (l?.support_whatsapp || "6282136093430").replace(/\D/g, "").replace(/^(62|0)/, "")
+  return { intl: `62${digits}`, phone: `+62 ${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`, email: l?.support_email || "bantuan@geraiexpress.com" }
 }
 
 export interface BrandPageMeta {
@@ -269,6 +276,7 @@ export function fitTitle(stem: string, brand: string): string {
 function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null): string {
   const origin = `https://${host}`
   const canonical = `${origin}${path === "/" ? "/" : path}`
+  const contact = contactOf(legal)
   const org: Record<string, unknown> = {
     "@type": "Organization",
     "@id": `${origin}/#organization`,
@@ -284,7 +292,8 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       height: 192,
     },
     ...(legal?.legal_name ? { legalName: legal.legal_name } : {}),
-    ...(legal?.support_email ? { email: legal.support_email } : {}),
+    email: contact.email,
+    contactPoint: { "@type": "ContactPoint", contactType: "customer support", telephone: `+${contact.intl}`, email: contact.email, areaServed: "ID", availableLanguage: "id" },
   }
 
   const graph: Array<Record<string, unknown>> = [org]
@@ -350,6 +359,7 @@ export function renderShell(o: {
   const l = o.legal
   const brand = l?.brand_name || "GeraiExpress"
   const publisher = l?.legal_name || brand
+  const contact = contactOf(l)
   const title = o.meta.brandFirst ? `${brand}: ${o.meta.titleStem}` : fitTitle(o.meta.titleStem, brand)
   const canonical = `https://${o.host}${o.path === "/" ? "/" : o.path}`
   const origin = `https://${o.host}`
@@ -415,7 +425,8 @@ ${breadcrumbHtml}
 <div class="wrap">
 <div class="fgrid">
 <div class="fbrand"><a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(40)}<span class="brand-by">by Mengantar</span></a>
-<p class="fbrand-p">Aplikasi agen multi ekspedisi untuk toko, sembilan ekspedisi dari satu meja.</p></div>
+<p class="fbrand-p">Aplikasi agen multi ekspedisi untuk toko, sembilan ekspedisi dari satu meja.</p>
+<ul class="fcontact" aria-label="Kontak"><li><a href="tel:+${contact.intl}">${icon("call", 18)}<span>${e(contact.phone)}</span></a></li><li><a href="https://wa.me/${contact.intl}" rel="noopener">${icon("chat", 18)}<span>WhatsApp</span></a></li><li><a href="mailto:${e(contact.email)}">${icon("mail", 18)}<span>${e(contact.email)}</span></a></li></ul></div>
 <nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h2 id="ft-produk">Aplikasi</h2><ul>
 <li><a href="/fitur">Fitur</a></li>
 <li><a href="/ekspedisi">Ekspedisi &amp; Kargo</a></li>

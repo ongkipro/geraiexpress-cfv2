@@ -215,6 +215,9 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-860 (call, WhatsApp and email in the footer and on Hubungi Kami, owner 2026-12-31, R1) — BUILT 2026-12-31:** the
+  public number and `bantuan@geraiexpress.com` are the built-in contact of the brand site (`contactOf`, `brand/seo.ts`);
+  `Profil Perusahaan` in Super Admin replaces them when filled. This is our own published number, not example data.
 - **TASK-859 (agency search words on the public pages, noindex header on the workspaces, DEC-374, R1) — BUILT 2026-12-31:**
   eleven titles, headings and descriptions; `app.` and `owner.` already said `noindex` in the page, now also in `X-Robots-Tag`
   on every file. Open: Search Console and Bing verification (owner), then judge the words on real queries.

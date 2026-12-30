@@ -552,6 +552,19 @@ describe("brand site DEC-247", () => {
       expect(h, wrong).not.toContain(wrong)
   })
 
+  it("TASK-860: call, WhatsApp and email stand in every footer and on /hubungi-kami, and follow the stored profile", async () => {
+    const three = ["tel:+6282136093430", "https://wa.me/6282136093430", "mailto:bantuan@geraiexpress.com"]
+    for (const p of PAGES) {
+      const foot = /<ul class="fcontact"[\s\S]*?<\/ul>/.exec(await html(p))![0]
+      expect([...foot.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(three)
+      expect(foot, p).toContain("+62 821-3609-3430")
+    }
+    const reach = /<ul class="reach">[\s\S]*?<\/ul>/.exec(await html("/hubungi-kami"))![0]
+    expect([...reach.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).sort()).toEqual([...three].sort())
+    const { contactOf } = await import("../../src/brand/seo")
+    expect(contactOf({ support_whatsapp: "0812-0000-0001", support_email: "halo@contoh.test" } as never)).toEqual({ intl: "6281200000001", phone: "+62 812-0000-0001", email: "halo@contoh.test" })
+  })
+
   it("DEC-342 /hubungi-kami: two doors, partners and people looking for a parcel", async () => {
     const h = await html("/hubungi-kami")
     expect([...h.matchAll(/<section aria-labelledby="(mitra-title|pengirim-title)">\n<h2 id="\1">([^<]+)<\/h2>/g)].map((m) => m[2])).toEqual(["Mau buka gerai", "Paket saya di mana?"])
