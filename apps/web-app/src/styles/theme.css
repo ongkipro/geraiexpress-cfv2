@@ -29,8 +29,6 @@
   --color-row-hover: #f5f7fd;
   --color-stabilo: #ffe66b;
   --color-stabilo-thin: #fff3ad;
-  --color-stabilo-fast: #cfe0ff;
-  --color-stabilo-cash: #c2efd0;
   --color-violet: var(--pickup-warn);
   --color-violet-bg: var(--pickup-warn-bg);
   --font-heading: var(--font-sans);
@@ -341,15 +339,6 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   :where(a, button):is(:hover, :active) & {
     --stabilo: var(--color-stabilo);
   }
-}
-
-/* DEC-372: in the courier list the colour says why a row wins: yellow price, blue time, green money paid out. */
-@utility gx-stabilo-fast {
-  --stabilo: var(--color-stabilo-fast);
-}
-
-@utility gx-stabilo-cash {
-  --stabilo: var(--color-stabilo-cash);
 }
 
 /* Tactile press (clinic-dashboard pattern, zero layout shift): 0 ms in on press, smooth colour/border release. */
