@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import type { APIRequestContext, Page } from "@playwright/test"
+import type { APIRequestContext, Locator, Page } from "@playwright/test"
 
 export const PORT = Number(process.env.GX_E2E_PORT ?? 8787)
 export const APP = `http://app.geraiexpress.localhost:${PORT}`
@@ -26,6 +26,14 @@ export const uniqueEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-$
 
 /** Phone projects: Chromium at 390 px and WebKit with an iPhone profile (TASK-728, Safari engine on the phone specs). */
 export const isPhone = (info: { project: { name: string } }) => info.project.name === "phone-390" || info.project.name === "iphone-webkit"
+
+/** The area input (DEC-369): kecamatan first, then its kelurahan; the kode pos comes with it. */
+export async function pickArea(page: Page, field: Locator, query: string, kecamatan: RegExp, kelurahan: RegExp) {
+  await field.fill(query)
+  await page.getByRole("listbox", { name: "Hasil pencarian kecamatan" }).getByRole("option", { name: kecamatan }).click()
+  await page.getByRole("listbox", { name: /^Kelurahan di Kec\./ }).getByRole("option", { name: kelurahan }).click()
+}
+export const pickTebet = (page: Page, field: Locator) => pickArea(page, field, "tebet", /^Kec\. Tebet/, /Tebet Barat/)
 
 /** How far a page can be pushed sideways, px: the document, and the page inside the shell that scrolls by itself (DEC-368). */
 export const sideways = (page: Page) =>

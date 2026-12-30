@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, lastMail, uniqueEmail, sideways } from "./helpers"
+import { APP, OWNER, lastMail, uniqueEmail, sideways, pickTebet } from "./helpers"
 
 // DEC-247 §2.3–2.4: the official courier logos across the gerai workspace and the Indonesian validation safety net.
 
@@ -41,8 +41,7 @@ test("kasir: courier rows carry their official logos; radio names unchanged", as
   await page.goto(`${APP}/kasir`)
   // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   const group = page.getByRole("radiogroup", { name: "Pilih ekspedisi" })
   // The logo is decorative: accessible names still start with the service name.
   await expect(group.getByRole("radio", { name: /^J&T Express/ })).toBeVisible({ timeout: 20_000 })
@@ -63,8 +62,7 @@ test("kasir: courier rows carry their official logos; radio names unchanged", as
 
   // Cek Ongkir: the same rows as a list, one logo each.
   await page.goto(`${APP}/kasir/cek-cepat`)
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JT")).toContainText("J&T Express", { timeout: 20_000 })
   await expect(list.locator("[data-courier-logo]")).toHaveCount(await list.getByRole("listitem").count())

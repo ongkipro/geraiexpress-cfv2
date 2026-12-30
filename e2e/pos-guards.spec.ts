@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, pickTebet } from "./helpers"
 
 // DEC-237 POS money guards (GPT-6.1 Sol review R1 #1/#2, R2-A/B/C). Network responses are intercepted so the races
 // and server re-prices are deterministic: an answer to a superseded quote never restores a selection; the frozen
@@ -216,6 +216,34 @@ test("counter settings that fail to load stop the quote until they are read", as
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible()
 })
 
+test("the declaration and the pay button stay at the foot of the summary card (DEC-370)", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 1024, "below 1024 px the fixed bar carries the button")
+  await seeded(page, "e2e-jaga-kaki")
+  await page.setViewportSize({ width: 1280, height: 620 })
+  await quoteJt(page)
+  await parties(page)
+  const card = page.locator('section[aria-labelledby="ringkasan-judul"]')
+  const tick = card.getByRole("checkbox")
+  const pay = card.getByRole("button", { name: /Tandai Lunas & Cetak|Simpan & Cetak/ })
+  for (const top of [0, 9999]) {
+    await card.evaluate((e, y) => e.scrollTo(0, y), top)
+    const box = (await card.boundingBox())!
+    if (top) expect(await card.evaluate((e) => e.scrollTop)).toBeGreaterThan(20)
+    // The foot fills the card down to its edge: nothing shows below it, and at the end it covers nothing above it.
+    const foot = (await card.locator("[data-pay-foot]").boundingBox())!
+    expect(Math.abs(foot.y + foot.height - (box.y + box.height))).toBeLessThanOrEqual(2)
+    if (top) {
+      const above = (await card.getByText(/^Pastikan dana sudah masuk/).boundingBox())!
+      expect(above.y + above.height).toBeLessThanOrEqual(foot.y)
+    }
+    for (const l of [tick, pay]) {
+      const b = (await l.boundingBox())!
+      expect(b.y).toBeGreaterThan(box.y)
+      expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height)
+    }
+  }
+})
+
 test("contents need three letters; a declared dangerous parcel is not asked to be harmless", async ({ page }) => {
   await seeded(page, "e2e-jaga-ip")
   await quoteJt(page)
@@ -349,8 +377,7 @@ test("Sol R1-1: a superseded held freeze never republishes checkout; parties loc
   // No recipient (walk-in district check only): the primary asks for one and freezes nothing.
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
   let freezes = 0
   page.on("request", (r) => r.url().endsWith("/api/app/quotes/freeze") && freezes++)
@@ -412,7 +439,8 @@ test("Sol R1-5: one request for a manual quote during the debounce; rows locked 
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.clock.runFor(500)
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await page.getByRole("option", { name: /^Kec\. Tebet/ }).click()
+  await page.getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("main").getByRole("button", { name: "Cek Ongkir" }).click()
   // The debounce timer would have fired by now: it re-checks and sends nothing more.
   await page.clock.runFor(1000)

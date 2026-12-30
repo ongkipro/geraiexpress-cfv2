@@ -74,9 +74,9 @@
 `rows` items: `name`, `phone`, `street`, `area`, `weight_gram` (required for a `ready` row), `postal_code`, `content`,
 `length_cm`, `width_cm`, `height_cm`, `cod_goods_amount_idr`, `declared_value_idr`, `note`. The older keys `areaText`,
 `postalCode`, `weightGram`, `lengthCm`, `widthCm`, `heightCm`, `codIdr` and `declaredIdr` still work and are marked
-`deprecated`. Any other key is `422` and named. `csv` takes the 13 headers of `TEMPLATE_HEADERS`
+`deprecated`. Any other key is `422` and named. `csv` takes the 14 headers of `TEMPLATE_HEADERS`
 (`packages/domain/src/bulk`), separated by commas or semicolons; required: `Nama Penerima`, `No HP`, `Alamat`,
-`Kecamatan/Kota`, `Berat (gram)`. A row with a COD amount in a batch with `cod_fee_mode: none` is booked as
+`Kecamatan/Kota`, `Berat (gram)`. `Kelurahan/Desa` is optional and is read together with `Kecamatan/Kota` (DEC-369). A row with a COD amount in a batch with `cod_fee_mode: none` is booked as
 `buyer_bears_fee`.
 
 ### Errors and limits

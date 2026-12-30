@@ -12,12 +12,23 @@ describe("CSV", () => {
     const swapped = rowsFromCsv("Berat (gram),No HP,Nama Penerima,Alamat,Kecamatan/Kota\n500,081234567890,Budi,Jl. Merdeka 1,Tebet")
     expect(swapped.ok && swapped.rows[0]).toMatchObject({ name: "Budi", weightGram: "500", areaText: "Tebet" })
   })
+  it("`Kelurahan/Desa` is an optional column that joins the kecamatan", () => {
+    const row = (head: string, cells: string) => {
+      const r = rowsFromCsv(`Nama Penerima,No HP,Alamat,${head},Berat (gram)\nBudi,081234567890,Jl. Merdeka 1,${cells},500`)
+      return r.ok ? r.rows[0]!.areaText : r.message
+    }
+    expect(row("Kelurahan/Desa,Kecamatan/Kota", 'Dago,"Coblong, Kota Bandung"')).toBe("Dago, Coblong, Kota Bandung")
+    expect(row("Kecamatan,Kelurahan", "Coblong,Dago")).toBe("Dago, Coblong")
+    expect(row("Kelurahan/Desa,Kecamatan/Kota", ",Coblong")).toBe("Coblong")
+    expect(row("Kecamatan/Kota", "Coblong")).toBe("Coblong")
+  })
+
   it("the example row of the template is never a parcel; the other rows are numbered without it", () => {
     expect(rowsFromCsv(templateCsv())).toEqual({ ok: false, message: "Berkas kosong. Gunakan template Paket Massal." })
-    const file = templateCsv().replace("0857-1234-8821", "085712348821") + "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000\r\n"
+    const file = templateCsv().replace("0857-1234-8821", "085712348821") + "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,Tebet,12810,Pakaian,1000\r\n"
     const r = rowsFromCsv(file)
     expect(r.ok && r.rows).toMatchObject([{ rowNo: 1, name: "Rina Kartika", street: "Jl. Tebet Barat No. 14" }])
-    const full = templateCsv() + Array.from({ length: 200 }, (_, i) => `Penerima ${i},081234567890,Jl. Mawar 1,Tebet,,,1000`).join("\r\n")
+    const full = templateCsv() + Array.from({ length: 200 }, (_, i) => `Penerima ${i},081234567890,Jl. Mawar 1,,Tebet,,,1000`).join("\r\n")
     expect(rowsFromCsv(full)).toMatchObject({ ok: true })
   })
   it("refuses missing required columns and more than 200 rows", () => {

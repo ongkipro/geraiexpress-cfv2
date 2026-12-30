@@ -272,7 +272,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/components/masking](apps/web-app/src/components/masking): masking preset chooser for the counter.
 - [apps/web-app/src/components/balance-advice.tsx](apps/web-app/src/components/balance-advice.tsx): advisory note about the Mengantar balance before an issue; it never blocks a button.
 - [apps/web-app/src/components/period-filter](apps/web-app/src/components/period-filter): `PeriodFilter` (WIB calendar days, DEC-221) and the shared inline date `Calendar` (`inline-calendar.tsx`), used instead of a platform date input.
-- [apps/web-app/src/components/area-picker.tsx](apps/web-app/src/components/area-picker.tsx): address area autocomplete (kecamatan, kelurahan, postal code) from Mengantar; the value is set only by choosing a result row.
+- [apps/web-app/src/components/area-picker.tsx](apps/web-app/src/components/area-picker.tsx): the one area input: Kecamatan, then Kelurahan, the postal code follows (DEC-369), from Mengantar; the value is set only by choosing a result row.
 - [apps/web-app/src/components/location-pin-picker.tsx](apps/web-app/src/components/location-pin-picker.tsx): zero-dependency slippy-map center-pin picker (`Lokasi Saya`).
 - [apps/web-app/src/components/weight-input.tsx](apps/web-app/src/components/weight-input.tsx): integer grams, default 1000, gram/kg toggle with unit-mistake guards (DEC-215).
 

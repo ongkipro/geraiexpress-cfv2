@@ -134,7 +134,7 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    goods value of a Non-COD row; the district picked there is used as it is, without a text match),
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,
-     `Alamat`, `Kecamatan/Kota`, `Kode Pos`, `Isi Paket`, `Berat (gram)`, `Panjang`, `Lebar`, `Tinggi`, `COD (Rp)`,
+     `Alamat`, `Kelurahan/Desa` (optional column), `Kecamatan/Kota`, `Kode Pos`, `Isi Paket`, `Berat (gram)`, `Panjang`, `Lebar`, `Tinggi`, `COD (Rp)`,
      `Nilai Barang (Rp)`, `Catatan`. The template's example row (same name, phone and address) is skipped. A comma is
      read only before one or two decimal zeros (`150000,00`); `10,000` is an error on the row. A size may also have a
      decimal (`20,5`), rounded up to whole cm as at the counter. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
@@ -145,7 +145,11 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
      library. Upload accepts `.csv` and `.xlsx`; an `.xlsx` file is converted to CSV in the browser by the in-repo,
      zero-dependency reader `apps/web-app/src/lib/xlsx-reader.ts` (DEC-251).
    - Destination text is matched to a Mengantar `area_id` per row; ambiguous matches become `Perlu Diperbaiki` with a
-     picker, never a guess. So does a row whose typed words fit no area in full (another city), or whose postal code
+     picker, never a guess. DEC-369: when every match lies in one kecamatan the row only asks for the kelurahan
+     (`Kelurahan belum diisi, pilih kelurahannya`, or `Kelurahan tidak ditemukan, pilih yang benar`) and opens with that
+     kecamatan filled in; several kecamatan are offered as buttons. An address that names the kelurahan as one
+     (`Kel. Bangsri`, `Desa Bangsri`) settles it; a street name does not. A row also becomes
+     `Perlu Diperbaiki` when its typed words fit no area in full (another city), or when its postal code
      differs from the only match in its first two digits. Words such as `Kota`, `Kab` and `Kec` are left out of the match, and a postal code typed with the place takes part in it when the `Kode Pos` column is empty. The matched area then gives the row its own postal code, for the label; one typed in that column stays. An area chosen in `Perlu Diperbaiki`, from the list or by search, brings its own postal code to the row
      (none when the area has none).
 3. **Check:** the server quotes rows in batches through a Queue (respecting `PartnerQuotaDO`/provider limits), and the

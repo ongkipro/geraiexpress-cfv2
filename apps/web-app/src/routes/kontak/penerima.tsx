@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router"
 import { MapPinIcon, PlusIcon, SearchXIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
-import { PreciseAreaPicker, type Area } from "../../components/area-picker"
+import { AreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
@@ -274,8 +274,8 @@ export function RecipientForm({
           <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama penerima" required maxLength={80} />
           <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
         </div>
-        <PreciseAreaPicker
-          label="Wilayah tujuan"
+        <AreaPicker
+          label="Kecamatan"
           value={area}
           postalCode={postalCode}
           onChange={setArea}

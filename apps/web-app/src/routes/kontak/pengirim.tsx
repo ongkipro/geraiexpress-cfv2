@@ -10,7 +10,7 @@ import { AnchorButton } from "../../components/admin/link-button"
 import { SectionCard, StatusBadge, TabStrip, ToggleRow } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
 import { FormAlert } from "../../components/auth/auth-card"
-import { PreciseAreaPicker, type Area } from "../../components/area-picker"
+import { AreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
@@ -392,8 +392,8 @@ export function SenderForm({
         {showAddr ? (
           // Focus lands here when `Tambah alamat` opens it (the button that had focus is gone).
           <div ref={addrRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-        <PreciseAreaPicker
-          label="Wilayah pengirim (opsional)"
+        <AreaPicker
+          label="Kecamatan (opsional)"
           value={area}
           postalCode={postalCode}
           onChange={setArea}

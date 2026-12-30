@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react"
 import { ImageIcon, ImageUpIcon, MapPinIcon, StoreIcon, Trash2Icon } from "lucide-react"
-import { PreciseAreaPicker, type Area } from "../../../components/area-picker"
+import { AreaPicker, type Area } from "../../../components/area-picker"
 import { LocationPinPicker } from "../../../components/location-pin-picker"
 import { SectionCard } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
@@ -279,9 +279,8 @@ export function ProfilGeraiPage() {
       </SectionCard>
       <SectionCard icon={MapPinIcon} title="Alamat jemput" description="Alamat ini dipakai kurir saat menjemput paket di gerai.">
         <div className="flex flex-col gap-4">
-          <PreciseAreaPicker
+          <AreaPicker
             label="Kecamatan"
-            split
             value={f.area}
             postalCode={f.postalCode}
             onChange={(a) => set({ area: a, postalCode: a?.postalCode ?? f.postalCode })}

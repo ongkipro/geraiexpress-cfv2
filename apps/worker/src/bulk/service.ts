@@ -50,28 +50,52 @@ export function parseRows(b: Record<string, unknown>): { source: "manual" | "csv
 const GENERIC = new Set(["kota", "adm", "administrasi", "prov", "kab", "kabupaten", "kec", "kecamatan", "kel", "kelurahan", "desa", "provinsi"])
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GENERIC.has(w) && !/^\d+$/.test(w))
 
+/** The search knows names, not the words before them: `Kec. Tebet` is searched as `Tebet`. */
+const searchable = (p: string) => p.replace(/^(?:kec(?:amatan)?|kel(?:urahan)?|desa|ds)(?:\.\s*|\s+)/i, "").trim() || p
+const districtOf = (a: AreaItem) => [a.district, a.city, a.province].map((x) => (x ?? "").toLowerCase()).join("|")
+/** At most eight, every kecamatan among them before a second kelurahan of any: the picker offers them by kecamatan. */
+function shortlist(list: AreaItem[]): AreaItem[] {
+  const seen = new Set<string>()
+  const first = list.filter((a) => !seen.has(districtOf(a)) && seen.add(districtOf(a)))
+  return [...first, ...list.filter((a) => !first.includes(a))].slice(0, 8)
+}
+
 /**
- * Destination text → one Mengantar area, or a reason. Searches by the first comma part (kelurahan/kecamatan), keeps
- * candidates whose label contains every typed word, and lets the postal code break ties. More than one left, a typed
- * city that no candidate has, or a postal code of another region = `Perlu Diperbaiki` with a picker, never a guess.
+ * Destination text → one Mengantar area, or a reason. Searches by the first two comma parts (kelurahan, kecamatan), keeps
+ * candidates whose label contains every typed word, and lets the postal code break ties, then a kelurahan the address
+ * names as one (`Kel. Dago`; a street name is no proof). More than one left, a typed city that no candidate has, or a
+ * postal code of another region = `Perlu Diperbaiki` with a picker, never a guess.
  */
-export async function matchArea(env: Env, areaText: string, zip: string | null): Promise<{ ok: true; area: AreaItem } | { ok: false; reason: string; candidates: AreaItem[] }> {
+export async function matchArea(env: Env, areaText: string, zip: string | null, street = ""): Promise<{ ok: true; area: AreaItem } | { ok: false; reason: string; candidates: AreaItem[] }> {
   const parts = areaText.split(/[,/]/).map((p) => p.trim()).filter(Boolean)
   const found = new Map<string, AreaItem>()
-  for (const p of parts.slice(0, 2)) for (const a of (await searchAreas(env, p)).items) found.set(a.id, a)
+  for (const p of parts.slice(0, 2)) for (const a of (await searchAreas(env, searchable(p))).items) found.set(a.id, a)
   const typed = words(areaText)
   // `Coblong, Kota Bandung 40132`: a code typed with the place is a postal code, not a word of its name.
   const postalCode = zip ?? /\b\d{5}\b/.exec(areaText)?.[0] ?? null
   const hits = [...found.values()]
   if (hits.length === 0) return { ok: false, reason: "Kecamatan tidak ditemukan", candidates: [] }
-  let list = hits.filter((a) => typed.every((w) => a.label.toLowerCase().includes(w)))
+  const matching = (ws: string[]) => hits.filter((a) => ws.every((w) => a.label.toLowerCase().includes(w)))
+  const oneDistrict = (l: AreaItem[]) => l.length > 0 && new Set(l.map(districtOf)).size === 1
+  let list = matching(typed)
   if (list.length === 0) {
+    // Only the kelurahan is wrong when the rest of the text names one kecamatan.
+    const rest = words(parts.slice(1).join(" "))
+    const known = rest.length ? matching(rest) : []
+    if (oneDistrict(known)) return { ok: false, reason: "Kelurahan tidak ditemukan, pilih yang benar", candidates: shortlist(known) }
     const byZip = (a: AreaItem) => (postalCode && a.postalCode === postalCode ? 0 : 1)
-    return { ok: false, reason: "Kecamatan tidak cocok dengan kota yang ditulis, pilih yang benar", candidates: hits.sort((a, b) => byZip(a) - byZip(b)).slice(0, 8) }
+    return { ok: false, reason: "Kecamatan tidak cocok dengan kota yang ditulis, pilih yang benar", candidates: shortlist(hits.sort((a, b) => byZip(a) - byZip(b))) }
   }
   if (postalCode && list.length > 1) {
     const byZip = list.filter((a) => a.postalCode === postalCode)
     if (byZip.length) list = byZip
+  }
+  if (list.length > 1 && oneDistrict(list)) {
+    const said = ` ${street.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `
+    const named = list.filter((a) => a.subdistrict && ["kel", "kelurahan", "desa", "ds"].some((k) => said.includes(` ${k} ${a.subdistrict!.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `)))
+    // `Kel. Tebet Barat` names Tebet Barat, not a shorter `Tebet`.
+    const longest = named.sort((a, b) => b.subdistrict!.length - a.subdistrict!.length)[0]
+    if (longest) list = [longest]
   }
   if (list.length === 1) {
     const area = list[0]!
@@ -79,7 +103,7 @@ export async function matchArea(env: Env, areaText: string, zip: string | null):
     if (postalCode && area.postalCode && area.postalCode.slice(0, 2) !== postalCode.slice(0, 2)) return { ok: false, reason: "Kode pos tidak cocok dengan kecamatan, pilih yang benar", candidates: list }
     return { ok: true, area }
   }
-  return { ok: false, reason: "Kecamatan lebih dari satu, pilih yang benar", candidates: list.slice(0, 8) }
+  return { ok: false, reason: oneDistrict(list) ? "Kelurahan belum diisi, pilih kelurahannya" : "Kecamatan lebih dari satu, pilih yang benar", candidates: shortlist(list) }
 }
 
 const CHECK_CHUNK = 10
@@ -115,7 +139,7 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
   for (const r of rows) {
     let area: AreaItem | null = r.area_id ? { id: r.area_id, label: r.area_label ?? r.area_text ?? "", postalCode: r.postal_code } : null
     if (!area) {
-      const m = await matchArea(env, r.area_text ?? "", r.postal_code)
+      const m = await matchArea(env, r.area_text ?? "", r.postal_code, r.street ?? "")
       if (!m.ok) {
         if (!(await apply(r, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label, postalCode: c.postalCode })) }))) return stopped()
         continue
