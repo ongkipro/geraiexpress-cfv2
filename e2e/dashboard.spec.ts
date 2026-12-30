@@ -121,7 +121,10 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
     const day = (await cal.locator("td button").first().boundingBox())!
     expect(Math.min(day.width, day.height)).toBeGreaterThanOrEqual(44)
     await page.getByRole("combobox", { name: /^Periode:/ }).click()
-    const opt = (await page.getByRole("option", { name: /^90 hari terakhir/ }).boundingBox())!
+    // In the page before it is shown, an option has no box yet (hosted CI 2026-12-30).
+    const last = page.getByRole("option", { name: /^90 hari terakhir/ })
+    await expect(last).toBeVisible()
+    const opt = (await last.boundingBox())!
     expect(opt.x + opt.width).toBeLessThanOrEqual(360)
     // Escape right after opening can land before the list takes keyboard focus (hosted CI 2026-12-09: the list stayed
     // open and the next option click waited out the test). Press until it is closed.
