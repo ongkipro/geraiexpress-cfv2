@@ -215,29 +215,29 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
-- **TASK-862 (a new gerai connects to Mengantar without the 15 minutes, owner 2026-12-31, DEC-375, R3) — BUILT
-  2026-12-31:** longer wait for a registration in the relay and the Worker, a first retry after 2 minutes. The relay part
+- **TASK-862 (a new gerai connects to Mengantar without the 15 minutes, owner 2026-12-31, DEC-375, R3) — DONE
+  2026-12-31, in production:** longer wait for a registration in the relay and the Worker, a first retry after 2 minutes. The relay part
   was installed on Coolify 2026-12-31 (owner: "ya pasang dan sempurnakan"); the Worker part follows with the next release.
-- **TASK-861 (picture texts and answers for search and answer engines, owner 2026-12-31, R1) — BUILT 2026-12-31:** the shops
+- **TASK-861 (picture texts and answers for search and answer engines, owner 2026-12-31, R1) — DONE 2026-12-31, in production:** the shops
   of Jenis Usaha, the counter equipment, the app screen, the courier logos and the scene of the home say what they show;
   figures and icons beside the same words stay `aria-hidden` or `alt=""`. Tanya Jawab answers how to register as an
   agency and shows the profit in rupiah. The WhatsApp links carry the WhatsApp mark in the colour of the icons beside it (owner 2026-12-31).
-- **TASK-860 (call, WhatsApp and email in the footer and on Hubungi Kami, owner 2026-12-31, R1) — BUILT 2026-12-31:** the
+- **TASK-860 (call, WhatsApp and email in the footer and on Hubungi Kami, owner 2026-12-31, R1) — DONE 2026-12-31, in production:** the
   public number and `bantuan@geraiexpress.com` are the built-in contact of the brand site (`contactOf`, `brand/seo.ts`);
   `Profil Perusahaan` in Super Admin replaces them when filled. This is our own published number, not example data.
-- **TASK-859 (agency search words on the public pages, noindex header on the workspaces, DEC-374, R1) — BUILT 2026-12-31:**
+- **TASK-859 (agency search words on the public pages, noindex header on the workspaces, DEC-374, R1) — DONE 2026-12-31, in production:**
   eleven titles, headings and descriptions; `app.` and `owner.` already said `noindex` in the page, now also in `X-Robots-Tag`
   on every file. The
   owner verified Search Console with a DNS TXT record (2026-12-31). Open, owner: submit the sitemap, Bing Webmaster Tools;
   then judge the words on real queries.
-- **TASK-858 (the audit row of the platform policy names what it replaced, P3 of `DISPOSITION.md` §21, R2) — BUILT 2026-12-30:**
+- **TASK-858 (the audit row of the platform policy names what it replaced, P3 of `DISPOSITION.md` §21, R2) — DONE 2026-12-30, in production:**
   `updatePlatformPolicy` reads `from` inside its batch, like `updatePartnerSchedule`. `docs/WORKFLOW.md` §1 names the codemap.
-- **TASK-857 (Mengantar docs of 2026-12-30: Public 2.3.3, Partner 2.2.1, R2) — BUILT 2026-12-30:** a registration refused with the
+- **TASK-857 (Mengantar docs of 2026-12-30: Public 2.3.3, Partner 2.2.1, R2) — DONE 2026-12-30, in production:** a registration refused with the
   new `400 EMAIL_NOT_ALLOWED` left the gerai with `support` and no way to correct its email; it now gets `Perbaiki Data
   Akun Mengantar` like `INVALID_EMAIL`, and the console has a hint. The other changes need nothing (spec 09 §5). **Open, ask
   Mengantar:** can a SiCepat create that makes no order answer 200 with empty `data` and `errors[]`? It would wait for
   the owner's release today, which is safe.
-- **TASK-856 (public pages do not move while they load; two rows of buttons on phones, R1) — BUILT 2026-12-30:** Lighthouse
+- **TASK-856 (public pages do not move while they load; two rows of buttons on phones, R1) — DONE 2026-12-30, in production:** Lighthouse
   13.9.1 on production, 13 public pages on a phone profile: performance 94 to 100, except `/tentang-kami` 86 (CLS 0.258; `/fitur`
   0.133, `/cara-kerja` 0.083); accessibility and SEO 100, best practices 92. A step block was folded by `/tokoh.js` after
   the first paint. A small inline script now folds it from its first line, every step unfolds again when `/tokoh.js`

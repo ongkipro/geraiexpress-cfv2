@@ -10,8 +10,10 @@ Primary-Worker: `93d3fe79-1715-4104-893d-e92776b48a85`
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
-- **The Mengantar recheck** (TASK-825 to TASK-828, TASK-835 to TASK-837) is in production since `279fd435`. Nothing built waits for a
-  release.
+- **Checkpoint 2026-12-31:** everything built (up to TASK-862) is in production and on staging; nothing waits for a
+  release. The relay was redeployed the same day and answered its first real call (the nightly `sellers/list`, 200).
+- **Watch next:** the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
+  small real order (balance before and after, then cancelled).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
 - **Production needs** the owner's own approval of each release in GitHub and green hosted CI on the exact SHA.

@@ -127,7 +127,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [OBSERVABILITY.md](OBSERVABILITY.md): signals, alert keys and the probe list that `pnpm probes` parses.
 - [docs](docs): specs (`spec/`), screen and print contracts (`visual/`), runbooks, research; `evidence/`, `review/` and `archive/` are immutable records, not maps.
 - [docs/runbooks/production-zones.md](docs/runbooks/production-zones.md): owner-run steps for zones, routes, Cloudflare for SaaS, account resources, secrets, the Partner webhook and the external prober.
-- [docs/runbooks/partner-relay-production.md](docs/runbooks/partner-relay-production.md): owner-run steps for the relay host and the Mengantar allowlist.
+- [docs/runbooks/partner-relay-production.md](docs/runbooks/partner-relay-production.md): steps for the relay host (how it is built, updated and rolled back) and the Mengantar allowlist.
 - [docs/runbooks/email-deliverability.md](docs/runbooks/email-deliverability.md): owner-run gate for SPF, DKIM, DMARC and received headers.
 - [docs/runbooks/backups-and-restore.md](docs/runbooks/backups-and-restore.md): backup layers, the restore drill and the restore of a real gerai.
 - [docs/DIAGRAMS.md](docs/DIAGRAMS.md): context, ERD, sequence and state diagrams.
@@ -186,7 +186,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/brand](apps/worker/src/brand): `geraiexpress.com` multi-page SEO SSR with zero cookies; one file per concern below, plus `shops-pages.ts` (`/jenis-usaha`, `/tentang-kami`, complaints), `icons.ts` (generated) and `wordmark.ts` (drawn logo text). Pages stay readable without JavaScript; inline scripts are allowed by hash and `/tokoh.js` is the only script file (DEC-342); no 3D engine (DEC-328).
 - [apps/worker/src/brand/index.ts](apps/worker/src/brand/index.ts): routes of the brand host: page renderers, static asset allowlist, `robots.txt`, `sitemap.xml`, CSP, `www.` redirect.
 - [apps/worker/src/brand/pages.ts](apps/worker/src/brand/pages.ts): page copy and page scripts: home page, fitur, ekspedisi, cara kerja, biaya, `/simulasi-kasir`, FAQ (`/tanya-jawab`), contact, terms (`/ketentuan`), privacy policy (`/privasi`).
-- [apps/worker/src/brand/seo.ts](apps/worker/src/brand/seo.ts): `BRAND_PAGES` metadata, Open Graph and canonical tags, JSON-LD, breadcrumbs, header and mobile menu, and the footer, which prints only the legal fields that are filled (DEC-218).
+- [apps/worker/src/brand/seo.ts](apps/worker/src/brand/seo.ts): `BRAND_PAGES` metadata, Open Graph and canonical tags, JSON-LD, breadcrumbs, header and mobile menu, the public contact (`contactOf`), and the footer, which prints only the legal fields that are filled (DEC-218).
 - [apps/worker/src/brand/street.ts](apps/worker/src/brand/street.ts): home hero: the gerai from morning to night with the visitor's shop name on its sign, and the street of small shops (`SHOPS`, `shopArt`), with their CSS and script.
 - [apps/worker/src/brand/styles.ts](apps/worker/src/brand/styles.ts): CSS of the public pages: design tokens, layout and the marker stroke (`.mk`).
 
@@ -395,7 +395,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/mengantar-sdk/src](packages/mengantar-sdk/src): client sources.
 - [packages/mengantar-sdk/src/index.ts](packages/mengantar-sdk/src/index.ts): package exports.
 - [packages/mengantar-sdk/src/public](packages/mengantar-sdk/src/public): Public API client and transport (15 s timeout, redacted errors).
-- [packages/mengantar-sdk/src/partner](packages/mengantar-sdk/src/partner): Partner API client: four signed POST routes; transport `relay` in production, `direct` in staging and local.
+- [packages/mengantar-sdk/src/partner](packages/mengantar-sdk/src/partner): Partner API client: four signed POST routes, each waiting longer than the relay does; transport `relay` in production, `direct` in staging and local.
 - [packages/telemetry](packages/telemetry): structured diagnostic events (OBSERVABILITY.md), never the audit trail.
 - [packages/telemetry/src](packages/telemetry/src): event sources.
 - [packages/telemetry/src/index.ts](packages/telemetry/src/index.ts): `EVENTS` table and `emit()`, secret and PII redaction, Public API anomaly evaluators.
@@ -447,7 +447,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/ci/route-scan-lib.mjs](scripts/ci/route-scan-lib.mjs), [scripts/ci/route-scan-lib.d.mts](scripts/ci/route-scan-lib.d.mts): public-route allowlist, auth-level and API-scope rules, and the vault methods Super Admin code may call (enforced by `non-impersonation.test.mjs`).
 - [scripts/ci/red-fixtures.sh](scripts/ci/red-fixtures.sh): proves a broken test, a `.map`, a secret and an unprotected route each fail their gate.
 - [scripts/do-migrate](scripts/do-migrate): `pnpm do:migrate`: migrate every tenant object with stale-isolate retries; stops at the first failure.
-- [scripts/brand](scripts/brand): `sync-logo.mjs` writes the logo SVG, PNG and ICO files of both apps from `packages/domain/src/brand` (needs Chrome and ImageMagick); `icons.mjs` generates `brand/icons.ts`; `tokoh.mjs` copies the drawn people, things and shops into `public/`; the test runs the `/simulasi-kasir` script.
+- [scripts/brand](scripts/brand): `sync-logo.mjs` writes the logo SVG, PNG and ICO files of both apps from `packages/domain/src/brand` (needs Chrome and ImageMagick); `icons.mjs` generates `brand/icons.ts` (lucide icons and the WhatsApp mark); `tokoh.mjs` copies the drawn people, things and shops into `public/`; the test runs the `/simulasi-kasir` script.
 - [scripts/probes](scripts/probes): probes from OBSERVABILITY.md (`name|url|status|contains|latency`) and their owner alert.
 - [scripts/mengantar-sandbox](scripts/mengantar-sandbox): [resi-check.mjs](scripts/mengantar-sandbox/resi-check.mjs), by hand, sandbox host only: create, replay, delete and read back one order through the public client, with the read timings.
 - [scripts/email](scripts/email): read-only SPF, DKIM and DMARC deliverability gate (DoH).
@@ -460,7 +460,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [infra](infra): what runs beside the app Worker: the stateless Partner-API egress relay, the only non-Cloudflare runtime (DEC-219/DEC-235), and the external prober.
 - [infra/prober](infra/prober): separate Worker `geraiexpress-prober`: the OBSERVABILITY.md production probes every 10 minutes, one alert per outage and one on recovery; deployed only with `pnpm deploy:prober`.
 - [infra/partner-relay](infra/partner-relay): static-egress forwarder for the 4 Partner routes, co-hosted on `99ribu-prod`.
-- [infra/partner-relay/relay.mjs](infra/partner-relay/relay.mjs), [infra/partner-relay/relay.d.mts](infra/partner-relay/relay.d.mts): forwarding core: allow-listed targets only, HMAC checked, a repeated request id refused for 2 minutes (memory only); no body, header or secret is logged.
+- [infra/partner-relay/relay.mjs](infra/partner-relay/relay.mjs), [infra/partner-relay/relay.d.mts](infra/partner-relay/relay.d.mts): forwarding core: allow-listed targets only, HMAC checked, a repeated request id refused for 2 minutes (memory only), 30 s for a registration and 15 s for the other routes (DEC-375); no body, header or secret is logged.
 - [infra/partner-relay/server.mjs](infra/partner-relay/server.mjs): HTTP entry, config only from the environment, `PORT` default 8080.
 - [infra/partner-relay/verify.mjs](infra/partner-relay/verify.mjs): spec 10 §6 checks against a running relay.
 - [infra/partner-relay/Dockerfile](infra/partner-relay/Dockerfile), [infra/partner-relay/compose.yaml](infra/partner-relay/compose.yaml): container build and deploy on the relay VPS.
