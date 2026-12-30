@@ -36,6 +36,10 @@ const BRAND_ASSETS = new Set([
   "/logo-192.png",
   // The GeraiExpress wordmark on a white rounded pill, exported from `@gx/domain/brand` for `email/templates.ts`.
   "/logo-email.png",
+  // Spot illustrations for transactional emails (TASK-865, rendered @2x PNG < 25 KB).
+  "/email/gerai-aktif.png",
+  "/email/undangan-kasir.png",
+  "/email/pengajuan.png",
   // The preview of links shared before DEC-367.
   "/og-geraiexpress.png",
   ...["beranda", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? [])].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),

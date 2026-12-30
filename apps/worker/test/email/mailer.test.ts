@@ -213,4 +213,29 @@ describe("Indonesian templates (snapshot)", () => {
     expect(() => renderTemplate("password_reset", { link: "https://evil.example/x" }, legal)).toThrow()
     expect(renderTemplate("kasir_invite", { link: "https://app.geraiexpress.com/undangan#t", outletName: "<b>X</b>", inviterName: "A" }, legal).html).toContain("&lt;b&gt;X&lt;/b&gt;")
   })
+  it("keeps every rendered template under 30 KB, free of unsafe tags, and pointing only to geraiexpress.com", () => {
+    const allCases = [
+      ["signup_otp", { code: "482915" }],
+      ["password_reset", { link: "https://app.geraiexpress.com/atur-sandi#tok" }],
+      ["kasir_invite", { link: "https://app.geraiexpress.com/undangan#tok", outletName: "Berkah Jaya", inviterName: "Bu Ani" }],
+      ["email_change_otp", { code: "112233" }],
+      ["mengantar_key_otp", { code: "654321", outletName: "Berkah Jaya" }],
+      ["login_code", { code: "48291507", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }],
+      ["application_status", { outletName: "Berkah Jaya", decision: "approved", slug: "berkahjaya", link: "https://app.geraiexpress.com/masuk" }],
+      ["application_status", { outletName: "Berkah Jaya", decision: "rejected", reason: "Foto titik jemput belum jelas", link: "https://app.geraiexpress.com/daftar" }],
+      ["security_alert", { when: "16 Nov 2026 09.15 WIB", device: "Chrome di Windows", link: "https://app.geraiexpress.com/akun" }],
+      ["application_submitted", { outletName: "Berkah Jaya", slug: "berkahjaya", link: "https://app.geraiexpress.com/daftar" }],
+      ["admin_new_application", { outletName: "Berkah Jaya", slug: "berkahjaya", areaLabel: "Dago, Coblong, Kota Bandung", link: "https://owner.geraiexpress.com/gerai/berkahjaya", active: false }],
+      ["admin_new_application", { outletName: "Berkah Jaya", slug: "berkahjaya", areaLabel: "Dago, Coblong, Kota Bandung", link: "https://owner.geraiexpress.com/gerai/berkahjaya", active: true }],
+    ] as const
+    const fullLegal = { legalName: "PT Contoh Kirim Nusantara", supportEmail: "bantuan@geraiexpress.com" }
+    for (const [id, vars] of allCases) {
+      const r = renderTemplate(id, vars as never, fullLegal)
+      expect(new TextEncoder().encode(r.html).byteLength, id).toBeLessThan(30 * 1024)
+      expect(r.html, id).not.toMatch(/<script|<form|@font-face|width="1"[^>]*height="1"/i)
+      for (const m of r.html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+        expect(m[1], `${id} url ${m[1]}`).toMatch(/^https:\/\/([a-z0-9-]+\.)*geraiexpress\.com\//)
+      }
+    }
+  })
 })
