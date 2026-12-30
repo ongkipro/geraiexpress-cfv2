@@ -218,6 +218,10 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-852 (level columns in Cek Ongkir, R1; owner 2026-12-30: "field kecamatan dan cod nonc cod tab di presisikan") —
+  DONE 2026-12-30.** The shipment kind has a visible label (`Jenis kiriman`) like every field, so its tabs stand level
+  with Kecamatan and Berat paket with Kelurahan; the gram/kg switch is as high as the weight field. `e2e/quote.spec.ts`
+  measures both rows.
 - **TASK-851 (soft fields with one clear bottom edge, R1; DEC-371) — DONE 2026-12-30, on staging (`6deba2ba`).**
 - **TASK-850 (one area input: Kecamatan, Kelurahan, kode pos by itself; Paket Massal rows and file, R1; DEC-369, DEC-370) — DONE
   2026-12-30, on staging (`2c5244a4`).**
