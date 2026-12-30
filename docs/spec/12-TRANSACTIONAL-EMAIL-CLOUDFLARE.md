@@ -69,6 +69,10 @@ No receipts, shipment updates or promotions by email (receipts go to WhatsApp li
   `geraiexpress.com` hosts).
 - Footer: platform legal name and support address from `platform_legal_profile` (DEC-218); why the user received it.
 - No tracking pixels; no attachments.
+- Layout (DEC-378): soft page, one white column, a header band whose colour carries the meaning (blue code or link, green
+  active, amber waiting or to fix, red security) and never carries it alone; one button; the code is the largest thing.
+  The wordmark is a transparent PNG cut from the SVG source (`scripts/brand/sync-logo.mjs`), because Gmail and Outlook do not
+  draw SVG; white letters replace it in dark mode. The mail stays complete with images blocked and without `<style>`.
 
 ## 5. Local development
 

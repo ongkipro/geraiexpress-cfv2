@@ -2,7 +2,7 @@
 // (`packages/domain/src/brand/logo.ts`). Uses headless Chromium via `@playwright/test` for 1:1 SVG rasterization
 // and ImageMagick `magick` to pack multi-size ICO files (16, 32, 48).
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { chromium } from "@playwright/test"
@@ -13,7 +13,6 @@ const ROOT = resolve(import.meta.dirname, "../..")
 const wordmarkSvg = renderWordmarkSvg("light")
 const favLightSvg = renderFaviconSvg("light")
 const favNavySvg = renderFaviconSvg("navy")
-const emailSvg = renderEmailWordmarkSvg()
 
 // iOS cuts the corners itself and paints transparent ones black: its icon fills the whole square, without the hairline.
 const touchIcon = (svg) => svg.replace('rx="112"', 'rx="0"')
@@ -47,8 +46,10 @@ try {
   await renderPng(favLightSvg, 32, 32, join(tmp, "app-32.png"))
   await renderPng(favLightSvg, 48, 48, join(tmp, "app-48.png"))
 
-  // Email header wordmark PNG (white rounded pill for forced-dark-mode mail clients)
-  await renderPng(emailSvg, 560, 104, join(ROOT, "apps/web-app/public/logo-email.png"))
+  // Email header wordmark, transparent, 3x. `/logo-email.png` (the white pill) stays for mails already sent.
+  mkdirSync(join(ROOT, "apps/web-app/public/email"), { recursive: true })
+  await renderPng(renderEmailWordmarkSvg("light"), 516, 84, join(ROOT, "apps/web-app/public/email/logo.png"))
+  await renderPng(renderEmailWordmarkSvg("dark"), 516, 84, join(ROOT, "apps/web-app/public/email/logo-gelap.png"))
 
   // Owner console square icons
   await renderPng(touchIcon(favNavySvg), 180, 180, join(ROOT, "apps/web-owner/public/apple-touch-icon.png"))
