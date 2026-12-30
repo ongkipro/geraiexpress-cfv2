@@ -23,6 +23,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
   const parsed = parseWeight(text, unit)
   const displayNum = unit === "gram" ? parsed : parsed / 1000
   const warn = parsed > 0 ? (unit === "gram" && displayNum < 10 ? "Berat kurang dari 10 gram. Maksudnya kilogram?" : unit === "kg" && displayNum >= 100 ? "Berat 100 kg atau lebih. Maksudnya gram?" : null) : null
+  const hint = warn ?? (unit === "kg" && gram > 0 ? `= ${gram.toLocaleString("id-ID")} g` : null)
   const fix = weightUnitFix(text, unit)
   function set(v: string, u = unit) {
     setText(v)
@@ -36,7 +37,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={id}>Berat paket</FieldLabel>
       <div className="flex flex-wrap items-center gap-2">
-        <Input id={id} inputMode="decimal" value={text} onChange={(e) => set(sanitizeDecimal(e.target.value))} className="w-24 tabular-nums" aria-describedby={`${id}-h`} />
+        <Input id={id} inputMode="decimal" value={text} onChange={(e) => set(sanitizeDecimal(e.target.value))} className="w-24 tabular-nums" aria-describedby={hint && !error ? `${id}-h` : undefined} />
         <ToggleGroup
           value={[unit]}
           onValueChange={(v) => {
@@ -47,8 +48,8 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
           aria-label="Satuan berat"
           className="gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5"
         >
-          <ToggleGroupItem value="gram" className="rounded-md border-0 bg-transparent text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,0.08)]">gram</ToggleGroupItem>
-          <ToggleGroupItem value="kg" className="rounded-md border-0 bg-transparent text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,0.08)]">kg</ToggleGroupItem>
+          <ToggleGroupItem value="gram" className="rounded-md border-0 bg-transparent md:h-[30px] text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,0.08)]">gram</ToggleGroupItem>
+          <ToggleGroupItem value="kg" className="rounded-md border-0 bg-transparent md:h-[30px] text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,0.08)]">kg</ToggleGroupItem>
         </ToggleGroup>
         <div className="flex flex-wrap gap-1" aria-label="Pilihan cepat">
           {[500, 1000, 2000, 5000, 10000].map((g) => (
@@ -68,7 +69,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
           ))}
         </div>
       </div>
-      {error ? <FieldError>{error}</FieldError> : <FieldDescription id={`${id}-h`} className={warn ? "text-warn" : undefined}>{warn ?? (unit === "kg" && gram > 0 ? `= ${gram.toLocaleString("id-ID")} g` : null)}</FieldDescription>}
+      {error ? <FieldError>{error}</FieldError> : hint ? <FieldDescription id={`${id}-h`} className={warn ? "text-warn" : undefined}>{hint}</FieldDescription> : null}
       {fix ? (
         <Button
           type="button"
