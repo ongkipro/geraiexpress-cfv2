@@ -307,13 +307,13 @@ export function PaketMassalPage() {
                     onClick={() => choose(s)}
                     onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), choose(s))}
                     className={cn(
-                      "flex min-h-11 cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "flex min-h-11 cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 transition-colors max-sm:flex-row max-sm:items-center max-sm:gap-3 max-sm:py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                       checked ? "border-primary bg-brand-tint/70" : "border-slate-200 bg-white hover:border-primary/40 hover:bg-brand-tint/50",
                     )}
                   >
-                    <span className="flex w-full items-center justify-between gap-2">
+                    <span className="flex w-full items-center justify-between gap-2 max-sm:contents">
                       <CourierLogo code={s.code} name={s.name} decorative />
-                      <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full border", checked ? "border-primary" : "border-slate-300")}>
+                      <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full border max-sm:order-last max-sm:ml-auto", checked ? "border-primary" : "border-slate-300")}>
                         {checked ? <span className="size-2 rounded-full bg-primary" /> : null}
                       </span>
                     </span>

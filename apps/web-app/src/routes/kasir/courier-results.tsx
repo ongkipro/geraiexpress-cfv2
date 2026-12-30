@@ -221,7 +221,8 @@ export function CourierResults({
                               {c.providerNetShippingIdr !== undefined ? (
                                 <>
                                   Modal {rp(c.providerNetShippingIdr)}{typeof c.observedBps === "number" ? ` · ${(c.observedBps / 100).toLocaleString("id-ID")}%` : ""}
-                                  <span className="block font-medium text-safe">Laba {rp(c.estimatedProfitIdr ?? 0)}</span>
+                                  <span className="@3xl:hidden"> · </span>
+                                  <span className="font-medium whitespace-nowrap text-safe @3xl:block">Laba {rp(c.estimatedProfitIdr ?? 0)}</span>
                                 </>
                               ) : null}
                             </span>

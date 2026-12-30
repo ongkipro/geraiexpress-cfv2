@@ -218,6 +218,8 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-855 (phone review of all workspace screens at 390 and 360 px, R1; DEC-373) — DONE 2026-12-30.** 28 screens
+  measured: no sideways scroll, no target under 44 px, no text under 12 px, no input under 16 px.
 - **TASK-854 (the same marker behind every courier price, green labels again, R1; DEC-372) — DONE 2026-12-30.**
 - **TASK-853 (marker colours and larger prices in the courier list, R1; DEC-372) — DONE 2026-12-30.** Also: the table
   head of Cek Ongkir stands exactly above its columns.

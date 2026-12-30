@@ -433,11 +433,12 @@ export function AppShell() {
       bottomBar={commitFlow ? undefined : <BottomBar path={path} menus={w.menus} creates={creates} kiriman={w.badges.kiriman} tiket={w.badges.tiket ?? 0} />}
     >
       {w.demo ? (
-        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-brand-tint px-3.5 py-2.5 text-sm text-slate-800">
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-brand-tint px-3.5 py-2.5 text-sm text-slate-800 max-sm:py-1.5 max-sm:pr-1.5">
           <div className="min-w-0">
             <span className="font-semibold text-slate-950">Mode Demo (Hanya Baca)</span>
-            <span className="mx-1.5 text-slate-400">·</span>
-            <span className="text-xs text-slate-700 sm:text-sm">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
+            {/* Phones: one line, so every screen starts 80 px higher (DEC-373). */}
+            <span className="mx-1.5 text-slate-400 max-sm:hidden">·</span>
+            <span className="text-slate-700 max-sm:hidden">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
           </div>
           {/* A page load, not a route change: Daftar ends the demo session, and nothing read as the demo stays in memory. */}
           <AnchorButton variant="outline" size="sm" href="/daftar" className="shrink-0 bg-white">

@@ -438,7 +438,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     <div className={`flex flex-col gap-4 lg:pb-24 ${msg ? "pb-52" : addingParty.size > 0 ? "pb-36" : "pb-28"}`}>
       {/* TASK-729: one line of context (the pickup point) and one row of tools — the steps start right under them. */}
       {/* Stacked header (TASK-730): beside the title the tools dropped a line once the pickup address loaded. */}
-      <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={f.pos?.outlet} owner={owner} loaded={f.pos !== null} failed={f.posFailed} />}>
+      <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<span className="flex min-w-0 max-md:mt-1.5"><PickupChip outlet={f.pos?.outlet} owner={owner} loaded={f.pos !== null} failed={f.posFailed} /></span>}>
         <div className="flex w-full flex-wrap items-start gap-2">
           <ScanBox onClaim={onClaim} initial={claim || prefill ? undefined : (rawParam("qr") ?? undefined)} autoFocus={q("scan") === "1"} />
           {displayButton}
@@ -501,7 +501,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
                 </Field>
               }
             >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7.5rem] md:grid-cols-[minmax(0,1fr)_6.5rem]">
+              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3 md:grid-cols-[minmax(0,1fr)_6.5rem]">
                 <Field data-invalid={errors.content ? true : undefined}>
                   <FieldLabel htmlFor="isi">Isi paket</FieldLabel>
                   <Input id="isi" value={content} onChange={(e) => setContent(e.target.value)} maxLength={100} placeholder="Contoh: Pakaian" />
