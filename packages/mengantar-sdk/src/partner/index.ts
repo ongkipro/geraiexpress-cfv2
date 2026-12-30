@@ -56,6 +56,9 @@ export interface RegisterInput {
   externalUserId: string
 }
 
+/** Per route, above the relay's own limit (30 s for a registration, else 15 s) so the relay's answer arrives (TASK-862). */
+export const partnerTimeoutMs = (route: PartnerRoute): number => (route === "register" ? 35_000 : 15_000)
+
 export class PartnerClient {
   constructor(private readonly cfg: PartnerConfig) {
     if (cfg.transport === "relay" && (!cfg.relayUrl || !cfg.relaySecret)) throw new Error("relay transport needs PARTNER_RELAY_URL and PARTNER_RELAY_SECRET")
@@ -105,7 +108,7 @@ export class PartnerClient {
     }
     let res: Response
     try {
-      res = await (this.cfg.fetchImpl ?? fetch)(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(this.cfg.timeoutMs ?? 15_000) })
+      res = await (this.cfg.fetchImpl ?? fetch)(url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(this.cfg.timeoutMs ?? partnerTimeoutMs(route)) })
     } catch (err) {
       const name = (err as { name?: string })?.name
       return { kind: "maybe_sent", reason: name === "TimeoutError" || name === "AbortError" ? "timeout" : "network" }

@@ -127,7 +127,8 @@ signature: <Mengantar Partner SHA-256 signature, produced by the Worker>
 3. **No Mengantar secrets on the relay host:** the Worker computes the Partner signature
    (`SHA256(METHOD:PATH:TYPE:BODY:TIMESTAMP:PARTNER_SECRET)`); the relay forwards the body bytes and exactly the
    headers `content-type`, `partner-id`, `timestamp`, `signature`.
-4. **Bounds:** request body ≤ 64 KB, response ≤ 1 MB, upstream timeout 15 s, max 4 concurrent upstream calls.
+4. **Bounds:** request body ≤ 64 KB, response ≤ 1 MB, upstream timeout 30 s for `POST /sellers` and 15 s for
+   the other routes (the Worker waits 35 s and 15 s, DEC-375), max 4 concurrent upstream calls.
    The partner-wide 60/min and 1,000 registrations/day limits are enforced in the Worker by `PartnerQuotaDO`.
 5. **Logging:** method, target path, upstream status, latency, `X-Relay-Id`. **Never** bodies or headers:
    `api-key` responses contain seller API keys and callback secrets.
@@ -154,7 +155,8 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   deployment whose environment has no known name is refused without the relay too (DEC-331).
 - A timeout after the request may have reached Mengantar is `maybe_sent`. Recovery is per route:
   - An unexpected `409 relay_duplicate` means an earlier copy already entered the relay: treat it as `maybe_sent`.
-  - `POST /sellers`: reconcile with `POST /sellers/list { externalUserId }` before any retry.
+  - `POST /sellers`: reconcile with `POST /sellers/list { externalUserId }` before any retry. Not found there within
+    15 minutes of the approval: the cron tries again after 2 minutes instead of 10 (DEC-375).
   - `POST /sellers/list`, `POST /sellers/api-key`: safe to retry with a fresh signature.
   - `POST /sellers/api-key/regenerate`: **never retried automatically.** Read the current key with
     `POST /sellers/api-key { sellerId }`; if the gerai uses its own webhook (`usesPartnerWebhook` is

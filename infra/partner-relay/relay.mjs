@@ -8,6 +8,8 @@ const MAX_BODY = 64 * 1024
 const MAX_RESPONSE = 1024 * 1024
 const WINDOW_S = 60
 const DUP_TTL_MS = 120_000
+/** Mengantar takes 8 to 15 s and more to create a seller (measured 2026-12-31, TASK-862); the other routes answer sooner. */
+export const upstreamTimeoutMs = (target) => (target === "/api/partner/v1/sellers" ? 30_000 : 15_000)
 
 export function createRelay({ secret, previousSecret = "", upstreamOrigin, fetchImpl = fetch, now = () => Date.now(), maxConcurrent = 4, log = (line) => console.log(line) }) {
   if (!secret || !upstreamOrigin) throw new Error("RELAY_SECRET and MENGANTAR_PARTNER_ORIGIN are required")
@@ -49,7 +51,7 @@ export function createRelay({ secret, previousSecret = "", upstreamOrigin, fetch
     try {
       const fwd = {}
       for (const h of FORWARD_HEADERS) if (headers[h]) fwd[h] = headers[h]
-      const res = await fetchImpl(`${upstreamOrigin.replace(/\/$/, "")}${target}`, { method: "POST", headers: fwd, body, redirect: "manual", signal: AbortSignal.timeout(15_000) })
+      const res = await fetchImpl(`${upstreamOrigin.replace(/\/$/, "")}${target}`, { method: "POST", headers: fwd, body, redirect: "manual", signal: AbortSignal.timeout(upstreamTimeoutMs(target)) })
       const buf = Buffer.from(await res.arrayBuffer())
       if (buf.length > MAX_RESPONSE) return json(502, "relay_response_too_large")
       log(JSON.stringify({ relay_id: id, target, status: res.status, ms: now() - started }))
