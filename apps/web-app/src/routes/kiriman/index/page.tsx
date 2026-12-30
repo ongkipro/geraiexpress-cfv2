@@ -352,7 +352,7 @@ export function KirimanPage() {
                       <div className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium text-muted-foreground">Pergerakan paket</span>
                         <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                          <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full ${macet ? "border-warn/60 text-warn" : ""}`}>
+                          <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full ${macet ? "font-medium text-warn" : ""}`}>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -387,7 +387,7 @@ export function KirimanPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
                     <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
+                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "font-medium text-warn" : ""}`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

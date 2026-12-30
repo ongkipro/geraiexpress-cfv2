@@ -726,7 +726,7 @@ function PhoneSearch({ search, placeholder, onCancel }: { search: CommandSearch;
             enterKeyHint="go"
             {...search.inputProps}
             placeholder={placeholder}
-            className="h-11 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+            className="gx-field h-11 w-full rounded-lg pr-3 pl-9 text-base outline-none placeholder:text-muted-foreground"
           />
         </div>
         <Button type="button" variant="ghost" className="h-11 shrink-0 px-3 text-base" onClick={onCancel}>

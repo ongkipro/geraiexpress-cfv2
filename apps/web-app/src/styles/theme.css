@@ -113,8 +113,16 @@
   --accent-foreground: #141927;
   --destructive: #c92a2a;
   --border: #dee3ef;
-  /* DEC-368: the softest blue-grey that keeps a field's edge at 3:1 on white (AGENTS 3.6); blue on hover and focus. */
+  /* The outline of what has no tinted fill: checkboxes, radios, the signature pad. 3:1 on white (AGENTS 3.6). */
   --input: #8a94b3;
+  /* Fields (DEC-371, `gx-field`): a light fill, faint sides, one clear bottom edge at 3:1 on white and on the fill. */
+  --field: #eff2fb;
+  --field-side: #d3daeb;
+  --field-edge: #7c86a8;
+  --field-hover: #e8edfa;
+  --field-side-hover: #8291d6;
+  --field-off: #e9ecf4;
+  --field-invalid: #fff5f5;
   --ring: #2e47ba;
   --chart-1: #2e47ba;
   --chart-2: #e07a2f;
@@ -251,6 +259,53 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   /* What a tab shows after a change: opacity only. */
   .gx-swap {
     animation: gx-fade var(--t-swap) var(--ease-out);
+  }
+}
+
+/* The look of every text field, select, combobox and textarea (DEC-371). The faint sides run into the bottom edge, so
+   the field reads as a soft shape with a base line instead of a box. The bare control inside an input group stays bare:
+   the group is the field. Registered colours, because a gradient alone cannot fade between states. */
+@property --f-fill { syntax: "<color>"; inherits: false; initial-value: #eff2fb; }
+@property --f-side { syntax: "<color>"; inherits: false; initial-value: #d3daeb; }
+@property --f-edge { syntax: "<color>"; inherits: false; initial-value: #7c86a8; }
+@utility gx-field {
+  &:not([data-slot="input-group-control"]) {
+    --f-fill: var(--field);
+    --f-side: var(--field-side);
+    --f-edge: var(--field-edge);
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--f-fill), var(--f-fill)) padding-box,
+      linear-gradient(to bottom, var(--f-side) calc(100% - 6px), var(--f-edge) calc(100% - 1px)) border-box;
+    transition:
+      --f-fill var(--t-hover) var(--ease-out),
+      --f-side var(--t-hover) var(--ease-out),
+      --f-edge var(--t-hover) var(--ease-out),
+      box-shadow var(--t-hover) var(--ease-out);
+    @media (hover: hover) {
+      &:hover {
+        --f-fill: var(--field-hover);
+        --f-side: var(--field-side-hover);
+        --f-edge: var(--primary);
+      }
+    }
+    &:is(:focus-visible, [data-popup-open], :has([data-slot="input-group-control"]:focus-visible)) {
+      --f-fill: #fff;
+      --f-side: var(--ring);
+      --f-edge: var(--ring);
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
+    }
+    &:is([aria-invalid="true"], :has([data-slot][aria-invalid="true"])) {
+      --f-fill: var(--field-invalid);
+      --f-side: var(--destructive);
+      --f-edge: var(--destructive);
+    }
+    &:is(:disabled, [readonly], [data-disabled], :has([data-slot="input-group-control"]:disabled)) {
+      --f-fill: var(--field-off);
+      --f-side: var(--field-off);
+      --f-edge: var(--field-off);
+      color: var(--muted-foreground);
+    }
   }
 }
 
