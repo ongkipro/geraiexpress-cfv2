@@ -427,7 +427,7 @@ export function LocationPinPicker({
               touch()
               setZoom((z) => Math.min(MAX_ZOOM, z + 1))
             }}
-            className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-white/95 text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-40 md:size-9"
+            className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-white/95 text-slate-800 shadow-sm hover:border-primary/40 hover:bg-brand-tint hover:text-primary disabled:opacity-40 md:size-9"
           >
             <PlusIcon aria-hidden className="size-4" />
           </button>
@@ -439,7 +439,7 @@ export function LocationPinPicker({
               touch()
               setZoom((z) => Math.max(MIN_ZOOM, z - 1))
             }}
-            className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-white/95 text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-40 md:size-9"
+            className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-white/95 text-slate-800 shadow-sm hover:border-primary/40 hover:bg-brand-tint hover:text-primary disabled:opacity-40 md:size-9"
           >
             <MinusIcon aria-hidden className="size-4" />
           </button>
@@ -457,7 +457,7 @@ export function LocationPinPicker({
             href={googleMapsPinUrl(parsedLat, parsedLng)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:h-9 md:text-xs"
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:border-primary/40 hover:bg-brand-tint md:h-9 md:text-xs"
           >
             Cek di Google Maps <ExternalLinkIcon aria-hidden className="size-3.5" />
           </a>

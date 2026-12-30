@@ -12,7 +12,7 @@ import { type Mode, type Kind, money, rp, KINDS, COD_FEE_MODES, type QuoteForm }
 /** A numbered step heading; a finished step shows a green check instead of its number (DEC-280). */
 export function StepTitle({ n, title, id, action, done = false }: { n: number; title: string; id?: string; action?: ReactNode; done?: boolean }) {
   return (
-    <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
       <h2 id={id} className="flex items-center lg:scroll-mt-20 gap-2 text-sm font-semibold text-slate-950 md:text-base">
         <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white transition-colors ${done ? "bg-safe" : "bg-primary"}`}>{done ? <CheckIcon className="size-3.5" strokeWidth={3} /> : n}</span>
         {title}
@@ -68,7 +68,7 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
       <div className="flex flex-col gap-1.5">
         <ToggleGroup value={[f.kind]} onValueChange={(v) => v[0] && f.setKind(v[0] as Kind)} variant="outline" spacing={0} aria-label="Jenis pembayaran ongkir" className="grid w-full grid-cols-[0.8fr_1fr_1fr] sm:grid-cols-3">
           {KINDS.map((k) => (
-            <ToggleGroupItem key={k.id} value={k.id} className="w-full px-1.5 text-center leading-tight whitespace-normal">{k.label}</ToggleGroupItem>
+            <ToggleGroupItem key={k.id} value={k.id} className="h-auto min-h-11 w-full px-1.5 py-1.5 text-center leading-tight whitespace-normal md:min-h-9">{k.label}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         <p data-kind-hint className="text-xs text-muted-foreground">{KINDS.find((k) => k.id === f.kind)!.hint}</p>

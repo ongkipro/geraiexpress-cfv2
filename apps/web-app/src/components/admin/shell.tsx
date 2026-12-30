@@ -257,7 +257,7 @@ export function AdminShell({
                 className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:@[44rem]:grid lg:@[44rem]:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_max-content] lg:@[44rem]:gap-3 xl:px-4"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />
+                  <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong md:size-9" />
                   <span aria-hidden className="hidden h-4 w-px shrink-0 bg-slate-200 md:block" />
                   <SiteBreadcrumb crumbs={crumbs} />
                 </div>
@@ -266,7 +266,7 @@ export function AdminShell({
                   ref={searchBar}
                   data-shell-search
                   onClick={openSearch}
-                  className="group hidden h-9 w-full items-center overflow-hidden gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:@[44rem]:flex"
+                  className="group hidden h-9 w-full items-center overflow-hidden gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-primary/40 hover:bg-brand-tint/60 hover:text-primary active:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:@[44rem]:flex"
                 >
                   <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
                   <span className="min-w-0 flex-1 truncate">{searchPlaceholder}</span>
@@ -280,7 +280,7 @@ export function AdminShell({
                     aria-label={searchPlaceholder.replace(/…$/, "")}
                     aria-expanded={phone ? phoneSearch : undefined}
                     aria-controls={phoneSearch ? "phone-search" : undefined}
-                    className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:@[44rem]:hidden"
+                    className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:@[44rem]:hidden"
                   >
                     <SearchIcon aria-hidden className="size-[18px]" />
                   </button>
@@ -295,7 +295,7 @@ export function AdminShell({
                     onClick={() => updateWide(!wide)}
                     className={cn(
                       "hidden size-9 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[1441px]:inline-flex",
-                      wide ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70 active:bg-brand-tint-strong" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70",
+                      wide ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70 active:bg-brand-tint-strong" : "text-slate-500 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong",
                     )}
                   >
                     {wide ? <Minimize2Icon aria-hidden className="size-4" /> : <Maximize2Icon aria-hidden className="size-4" />}
@@ -721,7 +721,7 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, pr
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={cn("flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent py-0.5 pr-1 pl-1 text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-popup-open:border-slate-200 data-popup-open:bg-slate-100 md:min-h-9 md:min-w-0", labelFrom === "2xl" ? "2xl:pr-2" : "xl:pr-2")}
+        className={cn("flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent py-0.5 pr-1 pl-1 text-slate-600 transition-colors hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-popup-open:border-primary/40 data-popup-open:bg-brand-tint md:min-h-9 md:min-w-0", labelFrom === "2xl" ? "2xl:pr-2" : "xl:pr-2")}
       >
         <span aria-hidden className="relative grid size-8 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white md:size-7">
           {initials(name)}

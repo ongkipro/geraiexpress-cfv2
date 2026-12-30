@@ -196,7 +196,7 @@ export function TarifGeraiPage() {
       <div className="@container">
         <MetricGrid>
           <MetricCard icon={LayersIcon} label="Total layanan" value={summary.total} />
-          <MetricCard icon={CheckIcon} label="Sesuai Mengantar" value={summary.sesuai} />
+          <MetricCard icon={CheckIcon} tone="safe" label="Sesuai Mengantar" value={summary.sesuai} />
           <MetricCard icon={ClockIcon} label="Perlu ditindaklanjuti" value={summary.perlu} tone={summary.perlu > 0 ? "warn" : undefined} />
           <MetricCard icon={InfoIcon} label="Tidak perlu tindakan" value={summary.lain} footer="Promo ekstra, akun sendiri, menunggu cek" />
         </MetricGrid>

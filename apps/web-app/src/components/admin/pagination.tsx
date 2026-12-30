@@ -79,7 +79,7 @@ export function PageNav({
             disabled={loading || safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
             aria-label="Halaman sebelumnya"
-            className="h-11 min-w-11 px-3 md:h-8 md:min-w-0 md:px-2.5"
+            className="h-[44px] min-w-[44px] px-2 md:h-8 md:min-w-0 md:px-2.5"
           >
             <ChevronLeftIcon aria-hidden className="size-4" />
             <span className="hidden sm:inline">Sebelumnya</span>
@@ -99,10 +99,10 @@ export function PageNav({
                   aria-label={`Halaman ${p}`}
                   onClick={() => p !== safePage && onPageChange(p)}
                   className={cn(
-                    "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border px-2 text-sm font-medium tabular-nums transition-colors duration-150 active:duration-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60 md:h-8 md:min-w-8 md:text-xs",
+                    "inline-flex h-[44px] min-w-[44px] items-center justify-center rounded-lg border px-1.5 text-sm font-medium tabular-nums transition-colors duration-150 active:duration-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60 md:h-8 md:min-w-8 md:px-2 md:text-xs",
                     p === safePage
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100",
+                      : "border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong",
                   )}
                 >
                   {p}
@@ -117,7 +117,7 @@ export function PageNav({
             disabled={loading || safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
             aria-label="Halaman berikutnya"
-            className="h-11 min-w-11 px-3 md:h-8 md:min-w-0 md:px-2.5"
+            className="h-[44px] min-w-[44px] px-2 md:h-8 md:min-w-0 md:px-2.5"
           >
             <span className="hidden sm:inline">Berikutnya</span>
             <ChevronRightIcon aria-hidden className="size-4" />

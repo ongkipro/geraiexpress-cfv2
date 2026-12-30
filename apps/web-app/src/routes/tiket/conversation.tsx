@@ -257,7 +257,7 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
       {chips.length ? (
         <div className="flex flex-wrap gap-1.5">
           {chips.map((c, i) => (
-            <a key={`${i}-${c.url}`} href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:min-h-8 md:text-xs">
+            <a key={`${i}-${c.url}`} href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:border-primary/40 hover:bg-brand-tint md:min-h-8 md:text-xs">
               {c.label} <ExternalLinkIcon aria-hidden className="size-3" />
             </a>
           ))}

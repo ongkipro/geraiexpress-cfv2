@@ -119,6 +119,7 @@ export function MetricCard({
   icon: Icon,
   priority,
   unavailable,
+  className,
 }: {
   label: string
   value: ReactNode
@@ -132,6 +133,7 @@ export function MetricCard({
   icon?: typeof ArrowUpRightIcon
   priority?: "primary" | "secondary"
   unavailable?: boolean
+  className?: string
 }) {
   const isPrimary = priority === "primary"
   const isSecondary = priority === "secondary"
@@ -143,6 +145,7 @@ export function MetricCard({
         unavailable ? isSecondary && "bg-slate-50" : TINT[tone ?? "primary"],
         to && "transition-colors duration-150 group-active/metric:duration-0",
         to && (tone === "warn" ? "group-hover/metric:border-warn/40 group-active/metric:border-warn/60" : "group-hover/metric:border-primary/40 group-active/metric:border-primary/60"),
+        className,
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -387,7 +390,7 @@ export function ChoiceGroup<V extends string>({
       value={value ?? ""}
       onValueChange={(v) => onValueChange(v as V)}
       className={cn(
-        layout === "row" ? "flex flex-wrap gap-2" : layout === "grid" ? "grid gap-2 sm:grid-cols-2" : seg ? "inline-flex w-auto gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5" : "flex flex-col gap-2",
+        layout === "row" ? "flex flex-wrap gap-2" : layout === "grid" ? "grid grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))] gap-2" : seg ? "inline-flex w-auto gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5" : "flex flex-col gap-2",
         className,
       )}
     >
@@ -524,7 +527,7 @@ export function TabStrip({
     nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
   }, [activeId])
   return (
-    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0", className)}>
+    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0", className)}>
       <ul className="flex w-max gap-0.5 rounded-lg bg-slate-200/70 p-1 md:w-fit md:max-w-full md:flex-wrap">
         {items.map((t) => {
           const active = t.id === activeId

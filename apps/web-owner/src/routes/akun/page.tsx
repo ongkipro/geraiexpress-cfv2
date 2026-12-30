@@ -185,7 +185,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
 function SecondFactorCard({ a, onChanged }: { a: Account; onChanged: () => void }) {
   const { remaining, generatedAt } = a.recoveryCodes
   return (
-    <SectionCard id="akun-2fa" icon={ShieldCheckIcon} title="Verifikasi 2 Langkah & Cadangan Darurat" description="Kode pemulihan dipakai bila HP hilang atau diganti." flush>
+    <SectionCard id="akun-2fa" icon={ShieldCheckIcon} tone="safe" title="Verifikasi 2 Langkah & Cadangan Darurat" description="Kode pemulihan dipakai bila HP hilang atau diganti." flush>
       <ul className="divide-y divide-slate-100">
         <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center md:px-5">
           <span className="flex min-w-0 flex-1 items-start gap-3">

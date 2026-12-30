@@ -136,7 +136,7 @@ Merged Round 1 baseline: `4880922` (`int-1225`).
 
 - **Volum-Admin inset shell (`DEC-277`):** `#FAFAFA` sidebar canvas + bordered white rounded `SidebarInset` panel + `56px` sticky topbar (`h-14`) with crisp hairlines.
 - **Role-scoped landing & strict Kasir projection (`AGENTS.md` §3.4):** Dedicated `Tugas Loket Hari Ini` view with zero money/cost/margin exposure.
-- **Dual-book financial honesty (`AGENTS.md` §3.3):** `Estimasi Laba` and `Laba Kas` never summed; `Saldo aman tersedia` explicitly subtracts `Cadangan retur`.
+- **Dual-book financial honesty (`AGENTS.md` §3.3):** `Estimasi Laba` and `Laba Kas` never summed; `Saldo aman` explicitly subtracts `Cadangan retur`.
 - **Phone navigation & iOS keyboard handling (`DEC-260`, `DEC-265`, `DEC-276`):** Bottom bar with centered `+ Buat` FAB, `data-kb` hiding, full-page `PhoneSearch`, and shadcn `Select` + inline one-month `Calendar` in `PeriodFilter`.
 - **Auth Stage (`/masuk`, `DEC-250`, `DEC-282`):** Clean 0px-scroll split layout with password reveal toggle; untouched.
 - **Unsaved draft safety (`useSettingsForm` + `SaveBar` + `draft.ts`):** Tenant-scoped cache, persistent `SettingsShell` rail, `beforeunload` guard, and `NPWP` draft stripping.

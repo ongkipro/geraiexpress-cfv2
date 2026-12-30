@@ -287,7 +287,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
             <BluetoothIcon aria-hidden /> Bluetooth
           </Button>
         ) : null}
-        <Button type="button" variant="ghost" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0">
+        <Button type="button" variant="outline" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0 bg-white">
           <Maximize2Icon aria-hidden /> Perbesar
         </Button>
       </div>

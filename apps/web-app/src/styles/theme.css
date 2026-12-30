@@ -283,7 +283,7 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   }
   /* Command palette (⌘K) stays instant with no animation (high-frequency keyboard action). */
   [data-slot="dialog-content"]:has(#cmdk-list),
-  [data-slot="dialog-overlay"]:has(+ [data-slot="dialog-content"] #cmdk-list) {
+  [data-slot="dialog-portal"]:has(#cmdk-list) [data-slot="dialog-overlay"] {
     transition: none !important;
     animation: none !important;
   }

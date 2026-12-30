@@ -53,7 +53,8 @@ export function PenerimaPage() {
           <PlusIcon aria-hidden /> Tambah Penerima
         </Button>
       </PageTitle>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="@container">
+      <div className="flex flex-col gap-3 @[44rem]:flex-row @[44rem]:items-center @[44rem]:justify-between">
         {owner ? (
           <TabStrip
             ariaLabel="Status penerima"
@@ -69,9 +70,10 @@ export function PenerimaPage() {
           placeholder="Cari nama, nomor HP atau kecamatan"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="lg:w-96"
+          className="@[44rem]:w-96"
           type="search"
         />
+      </div>
       </div>
       {refreshFailed ? <RefreshFailed at={loadedAt} retrying={loading} onRetry={load} /> : null}
       <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" flush>
@@ -161,8 +163,9 @@ export function PenerimaPage() {
             mobile={(r) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
-                    {r.name}
+                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="-my-3 inline-flex items-center gap-2 py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                    <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />
+                    <span>{r.name}</span>
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{r.shipments_count ?? 0} kiriman</span>
                 </div>

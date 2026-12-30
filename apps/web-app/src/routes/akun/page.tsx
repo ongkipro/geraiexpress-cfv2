@@ -245,7 +245,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
           <li key={s.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
             <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><MonitorSmartphoneIcon className="size-4" /></span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{s.device}{s.current ? <span className="text-xs font-medium text-safe">· perangkat ini</span> : null}</span>
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{s.device}{s.current ? <span className="rounded-full bg-safe-bg px-2 py-0.5 text-xs font-medium text-safe">Perangkat ini</span> : null}</span>
               <span className="text-xs text-muted-foreground">Terakhir aktif {when(s.lastSeenAt)}</span>
             </span>
             {s.current ? null : <Button variant="outline" size="sm" disabled={pending} onClick={() => { setConfirmErr(null); setConfirmTarget({ kind: "one", session: s }) }}>Keluarkan</Button>}
@@ -298,8 +298,8 @@ function TextSizeCard() {
           const s = (v[0] as TextSize) ?? size
           setSize(s)
           applyTextSize(s)
-        }} variant="outline" aria-label="Ukuran Teks" className="flex-wrap">
-          {TEXT_SIZES.map((t) => <ToggleGroupItem key={t.id} value={t.id}>{t.label}</ToggleGroupItem>)}
+        }} variant="outline" aria-label="Ukuran Teks" className="grid w-full grid-cols-1 gap-1.5 sm:inline-flex sm:w-auto sm:gap-0">
+          {TEXT_SIZES.map((t) => <ToggleGroupItem key={t.id} value={t.id} className="max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">{t.label}</ToggleGroupItem>)}
         </ToggleGroup>
     </SectionCard>
   )

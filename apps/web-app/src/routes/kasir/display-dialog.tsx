@@ -143,7 +143,7 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
     <>
       <Button type="button" variant="ghost" className="shrink-0 text-slate-600" onClick={() => { setOpen(true); display.refresh() }} aria-label={`Layar Pelanggan${paired ? " (terhubung)" : ""}`}>
         <MonitorIcon aria-hidden />
-        <span className="hidden sm:inline">Layar Pelanggan</span>
+        <span>Layar Pelanggan</span>
         <span aria-hidden className={`size-2 rounded-full ${paired ? "bg-safe" : "bg-slate-300"}`} />
       </Button>
       {/* Closing drops the one-time QR view: reopening shows the pairing status with `Buat Kode Baru` (Sol R1 F3 path). */}

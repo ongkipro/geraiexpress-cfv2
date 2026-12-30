@@ -55,8 +55,8 @@ export function ContactHistorySection({
         <MetricGrid>
           <MetricCard icon={PackageIcon} label="Total kiriman" value={history.summary.total.toLocaleString("id-ID")} fullFooter footer={totalNote(history.summary)} />
           <MetricCard icon={TruckIcon} label="Dalam proses" value={history.summary.in_progress.toLocaleString("id-ID")} />
-          <MetricCard icon={PackageCheckIcon} label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} />
-          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "warn" : undefined} />
+          <MetricCard icon={PackageCheckIcon} tone="safe" label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} />
+          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "violet" : undefined} />
         </MetricGrid>
       ) : null}
 

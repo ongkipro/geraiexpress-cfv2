@@ -125,7 +125,7 @@ export function DataTableShell<T>({
           </div>
           <ul className={cn("flex flex-col divide-y divide-slate-100 md:@[38rem]:hidden", !bare && "rounded-xl border border-slate-200 bg-white")} aria-label={caption}>
             {rows.map((r) => (
-              <li key={rowKey(r)} className="px-4 py-3">
+              <li key={rowKey(r)} className={cn("px-4 py-3", rowClassName?.(r))}>
                 {mobile ? (
                   mobile(r)
                 ) : (

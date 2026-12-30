@@ -76,7 +76,7 @@ function SettingsLink({ item, active, warn, size }: { item: SettingsItem; active
       className={cn(
         "flex items-center gap-3 rounded-lg transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         size === "rail" ? "px-2.5 py-1.5" : "min-h-16 px-4 py-3",
-        active ? "bg-brand-tint text-primary" : "text-slate-900 hover:bg-slate-50 active:bg-slate-100",
+        active ? "bg-brand-tint text-primary" : "text-slate-900 hover:bg-brand-tint/60 hover:text-primary active:bg-brand-tint",
       )}
     >
       <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4", active ? "bg-brand-tint-strong/70 text-primary" : "bg-slate-100 text-slate-600")}>
@@ -97,7 +97,7 @@ function SettingsRail() {
   const owner = isOwner(w)
   const path = useRouterState({ select: (s) => s.location.pathname })
   return (
-    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
+    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:scroll-fade-y lg:pr-1">
       <Card className="gap-0 p-1.5 md:p-1.5">
         <nav aria-label="Menu pengaturan">
           {visibleGroups(owner).map((g) => (

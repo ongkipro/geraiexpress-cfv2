@@ -58,6 +58,8 @@ export function KirimanPage() {
   const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [justPaid, setJustPaid] = useState<string | null>(null)
+  const [justPaidQs, setJustPaidQs] = useState<string | null>(null)
   const [payRow, setPayRow] = useState<Row | null>(null)
   const [payOpen, setPayOpen] = useState(false)
   const [paying, setPaying] = useState(false)
@@ -204,6 +206,8 @@ export function KirimanPage() {
         return
       }
       setMsg({ tone: "safe", text: `INV ${payRow.slug.toUpperCase()} ditandai lunas (${METHOD[method] ?? method}).` })
+      setJustPaid(payRow.slug)
+      setJustPaidQs(qs)
       setPayOpen(false)
       load()
     } catch {
@@ -377,39 +381,40 @@ export function KirimanPage() {
               <div className="flex flex-wrap items-center gap-2">
                 {!phone ? searchForm : null}
                 <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
-                {parcels ? <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} /> : null}
               </div>
               {parcels ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
-                    <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-                      {(["semua", "belum", "sudah"] as const).map((c) => (
-                        <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
+                    <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+                    <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {STUCK.map((o) => (
+                            <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
+                      <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                        {(["semua", "belum", "sudah"] as const).map((c) => (
+                          <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                    </div>
                     {hasSecondary ? (
                       <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
                         <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
                       </Button>
-      
-              ) : null}
-                  <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                    <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {STUCK.map((o) => (
-                          <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                    ) : null}
+                  </div>
+                </>
               ) : null}
             </div>
           </>
@@ -456,7 +461,10 @@ export function KirimanPage() {
             caption="Daftar kiriman"
             rows={rows}
             rowKey={(r) => r.slug}
-            rowClassName={(r) => (lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : undefined)}
+            rowClassName={(r) => {
+              const cls = [lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : "", justPaid === r.slug && justPaidQs === qs ? "gx-mark" : ""].filter(Boolean).join(" ")
+              return cls || undefined
+            }}
             footer={
               <PageNav
                 page={data.page ?? page}
@@ -480,7 +488,7 @@ export function KirimanPage() {
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-w-44 whitespace-normal max-lg:pr-5", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-lg:pr-5", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
               // By the screen, as the side panel it opens; pinned to the card's right edge, so it stays in view when the table is wider than the card.
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white pl-2 lg:table-cell [tr:hover_&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.

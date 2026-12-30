@@ -68,7 +68,8 @@ export function PengirimPage() {
           <PlusIcon aria-hidden /> Tambah Pengirim
         </Button>
       </PageTitle>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="@container">
+      <div className="flex flex-col gap-3 @[44rem]:flex-row @[44rem]:items-center @[44rem]:justify-between">
         <TabStrip
           ariaLabel="Jenis pengirim"
           activeId={filter}
@@ -85,9 +86,10 @@ export function PengirimPage() {
           placeholder="Cari nama, toko atau nomor HP"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="lg:w-80"
+          className="@[44rem]:w-80"
           type="search"
         />
+      </div>
       </div>
       {refreshFailed ? <RefreshFailed at={loadedAt} retrying={loading} onRetry={load} /> : null}
       <SectionCard id="daftar-pengirim" icon={SendIcon} title="Daftar pengirim" flush>
@@ -172,8 +174,9 @@ export function PengirimPage() {
             mobile={(s) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
-                    {s.display_brand_name ?? s.true_name}
+                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-flex items-center gap-2 py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                    <span aria-hidden className={`size-2 shrink-0 rounded-full ${s.wa_verified_at ? "bg-safe" : "bg-warn-fill"}`} />
+                    <span>{s.display_brand_name ?? s.true_name}</span>
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.shipments_count} kiriman</span>
                 </div>

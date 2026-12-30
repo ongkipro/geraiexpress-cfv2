@@ -78,7 +78,7 @@ export function NotificationsBell({ unread }: { unread: number }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon" aria-label={label} className="relative hidden rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 data-popup-open:bg-slate-100 md:inline-flex" />}
+        render={<Button variant="ghost" size="icon" aria-label={label} className="relative hidden rounded-lg text-slate-500 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong data-popup-open:bg-brand-tint data-popup-open:text-primary md:inline-flex" />}
       >
         <BellIcon aria-hidden />
         {unread ? (

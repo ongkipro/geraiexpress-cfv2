@@ -91,7 +91,7 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
 
   await page.goto(`${APP}/akun`)
   await expect(page.getByRole("heading", { name: "Akun Saya", level: 1 })).toBeVisible()
-  await expect(page.getByText("· perangkat ini")).toBeVisible()
+  await expect(page.getByText("Perangkat ini", { exact: true })).toBeVisible()
   await page.getByLabel("Kata sandi saat ini").first().fill("salah-sekali-1")
   await page.getByLabel("Kata sandi baru").fill("sandi-baru-kuat-9")
   await page.getByRole("button", { name: "Ganti Kata Sandi" }).click()

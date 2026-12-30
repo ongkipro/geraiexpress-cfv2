@@ -28,6 +28,7 @@ export function PengaturanMengantarPage() {
   const [balRead, setBalRead] = useState<BalanceInfo | null>(null)
   const [checkingBal, setCheckingBal] = useState(false)
   const [balErr, setBalErr] = useState<string | null>(null)
+  const [balMark, setBalMark] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [secret, setSecret] = useState("")
   const [fieldError, setFieldError] = useState<string | undefined>()
@@ -240,12 +241,14 @@ export function PengaturanMengantarPage() {
 
   async function checkBalance() {
     if (!owner || checkingBal) return
+    const before = currentBalance
     setCheckingBal(true)
     setBalErr(null)
     try {
       const r = await api<BalanceInfo>("/balance/refresh", { body: {} })
       setBalRead(r)
       if (typeof r.synced_balance_idr === "number") {
+        if (r.synced_balance_idr !== before) setBalMark((n) => n + 1)
         setBal((prev) => {
           const next: BalanceSummary = {
             balance: r.synced_balance_idr!,
@@ -316,6 +319,7 @@ export function PengaturanMengantarPage() {
         <>
           <SectionCard
             icon={PlugZapIcon}
+            tone={st.tone === "safe" ? "safe" : st.tone === "danger" ? "danger" : st.tone === "warn" ? "warn" : "primary"}
             title="Status koneksi"
             description={st.help}
             action={
@@ -347,7 +351,7 @@ export function PengaturanMengantarPage() {
               {owner && connected ? (
                 <div className="flex flex-col gap-1.5 px-4 py-3.5 md:px-5">
                   <dt className="text-xs text-muted-foreground">Saldo Mengantar</dt>
-                  <dd className="text-xl leading-tight font-bold tracking-[-0.02em] text-slate-950 tabular-nums">
+                  <dd key={balMark} className={`w-fit rounded-md text-xl leading-tight font-bold tracking-[-0.02em] text-slate-950 tabular-nums ${balMark > 0 ? "gx-mark" : ""}`}>
                     {currentBalance === null ? "Belum terbaca" : rp(currentBalance)}
                   </dd>
                   <dd className="text-xs text-muted-foreground tabular-nums">{balanceAge}</dd>

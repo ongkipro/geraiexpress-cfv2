@@ -184,9 +184,9 @@ function Checkout({ s, qrisUrl }: { s: Extract<State, { kind: "checkout" }>; qri
               <dd className="text-right font-medium">{l.kind === "promo" ? `−${rp(l.amountIdr)}` : rp(l.amountIdr)}</dd>
             </div>
           ))}
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-xl bg-brand-tint/60 px-4 py-3">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-xl bg-slate-100 px-4 py-3">
             <dt className="text-base font-semibold text-slate-900 sm:text-lg">Total Bayar</dt>
-            <dd data-total className="text-[40px] leading-none font-bold text-primary tabular-nums">{rp(s.totalIdr)}</dd>
+            <dd data-total className="text-[40px] leading-none font-bold text-slate-950 tabular-nums"><span className={s.totalIdr > 0 ? "inline-block gx-stabilo" : ""}>{rp(s.totalIdr)}</span></dd>
           </div>
         </dl>
         {s.totalIdr === 0 ? <p className="text-base text-slate-600">Tidak ada yang dibayar di loket.</p> : null}

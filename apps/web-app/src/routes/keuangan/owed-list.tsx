@@ -18,7 +18,7 @@ export function OwedList({ page, onPage }: Pick<ListProps, "page" | "onPage">) {
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
       {notice}
-      <SectionCard id="utang-cod" icon={HandCoinsIcon} title="Belum dibayarkan ke pengirim" description="Terlama di atas. Buka INV untuk mencatat pembayaran ke pengirim." flush>
+      <SectionCard id="utang-cod" icon={HandCoinsIcon} tone="warn" title="Belum dibayarkan ke pengirim" description="Terlama di atas. Buka INV untuk mencatat pembayaran ke pengirim." flush>
         <DataTableShell
           bare
           caption="COD belum dibayarkan ke pengirim"

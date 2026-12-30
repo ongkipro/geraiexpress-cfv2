@@ -32,20 +32,22 @@ export function Totals({ v, owner, pos }: { v: BulkView; owner: boolean; pos: Po
   )
   return (
     <>
+    <div className="@container">
     {/* As many columns as the panel has room for: beside the sidebar and with enlarged text it is far narrower than the window. */}
-    <Panel as="dl" className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,45%),1fr))] items-center gap-3">
+    <Panel as="dl" className={hasCod ? "grid grid-cols-2 items-center gap-3 @[34rem]:grid-cols-3" : "grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] items-center gap-3"}>
       {item("Total tagihan loket", t.due, true)}
       {item("Ongkir", t.ongkir)}
-      {item("COD ditagih", t.codCollected)}
+      {hasCod ? item("COD ditagih", t.codCollected) : null}
       {hasCod ? (
         <div className="flex flex-col py-1">
           <dt className="text-xs font-medium text-muted-foreground">Biaya COD</dt>
           <dd className="text-sm font-semibold text-slate-950 md:text-base">{codFeePayer(v.batch.cod_fee_mode)}</dd>
         </div>
       ) : null}
-      {item("Hak pengirim", t.senderPayable)}
+      {hasCod ? item("Hak pengirim", t.senderPayable) : null}
       {owner && t.estimated_margin_idr !== undefined ? item("Perkiraan laba", t.estimated_margin_idr) : null}
     </Panel>
+    </div>
     {feeLeftOut(pos, v.rows) ? <p className="mt-2 text-base text-muted-foreground md:text-sm">Belum termasuk biaya layanan loket dan packing.</p> : null}
     </>
   )
@@ -216,7 +218,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       {labels.reprint ? (
         <Field>
           <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>
-          <Input id="alasan-paket" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
+          <Input id="alasan-paket" className="max-w-md" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
           <FieldDescription>Sebagian label sudah pernah dicetak. Isi minimal 3 karakter untuk mencetak lagi.</FieldDescription>
         </Field>
       ) : null}

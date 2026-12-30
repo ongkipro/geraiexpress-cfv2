@@ -41,7 +41,7 @@ export function PackingPage() {
         ) : (
           <>
             {/* Where the table has room: one header row instead of a label on every field. */}
-            <div className="hidden @[26rem]:block">
+            <div className="hidden @[32rem]:block">
               <Table>
                 <caption className="sr-only">Daftar item packing</caption>
                 <TableHeader>
@@ -71,7 +71,7 @@ export function PackingPage() {
               </Table>
             </div>
             {/* Phones and a narrow column: one compact card per item. */}
-            <ul className="flex flex-col divide-y divide-slate-100 @[26rem]:hidden">
+            <ul className="flex flex-col divide-y divide-slate-100 @[32rem]:hidden">
               {f.items.map((it, i) => (
                 <li key={it.id ?? `m-${i}`} className="flex flex-col gap-3 px-4 py-3 md:px-5">
                   <Field data-invalid={err(`items.${i}.name`) ? true : undefined}>
@@ -94,7 +94,7 @@ export function PackingPage() {
           </>
         )}
       </SectionCard>
-      <SectionCard icon={BanknoteIcon} title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
+      <SectionCard icon={BanknoteIcon} tone="safe" title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
         <ToggleRow id="fee-on" title="Aktifkan biaya layanan" description="Kasir bisa mengaktifkan atau menonaktifkannya per kiriman." checked={f.serviceFeeEnabled} onCheckedChange={(v) => s.setForm({ ...f, serviceFeeEnabled: v, serviceFeeIdr: f.serviceFeeIdr ?? 2000 })}>
           {f.serviceFeeEnabled ? (
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>

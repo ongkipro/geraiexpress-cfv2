@@ -50,9 +50,9 @@ export function GeraiPage() {
       <div className="@container hidden md:block">
         <MetricGrid>
           <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} tone={s?.pending ? "warn" : undefined} to="/gerai?tab=pengajuan" />
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Situs gerai dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
+          <MetricCard icon={StoreIcon} tone="safe" label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Situs gerai dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
           <MetricCard icon={HourglassIcon} label="Pendaftaran tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
-          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Situs gerai ditutup" to="/gerai?tab=direktori&status=dibekukan" />
+          <MetricCard icon={PauseCircleIcon} tone={s?.suspended ? "danger" : undefined} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Situs gerai ditutup" to="/gerai?tab=direktori&status=dibekukan" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
@@ -104,7 +104,7 @@ function Applications({ refreshTick, decision }: { refreshTick: number; decision
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   const paged = paginate(data?.items ?? [], page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard icon={HourglassIcon} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Pengajuan ulang dan aktivasi yang gagal."} flush>
+    <SectionCard icon={HourglassIcon} tone={decision === "ditolak" ? "danger" : !decision ? "warn" : "primary"} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Pengajuan ulang dan aktivasi yang gagal."} flush>
       <div role="group" aria-label="Saring pengajuan" className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3 md:px-5">
         {DECISIONS.map((d) => {
           const on = d.value === decision

@@ -268,8 +268,8 @@ function RiskRadar() {
           <div className="flex flex-col">
             <div className="border-b border-slate-100 p-4 md:p-5">
               <MetricGrid cols={3}>
-                <MetricCard icon={PackageCheckIcon} label="Total terkirim" value={nf.format(result.total.delivered)} />
-                <MetricCard icon={Undo2Icon} label="Total retur (RTS)" value={nf.format(result.total.rts)} tone={result.total.rts > 0 ? "warn" : undefined} />
+                <MetricCard icon={PackageCheckIcon} tone="safe" label="Total terkirim" value={nf.format(result.total.delivered)} />
+                <MetricCard icon={Undo2Icon} label="Total retur (RTS)" value={nf.format(result.total.rts)} tone={result.total.rts > 0 ? "violet" : undefined} />
                 <MetricCard
                   icon={PercentIcon}
                   label="Rasio retur"

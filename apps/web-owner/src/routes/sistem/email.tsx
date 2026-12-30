@@ -19,11 +19,13 @@ const nf = new Intl.NumberFormat("id-ID")
 /** `Email 7 hari`: what was sent, by template and cause, and what happened to the mail one person asks about. */
 export function EmailWeek({ mails, ready }: { mails: ReturnType<typeof useApi<{ items: EmailGroup[] }>>; ready: boolean }) {
   const { data, error, loading, reload } = mails
+  const hasLost = (data?.items ?? []).some((r) => emailLost(r.state, r.code) && r.n > 0)
   return (
     <HashTarget id="email" ready={ready}>
       <SectionCard
         id="email-7h"
         icon={MailIcon}
+        tone={hasLost ? "warn" : "primary"}
         title="Email 7 hari"
         flush
       >

@@ -61,7 +61,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
                 onChange(g)
                 setText(fmtForUnit(g, unit))
               }}
-              className={`h-11 rounded-lg border px-2.5 text-base tabular-nums transition-colors md:h-9 md:text-sm ${gram === g ? "border-primary bg-brand-tint font-medium text-primary" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}
+              className={`h-11 rounded-lg border px-2.5 text-base tabular-nums transition-colors md:h-9 md:text-sm ${gram === g ? "border-primary bg-brand-tint font-medium text-primary" : "border-slate-200 bg-white text-slate-600 hover:border-primary/40 hover:bg-brand-tint hover:text-primary"}`}
             >
               {g >= 1000 ? `${g / 1000} kg` : `${g} g`}
             </button>

@@ -226,7 +226,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
     <>
       {/* Phones: full width in the page's commit bar; a long reprint label wraps instead of running off the screen. */}
       <Button size="lg" variant={reprint ? "outline" : "default"} className={`max-md:h-auto max-md:min-h-11 max-md:w-full max-md:whitespace-normal ${reprint ? "border-warn text-warn" : ""}`} onClick={() => setOpen(true)}>
-        <PrinterIcon aria-hidden /> {reprint ? <span>Cetak Ulang Label (<span className="max-md:sr-only">sudah dicetak </span>{`${printCount}×${time ? ` · ${time}` : ""})`}</span> : "Cetak Label"}
+        <PrinterIcon aria-hidden /> {reprint ? <span>Cetak Ulang<span className="max-md:sr-only"> Label</span> (<span className="max-md:sr-only">sudah dicetak </span>{`${printCount}×${time ? ` · ${time}` : ""}`})</span> : "Cetak Label"}
       </Button>
       <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent side="right" className="overflow-y-auto data-[side=right]:w-[92vw] data-[side=right]:sm:max-w-lg">
@@ -246,7 +246,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
                     role="radio"
                     aria-checked={active}
                     onClick={() => setFormat(f)}
-                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:bg-brand-tint/60"}`}
                   >
                     <span className="flex w-full items-start justify-between gap-1.5 text-sm font-semibold leading-snug">
                       <span>{FORMAT_LABEL[f]}</span>

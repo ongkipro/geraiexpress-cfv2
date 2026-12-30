@@ -27,7 +27,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
   const note = closed === null ? null : <FormAlert tone="safe" className="px-4 py-3 md:px-6">{closed} Selisih diselesaikan.</FormAlert>
   if (!open.length) {
     return (
-      <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" flush>
+      <SectionCard id="selisih" icon={ScaleIcon} tone="safe" title="Selisih" flush>
         {note}
         {/* All of a full list closed: older ones may follow with the reload, so this is not "none" yet. */}
         {rows.length < LIST_LIMIT ? <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." /> : null}
@@ -67,7 +67,7 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
     }
   }
   return (
-    <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description={rows.length >= LIST_LIMIT ? `${LIST_LIMIT} selisih terbaru; yang lebih lama muncul setelah ini diselesaikan` : "Semua mutasi yang saat ini belum cocok dengan kiriman gerai"} flush>
+    <SectionCard id="selisih" icon={ScaleIcon} tone="warn" title="Selisih" description={rows.length >= LIST_LIMIT ? `${LIST_LIMIT} selisih terbaru; yang lebih lama muncul setelah ini diselesaikan` : "Semua mutasi yang saat ini belum cocok dengan kiriman gerai"} flush>
       {shown.length > 1 ? <CheckboxField className="border-b px-4 md:px-6" checked={shown.every((id) => chosen.has(id))} onCheckedChange={(on) => choose(shown, on)}>Pilih semua</CheckboxField> : null}
       {picked.length ? (
         <div className="border-b bg-slate-50 px-4 pt-3 md:px-6">
@@ -116,7 +116,7 @@ export function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang ditahan untuk retur atau sengketa, umumnya paling lama 14 hari setelah paket kembali. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
+    <SectionCard id="cadangan" icon={Undo2Icon} tone="violet" title="Cadangan Retur" description="Saldo yang ditahan untuk retur atau sengketa, umumnya paling lama 14 hari setelah paket kembali. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
       <DataTableShell
         bare
         caption="Cadangan retur"

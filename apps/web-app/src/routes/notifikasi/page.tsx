@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { BellIcon } from "lucide-react"
+import { BellIcon, ChevronRightIcon } from "lucide-react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { Button } from "../../components/ui/button"
 import { FormAlert } from "../../components/auth/auth-card"
@@ -107,9 +107,10 @@ export function NotifikasiPage() {
                           <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{time(i.createdAt)}</span>
                         </span>
                         <span className="sr-only">{i.readAt ? "sudah dibaca" : "belum dibaca"}</span>
+                        {i.link ? <ChevronRightIcon aria-hidden className="mt-1 size-4 shrink-0 text-slate-400" /> : null}
                       </span>
                     )
-                    const rowCls = "block min-h-11 w-full px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none md:px-5"
+                    const rowCls = "block min-h-11 w-full px-4 py-3 text-left transition-colors hover:bg-row-hover focus-visible:bg-row-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none md:px-5"
                     return (
                       <li key={i.id}>
                         {i.link ? (
