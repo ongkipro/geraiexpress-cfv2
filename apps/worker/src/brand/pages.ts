@@ -744,8 +744,9 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "pendaftaran-lokasi",
     "Pendaftaran &amp; Lokasi",
     [
-      ["Apa itu GeraiExpress?", "Aplikasi kasir untuk toko yang membuka loket kirim paket. Dari satu layar: bandingkan tarif sembilan ekspedisi, terbitkan resi, cetak label, dan catat pembayaran. Pengiriman memakai akun Mengantar milik gerai sendiri."],
+      ["Apa itu GeraiExpress?", "GeraiExpress adalah aplikasi kasir untuk toko yang membuka loket kirim paket. Dari satu layar: bandingkan tarif sembilan ekspedisi, terbitkan resi, cetak label, dan catat pembayaran. Pengiriman memakai akun Mengantar milik gerai sendiri."],
       ["Apa bedanya dengan menjadi agen satu ekspedisi?", "Agen satu ekspedisi hanya menerima paket untuk perusahaan itu. Dengan GeraiExpress, satu loket melayani sembilan ekspedisi, jadi pelanggan bisa memilih menurut tarif, estimasi, atau layanan COD."],
+      ["Berapa biaya mendaftar menjadi mitra GeraiExpress?", "Rp 0, tanpa waralaba dan tanpa sewa mesin. Yang Anda siapkan: HP atau laptop, timbangan digital, printer thermal, dan saldo kiriman di akun Mengantar milik gerai."],
       ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, kelontong, koperasi, dan usaha rumahan bisa mendaftar, asalkan motor atau mobil kurir bisa masuk dan jam bukanya jelas."],
       ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim. Akun Mengantar dibuat otomatis; paket bisa dikirim setelah akun itu terhubung. Pengajuan yang pernah ditolak kami periksa dulu."],
       ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Itu situs toko Anda sendiri, tanpa nama gerai lain. Bagikan ke grup WhatsApp: pelanggan bisa cek ongkir, mengisi data paket dari rumah menjadi kode QR, dan melacak resi."],
@@ -765,6 +766,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "Saldo, Diskon Ongkir &amp; Pencairan COD",
     [
       ["Dari mana keuntungan pemilik gerai berasal?", "Pelanggan membayar tarif publik, sedangkan saldo gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25%, mengikuti layanan yang aktif. Selisihnya, ditambah jasa packing bila ada, menjadi laba kotor loket Anda."],
+      ["Siapa yang memegang saldo kiriman dan dana COD?", "Mengantar. Saldo kiriman dan dana COD ada di akun Mengantar milik gerai. GeraiExpress hanya mencatat dan tidak menyimpan uang."],
       ["Bagaimana alur uang untuk paket COD (Bayar di Tempat)?", "Penerima membayar kurir saat paket tiba. Biaya COD ditambahkan ke tagihan penerima atau dipotong dari hak pengirim, sesuai pilihan saat kiriman dibuat. Setelah Terkirim, dana masuk ke akun Mengantar gerai dan dicocokkan per resi."],
       ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Perkiraan saldo yang bebas ditarik: saldo Mengantar dikurangi ongkir pergi-pulang paket retur, tertahan, atau menunggu tagihan retur (paling lama 14 hari), dan penyesuaian berat yang belum dipotong."],
       ["Apakah karyawan kasir saya bisa melihat besaran diskon modal dan saldo pemilik?", "Tidak bisa. Akun Kasir hanya menerima tarif publik dan ringkasan pembayaran loket. Modal, diskon kurir, mutasi Mengantar, dan laba bersih khusus untuk akun Pemilik."],
@@ -788,7 +790,7 @@ const faqList = (items: Array<[string, string]>, openFirst = true) =>
 
 /** The three homepage questions, picked from the `/tanya-jawab` groups (same wording on both pages). */
 const faqAt = (g: number, q: number) => FAQ_GROUPS[g]![2][q]!
-const HOME_FAQ: Array<[string, string]> = [faqAt(0, 2), faqAt(1, 0), faqAt(2, 0)]
+const HOME_FAQ: Array<[string, string]> = [faqAt(0, 3), faqAt(1, 0), faqAt(2, 0)]
 
 /** `/panduan`: illustrated step-by-step guide. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
@@ -892,7 +894,7 @@ ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 
 export function renderTentang(l: Legal | null, app: string): string {
-  return `${pageHead("Tentang GeraiExpress", "Kami membuat aplikasinya. Uang kiriman dipegang Mengantar.", ["i", "rest"])}
+  return `${pageHead("Tentang GeraiExpress", "Aplikasi kasir untuk toko yang membuka loket kirim paket. Uang kiriman dipegang Mengantar.", ["i", "rest"])}
 ${tentangBody(l)}
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }

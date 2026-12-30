@@ -26,7 +26,7 @@ import { AppealPanel, appealDeadline } from "./appeal"
 import { ClaimForm, PacketPanel } from "./claim"
 import { conflictText, movedText, stateText, ticketNotice, when, type Bucket } from "./row"
 
-// `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
+// `Kendala & Klaim` (spec 04 §3): six sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; closable: boolean; note: string | null } }
 interface Row { slug: string; awb: string | null; courier: string; status: string; provider_status: string | null; recipient: string | null; last_scan_at: number | null; handed_over_at?: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string; handled?: boolean }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; dispatch_state?: string; needs: "paid_unissued" | "cancelled_after_handover" | null; courier_cancelled?: boolean; cod?: boolean }

@@ -185,7 +185,7 @@ function shareTags(s: Shell): string {
     ...(o.address || locality ? { address: { "@type": "PostalAddress", ...(o.address ? { streetAddress: o.address } : {}), ...(locality ? { addressLocality: locality } : {}), addressCountry: "ID" } } : {}),
     ...(at ? { geo: { "@type": "GeoCoordinates", ...at } } : {}),
   }
-  return `<meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}">` : ""}
+  return `<meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}">` : ""}<meta property="og:locale" content="id_ID"><meta name="twitter:card" content="summary">
 <script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
 }
 

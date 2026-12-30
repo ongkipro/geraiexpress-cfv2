@@ -1,5 +1,5 @@
 // Account lifecycles (TASK-105, PR-01, spec 05 §2, spec 12): sign-up by email OTP, login with sessions, password
-// reset, Kasir invitations. Pure server logic over D1; HTTP wiring lives in routes.ts. Every user-facing message is
+// reset, Kasir invitations. Pure server logic over D1; HTTP wiring lives in api/app/sign-in.ts and api/owner.ts. Every user-facing message is
 // Indonesian; no OTP, token, link or address is ever logged.
 import { USER_MESSAGE_SUPPRESSED } from "../email/mailer"
 import { emit } from "@gx/telemetry"
