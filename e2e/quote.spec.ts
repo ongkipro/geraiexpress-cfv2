@@ -35,10 +35,8 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   const prices = await list.getByRole("listitem").evaluateAll((rows) => rows.filter((r) => !/(minimal|maksimal) Rp/.test(r.textContent ?? "")).map((r) => /Rp ([\d.]+)/.exec(r.textContent ?? "")?.[1]).filter(Boolean).map((v) => Number(v!.replace(/\./g, ""))))
   expect(prices.length).toBeGreaterThan(3)
   expect(prices).toEqual([...prices].sort((a, b) => a - b))
-  // DEC-372: one price carries the marker, and it is the lowest one.
-  const marked = list.locator("[data-price].gx-stabilo")
-  await expect(marked).toHaveCount(1)
-  expect(Number((await marked.innerText()).replace(/\D/g, ""))).toBe(prices[0])
+  // DEC-372: every price stands on the marker; cheap or not is said by the label.
+  await expect(list.locator("[data-price].gx-stabilo")).toHaveCount(await list.locator("[data-price]").count())
   expect(quotes).toBe(1)
   // PRICE-05: a half-filled size drops the rates and waits; clearing it makes the earlier rates valid without a request.
   await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()

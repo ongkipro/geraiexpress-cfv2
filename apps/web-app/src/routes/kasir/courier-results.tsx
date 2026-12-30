@@ -139,16 +139,9 @@ export function CourierResults({
                       // One tab stop per group: the selected row when it is in THIS category, else the first available.
                       const tabStop = cards.find((x) => x.available && x.serviceCode === select?.selected)?.serviceCode ?? cards.find((x) => x.available)?.serviceCode
                       const { termurah, tercepat, cairTerbesar } = data.medals
-                      const medals = [
-                        termurah === c.serviceCode && { label: "Termurah", tone: "bg-stabilo text-slate-950" },
-                        tercepat === c.serviceCode && { label: "Tercepat", tone: "bg-stabilo-fast text-slate-950" },
-                        cairTerbesar === c.serviceCode && { label: "Cair terbesar", tone: "bg-stabilo-cash text-slate-950" },
-                      ].filter((x) => !!x)
-                      // DEC-372: the strokes help to choose; once a courier is chosen the marker belongs to the total to pay.
-                      const mark = !select?.selected && !stale
-                      // `cod_all_in`: the recipient pays the same total whichever courier it is, so that total never wins.
-                      const cheapest = mark && termurah === c.serviceCode && mode !== "cod_all_in" ? "gx-stabilo" : undefined
-                      const price = cn("text-base font-bold text-slate-950", cheapest)
+                      const medals = [termurah === c.serviceCode && "Termurah", tercepat === c.serviceCode && "Tercepat", cairTerbesar === c.serviceCode && "Cair terbesar"].filter((x): x is string => !!x)
+                      // DEC-372: every price stands on the marker; once a courier is chosen the other prices step back.
+                      const price = cn("gx-stabilo text-base font-bold text-slate-950", select?.selected && !checked && "gx-stabilo-thin")
                       const rule = courierRule(c.serviceCode, mode !== "none")
                       const advisory = cardWeightAdvisory(c)
                       return (
@@ -185,7 +178,7 @@ export function CourierResults({
                           <span className="col-span-2 flex min-w-0 flex-col gap-1 @3xl:col-span-1">
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-800">
                               <span className="hidden min-w-0 break-words @3xl:inline">{serviceOf(c)}</span>
-                              {c.available ? medals.map((x) => <span key={x.label} className={cn("rounded-full px-1.5 py-px text-xs font-semibold", x.tone)}>{x.label}</span>) : null}
+                              {c.available ? medals.map((x) => <span key={x} className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-semibold text-safe">{x}</span>) : null}
                               {c.available && c.dropOffOnly ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Antar ke agen</span> : null}
                               {c.available && c.minipack ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Minipack</span> : null}
                             </span>
@@ -198,8 +191,7 @@ export function CourierResults({
                               (and squeezes the courier name); in the table both are cells again (`contents`, button last). */}
                           <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
                             <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
-                              {c.available ? <><span data-eta className={mark && tercepat === c.serviceCode ? "me-1 inline-block gx-stabilo gx-stabilo-fast font-semibold text-slate-950" : undefined}>{c.eta ?? "—"}</span>{" · "}</> : null}
-                              {c.available ? [`tagih ${(c.billedWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? null : pickupNote(c.nextPickupAt, c.courierCode ?? c.serviceCode)].filter(Boolean).join(" · ") : c.unavailableReason}
+                              {c.available ? [c.eta ?? "—", `tagih ${(c.billedWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? null : pickupNote(c.nextPickupAt, c.courierCode ?? c.serviceCode)].filter(Boolean).join(" · ") : c.unavailableReason}
                               {/* PR-05: how the size becomes weight for this service, from the quoted request (never the edited fields). */}
                               {c.available && req?.lengthCm && req.widthCm && req.heightCm ? <span className="block">{volumetricMathText({ lengthCm: req.lengthCm, widthCm: req.widthCm, heightCm: req.heightCm }, c.volumetricDivisor)}</span> : null}
                             </span>
@@ -219,7 +211,7 @@ export function CourierResults({
                                   <span data-price className={price}>{rp(c.codCollectionTotalIdr)}</span>
                                   {/* Two unbreakable halves: on a phone the price column yields to the courier name instead of crushing it. */}
                                   <span className="flex flex-wrap justify-end gap-x-1 text-xs text-muted-foreground"><span className="whitespace-nowrap">ongkir {rp(c.publishShippingIdr)}</span><span className="whitespace-nowrap">+ COD {rp(c.codFeeIdr)}</span></span>
-                                  {mode !== "dfod" ? <span className={cn("text-xs", mark && cairTerbesar === c.serviceCode ? "gx-stabilo gx-stabilo-cash font-semibold text-slate-950" : "text-muted-foreground")}>cair {rp(c.senderCodPayableIdr)}</span> : null}
+                                  {mode !== "dfod" ? <span className="text-xs text-muted-foreground">cair {rp(c.senderCodPayableIdr)}</span> : null}
                                 </>
                               )}
                             </span>
