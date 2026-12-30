@@ -12,7 +12,11 @@ export const BENDA = [
 ] as const
 export type Benda = (typeof BENDA)[number]
 export const STAGE_ASSETS = ["/tokoh.js", "/tokoh/poses.json", ...[...Object.keys(TOKOH), "k-full", "c-full"].map((c) => `/tokoh/${c}.svg`), ...BENDA.map((b) => `/benda/${b}.svg`), ...["konter-pulsa", "fotokopi", "warung", "laundry", "koperasi", "toko-online"].map((t) => `/toko/${t}.svg`)]
-export const STAGE_SCRIPT = '<script src="/tokoh.js" defer></script>'
+/** Unfolds every step again when `/tokoh.js` does not arrive, so nothing stays behind a button that does nothing. */
+const UNFOLD = `<script>addEventListener("error",function(v){if(!v.target||!/tokoh\\.js/.test(v.target.src||""))return;[].forEach.call(document.querySelectorAll(".flow-on"),function(f){f.classList.remove("flow-on");[].forEach.call(f.querySelectorAll(".fl-say,.tb-pane"),function(x){x.hidden=false})})},true)</script>`
+export const STAGE_SCRIPT = `${UNFOLD}<script src="/tokoh.js" defer></script>`
+/** Folds a step block while the page is read, before its first paint; `/tokoh.js` comes later and would move the page (TASK-856). */
+const FOLD = `<script>!function(f){f.classList.add("flow-on");[].forEach.call(f.querySelectorAll("[data-pane]"),function(x){if(x.closest("[data-flow]")===f)x.hidden=x.getAttribute("data-pane").split(" ").indexOf("0")<0})}(document.currentScript.parentNode)</script>`
 
 /** A figure from the waist up. Decorative: the words beside it carry the meaning. */
 export const tokoh = (c: Tokoh, pose: string = TOKOH[c], cls = "") =>
@@ -28,14 +32,14 @@ export function flow(label: string, steps: FlowStep[], cls = ""): string {
 <div class="fl-stage"><div class="fl-cast">${cast.map((c) => tokoh(c, first[c], first[c] ? "" : "tk-off")).join("")}</div>
 <div class="fl-desk" aria-hidden="true"></div>${steps.map((s, i) => `<div class="fl-things" data-pane="${i}"${i ? " hidden" : ""} aria-hidden="true">${s.things.map((t) => benda(t)).join("")}</div>`).join("")}</div>
 <ol class="fl-steps" aria-label="${e(label)}">${steps.map((s, i) => `<li><button type="button" data-step data-poses="${s.poses}"${s.then ? ` data-then="${s.then}"` : ""} aria-pressed="${i === 0}"${s.id ? ` id="${s.id}"` : ""}>${icon(s.icon)}<b>${s.name}</b></button><p class="fl-say" data-pane="${i}">${s.say}</p></li>`).join("")}</ol>
-<button type="button" class="fl-next" data-next="Lanjut" data-again="Ulangi">Lanjut</button>
+<button type="button" class="fl-next" data-next="Lanjut" data-again="Ulangi">Lanjut</button>${FOLD}
 </div>`
 }
 
 export type Tab = { icon: IconName; name: string; html: string; id?: string }
 /** Same engine as `flow` without the counter: one choice, one answer. Every answer is readable without JS. */
 export const tabs = (label: string, items: Tab[], cls = "") => `<div class="tabs${cls ? ` ${cls}` : ""}" data-flow style="--n:${items.length}">
-<ul class="tb-list" aria-label="${e(label)}">${items.map((t, i) => `<li><button type="button" data-step aria-pressed="${i === 0}"${t.id ? ` id="${t.id}"` : ""}>${icon(t.icon, 26)}<b>${t.name}</b></button><div class="tb-pane" data-pane="${i}">${t.html}</div></li>`).join("")}</ul>
+<ul class="tb-list" aria-label="${e(label)}">${items.map((t, i) => `<li><button type="button" data-step aria-pressed="${i === 0}"${t.id ? ` id="${t.id}"` : ""}>${icon(t.icon, 26)}<b>${t.name}</b></button><div class="tb-pane" data-pane="${i}">${t.html}</div></li>`).join("")}</ul>${FOLD}
 </div>`
 
 /** The shop's own awning: it closes the day and opens the evening part of every page. */
@@ -91,7 +95,7 @@ main:has(>.closing:last-child)+.ftr .awn{display:none}
 .more .ic{margin-left:4px}
 @media(min-width:900px){.est-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 56px}.est-grid h2{align-self:end}.est-in{grid-area:1/2/3}.est-out{align-self:start}.close-cast{height:240px}}
 .phead .head{justify-items:start;text-align:left}.phead{padding:32px 0 28px;background:none}
-.head.with-tk{grid-template-columns:minmax(0,1fr) 112px;align-items:end;gap:12px}.ph-t{display:grid;gap:10px;min-width:0}.ph-tk{align-self:end}
+.head.with-tk{grid-template-columns:minmax(0,1fr) 112px;align-items:end;gap:12px;min-height:121px}.ph-t{display:grid;gap:10px;min-width:0}.ph-tk{align-self:end}
 section.sec.band.pertama{padding-top:20px;background:linear-gradient(180deg,#fff 0,#e8f1ff 22%,#dbe8ff 100%)}
 .tb-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .tb-list button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:8px 12px;border:0;border-radius:18px;background:var(--tint);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;transition:background-color .2s,color .2s}
@@ -117,7 +121,7 @@ section.sec.band.pertama{padding-top:20px;background:linear-gradient(180deg,#fff
 .dua{display:grid;gap:44px}.dua h2{margin:0 0 8px}.dua p{margin:0 0 14px}.dua .marks{margin-bottom:18px}
 .crumbs ol{justify-content:flex-start}.phead .faq-index{justify-content:flex-start}.faq-index a{gap:8px;background:var(--tint)}.faq-index .ic{width:22px;height:22px;color:var(--action)}
 .open-cols>div{padding-top:0;border:0}.channels div{border:0;padding:6px 0}
-@media(min-width:900px){.head.with-tk{grid-template-columns:minmax(0,1fr) 220px}.ph-tk{margin-bottom:-28px}.chain{grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}.alat{grid-template-columns:repeat(4,minmax(0,1fr))}.pick{grid-template-columns:repeat(4,minmax(0,1fr))}.klogo{grid-template-columns:repeat(9,minmax(0,1fr))}.hitung{grid-template-columns:minmax(0,5fr) minmax(0,4fr) 200px;gap:44px}.duo,.dua{grid-template-columns:repeat(2,minmax(0,1fr));gap:64px}.usaha{gap:72px}.usaha article{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px}.usaha article:nth-child(even) .us-t{order:2}}
+@media(min-width:900px){.head.with-tk{grid-template-columns:minmax(0,1fr) 220px;min-height:210px}.ph-tk{margin-bottom:-28px}.chain{grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}.alat{grid-template-columns:repeat(4,minmax(0,1fr))}.pick{grid-template-columns:repeat(4,minmax(0,1fr))}.klogo{grid-template-columns:repeat(9,minmax(0,1fr))}.hitung{grid-template-columns:minmax(0,5fr) minmax(0,4fr) 200px;gap:44px}.duo,.dua{grid-template-columns:repeat(2,minmax(0,1fr));gap:64px}.usaha{gap:72px}.usaha article{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px}.usaha article:nth-child(even) .us-t{order:2}}
 @media(max-width:560px){.tabs.four.flow-on .tb-list{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs.four.flow-on .tb-list button{grid-row:auto}.tabs.four.flow-on .tb-pane{grid-row:3}}
 @media(min-width:900px){.chain.duo-c{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.flow.six.flow-on .fl-steps,.flow.five.flow-on .fl-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.flow.six.flow-on .fl-steps button,.flow.five.flow-on .fl-steps button{grid-row:auto}.flow.six.flow-on .fl-say,.flow.five.flow-on .fl-say{grid-row:3}}

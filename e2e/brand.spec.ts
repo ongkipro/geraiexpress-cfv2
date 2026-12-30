@@ -796,3 +796,28 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
   expect(errors).toEqual([])
 })
 
+
+// TASK-856: a step block is folded while the page is read, so its late script does not move the page (Core Web Vitals, CLS).
+test("Brand: blok langkah dan tab tidak menggeser halaman; tanpa skripnya semua langkah tetap terbaca", async ({ page }, info) => {
+  const apex = APP.replace("app.", "")
+  // The script arrives well after the first paint, as on a slow phone.
+  await page.route("**/tokoh.js", async (r) => { await new Promise((ok) => setTimeout(ok, 600)); await r.continue() })
+  for (const path of ["/", "/fitur", "/cara-kerja", "/tentang-kami", "/jenis-usaha"]) {
+    await page.goto(`${apex}${path}`)
+    if (await page.locator("[data-flow]").count()) await expect(page.locator("[data-flow][data-at]").first()).toBeAttached()
+    // WebKit has no layout-shift entries; the fold itself is checked below on every engine.
+    if (info.project.name !== "iphone-webkit") {
+      const cls = await page.evaluate(() => new Promise<number>((done) => {
+        let sum = 0
+        new PerformanceObserver((l) => { for (const x of l.getEntries() as unknown as { value: number }[]) sum += x.value }).observe({ type: "layout-shift", buffered: true })
+        setTimeout(() => done(sum), 300)
+      }))
+      expect(cls, path).toBeLessThan(0.02)
+    }
+  }
+  await page.unroute("**/tokoh.js")
+  await page.route("**/tokoh.js", (r) => r.abort())
+  await page.goto(`${apex}/cara-kerja`)
+  await expect(page.locator(".flow-on")).toHaveCount(0)
+  for (const p of await page.locator("[data-flow] .fl-say").all()) await expect(p).toBeVisible()
+})

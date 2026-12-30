@@ -22,7 +22,7 @@ const data = async (r: Response) => ((await r.json()) as { data: Record<string, 
 const stored = (tenantId: string) => env.DB.prepare("SELECT seller_email, json_extract(outlet_json, '$.picPhone') AS phone, consent_mengantar_at AS consent FROM tenant_applications WHERE tenant_id = ?").bind(tenantId).first<{ seller_email: string; phone: string; consent: number }>()
 const audits = async (tenantId: string) => (await env.DB.prepare("SELECT actor_type, actor_id, metadata_json FROM audit_logs WHERE tenant_id = ? AND action = 'tenant.registration_correct'").bind(tenantId).all<{ actor_type: string; actor_id: string; metadata_json: string }>()).results
 
-async function refusedGerai(slug: string, code: "PHONE_NOT_ALLOWED" | "INVALID_EMAIL") {
+async function refusedGerai(slug: string, code: "PHONE_NOT_ALLOWED" | "INVALID_EMAIL" | "EMAIL_NOT_ALLOWED") {
   const u = await appUser(`${slug}@contoh.test`)
   mockFaults.registerRefused = code
   const r = await appPost("/onboarding/application", u.cookie, application(slug, `${slug}.m@contoh.test`))
@@ -139,6 +139,15 @@ describe("owner corrects refused seller data", () => {
     const after = await stored(g.tenantId)
     expect(after?.seller_email).toBe("sudahada-baru@contoh.test")
     expect(after!.consent).toBeGreaterThan(1)
+  })
+
+  it("email Mengantar does not allow (Partner docs 2.2.1): the owner is asked for another one, then the gerai connects", async () => {
+    const g = await refusedGerai("emailditolak", "EMAIL_NOT_ALLOWED")
+    expect(await data(await appGet("/settings/mengantar", g.u.cookie))).toMatchObject({ onboardingState: "registration_pending", correction: { field: "email" } })
+    const b = { sellerEmail: "email-lain@contoh.test", picPhone: "081234567890", password: PW, consentMengantar: true }
+    expect(await errCode(await appPost(PATH, g.u.cookie, { ...b, sellerEmail: g.email }))).toEqual([422, "UNCHANGED"])
+    delete mockFaults.registerRefused
+    expect(await data(await appPost(PATH, g.u.cookie, b))).toMatchObject({ state: "connected", settings: { correction: null } })
   })
 
   it("mistakes in the form never use up the password attempts; wrong passwords still lock after five", async () => {

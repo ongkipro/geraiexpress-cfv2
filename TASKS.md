@@ -215,6 +215,19 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-857 (Mengantar docs of 2026-12-30: Public 2.3.3, Partner 2.2.1, R2) — BUILT 2026-12-30:** a registration refused with the
+  new `400 EMAIL_NOT_ALLOWED` left the gerai with `support` and no way to correct its email; it now gets `Perbaiki Data
+  Akun Mengantar` like `INVALID_EMAIL`, and the console has a hint. The other changes need nothing (spec 09 §5). **Open, ask
+  Mengantar:** can a SiCepat create that makes no order answer 200 with empty `data` and `errors[]`? It would wait for
+  the owner's release today, which is safe.
+- **TASK-856 (public pages do not move while they load; two rows of buttons on phones, R1) — BUILT 2026-12-30:** Lighthouse
+  13.9.1 on production, 13 public pages on a phone profile: performance 94 to 100, except `/tentang-kami` 86 (CLS 0.258; `/fitur`
+  0.133, `/cara-kerja` 0.083); accessibility and SEO 100, best practices 92. A step block was folded by `/tokoh.js` after
+  the first paint. A small inline script now folds it while the page is read, every step unfolds again when `/tokoh.js`
+  does not arrive, and the page head keeps the height of its figure (`e2e/brand.spec.ts`, CLS under 0.02 on five pages).
+  Meja Retur: the buttons fill their row on phones; Paket Massal: `Pengirim Baru` stands beside the title. The unused
+  `loket-mitra-3d.webp` is removed. **Open, owner:** best practices stays at 92 while Cloudflare Web Analytics adds a
+  script the CSP blocks; switch it off in the zone (recommended) or allow the script.
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
   `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
   failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.
@@ -330,10 +343,8 @@ From three audits of the day (features, worker structure, supporting systems).
   820 and 1280 px for Pemilik, Kasir and Super Admin. No page scrolled sideways; cut were a rupiah amount in `Ringkasan
   periode`, the period, the third queue chip, the Kasir counts, console card titles and one COD choice of Paket Massal,
   and a Kasir step landed 5 px under its bar. All wrap or clear now (`e2e/beranda.spec.ts`, 125% at 390 and 360 px).
-- **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
-  names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
-  outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
-  their next change of the name. Staging: 0 of 2 gerai (2026-12-26).
+- **TASK-835, production part — DONE 2026-12-30 (owner approval, one read-only query, totals only):** the rule of DEC-332
+  refuses 0 of 13 `tenants.name`, 0 of 11 `tenant_applications.business_name` and 0 of 11 outlet names in production.
 - **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — BUILT 2026-12-28:** branch `task-1227-admin-uiux`;
   the review of 2026-12-28 found three P1 and five P2, all answered
   (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). CI green with WebKit, staging probes 5 of 5.

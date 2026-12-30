@@ -436,7 +436,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
         {isPastStorage(r.storage_deadline_at, today) ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Lewat batas simpan {day(r.storage_deadline_at)}</StatusBadge> : <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>}
         {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-md:[&>*]:grow max-md:[&>*]:px-1.5">
         {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
         <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
         <Button variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((x) => !x)}>Ubah Kondisi</Button>
@@ -465,10 +465,10 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
         {override ? (
           <Field className="min-w-0 flex-1 max-md:basis-full"><FieldLabel htmlFor={`alasan-${r.slug}`}>Identitas yang dicek dan alasan (min. 5 karakter)</FieldLabel><Input id={`alasan-${r.slug}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
         ) : (
-          <Field className="w-40"><FieldLabel htmlFor={`kode-${r.slug}`}>Kode Ambil</FieldLabel><Input id={`kode-${r.slug}`} inputMode="numeric" maxLength={4} className="tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
+          <Field className="w-24 md:w-40"><FieldLabel htmlFor={`kode-${r.slug}`}>Kode Ambil</FieldLabel><Input id={`kode-${r.slug}`} inputMode="numeric" maxLength={4} className="tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
         )}
-        <Button type="submit" disabled={busy || (override ? reason.trim().length < 5 : code.length !== 4)}>{busy ? "Memproses…" : "Serahkan ke Pengirim"}</Button>
-        {owner ? <Button type="button" variant="outline" disabled={busy} onClick={() => setOverride((x) => !x)}>{override ? "Pakai Kode Ambil" : "Tanpa kode (cek KTP)"}</Button> : null}
+        <Button type="submit" className="max-md:grow max-md:px-2.5" disabled={busy || (override ? reason.trim().length < 5 : code.length !== 4)}>{busy ? "Memproses…" : "Serahkan ke Pengirim"}</Button>
+        {owner ? <Button type="button" variant="outline" className="max-md:grow" disabled={busy} onClick={() => setOverride((x) => !x)}>{override ? "Pakai Kode Ambil" : "Tanpa kode (cek KTP)"}</Button> : null}
       </form>
       {fieldErr ? <FormAlert>{fieldErr}</FormAlert> : null}
     </Panel>

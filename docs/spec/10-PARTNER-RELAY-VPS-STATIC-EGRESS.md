@@ -186,7 +186,7 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   | `409 EMAIL_ALREADY_REGISTERED` | `existing_account_required` | released | owner pastes own key (BYOK) |
   | `403 SELLER_DEACTIVATED`, `403 API_KEY_DISABLED` | `provider_restricted` | released | stop retrying; Mengantar contact, then `Ambil Ulang API Key` |
   | `503 KEY_PROVISIONING_FAILED` | `registration_unknown` → read-back | spent | `sellers/list` + `sellers/api-key` |
-  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists). `INVALID_EMAIL`, `INVALID_PHONE`, `PHONE_NOT_ALLOWED`: the owner corrects it (below). `INVALID_NAME`: a new name saved in Profil Gerai makes the cron try again |
+  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `EMAIL_NOT_ALLOWED`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists). `INVALID_EMAIL`, `EMAIL_NOT_ALLOWED`, `INVALID_PHONE`, `PHONE_NOT_ALLOWED`: the owner corrects it (below). `INVALID_NAME`: a new name saved in Profil Gerai makes the cron try again |
   | `401 INVALID_TIMESTAMP`, `401 UNAUTHORIZED`, `403 IP_NOT_ALLOWED`, `403 PARTNER_DEACTIVATED`, `429`, 3xx | `registration_pending` + code | released | `429`: the cron tries again. The others are refusals of the platform (`isPlatformRefusal`): each alerts at once, no gerai is retried while they last, and the first accepted `sellers/list` (daily refresh, `Uji Koneksi`) makes every stopped registration eligible for the cron again |
   | timeout, network, relay duplicate, 5xx | `registration_unknown` → read-back | kept | never register blindly |
 
@@ -202,7 +202,7 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   included, so a refusal Mengantar gave earlier cannot restrict the gerai again (every refusal is written only for the
   seller id and `key_version` it was read under, and never for a rotation another read-back already finished). A refusal leaves the state. Never automatic.
 
-- **Owner correction of refused seller data:** while the state is `registration_pending` with `INVALID_EMAIL`,
+- **Owner correction of refused seller data:** while the state is `registration_pending` with `INVALID_EMAIL`, `EMAIL_NOT_ALLOWED`,
   `INVALID_PHONE` or `PHONE_NOT_ALLOWED`, `Pengaturan › Mengantar` shows `Perbaiki Data Akun Mengantar`
   (`POST /settings/mengantar/registration`, gerai owner, current password, 5 password attempts per 15 minutes; the data is checked first and a
   mistake there spends none). The refused field must

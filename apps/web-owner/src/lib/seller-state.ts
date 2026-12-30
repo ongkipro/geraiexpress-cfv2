@@ -7,6 +7,7 @@ const ERROR_HINT: Record<string, string> = {
   PHONE_NOT_ALLOWED: "Nomor HP penanggung jawab diblokir Mengantar. Minta pemilik mengganti nomornya di Pengaturan › Mengantar, atau menghubungi Mengantar.",
   INVALID_PHONE: "Nomor HP penanggung jawab ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
   INVALID_EMAIL: "Email seller ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
+  EMAIL_NOT_ALLOWED: "Email ini tidak bisa dipakai untuk akun Mengantar. Minta pemilik memakai email lain di Pengaturan › Mengantar.",
   INVALID_NAME: "Nama gerai ditolak. Minta pemilik mengubahnya di Pengaturan › Profil Gerai; setelah disimpan, sistem mencoba lagi otomatis.",
   MISSING_FIELDS: "Data pendaftaran tidak lengkap. Perbaiki datanya sebelum mengulang.",
   DAILY_REGISTRATION_LIMIT: "Kuota pendaftaran harian habis. Ulangi setelah pukul 00.00 WIB.",
