@@ -7,7 +7,7 @@ import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
 import { escapeHtml as e } from "../http/pages"
 import { LAST4_NOTE, renderPanduanBody } from "./panduan"
-import type { Legal } from "./seo"
+import { contactOf, type Legal } from "./seo"
 import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
 import { icon, type IconName } from "./icons"
 import { AWNING, benda, flow, marks, tabs, tokoh, type FlowStep, type Tokoh } from "./stage"
@@ -37,13 +37,6 @@ export const PRODUCT_SHOT = {
   width: 1440,
   height: 900,
   alt: "Layar kasir GeraiExpress: cek ongkir multi-ekspedisi, pilihan kurir, dan ringkasan tagihan loket dengan data contoh",
-}
-
-const IC = {
-  check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
-  lock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
-  chat: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
-  qr: '<svg class="qr" viewBox="0 0 29 29" aria-hidden="true"><path fill="currentColor" d="M0 0h7v7H0zM22 0h7v7h-7zM0 22h7v7H0z"/><path fill="#fff" d="M1 1h5v5H1zM23 1h5v5h-5zM1 23h5v5H1z"/><path fill="currentColor" d="M2 2h3v3H2zM24 2h3v3h-3zM2 24h3v3H2zM9 1h2v2H9zM13 0h2v4h-2zM17 2h3v2h-3zM9 5h4v2H9zM15 6h2v3h-2zM1 9h3v2H1zM6 9h4v2H6zM12 10h3v3h-3zM18 9h4v2h-4zM24 9h4v3h-4zM2 13h2v4H2zM6 14h3v2H6zM10 15h2v4h-2zM16 14h4v2h-4zM22 13h2v3h-2zM26 14h3v2h-3zM14 18h3v3h-3zM19 18h2v4h-2zM23 18h4v2h-4zM9 21h3v2H9zM9 25h2v4H9zM13 23h4v2h-4zM18 24h2v3h-2zM22 22h3v3h-3zM26 22h3v2h-3zM13 27h3v2h-3zM22 26h2v3h-2zM25 26h4v3h-4z"/></svg>',
 }
 
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
@@ -810,20 +803,23 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
 export function renderHubungi(l: Legal | null, app: string): string {
-  const email = l?.support_email || "bantuan@geraiexpress.com"
-  const waDigits = l?.support_whatsapp ? l.support_whatsapp.replace(/\D/g, "").replace(/^(62|0)/, "") : ""
+  const c = contactOf(l)
   return `${pageHead("Hubungi kami", "Mau buka gerai, atau mencari paket?", ["i", "rest"])}
 <section class="sec band pertama"><div class="wrap dua">
 <section aria-labelledby="mitra-title">
 <h2 id="mitra-title">Mau buka gerai</h2>
 <p>Tanya pendaftaran, domain sendiri, atau bantuan teknis.</p>
-<dl class="channels">
-<div><dt>Email kemitraan &amp; bantuan</dt><dd><a href="mailto:${e(email)}">${e(email)}</a></dd></div>
+<ul class="reach">
+<li><a href="https://wa.me/${c.intl}" rel="noopener">${icon("chat")}<span><b>WhatsApp</b>${e(c.phone)}</span></a></li>
+<li><a href="tel:+${c.intl}">${icon("call")}<span><b>Telepon</b>${e(c.phone)}</span></a></li>
+<li><a href="mailto:${e(c.email)}">${icon("mail")}<span><b>Email</b>${e(c.email)}</span></a></li>
+</ul>
+${l?.privacy_contact_email || l?.legal_name || l?.registered_address ? `<dl class="channels">
 ${l?.privacy_contact_email ? `<div><dt>Kontak pelindungan data pribadi</dt><dd><a href="mailto:${e(l.privacy_contact_email)}">${e(l.privacy_contact_email)}</a></dd></div>` : ""}
 ${l?.legal_name ? `<div><dt>Penyelenggara</dt><dd>${e(l.legal_name)}</dd></div>` : ""}
 ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_address)}</dd></div>` : ""}
-</dl>
-<div class="row">${waDigits ? `<a class="cta ghost" href="https://wa.me/62${e(waDigits)}" rel="noopener">${IC.chat} Chat WhatsApp Resmi</a>` : ""}<a class="cta" href="${e(app)}/daftar">Daftar Gerai</a></div>
+</dl>` : ""}
+<div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a></div>
 <p class="cp-note">Sudah punya gerai? <a href="${e(app)}/masuk">Masuk ke Beranda Gerai</a>.</p>
 </section>
 <section aria-labelledby="pengirim-title">

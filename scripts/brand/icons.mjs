@@ -6,7 +6,7 @@ const NAMES = {
   weigh: "scale", choose: "list-checks", print: "printer", hand: "package-check", cash: "wallet", back: "undo-2", box: "package", boxes: "boxes",
   truck: "truck", store: "store", phone: "smartphone", laptop: "laptop", scan: "scan-line", qr: "qr-code", sheet: "file-spreadsheet",
   doc: "file-text", user: "user-round", users: "users-round", globe: "globe", check: "check", no: "x", lock: "lock", battery: "battery-charging",
-  heavy: "weight", clock: "clock", chat: "message-circle", mail: "mail", pin: "map-pin", home: "house", search: "search", book: "book-open",
+  heavy: "weight", clock: "clock", chat: "message-circle", mail: "mail", call: "phone", pin: "map-pin", home: "house", search: "search", book: "book-open",
   receipt: "receipt", percent: "badge-percent", shield: "shield-check", code: "code-xml", history: "history", monitor: "monitor-smartphone",
   contact: "contact-round", hands: "handshake", right: "arrow-right", cod: "hand-coins",
 }
