@@ -17,7 +17,7 @@ const FIT: Record<string, Fit> = {
 }
 
 export const streetList = () =>
-  `<ul class="street">${SHOPS.map((s) => `<li><a href="/jenis-usaha#${s.id}">${shopArt(s)}<span>${e(s.name)}</span></a></li>`).join("")}</ul>`
+  `<ul class="street">${SHOPS.map((s) => `<li><a href="/jenis-usaha#${s.id}">${shopArt(s, true)}<span>${e(s.name)}</span></a></li>`).join("")}</ul>`
 
 export const jenisUsahaBody = () => `<section class="sec tight" aria-label="Enam jenis usaha"><div class="wrap usaha">
 ${SHOPS.map((s) => {

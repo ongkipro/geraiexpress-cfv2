@@ -1,6 +1,6 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { escapeHtml as e } from "../http/pages"
-import { icon } from "./icons"
+import { icon, whatsappMark } from "./icons"
 import { BRAND_CSS } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
@@ -426,7 +426,7 @@ ${breadcrumbHtml}
 <div class="fgrid">
 <div class="fbrand"><a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(40)}<span class="brand-by">by Mengantar</span></a>
 <p class="fbrand-p">Aplikasi agen multi ekspedisi untuk toko, sembilan ekspedisi dari satu meja.</p>
-<ul class="fcontact" aria-label="Kontak"><li><a href="tel:+${contact.intl}">${icon("call", 18)}<span>${e(contact.phone)}</span></a></li><li><a href="https://wa.me/${contact.intl}" rel="noopener">${icon("chat", 18)}<span>WhatsApp</span></a></li><li><a href="mailto:${e(contact.email)}">${icon("mail", 18)}<span>${e(contact.email)}</span></a></li></ul></div>
+<ul class="fcontact" aria-label="Kontak"><li><a href="tel:+${contact.intl}">${icon("call", 18)}<span>${e(contact.phone)}</span></a></li><li><a href="https://wa.me/${contact.intl}" rel="noopener">${whatsappMark(18)}<span>WhatsApp</span></a></li><li><a href="mailto:${e(contact.email)}">${icon("mail", 18)}<span>${e(contact.email)}</span></a></li></ul></div>
 <nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h2 id="ft-produk">Aplikasi</h2><ul>
 <li><a href="/fitur">Fitur</a></li>
 <li><a href="/ekspedisi">Ekspedisi &amp; Kargo</a></li>

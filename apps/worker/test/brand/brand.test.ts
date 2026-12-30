@@ -419,7 +419,7 @@ describe("brand site DEC-247", () => {
 
   it("/tanya-jawab: open hairline <details> rows, no boxed cards", async () => {
     const h = await html("/tanya-jawab")
-    expect(h.slice(h.indexOf("<main"), h.indexOf("</main>")).match(/<details[ >]/g)?.length).toBe(18)
+    expect(h.slice(h.indexOf("<main"), h.indexOf("</main>")).match(/<details[ >]/g)?.length).toBe(19)
     // DEC-247B: four 4fr/8fr groups, each reachable from a pill in the page head.
     const ids = [...h.matchAll(/<section class="fgroup" id="([a-z-]+)"/g)].map((m) => m[1])
     expect(ids).toEqual(["pendaftaran-lokasi", "perangkat-cetak", "saldo-cod-keuangan", "operasional-retur"])
@@ -550,6 +550,20 @@ describe("brand site DEC-247", () => {
     expect(h).toContain("apakah saldo dipotong saat resi terbit (Non-COD) atau menerima dana COD bersih")
     for (const wrong of ["Pelanggan membayar tarif publik di loket dan kasnya tercatat", "dilewati setiap kiriman, dicatat otomatis", "biaya packing dan layanan untuk COD", "packing atau biaya layanan bila ada", "kapan saldo terpotong"])
       expect(h, wrong).not.toContain(wrong)
+  })
+
+  it("TASK-861: pictures that are content say what they show, repeated decoration stays silent", async () => {
+    const alts = (h: string, dir: string) => [...h.matchAll(new RegExp(`<img[^>]*src="/${dir}/[^"]+" alt="([^"]*)"`, "g"))].map((m) => m[1]!)
+    const shops = alts(await html("/jenis-usaha"), "toko")
+    expect(shops).toHaveLength(6)
+    for (const t of shops) expect(t).toMatch(/^.{20,90}paket kiriman$/)
+    const home = await html("/")
+    expect(alts(home, "toko")).toEqual(["", "", "", "", "", ""]) // each stands in a link beside its printed name
+    expect(home).toMatch(/<svg class="gerai"[^>]* role="img" aria-label="Ilustrasi loket agen multi ekspedisi: [^"]+">/)
+    const gear = await html("/cara-kerja")
+    for (const t of ["HP Android untuk aplikasi kasir agen ekspedisi", "Timbangan digital untuk menimbang paket", "Printer thermal 58 mm untuk mencetak struk dan resi", "Pemindai barcode untuk resi paket"]) expect(gear).toContain(`alt="${t}"`)
+    expect(await html("/ekspedisi")).toContain('alt="Logo J&amp;T Express"')
+    for (const p of PAGES) for (const m of (await html(p)).matchAll(/<svg\b[^>]*>/g)) expect(m[0], p).toMatch(/aria-hidden="true"|role="img" aria-label="[^"]+"/)
   })
 
   it("TASK-860: call, WhatsApp and email stand in every footer and on /hubungi-kami, and follow the stored profile", async () => {

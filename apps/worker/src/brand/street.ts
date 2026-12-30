@@ -63,7 +63,7 @@ export const DAYS: Day[] = [
   },
 ]
 
-const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+const SCENE = `<svg class="gerai" viewBox="0 -20 640 708" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Ilustrasi loket agen multi ekspedisi: toko dengan papan nama, timbangan, dan paket">
 <defs>
 <clipPath id="h-door"><path d="M72 136h496v410H72z"/></clipPath>
 <clipPath id="h-sign-clip"><rect x="48" y="34" width="544" height="68" rx="10"/></clipPath>
@@ -219,7 +219,16 @@ export const SHOPS: Shop[] = [
   { id: "toko-online", name: "Toko online & gudang" },
 ]
 /** A small shop front that also takes parcels: its own trade in the window, the blue parcel plate at the door. */
-export const shopArt = (s: Shop) => `<img class="toko" src="/toko/${s.id}.svg" alt="" width="480" height="360" loading="lazy" decoding="async">`
+/** What each picture shows (TASK-861). In a link the printed name is enough. */
+const SHOP_ALT: Record<string, string> = {
+  "konter-pulsa": "Konter pulsa dengan etalase HP dan tumpukan paket kiriman",
+  fotokopi: "Toko fotokopi dan ATK dengan tumpukan paket kiriman",
+  warung: "Warung kelontong dengan tumpukan paket kiriman",
+  laundry: "Laundry dengan mesin cuci dan tumpukan paket kiriman",
+  koperasi: "Koperasi dengan karung hasil bumi dan tumpukan paket kiriman",
+  "toko-online": "Gudang toko online dengan rak dan tumpukan paket kiriman",
+}
+export const shopArt = (s: Shop, inLink = false) => `<img class="toko" src="/toko/${s.id}.svg" alt="${inLink ? "" : SHOP_ALT[s.id]}" width="480" height="360" loading="lazy" decoding="async">`
 
 export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}

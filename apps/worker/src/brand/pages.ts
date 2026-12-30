@@ -9,7 +9,7 @@ import { escapeHtml as e } from "../http/pages"
 import { LAST4_NOTE, renderPanduanBody } from "./panduan"
 import { contactOf, type Legal } from "./seo"
 import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
-import { icon, type IconName } from "./icons"
+import { icon, whatsappMark, type IconName } from "./icons"
 import { AWNING, benda, flow, marks, tabs, tokoh, type FlowStep, type Tokoh } from "./stage"
 import { HERO_SCRIPT, renderHero } from "./street"
 
@@ -28,7 +28,7 @@ export const COURIERS: Record<string, { name: string; w: number }> = {
 /** Courier logo `<img>`; `alt` empty when the name is printed beside it. */
 export const courierImg = (key: string, h = 26, decorative = false) => {
   const c = COURIERS[key]!
-  return `<img src="/couriers/${key}.svg" alt="${decorative ? "" : e(c.name)}" width="${Math.round((c.w * h) / 20)}" height="${h}" decoding="async">`
+  return `<img src="/couriers/${key}.svg" alt="${decorative ? "" : `Logo ${e(c.name)}`}" width="${Math.round((c.w * h) / 20)}" height="${h}" decoding="async">`
 }
 
 /** The product screenshot on the home pedestal (served through `BRAND_ASSETS`). */
@@ -36,7 +36,7 @@ export const PRODUCT_SHOT = {
   src: "/produk-kasir-loket.webp",
   width: 1440,
   height: 900,
-  alt: "Layar kasir GeraiExpress: cek ongkir multi-ekspedisi, pilihan kurir, dan ringkasan tagihan loket dengan data contoh",
+  alt: "Layar aplikasi agen ekspedisi GeraiExpress: cek ongkir, pilihan kurir, dan total bayar, dengan data contoh",
 }
 
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
@@ -63,7 +63,7 @@ const HOME_SSR_ROWS = [
   ["jne", "REG", "2–3 hari", 12500, ""],
 ].map(([k, svc, eta, p, tag]) => {
   const c = COURIERS[k as string]!
-  return `<li><div class="h-rate h-rate-s"><span class="clogo">${courierImg(k as string, 26)}</span><span class="rate-main"><span class="rate-name">${e(c.name)} · ${e(svc as string)}</span><span class="rate-meta">Estimasi ${e(eta as string)}${tag}</span></span><span class="num">Rp ${(p as number).toLocaleString("id-ID")}</span></div></li>`
+  return `<li><div class="h-rate h-rate-s"><span class="clogo">${courierImg(k as string, 26, true)}</span><span class="rate-main"><span class="rate-name">${e(c.name)} · ${e(svc as string)}</span><span class="rate-meta">Estimasi ${e(eta as string)}${tag}</span></span><span class="num">Rp ${(p as number).toLocaleString("id-ID")}</span></div></li>`
 }).join("")
 
 export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
@@ -446,10 +446,10 @@ ${tabs("Cara bayar", [
 <section class="sec" aria-labelledby="alat-title"><div class="wrap">
 <h2 id="alat-title">Alat di meja loket</h2>
 <ul class="alat">
-<li>${benda("hp")}<b>HP Android</b><span>Laptop lebih leluasa</span></li>
-<li>${benda("timbangan")}<b>Timbangan digital</b><span>Mulai kapasitas 10 kg</span></li>
-<li>${benda("printer-struk")}<b>Printer 58 mm</b><span>Printer label 100 mm lebih cepat</span></li>
-<li>${benda("pemindai")}<b>Pemindai</b><span>Tidak wajib</span></li>
+<li>${benda("hp", "", "HP Android untuk aplikasi kasir agen ekspedisi")}<b>HP Android</b><span>Laptop lebih leluasa</span></li>
+<li>${benda("timbangan", "", "Timbangan digital untuk menimbang paket")}<b>Timbangan digital</b><span>Mulai kapasitas 10 kg</span></li>
+<li>${benda("printer-struk", "", "Printer thermal 58 mm untuk mencetak struk dan resi")}<b>Printer 58 mm</b><span>Printer label 100 mm lebih cepat</span></li>
+<li>${benda("pemindai", "", "Pemindai barcode untuk resi paket")}<b>Pemindai</b><span>Tidak wajib</span></li>
 </ul>
 ${detail("Rincian langkah, uang, dan alat", `${STEPS.map((x, i) => `<h3>${i + 1}. ${x.title}</h3><p>${x.text}</p><dl class="who"><div><dt>${x.who}</dt><dd>${x.mitra}</dd></div><div><dt>Sistem GeraiExpress &amp; Mengantar</dt><dd>${x.sistem}</dd></div></dl>`).join("")}
 <h3>Alur satu paket dari meja loket sampai saldo cair</h3><p>Lima titik yang sama untuk Non-COD dan COD. Bedanya: siapa membayar ongkir, dan apakah saldo dipotong saat resi terbit (Non-COD) atau menerima dana COD bersih setelah dipotong Mengantar.</p><ol>${PIPE.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
@@ -739,6 +739,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     [
       ["Apa itu GeraiExpress?", "GeraiExpress adalah aplikasi agen multi ekspedisi untuk toko yang membuka loket kirim paket. Dari satu layar: bandingkan tarif sembilan ekspedisi, terbitkan resi, cetak label, dan catat pembayaran. Pengiriman memakai akun Mengantar milik gerai sendiri."],
       ["Apa itu agen multi ekspedisi?", "Toko yang menerima paket untuk banyak ekspedisi dari satu loket. Agen satu ekspedisi hanya melayani perusahaan itu. Dengan GeraiExpress, sembilan ekspedisi berjalan lewat satu akun Mengantar, tanpa kontrak agen dengan tiap ekspedisi."],
+      ["Bagaimana cara daftar jadi agen multi ekspedisi?", "Isi nama toko, titik jemput, dan email di halaman Daftar Gerai, lalu masukkan kode dari email. Gerai langsung aktif dan akun Mengantar dibuat otomatis. Siapkan alat loket dan saldo kiriman, lalu paket pertama bisa diterima."],
       ["Berapa modal dan biaya daftar jadi agen?", "Rp 0, tanpa waralaba dan tanpa sewa mesin. Yang Anda siapkan: HP atau laptop, timbangan digital, printer thermal, dan saldo kiriman di akun Mengantar milik gerai."],
       ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, kelontong, koperasi, dan usaha rumahan bisa mendaftar, asalkan motor atau mobil kurir bisa masuk dan jam bukanya jelas."],
       ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim. Akun Mengantar dibuat otomatis; paket bisa dikirim setelah akun itu terhubung. Pengajuan yang pernah ditolak kami periksa dulu."],
@@ -758,7 +759,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "saldo-cod-keuangan",
     "Saldo, Diskon Ongkir &amp; Pencairan COD",
     [
-      ["Dari mana keuntungan agen ekspedisi berasal?", "Pelanggan membayar tarif publik, sedangkan saldo gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25%, mengikuti layanan yang aktif. Selisihnya, ditambah jasa packing bila ada, menjadi laba kotor loket Anda."],
+      ["Dari mana keuntungan agen ekspedisi berasal?", "Pelanggan membayar tarif publik, sedangkan saldo gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25%, mengikuti layanan yang aktif. Selisihnya, ditambah jasa packing bila ada, menjadi laba kotor loket Anda. Contoh: ongkir Rp 20.000, diskon 25%, laba Rp 5.000."],
       ["Siapa yang memegang saldo kiriman dan dana COD?", "Mengantar. Saldo kiriman dan dana COD ada di akun Mengantar milik gerai. GeraiExpress hanya mencatat dan tidak menyimpan uang."],
       ["Bagaimana alur uang untuk paket COD (Bayar di Tempat)?", "Penerima membayar kurir saat paket tiba. Biaya COD ditambahkan ke tagihan penerima atau dipotong dari hak pengirim, sesuai pilihan saat kiriman dibuat. Setelah Terkirim, dana masuk ke akun Mengantar gerai dan dicocokkan per resi."],
       ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Perkiraan saldo yang bebas ditarik: saldo Mengantar dikurangi ongkir pergi-pulang paket retur, tertahan, atau menunggu tagihan retur (paling lama 14 hari), dan penyesuaian berat yang belum dipotong."],
@@ -783,7 +784,7 @@ const faqList = (items: Array<[string, string]>, openFirst = true) =>
 
 /** The three homepage questions, picked from the `/tanya-jawab` groups (same wording on both pages). */
 const faqAt = (g: number, q: number) => FAQ_GROUPS[g]![2][q]!
-const HOME_FAQ: Array<[string, string]> = [faqAt(0, 3), faqAt(1, 0), faqAt(2, 0)]
+const HOME_FAQ: Array<[string, string]> = [faqAt(0, 4), faqAt(1, 0), faqAt(2, 0)]
 
 /** `/panduan`: illustrated step-by-step guide. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
@@ -810,7 +811,7 @@ export function renderHubungi(l: Legal | null, app: string): string {
 <h2 id="mitra-title">Mau buka gerai</h2>
 <p>Tanya pendaftaran, domain sendiri, atau bantuan teknis.</p>
 <ul class="reach">
-<li><a href="https://wa.me/${c.intl}" rel="noopener">${icon("chat")}<span><b>WhatsApp</b>${e(c.phone)}</span></a></li>
+<li><a href="https://wa.me/${c.intl}" rel="noopener">${whatsappMark()}<span><b>WhatsApp</b>${e(c.phone)}</span></a></li>
 <li><a href="tel:+${c.intl}">${icon("call")}<span><b>Telepon</b>${e(c.phone)}</span></a></li>
 <li><a href="mailto:${e(c.email)}">${icon("mail")}<span><b>Email</b>${e(c.email)}</span></a></li>
 </ul>

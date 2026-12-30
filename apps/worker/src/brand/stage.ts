@@ -24,7 +24,8 @@ const FOLD = `<script>document.currentScript.parentNode.classList.add("flow-on")
 /** A figure from the waist up. Decorative: the words beside it carry the meaning. */
 export const tokoh = (c: Tokoh, pose: string = TOKOH[c], cls = "") =>
   `<div class="tk tk-${c}${cls ? ` ${cls}` : ""}" data-tk="${c}" data-pose="${pose}" aria-hidden="true"><img src="/tokoh/${c}.svg" alt="" width="360" height="390" loading="lazy" decoding="async"></div>`
-export const benda = (b: Benda, cls = "") => `<img class="bd${cls ? ` ${cls}` : ""}" src="/benda/${b}.svg" alt="" width="160" height="160" loading="lazy" decoding="async">`
+/** `alt` only where the picture is content; beside words that say the same it stays empty. */
+export const benda = (b: Benda, cls = "", alt = "") => `<img class="bd${cls ? ` ${cls}` : ""}" src="/benda/${b}.svg" alt="${e(alt)}" width="160" height="160" loading="lazy" decoding="async">`
 
 export type FlowStep = { icon: IconName; name: string; say: string; poses: string; then?: string; things: Benda[]; id?: string }
 /** Picture on top, one icon per step, one sentence. `poses`: "p:label k:arrive"; a figure not named leaves the counter; `then` follows a moment later. */
