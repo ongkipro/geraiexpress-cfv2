@@ -218,8 +218,8 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
-- **TASK-849 (still frame, search, date panel, area search, softer fields, R1; DEC-368) — BUILT 2026-12-30.** Done when: hosted CI
-  is green, staging shows it, and the owner has approved a production release.
+- **TASK-849 (still frame, search, date panel, area search, softer fields, R1; DEC-368) — DONE 2026-12-30, on staging
+  (`5f81a80f`).** Not part of the production release of `5539749b` that waits for the owner.
 - **TASK-848 (search, answer engines, link previews, codemap, R1; DEC-367) — DONE 2026-12-30, on staging.** Open for the owner: Google Search Console and Bing
   Webmaster Tools are not set up for `geraiexpress.com` as far as DNS and the page show; without them nobody can measure the result.
 - **TASK-847 (marker on the homepage, R1; DEC-366) — DONE 2026-12-30, on staging:** also: the tab strips of the console fade where
