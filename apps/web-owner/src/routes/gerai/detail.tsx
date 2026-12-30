@@ -143,7 +143,7 @@ function Readiness({ slug, state }: { slug: string; state: GeraiDetail["readines
   return (
     <section aria-labelledby="kesiapan-kirim" className="mt-4 border-t border-slate-100 pt-4">
       <h3 id="kesiapan-kirim" className="mb-3 text-sm font-semibold text-slate-950">Kesiapan kirim</h3>
-      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-3 sm:grid-cols-2 sm:gap-x-6">
         {state ? (
           <>
             <KV label="Alamat jemput">{state.pickup ? <StatusBadge tone="safe">Lengkap</StatusBadge> : <StatusBadge tone="warn">Belum lengkap</StatusBadge>}</KV>
@@ -217,22 +217,26 @@ export function GeraiDetailPage() {
   const needsResolve = rotationState !== "idle"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title={data.name} description={`${data.hostnames.find((h) => h.kind !== "custom")?.hostname ?? data.slug} · aktif sejak ${formatDate(data.approved_at)}`}>
+      <PageHeader title={data.name} description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            {data.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
+            {data.demo ? <StatusBadge tone="primary">Demo</StatusBadge> : null}
+            <span className="min-w-0 break-words">{data.hostnames.find((h) => h.kind !== "custom")?.hostname ?? data.slug} · aktif sejak {formatDate(data.approved_at)}</span>
+          </span>
+        }>
         <LinkButton variant="outline" to="/gerai" search={{ tab: "direktori" } as never}>
           <ArrowLeftIcon aria-hidden /> Direktori
         </LinkButton>
         <LinkButton variant="outline" to="/sistem" search={{ tab: "audit", gerai: data.slug } as never}>Riwayat perubahan</LinkButton>
-        {data.demo ? <StatusBadge tone="primary">Demo</StatusBadge> : null}
-        {data.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}
         <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult, data.status === "suspended")} />
       </PageHeader>
       <ReloadFailed error={error} onRetry={reload} />
       {data.demo ? <p className="text-sm text-muted-foreground">{DEMO_NOTE}</p> : null}
-      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard icon={PlugZapIcon} title="Koneksi Mengantar">
           {data.connectionUnavailable ? <div className="mb-3"><FormAlert tone="warn">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</FormAlert></div> : null}
-          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-3 sm:grid-cols-2 sm:gap-x-6">
             <KV label="Status akun seller"><StatusBadge tone={ob.tone}>{ob.label}</StatusBadge></KV>
             <KV label="Webhook">{WEBHOOK[data.connection?.webhookState ?? "unconfigured"]}</KV>
             <KV label="Kunci API">{data.connection?.hasKey ? `Tersimpan terenkripsi · versi ${data.connection.keyVersion}` : "Belum ada"}</KV>
@@ -267,47 +271,47 @@ export function GeraiDetailPage() {
           ) : null}
           {rotated ? <div className="mt-3"><FormAlert tone={rotated.tone}>{rotated.text}</FormAlert></div> : null}
         </SectionCard>
-        <SectionCard icon={SlidersHorizontalIcon} title="Kontrol">
-          <ul className="flex flex-col divide-y divide-slate-100">
-            <li className="flex flex-wrap items-center justify-between gap-3 pb-3">
-              <span className="flex flex-col"><span className="text-sm font-medium">Masking label</span><span className="text-xs text-muted-foreground">{data.masking_enabled ? "Aktif" : "Nonaktif"} · kuota harian <span className="tabular-nums">{data.masking_daily_quota?.toLocaleString("id-ID") ?? "tanpa batas"}</span></span></span>
-              <span className="flex flex-wrap gap-2">
-                <ReasonAction
-                  label="Ubah kuota"
-                  confirmLabel="Simpan kuota"
-                  variant="outline"
-                  path={`/gerai/${data.slug}/masking`}
-                  extra={{ enabled: Boolean(data.masking_enabled) }}
-                  disabled={error !== null}
-                  onDone={reload}
-                  target={data.name}
-                  field={{
-                    name: "dailyQuota",
-                    label: "Kuota masking per hari",
-                    initial: data.masking_daily_quota === null ? "" : String(data.masking_daily_quota),
-                    description: "0–10.000 kiriman dengan pengirim disamarkan. Kosongkan untuk tanpa batas.",
-                    inputMode: "numeric",
-                    invalid: "Isi kuota dengan angka 0–10.000 tanpa titik, atau kosongkan untuk tanpa batas.",
-                    parse: (raw) => (raw === "" ? null : /^\d{1,5}$/.test(raw) && Number(raw) <= 10_000 ? Number(raw) : undefined),
-                  }}
-                />
-                <ReasonAction label={data.masking_enabled ? "Nonaktifkan masking" : "Aktifkan masking"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/masking`} extra={{ enabled: !data.masking_enabled, dailyQuota: data.masking_daily_quota }} disabled={error !== null} onDone={reload} target={data.name} />
-              </span>
-            </li>
-            <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="flex flex-col"><span className="text-sm font-medium">Domain sendiri (Pro)</span><span className="text-xs text-muted-foreground">{data.custom_domain_enabled ? "Diizinkan" : "Tidak diizinkan"}</span></span>
-              <ReasonAction label={data.custom_domain_enabled ? "Cabut izin domain sendiri" : "Izinkan domain sendiri"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/custom-domain`} extra={{ enabled: !data.custom_domain_enabled }} onDone={reload} target={data.name} hint="Mencabut izin tidak menghapus domain yang sudah aktif; hapus lewat tab Domain Mitra." />
-            </li>
-            <li className="flex flex-wrap items-center justify-between gap-3 pt-3">
-              <span className="flex flex-col"><span className="text-sm font-medium">{data.status === "suspended" ? "Gerai dibekukan" : "Bekukan gerai"}</span><span className="text-xs text-muted-foreground">{data.status === "suspended" ? "Situs gerai dan ruang kerja sedang ditutup." : "Membekukan menutup situs gerai dan ruang kerja dalam 30 detik."}</span></span>
-              <ReasonAction label={data.status === "suspended" ? "Aktifkan kembali" : "Bekukan gerai"} confirmLabel={data.status === "suspended" ? "Aktifkan" : "Bekukan"} variant={data.status === "suspended" ? "outline" : "destructive"} path={`/gerai/${data.slug}/status`} extra={{ status: data.status === "suspended" ? "active" : "suspended" }} onDone={reload} target={data.name} hint={data.status === "suspended" ? "Situs gerai dan ruang kerja gerai dibuka kembali." : "Situs gerai dan ruang kerja ditutup dalam 30 detik."} />
-            </li>
-          </ul>
-        </SectionCard>
-      </div>
-      <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-2">
-        <TicketCounts slug={data.slug} />
-        <OwnerContact key={data.slug} slug={data.slug} />
+        <div className="flex min-w-0 flex-col gap-4 md:gap-5">
+          <SectionCard icon={SlidersHorizontalIcon} title="Kontrol">
+            <ul className="flex flex-col divide-y divide-slate-100">
+              <li className="flex flex-wrap items-center justify-between gap-3 pb-3">
+                <span className="flex flex-col"><span className="text-sm font-medium">Masking label</span><span className="text-xs text-muted-foreground">{data.masking_enabled ? "Aktif" : "Nonaktif"} · kuota harian <span className="tabular-nums">{data.masking_daily_quota?.toLocaleString("id-ID") ?? "tanpa batas"}</span></span></span>
+                <span className="flex flex-wrap gap-2">
+                  <ReasonAction
+                    label="Ubah kuota"
+                    confirmLabel="Simpan kuota"
+                    variant="outline"
+                    path={`/gerai/${data.slug}/masking`}
+                    extra={{ enabled: Boolean(data.masking_enabled) }}
+                    disabled={error !== null}
+                    onDone={reload}
+                    target={data.name}
+                    field={{
+                      name: "dailyQuota",
+                      label: "Kuota masking per hari",
+                      initial: data.masking_daily_quota === null ? "" : String(data.masking_daily_quota),
+                      description: "0–10.000 kiriman dengan pengirim disamarkan. Kosongkan untuk tanpa batas.",
+                      inputMode: "numeric",
+                      invalid: "Isi kuota dengan angka 0–10.000 tanpa titik, atau kosongkan untuk tanpa batas.",
+                      parse: (raw) => (raw === "" ? null : /^\d{1,5}$/.test(raw) && Number(raw) <= 10_000 ? Number(raw) : undefined),
+                    }}
+                  />
+                  <ReasonAction label={data.masking_enabled ? "Nonaktifkan masking" : "Aktifkan masking"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/masking`} extra={{ enabled: !data.masking_enabled, dailyQuota: data.masking_daily_quota }} disabled={error !== null} onDone={reload} target={data.name} />
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex flex-col"><span className="text-sm font-medium">Domain sendiri (Pro)</span><span className="text-xs text-muted-foreground">{data.custom_domain_enabled ? "Diizinkan" : "Tidak diizinkan"}</span></span>
+                <ReasonAction label={data.custom_domain_enabled ? "Cabut izin domain sendiri" : "Izinkan domain sendiri"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/custom-domain`} extra={{ enabled: !data.custom_domain_enabled }} onDone={reload} target={data.name} hint="Mencabut izin tidak menghapus domain yang sudah aktif; hapus lewat tab Domain Mitra." />
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-3 pt-3">
+                <span className="flex flex-col"><span className="text-sm font-medium">{data.status === "suspended" ? "Gerai dibekukan" : "Bekukan gerai"}</span><span className="text-xs text-muted-foreground">{data.status === "suspended" ? "Situs gerai dan ruang kerja sedang ditutup." : "Membekukan menutup situs gerai dan ruang kerja dalam 30 detik."}</span></span>
+                <ReasonAction label={data.status === "suspended" ? "Aktifkan kembali" : "Bekukan gerai"} confirmLabel={data.status === "suspended" ? "Aktifkan" : "Bekukan"} variant={data.status === "suspended" ? "outline" : "destructive"} path={`/gerai/${data.slug}/status`} extra={{ status: data.status === "suspended" ? "active" : "suspended" }} onDone={reload} target={data.name} hint={data.status === "suspended" ? "Situs gerai dan ruang kerja gerai dibuka kembali." : "Situs gerai dan ruang kerja ditutup dalam 30 detik."} />
+              </li>
+            </ul>
+          </SectionCard>
+          <TicketCounts slug={data.slug} />
+          <OwnerContact key={data.slug} slug={data.slug} />
+        </div>
       </div>
       <SectionCard
         icon={PercentIcon} title="Diskon Ekspedisi Mengantar"

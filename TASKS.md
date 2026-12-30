@@ -215,6 +215,10 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-866 (Super Admin console, every tab seen in pictures at 390 and 1280 px, owner 2026-12-31, R1) — BUILT 2026-12-31:**
+  Ringkasan and Sistem say the same about health; signals that need work are cards, the others one list; Detail Gerai without
+  an empty column and with its state under the name; Aturan Diskon shorter on phones, no table of dashes before the first
+  check; no internal codes or runbook numbers on screen; the date field looks like the other fields.
 - **TASK-865 (every email redesigned: colour by meaning, fewer words, transparent wordmark, dark mode, owner 2026-12-31,
   DEC-378, R1) — BUILT 2026-12-31.**
 - **TASK-864 (the public simulation prints with the product's own label and receipt renderer, owner 2026-12-31, DEC-377,

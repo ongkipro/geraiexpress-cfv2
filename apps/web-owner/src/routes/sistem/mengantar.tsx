@@ -37,7 +37,7 @@ interface MengantarConfigData {
 
 const SOURCE_LABEL: Record<MengantarConfigData["partnerSecretSource"], string> = {
   database: "Disimpan terenkripsi di database",
-  env: "Dari Worker secret (default)",
+  env: "Bawaan server",
   placeholder: "Belum diisi (masih placeholder)",
 }
 
@@ -209,7 +209,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
               type="password"
               value={relaySecret}
               onChange={setRelaySecret}
-              placeholder={data.relaySecretMasked ? `Tersimpan (${data.relaySecretMasked}) — biarkan kosong jika tetap` : "Biarkan kosong untuk memakai Worker secret"}
+              placeholder={data.relaySecretMasked ? `Tersimpan (${data.relaySecretMasked}) — biarkan kosong jika tetap` : "Biarkan kosong untuk memakai bawaan server"}
               autoComplete="new-password"
               error={errors.relaySecret}
               hint={`${SOURCE_LABEL[data.relaySecretSource]}.`}

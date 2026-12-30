@@ -103,7 +103,7 @@ function ActionCell({ code }: { code: string }) {
   return (
     <span className="flex min-w-0 flex-col">
       {label ? <span className="font-medium">{label}</span> : null}
-      <span className="font-mono text-xs break-all text-muted-foreground">{code}</span>
+      {label ? null : <span className="font-mono text-xs break-all text-muted-foreground">{code}</span>}
     </span>
   )
 }
