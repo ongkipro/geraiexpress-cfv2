@@ -93,9 +93,9 @@ export function LabelPrivasiPage() {
   }
   const off = locked || !form.offered
   return (
-    <SettingsLayout title="Label & Privasi" description="Atur apa yang tercetak di label pengirim. Kurir selalu menjemput di alamat gerai. Paket retur kembali ke alamat jemput gerai, kecuali alamat retur lain diatur di Mengantar.">
+    <SettingsLayout title="Label & Privasi" description="Atur nama dan nomor yang tercetak di label. Retur kembali ke alamat jemput gerai, kecuali diatur lain di Mengantar.">
       {locked ? <FormAlert tone="warn">Masking label sedang dinonaktifkan GeraiExpress untuk gerai ini. Kasir hanya bisa mencetak Standar Gerai.</FormAlert> : null}
-      <SectionCard icon={EyeOffIcon} title="Masking label" description={`Bila nonaktif, kasir hanya mencetak Standar Gerai.${form.dailyQuota !== null ? ` Kuota masking: ${form.dailyQuota} kiriman per hari.` : ""}`}>
+      <SectionCard icon={EyeOffIcon} title="Masking label" description={form.dailyQuota !== null ? `Kuota masking: ${form.dailyQuota} kiriman per hari.` : undefined}>
         <div className="flex flex-col divide-y divide-slate-100">
           <ToggleRow id="mask-on" title="Aktifkan masking label" description="Kasir boleh memilih preset selain Standar Gerai saat mencetak." checked={form.offered} disabled={locked} onCheckedChange={(v) => set({ offered: v })} />
           <fieldset className="py-3" disabled={off}>
@@ -109,7 +109,8 @@ export function LabelPrivasiPage() {
             </div>
           </fieldset>
           <fieldset className="py-3" disabled={off}>
-            <legend className="mb-2 text-sm font-medium">Preset bawaan</legend>
+            <legend className="sr-only">Preset bawaan</legend>
+            <p aria-hidden className="mb-2 text-sm font-medium">Preset bawaan</p>
             <ChoiceGroup
               label="Preset bawaan"
               layout="grid"

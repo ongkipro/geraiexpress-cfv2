@@ -128,7 +128,7 @@ const geraiRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/gerai",
   validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume"; keputusan?: "ditolak" | "semua"; halaman?: number } => ({
-    tab: s.tab === "direktori" || s.tab === "domain" ? s.tab : "pengajuan",
+    tab: s.tab === "pengajuan" || s.tab === "domain" ? s.tab : "direktori",
     status: isDirStatus(s.status) ? s.status : undefined,
     sort: s.sort === "volume" ? "volume" : undefined,
     // `Perlu Ditinjau`: without it, only what waits for a decision.
@@ -191,6 +191,8 @@ export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 30_000,
+  // The page scrolls inside the shell from 768 px (DEC-368); a new page starts at its top there too.
+  scrollToTopSelectors: ["[data-shell-scroll]"],
   defaultErrorComponent: PageError,
 })
 

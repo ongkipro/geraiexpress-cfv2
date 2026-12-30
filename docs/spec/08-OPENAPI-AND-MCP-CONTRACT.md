@@ -74,9 +74,9 @@
 `rows` items: `name`, `phone`, `street`, `area`, `weight_gram` (required for a `ready` row), `postal_code`, `content`,
 `length_cm`, `width_cm`, `height_cm`, `cod_goods_amount_idr`, `declared_value_idr`, `note`. The older keys `areaText`,
 `postalCode`, `weightGram`, `lengthCm`, `widthCm`, `heightCm`, `codIdr` and `declaredIdr` still work and are marked
-`deprecated`. Any other key is `422` and named. `csv` takes the 13 headers of `TEMPLATE_HEADERS`
+`deprecated`. Any other key is `422` and named. `csv` takes the 14 headers of `TEMPLATE_HEADERS`
 (`packages/domain/src/bulk`), separated by commas or semicolons; required: `Nama Penerima`, `No HP`, `Alamat`,
-`Kecamatan/Kota`, `Berat (gram)`. A row with a COD amount in a batch with `cod_fee_mode: none` is booked as
+`Kecamatan/Kota`, `Berat (gram)`. `Kelurahan/Desa` is optional and is read together with `Kecamatan/Kota` (DEC-369). A row with a COD amount in a batch with `cod_fee_mode: none` is booked as
 `buyer_bears_fee`.
 
 ### Errors and limits
@@ -121,7 +121,7 @@ or committed.
 > `actor_type = 'api_key'`. Not yet built: `part: stub_only` on labels (the proof-only print exists in the outlet app only) — ignored if sent.
 >
 > **DEC-238 (2026-11-17):** `POST /api/v1/quotes` and `POST /api/v1/shipments` accept `declared_value_idr` (Non-COD
-> goods value `0`–`10.000.000`, sent to Mengantar as `goodsValue`; replaces the unused `declared_item_value_idr`) and
+> goods value `0`–`999.999.999`; Anteraja, Pos and SPX accept `1.000`–`10.000.000` only; sent to Mengantar as `goodsValue`; replaces the unused `declared_item_value_idr`) and
 > `dangerous_goods` (boolean; only SiCepat / iDexpress quote); `POST /api/v1/shipments` also accepts `quantity`
 > (`1`–`999`) and `delivery_instruction` (≤ 120 chars). Courier limits (COD caps, goods-value bounds, 50 kg) surface
 > as unavailable cards with Indonesian reasons.
@@ -158,7 +158,7 @@ Exposes 5 strictly public, tenant-scoped tools: `get_gerai_outlet_info`, `search
   carries `billed_weight_gram`; `counter_service_fee_idr` is the gerai's own counter fee (`null` when off), which the
   rates do not contain, and `note` says so. Prices equal the mini-site and the counter; cost and margin are never sent.
 - `create_public_prebooking_inv` keeps `sender_store` only while the gerai offers `Dropship Toko`; otherwise the store is
-  not stored and the answer carries `note`.
+  not stored and the answer carries `note`. A store name with a link is refused (`INVALID_PREBOOKING`), as on the form.
 
 ---
 

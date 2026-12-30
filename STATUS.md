@@ -1,23 +1,23 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-28
-Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `bd35a53b` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2 and the framed sheet of Masuk, DEC-339), Worker `a75584f8-2bdf-4e48-b72d-816969fa2998`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
+Updated: 2026-12-30
+Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `6deba2ba` (REL-2026-12-30-soft-fields), Worker `233d7b48-c21b-47b6-96f6-fdd44f45b7c0`, D1 at control `0031`, tenant schema 29.
+State: LIVE; the wave of 2026-12-25 runs in production since 2026-12-30 (`be8ac2bc`, then `6deba2ba`), and on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `be8ac2bc` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2, the framed sheet of Masuk, DEC-339, the new Beranda, DEC-340, enlarged text, TASK-839, the interactive homepage, DEC-341, and the redesign of all public pages with the new hero, DEC-342 to DEC-344, the COD fee paid by the recipient, DEC-345, the full review of the workspace, the console and the Mengantar sync, DEC-346 to DEC-353, and the second review with colour and light motion, DEC-354 to DEC-365, then `684439c5` with the marker on the homepage, DEC-366, then `5539749b` with search, link previews and the codemap, DEC-367, then `6deba2ba` with the still frame, one area input, the pinned pay foot and soft fields, DEC-368 to DEC-371, then `aec18f32` with level columns in Cek Ongkir, TASK-852, then `2feb20ba` with every courier price on the marker, DEC-372, then `c01cf5c2` with the phone review, DEC-373), Worker `9b21292b-baae-40e0-9629-43b51ee3ab06`, tenant schema 29. TASK-852 to TASK-855 are on staging and not in production (release commit `c01cf5c2`, before the merge of `task-1227-recheck-r3`).
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
-Independent-Review-Head: `7c6e52fa` for the whole of `main` (§12.3; the answers to it in `fc5b774f` and the layout, logo and recheck work up to `0d1cdba7` are R2 at most and were not read by the second family); the R3 range merged in `35811a08` was read by the second family on its own, verdict APPROVE (§17, §17.1), and so were `3dfd5217..46f49740` (§17.2) and `c6241d6d..0fa04250` (§17.3)
-Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
+Independent-Review-Head: `7c6e52fa` for the whole of `main` (§12.3; the answers to it in `fc5b774f` and the layout, logo and recheck work up to `0d1cdba7` are R2 at most and were not read by the second family); the R3 range merged in `35811a08` was read by the second family on its own, verdict APPROVE (§17, §17.1), and so were `3dfd5217..46f49740` (§17.2) and `c6241d6d..0fa04250` (§17.3); `33a148d4..97424aa0` and the answers up to `40e369e4` were read on 2026-12-30, claims answered (§20, §20.1)
+Primary-Worker: `233d7b48-c21b-47b6-96f6-fdd44f45b7c0`
 
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
-- **Next wave:** branch `task-1227-recheck-r3`, on `origin` since 2026-12-28 at `57d230f7`. It continues `next-1226` (TASK-825 to TASK-828,
+- **Next wave:** branch `task-1227-recheck-r3`, on `origin` with the new Beranda merged in (full browser run green on 2026-12-28). It continues `next-1226` (TASK-825 to TASK-828,
   TASK-835) and adds TASK-836 and TASK-837 (Mengantar dispatch, the owner's release of an unknown INV); built, reviewed,
-  `main` merged into it. It joins `main` after this release. `TASKS.md` › `Agent-ready`.
+  `main` merged into it. The release is out, so it can join `main` now. `TASKS.md` › `Agent-ready`.
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
-- **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
-  the four staging proofs of TASK-807. Procedure: `docs/WORKFLOW.md` §8.
-- **Roll-forward only.** This release carries tenant schema 29 (28 `pickup_hour`,
+- **Production needs** the owner's own approval of each release in GitHub and green hosted CI on the exact SHA.
+  Procedure: `docs/WORKFLOW.md` §8.
+- **Roll-forward only past schema 29.** `6deba2ba` itself changed code only, so `be8ac2bc` is a safe way back. The live release carries tenant schema 29 (28 `pickup_hour`,
   29 `ways_out`). Once a gerai has migrated, a Worker from before it refuses that gerai with
   `TENANT_NOT_READY`, so a problem is fixed with a new release, not with a rollback (DEC-254). Control migrations
   `0028` to `0031` only add. An older Worker also cannot read a format 2 export (DEC-308).
@@ -25,7 +25,7 @@ Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Now
 
-**Wave of 2026-12-25, built, not in production.** The main changes:
+**Wave of 2026-12-25, in production since 2026-12-30.** The main changes:
 
 - **Account:** sign-in on `app.` with an emailed code, forgot password, Masuk and Daftar as different pages, limits
   taken before every comparison, link tokens out of request addresses (DEC-303 to DEC-305).
@@ -56,14 +56,9 @@ of an export for a large gerai is still unmeasured.
 
 ## Next
 
-1. **TASK-807 part (1):** a person signs in on `app.` and `owner.` and sends one mini-site form and one custom-domain
-   form through the real Turnstile check on staging. Parts (2) to (4) are done. The same person opens Mode Demo there
-   and presses `Daftar Gerai Gratis` (TASK-833): the demo sign-in sits behind the same check, so no agent has pressed it
-   on staging. Then ask the owner for the production release.
-2. **Before the production deploy:** create the private media backup bucket with its locks
-   (`docs/runbooks/backups-and-restore.md`; owner approval), count old `deposit` receipts per gerai (read only), and
-   keep `TENANT_RESTORE` at `off`. Expect one extra new-device email per person, and one round of announcements for
-   discount gaps that were never announced.
+1. **After the release:** one real COD quote with `Dibayar penerima` in a signed-in gerai (TASK-844); nobody has looked at signed-in screens on production yet.
+2. **In the first days:** keep `TENANT_RESTORE` at `off`. Expect one extra
+   new-device email per person, and one round of announcements for discount gaps that were never announced.
 3. **After `main`:** `pnpm deploy:prober` (TASK-775).
 4. **Owner decisions** are listed in `TASKS.md`; nothing accepted is left unbuilt.
 5. **Owner on-device checks (open):** one Kiriman Satuan to a printed 58 mm label, one Paket Massal of 2 to 3 rows, one
@@ -83,7 +78,9 @@ of an export for a large gerai is still unmeasured.
 ## Known limits
 
 - An order without an AWB, a refusal or an unpaid answer stays under reconciliation with `Batalkan` blocked.
-- A customer display that is open during the deploy of this release needs one reload.
+- A customer display, and an owner's tab with Kasir, that is open during the deploy of this release needs one reload.
+- After the release Laba Kas can fall and Selisih can shrink at the first sync: earlier figures counted money wrongly (DEC-357).
+- The demo gerai needs a new seed before it shows a pickup time.
 - A stranger can register a never-used domain name first; it goes live only if its owner then points it here (DEC-318).
 - An API key with only `tracking:read` no longer finds a shipment by phone.
 - Public holidays are not counted, so a SiCepat or iDexpress claim date can be too early; the row says so.

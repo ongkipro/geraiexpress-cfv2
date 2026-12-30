@@ -24,10 +24,10 @@ export function PackingPage() {
   const add = () => s.setForm({ ...f, items: [...f.items, { id: null, name: "", priceIdr: 0, active: true }] })
   const err = (k: string) => s.fields[k]
   return (
-    <SettingsLayout title="Packing & Biaya" description="Harga packing dan biaya layanan loket sepenuhnya milik gerai.">
+    <SettingsLayout title="Packing & Biaya">
       <SectionCard
         icon={PackageIcon} title="Daftar packing"
-        description={`Item aktif muncul sebagai pilihan tambahan di kasir. ${f.items.length}/20 item.`}
+        description={`Item aktif bisa dipilih di kasir. ${f.items.length}/20 item.`}
         action={<Button variant="outline" size="sm" disabled={f.items.length >= 20} onClick={add}><PlusIcon aria-hidden /> Tambah Item</Button>}
         flush
       >
@@ -40,8 +40,8 @@ export function PackingPage() {
           />
         ) : (
           <>
-            {/* Desktop/tablet: one header row instead of a label on every field. */}
-            <div className="hidden md:block">
+            {/* Where the table has room: one header row instead of a label on every field. */}
+            <div className="hidden @[32rem]:block">
               <Table>
                 <caption className="sr-only">Daftar item packing</caption>
                 <TableHeader>
@@ -70,10 +70,10 @@ export function PackingPage() {
                 </TableBody>
               </Table>
             </div>
-            {/* Phones: one compact card per item. */}
-            <ul className="flex flex-col divide-y divide-slate-100 md:hidden">
+            {/* Phones and a narrow column: one compact card per item. */}
+            <ul className="flex flex-col divide-y divide-slate-100 @[32rem]:hidden">
               {f.items.map((it, i) => (
-                <li key={it.id ?? `m-${i}`} className="flex flex-col gap-3 px-4 py-3">
+                <li key={it.id ?? `m-${i}`} className="flex flex-col gap-3 px-4 py-3 md:px-5">
                   <Field data-invalid={err(`items.${i}.name`) ? true : undefined}>
                     <FieldLabel htmlFor={`pk-n-${i}`}>Nama item</FieldLabel>
                     <Input id={`pk-n-${i}`} aria-invalid={err(`items.${i}.name`) ? true : undefined} value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
@@ -85,7 +85,7 @@ export function PackingPage() {
                       <Input id={`pk-p-${i}`} aria-invalid={err(`items.${i}.priceIdr`) ? true : undefined} inputMode="numeric" className="tabular-nums" value={it.priceIdr.toLocaleString("id-ID")} onChange={(e) => setItem(i, { priceIdr: digits(e.target.value) })} />
                       {err(`items.${i}.priceIdr`) ? <FieldError>{err(`items.${i}.priceIdr`)}</FieldError> : null}
                     </Field>
-                    <label className="flex h-11 items-center gap-2 text-sm">Aktif <Switch checked={it.active} onCheckedChange={(v) => setItem(i, { active: v })} /></label>
+                    <label className="flex h-11 items-center gap-2 text-sm md:h-9">Aktif <Switch checked={it.active} onCheckedChange={(v) => setItem(i, { active: v })} /></label>
                     <Button variant="ghost" size="icon" aria-label={`Hapus ${it.name || `item ${i + 1}`}`} onClick={() => remove(i)}><Trash2Icon aria-hidden /></Button>
                   </div>
                 </li>
@@ -94,13 +94,13 @@ export function PackingPage() {
           </>
         )}
       </SectionCard>
-      <SectionCard icon={BanknoteIcon} title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
+      <SectionCard icon={BanknoteIcon} tone="safe" title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
         <ToggleRow id="fee-on" title="Aktifkan biaya layanan" description="Kasir bisa mengaktifkan atau menonaktifkannya per kiriman." checked={f.serviceFeeEnabled} onCheckedChange={(v) => s.setForm({ ...f, serviceFeeEnabled: v, serviceFeeIdr: f.serviceFeeIdr ?? 2000 })}>
           {f.serviceFeeEnabled ? (
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>
               <FieldLabel htmlFor="fee">Nominal bawaan (Rp)</FieldLabel>
               <Input id="fee" aria-invalid={s.fields.serviceFeeIdr ? true : undefined} inputMode="numeric" className="tabular-nums" value={(f.serviceFeeIdr ?? 0).toLocaleString("id-ID")} onChange={(e) => s.setForm({ ...f, serviceFeeIdr: digits(e.target.value) })} />
-              {s.fields.serviceFeeIdr ? <FieldError>{s.fields.serviceFeeIdr}</FieldError> : <FieldDescription>Rp1.000–Rp200.000.</FieldDescription>}
+              {s.fields.serviceFeeIdr ? <FieldError>{s.fields.serviceFeeIdr}</FieldError> : <FieldDescription>Rp 1.000–Rp 200.000.</FieldDescription>}
             </Field>
           ) : null}
         </ToggleRow>

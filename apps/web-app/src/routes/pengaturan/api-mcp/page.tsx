@@ -13,17 +13,18 @@ import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CheckboxField, CopyField, EmptyState, SectionCard } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 
 // Pengaturan › API & MCP (spec 08 §2, visual 08 §2.3): keys table, `Buat Kunci` (the token is shown once), revoke with
 // a confirm naming the key, links to the API reference and the MCP endpoint.
 interface Key { id: string; name: string; token_prefix: string; scopes: string[]; daily_issue_cap_idr: number | null; created_at: number; last_used_at: number | null; revoked_at: number | null }
 const SCOPE_LABEL: Record<string, string> = {
   "rates:read": "Cek tarif",
-  "shipments:draft": "Buat draf INV (disarankan untuk toko online)",
+  "shipments:draft": "Buat draf INV",
   "tracking:read": "Lihat status kiriman",
   "contacts:read": "Lihat kontak",
   "contacts:write": "Tambah/ubah kontak",
-  "shipments:issue": "Terbitkan resi (memakai saldo Mengantar)",
+  "shipments:issue": "Terbitkan resi",
   "finance:read": "Lihat biaya, laba, dan saldo",
   "finance:sync": "Sinkronkan keuangan",
 }
@@ -39,14 +40,12 @@ const SCOPE_SHORT: Record<string, string> = { "rates:read": "Cek tarif", "shipme
 const SCOPE_HINT: Record<string, string> = {
   "rates:read": "Ongkir semua ekspedisi aktif.",
   "shipments:draft": "Disarankan untuk toko online.",
-  "tracking:read": "Status dan riwayat, dengan nama pengirim dan penerima. Nomor HP dan alamat butuh izin Lihat kontak.",
+  "tracking:read": "Termasuk nama pengirim dan penerima, tanpa nomor HP dan alamat.",
   "contacts:read": "Daftar pengirim dan penerima.",
-  "contacts:write": "Tambah atau ubah kontak.",
   "shipments:issue": "Memakai saldo Mengantar; wajib batas harian.",
-  "finance:read": "Biaya, laba, dan saldo.",
   "finance:sync": "Tarik ulang data keuangan.",
 }
-const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum pernah")
+const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum pernah")
 
 export function ApiMcpPage() {
   const w = useWorkspace()
@@ -127,7 +126,6 @@ export function ApiMcpPage() {
           <EmptyState
             icon={KeyRoundIcon}
             title="Belum ada kunci aktif"
-            body="Buat kunci baru di atas untuk menghubungkan toko online, bot WhatsApp, atau asisten AI."
           />
         ) : (
           <DataTableShell
@@ -136,9 +134,9 @@ export function ApiMcpPage() {
             rows={live}
             rowKey={(k) => k.id}
             columns={[
-              { key: "nama", header: "Nama", cell: (k) => <span className="flex flex-col"><span className="font-medium">{k.name}</span><span className="font-mono text-xs text-muted-foreground">{k.token_prefix}…</span></span> },
+              { key: "nama", header: "Nama", wrap: true, cell: (k) => <span className="flex flex-col"><span className="font-medium">{k.name}</span><span className="font-mono text-xs text-muted-foreground">{k.token_prefix}…</span></span> },
               { key: "izin", header: "Izin", cell: (k) => <ScopeList k={k} /> },
-              { key: "pakai", header: "Terakhir dipakai", cell: (k) => <span className="text-muted-foreground">{when(k.last_used_at)}</span>, wide: true },
+              { key: "pakai", header: "Terakhir dipakai", className: "whitespace-normal", cell: (k) => <span className="text-muted-foreground">{when(k.last_used_at)}</span> },
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", cell: (k) => <Button variant="outline" size="sm" onClick={() => setConfirm(k.id)}>Cabut</Button> },
             ]}
             mobile={(k) => (
@@ -160,7 +158,7 @@ export function ApiMcpPage() {
             <AlertDialogTitle>Cabut kunci {confirmed?.name}?</AlertDialogTitle>
             <AlertDialogDescription>Integrasi yang memakainya langsung berhenti.</AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          {revokeErr ? <FormAlert>{revokeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => confirmed && revoke(confirmed)}>{revoking ? "Mencabut…" : "Ya, Cabut Kunci"}</AlertDialogAction>
@@ -202,9 +200,9 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
           <Field className="sm:max-w-md" data-invalid={fields.name ? true : undefined}><FieldLabel htmlFor="key-name">Nama kunci</FieldLabel><Input id="key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Toko Shopify Nisa" />{fields.name ? <FieldError>{fields.name}</FieldError> : null}</Field>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">Izin</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 @sm:grid-cols-2">
               {scopes.map((s) => (
-                <CheckboxField key={s} align="start" className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-brand-tint/70 md:py-2.5" checked={picked.has(s)} onCheckedChange={(on) => setPicked((p) => { const n = new Set(p); if (on) n.add(s); else n.delete(s); return n })}>
+                <CheckboxField key={s} align="start" className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:border-primary/40 hover:bg-brand-tint/50 has-data-checked:border-primary has-data-checked:bg-brand-tint/70 md:py-2.5" checked={picked.has(s)} onCheckedChange={(on) => setPicked((p) => { const n = new Set(p); if (on) n.add(s); else n.delete(s); return n })}>
                   <span className="flex flex-col gap-0.5"><span className="font-medium">{SCOPE_LABEL[s] ?? s}</span>{SCOPE_HINT[s] ? <span className="text-xs text-muted-foreground">{SCOPE_HINT[s]}</span> : null}</span>
                 </CheckboxField>
               ))}
@@ -215,7 +213,7 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
             <Field data-invalid={fields.dailyIssueCapIdr ? true : undefined}><FieldLabel htmlFor="key-cap">Batas nilai kiriman per hari (Rp)</FieldLabel><Input id="key-cap" inputMode="numeric" className="w-48 tabular-nums" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />{fields.dailyIssueCapIdr ? <FieldError>{fields.dailyIssueCapIdr}</FieldError> : <FieldDescription>Wajib untuk izin terbitkan resi.</FieldDescription>}</Field>
           ) : null}
           <div className="sm:max-w-md"><TextField label="Kata sandi GeraiExpress Anda" name="password" type="password" autoComplete="current-password" maxLength={128} value={password} onChange={setPassword} error={fields.password} hint="Untuk memastikan kunci ini dari Anda." required /></div>
-          {fields.form && !Object.keys(fields).some((k) => k !== "form") ? <p role="alert" className="text-base md:text-sm text-danger">{fields.form}</p> : null}
+          {fields.form && !Object.keys(fields).some((k) => k !== "form") ? <FormAlert>{fields.form}</FormAlert> : null}
           <div><Button type="submit" disabled={pending || !name.trim() || !password}>{pending ? "Membuat…" : "Buat Kunci"}</Button></div>
         </form>
     </SectionCard>

@@ -488,10 +488,10 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
         { n: 2, loc: box },
         { n: 3, loc: [page.getByLabel("Nama kurir"), page.getByLabel("No HP kurir"), page.getByLabel("No. polisi")], pad: 5 },
         { n: 4, loc: pad, pad: 2, side: "r" },
-        { n: 5, loc: page.getByRole("button", { name: "Selesai & Tanda Tangan" }) },
+        { n: 5, loc: page.getByRole("button", { name: "Serahkan ke Kurir" }) },
       ],
     })
-    await page.getByRole("button", { name: "Selesai & Tanda Tangan" }).click()
+    await page.getByRole("button", { name: "Serahkan ke Kurir" }).click()
     const sj = page.getByRole("link", { name: "Cetak Surat Jalan" })
     await sj.waitFor()
     await shot(page, "pickup-3-surat-jalan", { clip: await content(page), marks: [{ n: 6, loc: sj, side: "r" }] })

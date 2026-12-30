@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // TASK-304 + DEC-237: walk-in checkout end to end on the single-screen POS (`/kasir`: quote → courier → sender /
 // recipient → Tunai → Tandai Lunas & Cetak → AWB without leaving the page), timed from opening /kasir to the issued
@@ -25,11 +25,11 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   // Supervisor pre-review: `Ganti` on the recipient drops its district, the rates and the chosen courier at once.
   await page.locator('[aria-labelledby="pihak-recipients"]').getByRole("button", { name: "Ganti" }).click()
   await expect(page.getByRole("radiogroup", { name: "Pilih ekspedisi" })).toHaveCount(0)
-  await expect(page.locator('[aria-labelledby="pilih-ekspedisi"]')).toContainText("Belum dipilih")
+  await expect(page.locator('[aria-labelledby="pilih-ekspedisi"]')).not.toContainText("Tujuan:")
   // TASK-729: the panel names what keeps the quote from running and offers no manual button meanwhile.
   await expect(page.locator("[data-quote-missing]")).toHaveText("Perlu dilengkapi: tujuan.")
   await expect(page.getByRole("main").getByRole("button", { name: /^(Cek Ongkir|Hitung Ulang)$/ })).toHaveCount(0)
-  await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
+  await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "true")
@@ -102,7 +102,7 @@ test("Kasir: Detail Paket tidak bergeser saat titik jemput dan daftar kontak sel
   const openPos = await gate("**/api/app/pos-config")
   const openContacts = await gate("**/api/app/contacts/*?q=")
   await page.reload()
-  const top = () => page.locator("#paket-judul").evaluate((e) => e.getBoundingClientRect().top + window.scrollY)
+  const top = () => page.locator("#paket-judul").evaluate((e) => e.getBoundingClientRect().top + window.scrollY + (document.querySelector("[data-shell-scroll]")?.scrollTop ?? 0))
   await expect(page.getByText("Memuat penerima…")).toBeVisible()
   await expect(page.locator("[data-pickup-chip][data-loading]")).toBeVisible()
   const t0 = await top()
@@ -150,14 +150,20 @@ test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", 
     await page.getByRole("button", { name: "Penerima baru" }).click()
     await expect(issue).toBeVisible()
     await expect(issue).toBeDisabled()
+    // The open form can be screens above the bar: the bar says why the button is grey.
+    const why = page.locator("[data-commit-bar]").getByText("Simpan atau batalkan dulu formulir kontak baru.")
+    await expect(why).toBeVisible()
     await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).click()
     await expect(issue).toBeEnabled()
+    await expect(why).toHaveCount(0)
   }
   await page.getByLabel("Isi paket", { exact: true }).fill("Pakaian")
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Simpan & Cetak/ }).last().click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
   await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
+  // The courier collects everything: the counter has nothing left to ask for.
+  await expect(page.getByText("Tanpa tagihan", { exact: true })).toBeVisible()
 })
 
 test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, cari kecamatan → kelurahan → kode pos otomatis", async ({ page, context, request }, info) => {
@@ -175,7 +181,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   const leftBox = (await page.locator('[aria-labelledby="pihak-senders"]').boundingBox())!
   const rightBox = (await page.locator('[aria-labelledby="ringkasan-judul"]').boundingBox())!
   expect(rightBox.x).toBeGreaterThan(leftBox.x + leftBox.width - 1)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
 
   // Open Tambah Penerima popup, fill partial data, click outside backdrop → popup MUST stay open & preserve data.
   await page.getByRole("button", { name: "Penerima baru" }).click()
@@ -196,15 +202,14 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(dialog).toBeVisible()
   await dialog.getByLabel("Nama penerima").fill("Dian Kusuma")
   await dialog.getByLabel("Nomor HP penerima").fill("085611223344")
-  // TASK-722: one Wilayah field — the kecamatan becomes a chip in it and its kelurahan are listed in place.
-  const areaInput = dialog.getByLabel("Wilayah tujuan")
-  await areaInput.fill("sukodono")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
-  await expect(areaInput).toBeFocused()
-  await expect(page.locator('button[aria-label="Ganti kecamatan (Kec. Sukodono)"]')).toBeVisible()
-  await areaInput.fill("panj")
-  await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
-  await expect(areaInput).toHaveValue(/Panjunan/i)
+  // DEC-369: Kecamatan, then Kelurahan / desa, which opens by itself.
+  await dialog.getByLabel("Kecamatan", { exact: true }).fill("sukodono")
+  await page.getByRole("listbox", { name: "Hasil pencarian kecamatan" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  const kel = dialog.getByLabel("Kelurahan / desa")
+  await expect(kel).toBeFocused()
+  await kel.fill("panj")
+  await page.getByRole("listbox", { name: /^Kelurahan di Kec\. Sukodono/ }).getByRole("option", { name: /Panjunan/i }).click()
+  await expect(kel).toHaveValue(/Panjunan/i)
   await expect(dialog.getByText(/Kode pos 61216/)).toBeVisible()
   await dialog.getByLabel("Alamat lengkap").fill("Jl. Raya Panjunan No. 22 RT 02 RW 01")
   await dialog.getByRole("button", { name: "Simpan" }).click()
@@ -213,7 +218,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(page.locator('[aria-labelledby="pihak-recipients"]')).toContainText("61216")
   // Auto-quote runs for the newly added recipient's exact subdistrict.
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible({ timeout: 20_000 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
 
   // Zero-match search in Pengirim / Penerima offers 1-click create CTA that prefills name or phone into ContactDialog.
   await page.getByLabel("Cari pengirim").fill("Toko Baru Nusantara")
@@ -236,7 +241,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel("Nomor HP penerima")).toHaveValue("081999887766")
   await expect(page.locator("[data-inline-contact]")).toHaveCount(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await sideways(page)).toBeLessThanOrEqual(1)
   await dialog.getByRole("button", { name: "Batal" }).click()
   // Opened at phone width, the next one unfolds in the card.
   await page.getByRole("button", { name: "Penerima baru" }).click()

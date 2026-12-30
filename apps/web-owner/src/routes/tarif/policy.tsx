@@ -8,7 +8,7 @@ import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
 import { Grid3x3Icon, PercentIcon, Settings2Icon } from "lucide-react"
 import { useState, type FormEvent } from "react"
-import { formatDate, RecheckButton } from "../../components/page"
+import { formatDate, RecheckButton, ReloadFailed } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { bpsText } from "../../lib/discount"
@@ -22,7 +22,7 @@ export function Policy() {
   const [editMasterCourier, setEditMasterCourier] = useState<CourierPolicyRow | null>(null)
 
   if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat Aturan Diskon."} onRetry={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat Aturan Diskon."} onRetry={reload} />
 
   const custom = data.couriers.filter((c) => c.schedule && isCustomBand(c, data.platform))
   const cols: Array<Column<CourierPolicyRow>> = [
@@ -86,6 +86,7 @@ export function Policy() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
+      <ReloadFailed error={error} onRetry={reload} />
       <SectionCard
         icon={Grid3x3Icon} title="Aturan per Ekspedisi"
         description="Ubah satu kali di sini: diskon awal gerai baru dan batas tertinggi langsung ikut. Diskon gerai yang sudah berjalan tidak berubah."
@@ -200,7 +201,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
   const value = (b: BaseLine) => (b.minBps === undefined || b.maxBps === undefined ? "—" : rangeText(b.minBps, b.maxBps))
   const changed = (b: BaseLine) =>
     b.changedAt && now - b.changedAt < RECENT_MS ? (
-      <StatusBadge tone="warn">
+      <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">
         Berubah {formatDate(b.changedAt)}
         {b.prevMinBps !== null && b.prevMinBps !== undefined && b.prevMaxBps !== null && b.prevMaxBps !== undefined ? ` (dari ${rangeText(b.prevMinBps, b.prevMaxBps)})` : ""}
       </StatusBadge>
@@ -218,7 +219,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
     },
     { key: "base", header: "Seller biasa", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
     { key: "target", header: "Diskon Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
-    { key: "chg", header: "Perubahan", wrap: true, wide: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
+    { key: "chg", header: "Perubahan", wrap: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
   ]
   return (
     <SectionCard
@@ -299,7 +300,7 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
 
   return (
     <form onSubmit={save} className="flex flex-col gap-4" noValidate>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] gap-4">
         <Field>
           <FieldLabel htmlFor="pol-min">Minimum (%)</FieldLabel>
           <Input id="pol-min" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} className="tabular-nums" />
@@ -319,7 +320,7 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field className="flex-1">
-          <FieldLabel htmlFor="pol-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
+          <FieldLabel htmlFor="pol-reason">Alasan perubahan (min. 5 karakter, dicatat di log audit)</FieldLabel>
           <Textarea id="pol-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Contoh: Mengantar kini menerapkan dalam 30 menit" />
         </Field>
         <Button type="submit" disabled={pending || reason.trim().length < 5}>

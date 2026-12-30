@@ -29,13 +29,19 @@ export interface Receipt {
 
 const err = (status: number, code: string, message: string): { ok: false; error: PaymentError } => ({ ok: false, error: { status, code, message } })
 
+/** The INV has an order at Mengantar, or may have one. Back in draft it keeps the `provider_status` of an order that is gone. */
+const HAS_ORDER = ["issued", "provider_unpaid_hold", "reconciliation_needed"]
+/** The INV can only be cancelled (`cancelOnly`), or the courier cancelled its order (alias `a`): no parcel leaves under it, so nothing is owed. */
+export const courierRefusedWhere = (a: string) =>
+  `(${cancelOnlyWhere(a)} OR (${a}.dispatch_state IN (${HAS_ORDER.map((s) => `'${s}'`).join(",")}) AND ${a}.provider_status IS 'cancelled'))`
 /**
  * What a payment at the counter may be recorded for (alias `a`; `markPaid` enforces it, lists and batch bills use it):
  * not a cancelled INV, not one whose cancel or issue is still running or unknown, not one that can only be cancelled
- * (`cancelOnly`: refused by the courier, its order deleted, or released by the owner). An INV paid before its issue became unknown keeps its receipt: this only decides what is still collected.
+ * (`cancelOnly`: refused by the courier, its order deleted, or released by the owner) or that the courier cancelled.
+ * An INV paid before its issue became unknown keeps its receipt: this only decides what is still collected.
  */
 export const payableWhere = (a: string) =>
-  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown','issuing_in_flight','reconciliation_needed') AND NOT ${cancelOnlyWhere(a)})`
+  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown','issuing_in_flight','reconciliation_needed') AND NOT ${courierRefusedWhere(a)})`
 
 function existing(sql: SqlStorage, key: string): Receipt | null {
   return (sql.exec("SELECT * FROM counter_receipts WHERE idempotency_key = ?", key).toArray()[0] as unknown as Receipt) ?? null
@@ -55,7 +61,7 @@ export function markPaid(
     if (sql.exec("SELECT 1 FROM counter_receipts WHERE voids_receipt_id = ?", prior.id).toArray().length > 0) return err(409, "PAYMENT_VOIDED", "Pembayaran ini sudah dibatalkan. Muat ulang halaman, lalu catat pembayaran baru.")
     return { ok: true, value: prior, replayed: true }
   }
-  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null; dispatch_error: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code, dispatch_error FROM shipments WHERE slug = ?", p.slug).toArray()[0]
+  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null; dispatch_error: string | null; provider_status: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code, dispatch_error, provider_status FROM shipments WHERE slug = ?", p.slug).toArray()[0]
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   if (s.dispatch_state === "cancelled") return err(409, "SHIPMENT_CANCELLED", "Kiriman sudah dibatalkan.")
   // The parcel may already be deleted at Mengantar: no money is taken until the cancel is settled one way or the other.
@@ -75,6 +81,8 @@ export function markPaid(
     if (q && q.expires_at < now) return err(409, "QUOTE_EXPIRED", `Ongkir INV ${p.slug.toUpperCase()} sudah kedaluwarsa, pembayaran belum dicatat. Buka halaman kiriman dan hitung ulang ongkir dulu.`)
   }
   if (s.counter_payment_status !== "unpaid") return err(409, "NOT_UNPAID", s.counter_payment_status === "paid" ? "Kiriman ini sudah lunas." : "Kiriman ini tidak perlu dibayar di loket.")
+  // The parcel will not travel under this resi, so nothing is owed for it.
+  if (HAS_ORDER.includes(s.dispatch_state) && s.provider_status === "cancelled") return err(409, "COURIER_CANCELLED", "Ekspedisi sudah membatalkan kiriman ini. Pembayaran tidak dicatat.")
   // The amount the operator saw and collected: a re-quote from another screen may have changed the bill meanwhile.
   if (p.expectedDueIdr !== undefined && p.expectedDueIdr !== s.counter_due_idr) return err(409, "AMOUNT_CHANGED", `Tagihan INV ${p.slug.toUpperCase()} sudah berubah, pembayaran belum dicatat. Buka halaman kiriman dan periksa tagihan terbaru.`)
   const method = p.method as PayMethod

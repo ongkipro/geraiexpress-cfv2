@@ -20,7 +20,7 @@ function page({ berat = "1000", cod = "0" } = {}) {
     appendChild(c) { this.children.push(c) },
   })
   const els = { berat: node(berat), kota: node("0"), cod: node(cod), pack: node("0"), bayar: node("Tunai"), sim: node(), rates: node(), struk: node(), "lbl-meta": node(), "lbl-dest": node() }
-  const document = { getElementById: (id) => els[id], querySelectorAll: () => [], createElement: () => node() }
+  const document = { getElementById: (id) => els[id], querySelector: () => null, querySelectorAll: () => [], createElement: () => node() }
   vm.runInNewContext(SIM_SCRIPT.replace(/<\/?script>/g, ""), { document })
   const buttons = () => els.rates.children.map((li) => li.children[0])
   return {

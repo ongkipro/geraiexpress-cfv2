@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
-import { checkBatch, consumeBulkBatch, parseRow, parseRows, type BulkMessage } from "../../src/bulk/service"
+import { checkBatch, consumeBulkBatch, matchArea, parseRow, parseRows, type BulkMessage } from "../../src/bulk/service"
 import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
 import { bulkBatchStuck } from "../../src/telemetry/checks"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
@@ -67,15 +67,15 @@ describe("Paket Massal", () => {
     expect(steps).toBeGreaterThan(4) // 45 rows, 10 per step: past what three retries could reach
     expect(retries).toBe(0)
     expect((await view(t.cookie, id)).batch).toMatchObject({ state: "ready", ready_count: 45 })
-    // Dispatch: the 20-per-minute issue limit stops the first step, which hands over to a new message.
+    // Dispatch: the batch's 15 issues per minute stop the first step, which hands over to a new message.
     expect(await t.vault.bulkMaterialize(t.tenantId, id, "u", true)).toMatchObject({ ok: true, value: { created: 45 } })
     // The limit counts in the wall-clock minute and the step reads the clock per parcel: start with >= 10 s left, or a
-    // step that straddles the minute issues some parcels in one window and all 20 of the next (seen as 35, not 20).
+    // step that straddles the minute issues some parcels in one window and all of the next one's.
     if (Date.now() % 60_000 > 50_000) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000) + 50))
     expect(await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })).toBe(true)
     expect(sent).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
     expect(retries).toBe(0)
-    expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(20)
+    expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(15)
   })
 
   it("a step that meets a gerai being migrated, or throws, is retried (and the throw is logged), never dropped", async () => {
@@ -324,7 +324,7 @@ describe("Paket Massal", () => {
       const id = await seedBatch(t)
       expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
       await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET counter_payment_status = 'paid' WHERE slug = (SELECT shipment_slug FROM bulk_import_rows WHERE batch_id = ? AND shipment_slug IS NOT NULL ORDER BY row_no LIMIT 1)", id))
-      expect(await t.vault.bulkCancelUnissued(t.tenantId, id, t.userId)).toEqual({ ok: true, value: { cancelled: 1, skipped: 1 } })
+      expect(await t.vault.bulkCancelUnissued(t.tenantId, id, t.userId)).toEqual({ ok: true, value: { cancelled: 1, skipped: 1, paid: 1, failed: 0 } })
       await still(t, id, 5)
       expect(await visit(t)).toEqual([])
       await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })
@@ -358,6 +358,24 @@ describe("Paket Massal", () => {
       expect(await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: true, dailyQuota: 5 })).toMatchObject({ ok: true, value: { issued: 2 } })
       const printed = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ m: string }>("SELECT mask_snapshot_json AS m FROM shipments WHERE bulk_batch_id = ?", id).toArray().map((r) => JSON.parse(r.m) as { sender: unknown }))
       expect(printed.map((x) => x.sender)).toEqual(Array(2).fill({ name: "TOKO HIJAB NISA", phone: "081299990000" }))
+    })
+
+    it("once an INV of a masked batch is issued, the batch and the history name only the printed sender (ADR-0005)", async () => {
+      const t = await maskingGerai("massalsamar", 5)
+      await brand(t)
+      const id = ((await (await create(t, { maskPreset: "dropship_toko" })).json()) as { data: { id: string } }).data.id
+      await checkBatch(env, t.tenantId, id)
+      const read = async () => [await (await appGet(`/bulk/${id}`, t.cookie)).text(), await (await appGet("/bulk", t.cookie)).text()]
+      // Not issued yet: the operator still sees whose parcels these are.
+      for (const body of await read()) expect(body).toContain("Ibu Siti")
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true, null, { maskingEnabled: true, dailyQuota: 5 })).toMatchObject({ ok: true })
+      expect(await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: true, dailyQuota: 5 })).toMatchObject({ ok: true, value: { issued: 1 } })
+      for (const body of await read()) {
+        expect(body).toContain("TOKO HIJAB NISA")
+        expect(body).not.toContain("Ibu Siti")
+        expect(body).not.toContain("081234567890")
+        expect(body).not.toContain(t.sender)
+      }
     })
 
     it("parcels of a Paket Massal still being issued count against the quota of the next one, once", async () => {
@@ -500,6 +518,73 @@ describe("Paket Massal", () => {
     expect(again.state).toBe("ready")
     expect(again.counter_due_idr).toBe(old.counter_due_idr! * 3)
     expect((JSON.parse(again.quote_json!) as { publish_shipping_idr: number }).publish_shipping_idr).toBe(again.publish_shipping_idr)
+  })
+
+  /** A batch made and checked in the object, so no queue message races the test. */
+  async function checkedRows(t: Awaited<ReturnType<typeof checkoutGerai>>, lines: string[]) {
+    const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, parseRows({ csv: [CSV.split("\r\n")[0]!, ...lines].join("\r\n") }).rows)
+    if (!made.ok) throw new Error("bulkCreate failed")
+    await checkBatch(env, t.tenantId, made.value.id)
+    return made.value.id
+  }
+  /** The same batch issued: what the label of each row says of its recipient. */
+  async function issuedRecipients(t: Awaited<ReturnType<typeof checkoutGerai>>, lines: string[]) {
+    const id = await checkedRows(t, lines)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: lines.length } })
+    expect(await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })).toMatchObject({ ok: true, value: { issued: lines.length } })
+    return runInDurableObject(t.vault, (_i, s) =>
+      s.storage.sql
+        .exec<{ name: string; postal: string | null; contact: string }>("SELECT json_extract(s.true_recipient_json, '$.name') AS name, json_extract(s.true_recipient_json, '$.postal') AS postal, s.recipient_contact_id AS contact FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ? ORDER BY r.row_no", id)
+        .toArray(),
+    )
+  }
+
+  it("two people at one address and phone keep their own names; the same name in other capitals is one contact", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalnama")
+    const rows = await issuedRecipients(t, ["Budi Santoso", "Siti Aminah", "BUDI SANTOSO"].map((name) => `${name},081298765432,Jl. Dago Asri No. 3,Dago,40135,Buku,500,,,,,,`))
+    expect(rows.map((r) => r.name)).toEqual(["Budi Santoso", "Siti Aminah", "Budi Santoso"])
+    expect(rows[2]!.contact).toBe(rows[0]!.contact)
+    expect(rows[1]!.contact).not.toBe(rows[0]!.contact)
+  })
+
+  it("a row without Kode Pos prints the code of its district, also for a recipient known without one; a typed code stays", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalkodepos")
+    const rows = await issuedRecipients(t, [
+      'Dewi Lestari,081333334444,Jl. Dago Asri No. 3,"Dago, Coblong, Kota Bandung",,Buku,500,,,,,,',
+      'Siti Aminah,081311112222,Jl. Dago Asri No. 5,"Dago, Coblong, Kota Bandung",40132,Buku,500,,,,,,',
+      "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,,Pakaian,1000,,,,,150000,",
+    ])
+    expect(rows.map((r) => r.postal)).toEqual(["40135", "40132", "12810"])
+    expect(rows[2]!.contact).toBe(t.recipient)
+  })
+
+  it("a district listed with a code that is not five digits brings none, and its row can still be created", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalkodeganjil")
+    await env.CACHE_KV.put("area:v2:dago giri", JSON.stringify([{ id: "5fc62f5df8f44b34aa4c0d8c", label: "Dago Giri, Coblong, Kota Bandung, Jawa Barat", postalCode: "0" }]))
+    const rows = await issuedRecipients(t, ["Dewi Lestari,081333334444,Jl. Dago Asri No. 3,Dago Giri,,Buku,500,,,,,,"])
+    expect(rows.map((r) => r.postal)).toEqual([null])
+  })
+
+  it("an edited row keeps the postcode its district brought, and loses it with the district", async () => {
+    const t = await checkoutGerai("massalubahkode")
+    const id = await checkedRows(t, ['Dewi Lestari,081333334444,Jl. Dago Asri No. 3,"Dago, Coblong, Kota Bandung",,Buku,500,,,,,,'])
+    const row = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ state: string; raw_json: string; area_id: string; area_label: string; postal_code: string | null }>("SELECT state, raw_json, area_id, area_label, postal_code FROM bulk_import_rows WHERE batch_id = ?", id).one())
+    const ready = await row()
+    expect(ready).toMatchObject({ state: "ready", postal_code: "40135" })
+    // The form sends the cells of the file, whose `Kode Pos` is empty, with the district as it is.
+    const cells = JSON.parse(ready.raw_json) as Record<string, unknown>
+    const edit = async (change: Record<string, string>, area: { id: string; label: string }) => {
+      expect(await t.vault.bulkEditRow(t.tenantId, id, 1, parseRow({ ...cells, ...change }, 1), area)).toEqual({ ok: true })
+      await checkBatch(env, t.tenantId, id)
+      return row()
+    }
+    const same = { id: ready.area_id, label: ready.area_label }
+    expect(await edit({ weightGram: "0" }, same)).toMatchObject({ state: "needs_fix", postal_code: "40135" })
+    expect(await edit({ weightGram: "3000" }, same)).toMatchObject({ state: "ready", postal_code: "40135" })
+    expect(await edit({ postalCode: "40132" }, same)).toMatchObject({ state: "ready", postal_code: "40132" })
+    // A typed code that is cleared is gone: it was no code of the district.
+    expect(await edit({}, same)).toMatchObject({ state: "ready", postal_code: null })
+    expect((await edit({ areaText: "Panjunan" }, { id: "5fc6474ff8f44b34aa4cdea5", label: "PANJUNAN, SUKODONO, SIDOARJO, JAWA TIMUR" })).postal_code).toBeNull()
   })
 
   it("rows refused while creating stay in the batch with their reason, and a batch left without a ready row is not `ready`", async () => {
@@ -759,9 +844,64 @@ describe("Paket Massal", () => {
     await post(`/bulk/${id}/rows/3`, t.cookie, { cells: { name: "Siti Aminah", phone: "081311112222", street: "Jl. Airlangga No. 7", areaText: "Airlangga", weightGram: "1200" } })
     await post(`/bulk/${id}/rows/4`, t.cookie, { remove: true })
     await checkBatch(env, t.tenantId, id)
+    // A picked district brings its postal code, as a matched one does.
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ p: string }>("SELECT postal_code AS p FROM bulk_import_rows WHERE batch_id = ? AND row_no = 5", id).one().p)).toBe(by[5]!.candidates[0]!.postalCode)
     const v2 = await view(t.cookie, id)
     expect(v2.batch).toMatchObject({ state: "ready", ready_count: 4, failed_count: 0 })
     expect(v2.totals.due).toBe(v2.rows.reduce((a, r) => a + (r.counter_due_idr ?? 0), 0))
+  })
+
+  it("a district is never guessed: a city or a postal code of another region goes to the picker, a generic word does not", async () => {
+    const dago = { label: "Dago, Coblong, Kota Bandung, Jawa Barat" }
+    expect(await matchArea(env, "Dago, Coblong, Kota Bandung", "40135")).toMatchObject({ ok: true, area: dago })
+    expect(await matchArea(env, "Tebet Barat, Kota Jakarta Selatan", null)).toMatchObject({ ok: true, area: { postalCode: "12810" } })
+    expect(await matchArea(env, "Dago, Coblong, Kota Malang", null)).toMatchObject({ ok: false, reason: "Kecamatan tidak cocok dengan kota yang ditulis, pilih yang benar", candidates: [dago] })
+    expect(await matchArea(env, "Dago, Coblong", "65111")).toMatchObject({ ok: false, reason: "Kode pos tidak cocok dengan kecamatan, pilih yang benar", candidates: [dago] })
+    // The official city name and a postal code typed with the place are not a contradiction; a wrong code there still is.
+    expect(await matchArea(env, "Tebet Barat, Kota Adm. Jakarta Selatan 12810", null)).toMatchObject({ ok: true, area: { postalCode: "12810" } })
+    expect(await matchArea(env, "Dago, Coblong, Kota Bandung 65111", null)).toMatchObject({ ok: false, reason: "Kode pos tidak cocok dengan kecamatan, pilih yang benar" })
+    // The code of a neighbouring kelurahan is common and changes nothing.
+    expect(await matchArea(env, "Dago, Coblong", "40132")).toMatchObject({ ok: true, area: dago })
+    // The postal code picks no winner among hits the typed text contradicts.
+    expect(await matchArea(env, "Sukodono, Kota Malang", "57263")).toMatchObject({ ok: false, candidates: [{ postalCode: "57263" }, {}, {}] })
+  })
+
+  it("a known kecamatan asks for its kelurahan only, and an address that names the kelurahan answers it", async () => {
+    const sidoarjo = [{ postalCode: "61216" }, { postalCode: "61258" }]
+    expect(await matchArea(env, "Kec. Sukodono, Sidoarjo", null)).toMatchObject({ ok: false, reason: "Kelurahan belum diisi, pilih kelurahannya", candidates: sidoarjo })
+    expect(await matchArea(env, "Sukodono, Sidoarjo", null, "Jl. Mawar 1, Kel. Bangsri RT 02")).toMatchObject({ ok: true, area: { postalCode: "61258" } })
+    // A street that carries the name of a kelurahan is no proof of it.
+    expect(await matchArea(env, "Sukodono, Sidoarjo", null, "Jl. Bangsri No. 1")).toMatchObject({ ok: false })
+    expect(await matchArea(env, "Panjunan, Sukodono, Sidoarjo", null)).toMatchObject({ ok: true, area: { postalCode: "61216" } })
+    // A kelurahan nobody knows leaves the kecamatan standing.
+    expect(await matchArea(env, "Karangan, Sukodono, Sidoarjo", null)).toMatchObject({ ok: false, reason: "Kelurahan tidak ditemukan, pilih yang benar", candidates: sidoarjo })
+    // Namesakes: every kecamatan comes before a second kelurahan of one.
+    const both = await matchArea(env, "Sukodono", null)
+    expect(both).toMatchObject({ ok: false, reason: "Kecamatan lebih dari satu, pilih yang benar" })
+    expect(both.ok ? [] : both.candidates.slice(0, 2).map((c) => c.city).sort()).toEqual(["SIDOARJO", "SRAGEN"])
+  })
+
+  it("a district picked on a manual row is used as it is, also after another field of the row is repaired", async () => {
+    const t = await checkoutGerai("massalpilih")
+    const area = { areaId: "5fc6474ff8f44b34aa4cdea5", areaLabel: "PANJUNAN, SUKODONO, SIDOARJO, JAWA TIMUR", areaText: "Sukodono", postalCode: "61216" }
+    const row = { name: "Rina Kartika", phone: "085712348821", street: "Jl. Mawar No. 1", weightGram: "1000", declaredIdr: "150000", ...area }
+    const res = await post("/bulk", t.cookie, { senderId: t.sender, serviceCode: "JT", codFeeMode: "none", rows: [row, { ...row, phone: "" }] })
+    const id = ((await res.json()) as { data: { id: string } }).data.id
+    await checkBatch(env, t.tenantId, id)
+    const v = (await view(t.cookie, id)) as View & { service_name: string; rows: Array<Row & { area_id: string | null; declared_value_idr: number }> }
+    expect(v.rows[0]).toMatchObject({ state: "ready", area_id: area.areaId, declared_value_idr: 150000 })
+    expect(v.rows[1]).toMatchObject({ state: "needs_fix", errors: ["No HP tidak valid"], area_id: area.areaId })
+    expect(v.service_name).toContain("J&T")
+  })
+
+  it("Riwayat Massal says how many batches there are, also beyond the ones it lists", async () => {
+    const t = await checkoutGerai("massalriwayat")
+    await seedBatch(t)
+    await runInDurableObject(t.vault, (_i, s) => {
+      for (let i = 0; i < 200; i++) s.storage.sql.exec("INSERT INTO bulk_import_batches (id, tenant_id, sender_contact_id, source, state, created_by, created_at, updated_at) VALUES (?, ?, ?, 'csv', 'draft', 'u', ?, ?)", `lama-${i}`, t.tenantId, t.sender, i, i)
+    })
+    const { items, total } = ((await (await appGet("/bulk", t.cookie)).json()) as { data: { items: unknown[]; total: number } }).data
+    expect([items.length, total]).toEqual([200, 201])
   })
 
   it("create → one INV per ready row, serialized dispatch, Kasir never sees margin, atomic batch payment", async () => {
@@ -966,6 +1106,25 @@ describe("Paket Massal", () => {
     }))
     expect(state).toEqual({ receipts: 0, paid: 0, batch: "unpaid" })
   })
+
+  it("Paket Massal stops at 15 issues in a minute; the counter still has the rest, and the batch waiting takes none of it", async () => {
+    const t = await checkoutGerai("massalsisih")
+    const id = await seedBatch(t)
+    const counter = await readyInv(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 2 } })
+    // The window is the wall-clock minute: start with 10 s left at least.
+    if (Date.now() % 60_000 > 50_000) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000) + 50))
+    const rate = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, s) => fn(s.storage.sql))
+    await rate((s) => {
+      s.exec("CREATE TABLE IF NOT EXISTS vault_rate (op TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL)")
+      s.exec("INSERT INTO vault_rate (op, window_start, count) VALUES ('issue', ?, 14)", Math.floor(Date.now() / 60_000) * 60_000)
+    })
+    const go = () => t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    expect(await go()).toMatchObject({ ok: true, value: { issued: 1, more: true } })
+    expect(await go()).toMatchObject({ ok: true, value: { issued: 0, more: true } })
+    expect(await rate((s) => s.exec<{ count: number }>("SELECT count FROM vault_rate WHERE op = 'issue'").one().count)).toBe(15)
+    expect((await post(`/shipments/${counter}/dispatch`, t.cookie, {})).status).toBe(200)
+  }, 30_000)
 
   it("dispatch failure keeps the provider error, no blind retry; Batalkan yang Belum Terbit cancels only unissued INVs", async () => {
     const t = await checkoutGerai("massalgagal")

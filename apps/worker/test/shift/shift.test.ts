@@ -179,17 +179,17 @@ describe("sender COD payout (spec 03 §1.2)", () => {
     expect(noShift.status).toBe(200)
     const ns = ((await noShift.json()) as { data: { receipt: { id: string; shift_id: string | null }; remaining: number } }).data
     expect(ns.receipt.shift_id).toBeNull()
-    expect(ns.remaining).toBe(135000)
+    expect(ns.remaining).toBe(134589)
     expect((await post(`/shipments/${slug}/cod-payout`, t.cookie, { op: "void", receiptId: ns.receipt.id, reason: "uji tanpa shift" }, "po-002-void")).status).toBe(200)
     await post("/shift/open", t.cookie, { openingFloatIdr: 200000 }, crypto.randomUUID())
-    // sender_bears_fee: payable = G − F = 150.000 − 5.000 = 145.000.
+    // sender_bears_fee: payable = G − F = 150.000 − 5.411 = 144.589.
     const p1 = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 100000, method: "tunai" }, "po-003-xxxx")
-    expect(((await p1.json()) as { data: { remaining: number } }).data.remaining).toBe(45000)
+    expect(((await p1.json()) as { data: { remaining: number } }).data.remaining).toBe(44589)
     const again = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 100000, method: "tunai" }, "po-003-xxxx")
     expect(((await again.json()) as { data: { replayed: boolean } }).data.replayed).toBe(true)
-    const over = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 45001, method: "transfer" }, "po-004-xxxx")
+    const over = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 44590, method: "transfer" }, "po-004-xxxx")
     expect(over.status).toBe(422)
-    const p2 = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 45000, method: "transfer" }, "po-005-xxxx")
+    const p2 = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 44589, method: "transfer" }, "po-005-xxxx")
     expect(((await p2.json()) as { data: { remaining: number } }).data.remaining).toBe(0)
     // Transfer payouts never touch drawer totals (spec 03 §1.2): only the tunai 100.000 leaves this drawer.
     expect((await view(t.cookie)).totals).toMatchObject({ codPayoutTunai: 100000, expectedCash: 100000, transfer: 0 })
@@ -209,7 +209,7 @@ describe("sender COD payout (spec 03 §1.2)", () => {
     const opening = (await view(t.cookie)).shift as unknown as { opening_float_idr: number }
     expect(opening.opening_float_idr + tot.tunaiIn - tot.voidTunai - tot.codPayoutTunai).toBe(tot.expectedCash)
     const s = ((await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: { shipment: { sender_cod_paid_idr: number } } }).data.shipment
-    expect(s.sender_cod_paid_idr).toBe(45000)
+    expect(s.sender_cod_paid_idr).toBe(44589)
   })
 
   it("Kasir payout only when the owner allows it; never a void; owner override needs a reason", async () => {

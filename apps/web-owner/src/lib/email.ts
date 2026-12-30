@@ -39,7 +39,7 @@ export const emailLost = (state: string, code: string | null): boolean => state 
 const wib = (ms: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("id-ID", { ...o, timeZone: "Asia/Jakarta" }).format(ms)
 const at = (ms: number, now: number) => {
   const date = (t: number) => wib(t, { day: "numeric", month: "long", year: "numeric" })
-  return `${date(ms) === date(now) ? "" : `${date(ms)} `}pukul ${wib(ms, { hour: "2-digit", minute: "2-digit" })}`
+  return `${date(ms) === date(now) ? "" : `${date(ms)} `}pukul ${wib(ms, { hour: "2-digit", minute: "2-digit" })} WIB`
 }
 
 /** What to tell the person who asks for one mail. */

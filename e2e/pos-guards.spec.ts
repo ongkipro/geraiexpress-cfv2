@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, pickTebet } from "./helpers"
 
 // DEC-237 POS money guards (GPT-6.1 Sol review R1 #1/#2, R2-A/B/C). Network responses are intercepted so the races
 // and server re-prices are deterministic: an answer to a superseded quote never restores a selection; the frozen
@@ -47,7 +47,7 @@ test("an answer to a superseded quote never restores the selection (R2-A)", asyn
   await page.getByRole("button", { name: "2 kg" }).click()
   release()
   await page.waitForTimeout(1500)
-  await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
+  await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await expect(primary(page)).toHaveCount(0)
 })
 
@@ -135,6 +135,141 @@ test("a quote from the old pickup area is counted again before any money", async
   expect((await paid).status()).toBe(409)
   await expect(page.getByRole("alert").filter({ hasText: "dihitung ulang; pembayaran belum dicatat", visible: true })).toBeVisible()
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible()
+})
+
+// The payment is recorded but its answer is lost: the INV is read again, so it stays the only one and is never paid twice.
+test("a lost payment answer keeps the INV locked as paid", async ({ page }) => {
+  await seeded(page, "e2e-jaga-hl")
+  await quoteJt(page)
+  await parties(page)
+  await page.getByRole("button", { name: "Tunai" }).click()
+  await page.getByLabel("Uang diterima").fill("20000")
+  let freezes = 0
+  page.on("request", (r) => void (r.url().endsWith("/api/app/quotes/freeze") && freezes++))
+  await page.route("**/api/app/shipments/*/payment", async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Pembayaran sudah tercatat, jangan ditagih lagi.", visible: true })).toBeVisible()
+  // Another courier: locked, no second INV. Back on the paid one: the resi, with the change to hand back.
+  await page.getByRole("radio", { name: /^JNE/ }).first().click()
+  await expect(primary(page)).toBeDisabled()
+  expect(freezes).toBe(1)
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await page.getByRole("button", { name: /^Terbitkan/ }).last().click()
+  await expect(page.getByText("Resi terbit").first()).toBeVisible()
+  await expect(page.getByText("Kembalian Rp 7.500").first()).toBeVisible()
+})
+
+// The order can exist although its answer is lost: the INV is read again, so another courier never gets a second one.
+test("a lost issue answer never leads to a second INV for the same parcel", async ({ page }) => {
+  await seeded(page, "e2e-jaga-ht")
+  await quoteJt(page)
+  await parties(page)
+  await page.getByRole("button", { name: "Bayar nanti" }).click()
+  let freezes = 0
+  page.on("request", (r) => void (r.url().endsWith("/api/app/quotes/freeze") && freezes++))
+  await page.route("**/api/app/shipments/*/dispatch", async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Koneksi terputus.", visible: true })).toBeVisible()
+  await page.getByRole("radio", { name: /^JNE/ }).first().click()
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: /Penerbitan resi sudah berjalan di INV [0-9A-Z]{7}\. Lanjutkan di halaman kiriman\./, visible: true })).toBeVisible()
+  await expect(page.getByText(/^INV [0-9A-Z]{7} · diproses/)).toBeVisible()
+  // Back on its own courier the same INV shows its resi.
+  await page.unroute("**/api/app/shipments/*/dispatch")
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await primary(page).click()
+  await expect(page.getByText("Resi terbit").first()).toBeVisible()
+  expect(freezes).toBe(1)
+})
+
+// The area name and the WhatsApp status give way; the phone number and the postcode stay whole, inside the row.
+test("a long area name never cuts the phone number or the postcode of a contact row", async ({ page }) => {
+  await seeded(page, "e2e-jaga-br")
+  await page.route("**/api/app/contacts/senders?q=", (r) => r.fulfill({ json: { ok: true, data: { items: [{ id: "s-contoh", true_name: "Ibu Contoh", true_phone: "08xx-xxxx-1024", subdistrict_name: "Kecamatan Contoh Yang Namanya Panjang Sekali Di Ujung Kabupaten", postal_code: "40123", wa_verified_at: null }] } } }))
+  await page.goto(`${APP}/kasir`)
+  const row = page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Contoh/ })
+  for (const part of ["08xx-xxxx-1024", "40123"]) {
+    expect(await row.getByText(part, { exact: true }).evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= e.closest("button")!.getBoundingClientRect().right), part).toBe(true)
+  }
+  // The space in front of the dot is really drawn.
+  expect(await row.getByText("WA belum diverifikasi").evaluate((e) => (e as HTMLElement).innerText)).toBe(" · WA belum diverifikasi")
+})
+
+// The fee and the packing come from the counter settings: without them no price is shown.
+test("counter settings that fail to load stop the quote until they are read", async ({ page }) => {
+  await seeded(page, "e2e-jaga-bl")
+  await page.route("**/api/app/pos-config", (r) => r.fulfill({ status: 503, json: { ok: false, error: { code: "UNAVAILABLE", message: "Coba lagi.", field_errors: {} } } }))
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
+  await expect(page.getByText("Biaya loket gagal dimuat.")).toBeVisible()
+  await expect(page.locator("[data-pickup-chip]")).toContainText("gagal dimuat")
+  await page.waitForTimeout(1000)
+  await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveCount(0)
+  await page.unroute("**/api/app/pos-config")
+  await page.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible()
+})
+
+test("the declaration and the pay button stay at the foot of the summary card (DEC-370)", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 1024, "below 1024 px the fixed bar carries the button")
+  await seeded(page, "e2e-jaga-kaki")
+  await page.setViewportSize({ width: 1280, height: 620 })
+  await quoteJt(page)
+  await parties(page)
+  const card = page.locator('section[aria-labelledby="ringkasan-judul"]')
+  const tick = card.getByRole("checkbox")
+  const pay = card.getByRole("button", { name: /Tandai Lunas & Cetak|Simpan & Cetak/ })
+  for (const top of [0, 9999]) {
+    await card.evaluate((e, y) => e.scrollTo(0, y), top)
+    const box = (await card.boundingBox())!
+    if (top) expect(await card.evaluate((e) => e.scrollTop)).toBeGreaterThan(20)
+    // The foot fills the card down to its edge: nothing shows below it, and at the end it covers nothing above it.
+    const foot = (await card.locator("[data-pay-foot]").boundingBox())!
+    expect(Math.abs(foot.y + foot.height - (box.y + box.height))).toBeLessThanOrEqual(2)
+    if (top) {
+      const above = (await card.getByText(/^Pastikan dana sudah masuk/).boundingBox())!
+      expect(above.y + above.height).toBeLessThanOrEqual(foot.y)
+    }
+    for (const l of [tick, pay]) {
+      const b = (await l.boundingBox())!
+      expect(b.y).toBeGreaterThan(box.y)
+      expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height)
+    }
+  }
+})
+
+test("contents need three letters; a declared dangerous parcel is not asked to be harmless", async ({ page }) => {
+  await seeded(page, "e2e-jaga-ip")
+  await quoteJt(page)
+  await parties(page)
+  await page.getByLabel("Isi paket", { exact: true }).fill("HP")
+  await primary(page).click()
+  await expect(page.getByText("Isi paket minimal 3 huruf. Contoh: HP bekas.")).toBeVisible()
+  await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
+  await page.getByRole("checkbox", { name: /^Barang berbahaya/ }).check()
+  await page.getByRole("radio", { name: /^SiCepat/ }).first().click()
+  await expect(page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang", exact: true })).not.toBeChecked()
+})
+
+test("keyboard: Enter picks the only match and focus goes on to the next empty field", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "keyboard flow checked once on desktop")
+  await seeded(page, "e2e-jaga-kb")
+  await page.goto(`${APP}/kasir`)
+  await page.getByLabel("Cari pengirim").fill("Siti")
+  await expect(page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button")).toHaveCount(1)
+  await expect(page.getByText("Hasil pencarian · pilih satu")).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(page.getByLabel("Cari penerima")).toBeFocused()
+  await page.keyboard.type("Rina")
+  await expect(page.getByText("Hasil pencarian · pilih satu")).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(page.getByLabel("Isi paket", { exact: true })).toBeFocused()
 })
 
 // TARIF-04: the other two pickup refusals of the issue are the courier's too, and say so before and after the payment.
@@ -242,8 +377,7 @@ test("Sol R1-1: a superseded held freeze never republishes checkout; parties loc
   // No recipient (walk-in district check only): the primary asks for one and freezes nothing.
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
   let freezes = 0
   page.on("request", (r) => r.url().endsWith("/api/app/quotes/freeze") && freezes++)
@@ -268,7 +402,7 @@ test("Sol R1-2: clearing the weight drops the courier and never sends the stale 
   page.on("request", (r) => r.url().endsWith("/api/app/quotes") && r.method() === "POST" && sent.push((r.postDataJSON() as { weightGram: number }).weightGram))
   const weight = page.getByLabel("Berat paket")
   await weight.fill("")
-  await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
+  await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await page.clock.runFor(1000)
   // Inside the debounce: 1500 g, 200 ms later 0 — nothing is sent, ever.
   await weight.fill("1500")
@@ -305,7 +439,8 @@ test("Sol R1-5: one request for a manual quote during the debounce; rows locked 
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.clock.runFor(500)
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await page.getByRole("option", { name: /^Kec\. Tebet/ }).click()
+  await page.getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("main").getByRole("button", { name: "Cek Ongkir" }).click()
   // The debounce timer would have fired by now: it re-checks and sends nothing more.
   await page.clock.runFor(1000)

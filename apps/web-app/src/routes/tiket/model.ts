@@ -44,6 +44,8 @@ export interface TicketList {
   total?: number
   syncedAt: number | null
   syncState: SyncState
+  /** A long read paused: newer tickets still follow. */
+  partial?: boolean
 }
 
 export interface TicketMessage {
@@ -232,11 +234,16 @@ export function agoLabel(v: number | null | undefined, now: number): string {
   return `Diperbarui ${listTime(v, now)}`
 }
 
-/** `22 Des 2026` from Mengantar's `YYYY-MM-DD` (WIB) or ms. */
-export function deadlineDate(v: string | number | null | undefined): string | null {
+function deadlineMs(v: string | number | null | undefined): number | null {
   if (v === null || v === undefined || v === "") return null
   const ms = typeof v === "number" ? v : /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00+07:00`) : Date.parse(v)
-  return Number.isFinite(ms) ? dmy.format(ms).replace(".", "") : null
+  return Number.isFinite(ms) ? ms : null
+}
+
+/** `22 Des 2026` from Mengantar's `YYYY-MM-DD` (WIB) or ms. */
+export function deadlineDate(v: string | number | null | undefined): string | null {
+  const ms = deadlineMs(v)
+  return ms === null ? null : dmy.format(ms).replace(".", "")
 }
 
 /**
@@ -359,4 +366,14 @@ export const takenTickets = (offered: TicketType[], items: TicketRow[]): TicketR
 /** A reply whose outcome is unknown (lost answer, server error): never resent blindly (spec 04 §4.5). */
 export function isUncertainReply(status: number, code: string): boolean {
   return status === 0 || status >= 500 || code === "BAD_RESPONSE" || /UNCERTAIN|UNKNOWN/.test(code)
+}
+
+/**
+ * The claim was made after the WIB day of its deadline. Mengantar's `isPastDeadline` also turns true for a claim that was
+ * filed in time and is still open, so it cannot say this. Lost or damaged is not told: the later date decides.
+ */
+export function filedLate(t: Pick<TicketRow, "type" | "createdAt">, d: TicketDetail["deadlines"]): boolean {
+  if (!d || t.createdAt === null || !isClaim(t.type)) return false
+  const days = (t.type === "rts" ? [d.returnClaim] : [d.damagedClaim, d.lostClaim]).map(deadlineMs).filter((ms) => ms !== null).map((ms) => dayKey.format(ms))
+  return days.length > 0 && dayKey.format(t.createdAt) > days.sort().at(-1)!
 }

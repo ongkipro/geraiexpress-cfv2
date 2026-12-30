@@ -66,8 +66,9 @@ export function mountDev(r: Route): void {
       return ok({ balance: bal }, 201)
     }
     let balance = 500_000
-    let t = Date.now() - 3600_000
-    const at = () => new Date((t += 60_000)).toISOString()
+    // All within the last minute: money from before the first order opens no Selisih, and the unknown type must open one.
+    let t = Date.now() - 60_000
+    const at = () => new Date((t += 1_000)).toISOString()
     const tag = m.tenantId.slice(0, 6)
     const push = (row: Record<string, unknown>) => mockInvoices.push({ ...row, _seller: seller })
     push({ _id: `dev-${tag}-top`, inv_number: "INV-MGT-DEV-1", type: "typeAddBalance", status: "statusCleared", amount: 500_000, balanceAmount: balance, createdAt: at(), description: "Top up saldo" })

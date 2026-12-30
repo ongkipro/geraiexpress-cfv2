@@ -21,8 +21,9 @@ const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PI
 
 /**
  * Cancel before pickup (spec 03 §1.1): a paid INV needs its payment voided first; issued orders go through
- * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back. Mengantar no longer lists a
- * deleted order, so an empty read-back after an attempted delete is the proof (unknown → `cancel_unknown`).
+ * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back by order number, which answers a
+ * deleted order with `isDeleted: true` or not at all (`getOrder` gives null for both): after an attempted delete that is
+ * the proof (unknown → `cancel_unknown`).
  */
 export async function cancelShipment(host: VaultHost, tenantId: string, slug: string, actorId: string, reason: string, now: number): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
   await host.adoptInterrupted(now)

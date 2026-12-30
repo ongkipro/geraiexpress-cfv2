@@ -35,6 +35,7 @@ async function inv(t: T, o: { cod?: boolean; paid?: boolean } = {}): Promise<Ref
   if (o.paid !== false) await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `r-${slug}`)
   await post(`/shipments/${slug}/dispatch`, t.cookie, {})
   return run(t, (s) => {
+    s.exec("UPDATE dispatch_journal SET created_at = 1 WHERE slug = ?", slug) // an order is never younger than its own money
     if (!o.cod) s.exec("UPDATE shipments SET counter_due_idr = 15500 WHERE slug = ?", slug)
     return s.exec<Ref>("SELECT slug, awb_number AS awb, mengantar_order_code AS \"order\" FROM shipments WHERE slug = ?", slug).one()
   })
@@ -50,13 +51,14 @@ const status = (t: T, slug: string, to: string) => run(t, (s) => void s.exec("UP
 /** The figure of every surface; they must agree, and equal the sum of the list. */
 async function laba(t: T) {
   const list = await data<{ items: Row[] }>(await appGet("/finance/rows?kind=laba", t.cookie))
-  const page = await data<{ summary: { cash_profit_idr: number | null; reserve: number } }>(await appGet("/finance", t.cookie))
+  const page = await data<{ summary: { cash_profit_idr: number | null; reserve: number }; cashProfitPending: number }>(await appGet("/finance", t.cookie))
   const kpi = (await data<{ data: { kpi: { cash_profit_idr: number | null; cashProfitPending: number; cashProfitReturned: number } } }>(await appGet("/dashboard?periode=30d", t.cookie))).data.kpi
   const csv = (await (await appGet("/finance-export.csv?kind=laba", t.cookie)).text()).trimEnd().split("\r\n").slice(1)
   const sum = list.items.reduce((a, r) => a + (r.cash_profit_idr ?? 0), 0)
   // Keuangan and Beranda say null, never 0, while INV exist and none has a known Laba Kas.
   const unknown = list.items.length > 0 && list.items.every((r) => r.cash_profit_idr === null)
   expect([page.summary.cash_profit_idr, kpi.cash_profit_idr, csv.reduce((a, l) => a + Number(l.split(",")[3]), 0)]).toEqual([unknown ? null : sum, unknown ? null : sum, sum])
+  expect(page.cashProfitPending).toBe(kpi.cashProfitPending)
   // Beranda counts the returned COD the list marks, paid at the counter or not.
   expect(kpi.cashProfitReturned).toBe(list.items.filter((r) => r.cod_lost_label).length)
   return { sum, csv, by: Object.fromEntries(list.items.map((r) => [r.slug, r])), pending: kpi.cashProfitPending, back: kpi.cashProfitReturned, reserve: page.summary.reserve }
@@ -416,6 +418,7 @@ describe("a finding lasts as long as the invoice says so (F6)", () => {
 
   it("an unknown order needs matching only while the invoice can still move money: failed or expired leaves nothing open", async () => {
     const t = await checkoutGerai("selisihgagal")
+    await inv(t)
     const cases = [
       { _id: "batch", type: "typePayment", amount: 1, description: "Payment for Non-COD batch B-1", subItems: [{ cnote_no: "JX0000000009", amount: -1 }] },
       { _id: "retur", type: "typePayment", amount: 1, description: "Payment for returned order JX0000000009" },

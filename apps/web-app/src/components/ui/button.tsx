@@ -9,11 +9,11 @@ const buttonClasses = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
         outline:
-          "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 hover:text-foreground active:bg-slate-100 aria-expanded:bg-slate-100 aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-slate-200 bg-white hover:border-primary/40 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong aria-expanded:border-primary/40 aria-expanded:bg-brand-tint aria-expanded:text-primary dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_6%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_11%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 aria-expanded:bg-slate-100 aria-expanded:text-slate-900 dark:hover:bg-muted/50",
+          "hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong aria-expanded:bg-brand-tint aria-expanded:text-primary dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/18 active:bg-destructive/25 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "rounded-xs border-0 text-primary underline-offset-4 hover:underline active:opacity-80",

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-405: Kendala & Klaim — a lost J&T parcel shows under `Bisa Klaim` with a countdown chip; `Ajukan Klaim` takes a note
 // and opens a draft with a readable packet; marking it submitted moves the claim on.
@@ -26,14 +26,17 @@ test("Kendala & Klaim: paket hilang → hitung mundur → ajukan klaim", async (
   await page.getByLabel("Keterangan (opsional)").fill("Paket tidak bergerak sejak dijemput")
   await page.getByRole("button", { name: "Buat Draf Klaim" }).click()
   await expect(page.getByText("Draf klaim dibuat. Pemilik gerai mengirimnya lewat Siapkan Klaim ke Mengantar.")).toBeVisible()
-  await page.getByRole("button", { name: "Paket klaim" }).click()
+  // The packet opens by itself: it holds the button the message names.
   const packet = page.getByRole("region", { name: `Paket klaim INV ${slug.toUpperCase()}` })
   await expect(packet.getByText("Keterangan: Paket tidak bergerak sejak dijemput")).toBeVisible()
   await expect(packet.getByRole("button", { name: "Salin Paket Klaim" })).toBeVisible()
   // Claims go through a ticket, and only the owner can send one (spec 04 §4.1).
   await expect(packet.getByText("Tempel di Pesan pada Buat Tiket (khusus pemilik gerai).")).toBeVisible()
   await page.getByRole("button", { name: "Tandai Sudah Diajukan" }).click()
+  await page.getByRole("alertdialog", { name: "Klaim sudah dikirim ke Mengantar?" }).getByRole("button", { name: "Ya, Sudah Dikirim" }).click()
   await expect(page.getByText("Klaim hilang: Diajukan")).toBeVisible()
+  // A claim that was sent is not offered for sending again.
+  await expect(packet).toHaveCount(0)
 })
 
 // TASK-749: an INV number typed in Ctrl+K opens Detail Kiriman; Beranda shows when it was read; a Beranda age link
@@ -107,7 +110,7 @@ test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ 
   // A returned SPX parcel never reaches `terkirim`, so the panel explains why no date will come.
   await open(4).click()
   await expect(page.getByText("SPX: menurut Mengantar, paket yang dikembalikan ke pengirim tidak ditagih", { exact: false })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
   if (info.project.name === "phone-390") for (const b of await panel.locator('[data-slot="button"], a').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-banding-${info.project.name}.png`, fullPage: true })
 })
@@ -131,7 +134,7 @@ test("Kendala: tiket yang sudah ada, klaim yang mengikuti tiket, keterangan kuri
       row("bbbbbb4", { claim_kind: "hilang", claim_options, claim: { id: "k3", status: "draft", ticketId: null } }),
       row("bbbbbb5", { claim_kind: "hilang", claim_options, tickets: [{ ticketId: "TK0000004", type: "damaged", status: "Open" }] }),
     ],
-    bertentangan: [row("cccccc2", { status: "delivered" })],
+    bertentangan: [row("cccccc2", { status: "rts_at_gerai", provider_status: "delivered" })],
   }
   await page.route("**/api/app/exceptions?*", (r) => {
     const b = new URL(r.request().url()).searchParams.get("bucket")!
@@ -139,7 +142,7 @@ test("Kendala: tiket yang sudah ada, klaim yang mengikuti tiket, keterangan kuri
   })
   const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
   }
@@ -169,12 +172,15 @@ test("Kendala: tiket yang sudah ada, klaim yang mengikuti tiket, keterangan kuri
   await shot("bisa-klaim")
 
   await page.goto(`${APP}/kiriman?tab=kendala&bucket=bertentangan`)
+  await expect(item("cccccc2").getByText("Mengantar: Terkirim · Gerai: Retur di gerai")).toBeVisible()
   const note = item("cccccc2").getByLabel("Catatan pengecekan (min. 5 karakter)")
   const save = item("cccccc2").getByRole("button", { name: "Simpan & Tutup" })
   await note.fill("abcd ")
   await expect(save).toBeDisabled()
   await note.fill("abcde")
   await expect(save).toBeEnabled()
+  if (info.project.name === "phone-390") expect((await note.boundingBox())!.width).toBeGreaterThan(240)
+  await shot("bertentangan")
 })
 
 // Spec 04 §3 (FACTS-02 to FACTS-16, DESK-02 to DESK-15): what each row says and offers. Stubbed rows; the rules behind them
@@ -219,7 +225,7 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
   const confirm = (name: string) => page.getByRole("alertdialog").getByRole("button", { name }).click()
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
   }
@@ -229,12 +235,16 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   await expect(page.getByText("Klaim belum diajukan", { exact: true })).toBeVisible()
   await expect(item("aaaaaa2").getByText("Kurir melaporkan paket hilang. Ajukan klaim sebelum batas waktunya.")).toBeVisible()
   await expect(item("aaaaaa3")).toHaveCount(0)
+  const workdays = page.getByText("Batas SiCepat dan iDexpress dihitung per hari kerja, belum termasuk hari libur nasional.")
+  await expect(workdays).toHaveCount(0)
   await page.getByRole("button", { name: "Tampilkan semua" }).click()
   await expect(page).not.toHaveURL(/perlu=/)
 
+  await expect(workdays).toBeVisible()
   const late = item("aaaaaa3")
   await expect(late.getByText("Batas waktu sudah lewat. Tandai hanya bila tiket klaim sudah dikirim ke Mengantar.")).toBeVisible()
   await late.getByRole("button", { name: "Tandai Sudah Diajukan" }).click()
+  await confirm("Ya, Sudah Dikirim")
   await expect.poll(() => sent.at(-1)).toEqual({ path: "/claims/k3/status", body: { status: "submitted" } })
 
   // Never claimed and late: only closing is left (and `Buat Tiket`).
@@ -287,6 +297,110 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   await expect(item("cccccc3").getByText(/^Ekspedisi membatalkan kiriman ini setelah paket diserahkan\..* pindai di Meja Retur\.$/)).toBeVisible()
   await expect(item("cccccc3").getByRole("button", { name: "Buat Tiket" })).toBeVisible()
   await shot("perlu-tindakan")
+})
+
+// TASK-1235: a row says why it is in its list, a failure stands in the row it belongs to, and a refresh that fails keeps the
+// claim being filled in. Another list never shows these rows under its own name.
+test("Kendala: alasan tiap baris, gagal menyimpan di barisnya, dan gagal memperbarui tidak menghapus isian klaim", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const base = { courier: "JT", status: "in_transit", provider_status: "in_transit", dispatch_state: "issued", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: "15-30h", reported_lost: false, claim_kind: null, claim_options: [], claim: null, tickets: [], courier_note: null, hold: null, needs: null, adjustment_idr: null, actual_weight_gram: 1000, billable_weight_gram: 1000, weight_appeal: null, conflict_note: null }
+  const row = (slug: string, over: Record<string, unknown>) => ({ ...base, slug, awb: `RESI-${slug.toUpperCase()}`, ...over })
+  const byBucket: Record<string, unknown[]> = {
+    tidak_bergerak: [row("bbbbbb2", {})],
+    bisa_klaim: [row("aaaaaa2", { claim_kind: "hilang", claim_options: [{ kind: "hilang", countdown: { label: "sisa 2 hari", tone: "warn", expired: false, closable: false, note: null } }] })],
+    perlu_tindakan: [
+      row("cccccc4", { status: "draft", dispatch_state: "failed", awb: null, last_scan_at: null, band: null }),
+      row("cccccc5", { status: "draft", dispatch_state: "reconciliation_needed", awb: null, last_scan_at: null, band: null }),
+      row("cccccc6", { status: "ready_for_pickup", dispatch_state: "cancel_unknown", last_scan_at: null, band: null }),
+    ],
+  }
+  let down = false
+  let slow = Promise.resolve()
+  await page.route("**/api/app/exceptions?*", async (r) => {
+    await slow
+    if (down) return r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui.", field_errors: {} } } })
+    const rows = byBucket[new URL(r.request().url()).searchParams.get("bucket")!] ?? []
+    return r.fulfill({ json: { ok: true, data: { kind: "list", ticketsState: "failed", ticketsSyncedAt: null, counts: { tidak_bergerak: 1, gagal_antar: 0, selisih_berat: 0, bisa_klaim: 1, bertentangan: 0, perlu_tindakan: 3 }, rows } } })
+  })
+  await page.route("**/api/app/shipments/aaaaaa2/claim", (r) => r.fulfill({ status: 409, json: { ok: false, error: { code: "CLAIM_EXPIRED", message: "Batas waktu klaim untuk ekspedisi ini sudah lewat.", field_errors: {} } } }))
+  const item = (slug: string) => page.locator("main li", { hasText: `INV ${slug.toUpperCase()}` })
+  const shot = async (name: string) => {
+    expect(await sideways(page)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
+  }
+
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=perlu_tindakan`)
+  await expect(item("cccccc4").getByText("Gagal diterbitkan", { exact: true })).toBeVisible()
+  await expect(item("cccccc5").getByText("Status belum pasti — sedang diperiksa", { exact: true })).toBeVisible()
+  await expect(item("cccccc6").getByText("Pembatalan belum pasti", { exact: true })).toBeVisible()
+  await expect(page.getByText(/^Pindai terakhir/)).toHaveCount(0)
+  await shot("alasan")
+
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=tidak_bergerak`)
+  await expect(item("bbbbbb2").getByText(/^Pindai terakhir 20 Des,? 10\.00 WIB · tidak bergerak 15–30 hari$/)).toBeVisible()
+  // Tickets that could not be read matter where a claim could be filed twice.
+  const unread = page.getByText("Status tiket belum bisa dibaca.")
+  await expect(unread).toHaveCount(0)
+  // While another list is being read the rows on screen keep the words of their own: these two statuses do not contradict.
+  let answer = () => {}
+  slow = new Promise<void>((done) => { answer = done })
+  await page.getByRole("button", { name: /^Status Bertentangan/ }).click()
+  await expect(page.getByRole("button", { name: /^Status Bertentangan/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(item("bbbbbb2").getByText(/ · tidak bergerak 15–30 hari$/)).toBeVisible()
+  await expect(page.getByText(/^Mengantar: /)).toHaveCount(0)
+  answer()
+  await expect(page.getByText("Tidak ada kiriman di kategori ini")).toBeVisible()
+  await page.getByRole("button", { name: /^Bisa Klaim/ }).click()
+  const r = item("aaaaaa2")
+  await expect(r.getByText(/^Pindai terakhir 20 Des,? 10\.00 WIB$/)).toBeVisible()
+  await expect(unread).toBeVisible()
+  // The logo stands beside the INV, never on a line of its own.
+  const [logo, inv] = [(await r.locator("[data-courier-logo]").boundingBox())!, (await r.getByRole("link", { name: "INV AAAAAA2" }).boundingBox())!]
+  expect(Math.abs(logo.y + logo.height / 2 - (inv.y + inv.height / 2))).toBeLessThan(4)
+
+  await r.getByRole("button", { name: "Ajukan Klaim" }).click()
+  const typed = r.getByLabel("Keterangan (opsional)")
+  await typed.fill("Paket tidak bergerak sejak dijemput")
+  await r.getByRole("button", { name: "Buat Draf Klaim" }).click()
+  await expect(r.getByRole("alert")).toHaveText("Batas waktu klaim untuk ekspedisi ini sudah lewat.")
+  down = true
+  await page.getByRole("button", { name: "Perbarui", exact: true }).click()
+  const stale = page.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(stale).toBeVisible()
+  await expect(typed).toHaveValue("Paket tidak bergerak sejak dijemput")
+  await shot("gagal-memperbarui")
+
+  // A list that was never read shows its error, not the rows of the last one.
+  await page.getByRole("button", { name: /^Gagal Antar/ }).click()
+  await expect(page.getByText("Data gerai sedang diperbarui.")).toBeVisible()
+  await expect(page.locator("main li", { hasText: "INV " })).toHaveCount(0)
+  await expect(stale).toHaveCount(0)
+  down = false
+  await page.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(page.getByText("Tidak ada kiriman di kategori ini")).toBeVisible()
+  await shot("kosong")
+})
+
+// `Ukuran Teks` 125% on a phone: the longest button of the claim packet wraps inside its card.
+test("Kendala: Siapkan Klaim ke Mengantar tetap di dalam kartunya pada teks 125%", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone layout")
+  await stubWorkspace(page, "gerai_admin")
+  await page.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  const claim_options = [{ kind: "hilang", countdown: { label: "sisa 2 hari", tone: "warn", expired: false, closable: false, note: null } }]
+  const rows = [{ slug: "aaaaaa2", awb: "RESI-AAAAAA2", courier: "JT", status: "lost", provider_status: "lost", dispatch_state: "issued", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, reported_lost: true, claim_kind: "hilang", claim_options, claim: { id: "k1", status: "draft", ticketId: null, refunded: false }, tickets: [], courier_note: null, hold: null, needs: null, adjustment_idr: null, actual_weight_gram: 1000, billable_weight_gram: 1000, weight_appeal: null, conflict_note: null }]
+  await page.route("**/api/app/exceptions?*", (r) => r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 0, gagal_antar: 0, selisih_berat: 0, bisa_klaim: 1, bertentangan: 0, perlu_tindakan: 0 }, rows } } }))
+  await page.route("**/api/app/claims/k1/packet", (r) => r.fulfill({ json: { ok: true, data: { slug: "aaaaaa2", kind: "hilang", status: "draft", deadline_at: null, note: null, awb_number: "RESI-AAAAAA2", courier_code: "JT", mengantar_order_code: null, actual_weight_gram: 1000, billable_weight_gram: 1000, content_declaration_text: "Pakaian", cod_goods_amount_idr: null, cod_fee_mode: "none", cod_collection_total_idr: null, declared_value_idr: 0, issued_at: null, evidence: [] } } }))
+  await page.route("**/api/app/shipments/aaaaaa2/tickets", (r) => r.fulfill({ json: { ok: true, data: { items: [], canCreate: { order: true, rts: true, damaged: true }, hints: {} } } }))
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=bisa_klaim`)
+  await page.getByRole("button", { name: "Paket klaim" }).click()
+  const packet = page.getByRole("region", { name: "Paket klaim INV AAAAAA2" })
+  const send = packet.getByRole("button", { name: "Siapkan Klaim ke Mengantar" })
+  await expect(send).toBeVisible()
+  const [card, button] = [(await packet.boundingBox())!, (await send.boundingBox())!]
+  expect(button.x + button.width).toBeLessThanOrEqual(card.x + card.width)
+  expect(button.height).toBeGreaterThanOrEqual(44)
+  expect(await sideways(page)).toBe(0)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-paket-125-${info.project.name}.png`, fullPage: true })
 })
 
 // PRD-01 / DESK-02 with real rows: Beranda counts the lost parcel, the failed

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP } from "./helpers"
+import { APP, isPhone } from "./helpers"
 
 // TASK-502: brand site — nav, `Coba Simulasi Kasir` opens the demo without login, choosing a courier fills the
 // receipt; `Daftar Gerai` goes to the app sign-up.
@@ -57,11 +57,8 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
   await expect(page.locator("#h-sign")).toHaveText("Nama Toko Anda")
   const name = page.getByLabel("Coba tulis nama toko Anda")
   expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  // Quick-try preset fills the input and updates the sign + readable address immediately.
-  const preset = page.getByRole("button", { name: "Warung Maju" })
-  await preset.click()
-  await expect(preset).toHaveAttribute("aria-pressed", "true")
-  await expect(name).toHaveValue("Warung Maju")
+  // What is typed stands on the sign and in the readable address at once.
+  await name.fill("Warung Maju")
   await expect(page.locator("#h-sign")).toHaveText("Warung Maju")
   await expect(page.locator("#h-url")).toHaveText("warungmaju.geraimitra.com")
   // Keyboard ArrowRight in the day dock moves focus and switches the scene from Pagi to Siang.
@@ -76,7 +73,7 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
   await expect(page.locator("#h-url")).toBeVisible() // the same address in readable text: the sign is too small to read on a phone
   await expect(page.locator("#h-url")).toHaveText("berkahjayacell.geraimitra.com")
   await expect(page.locator(".lamp.on")).toHaveCount(9)
-  for (const [part, words] of [["Siang", "Struk pelanggan memakai tarif publik"], ["Sore", "Surat Jalan"], ["Malam", "mutasi akun Mengantar"]] as const) {
+  for (const [part, words] of [["Siang", "JNE ke Tebet"], ["Sore", "Kurir menjemput"], ["Malam", "catatan Mengantar"]] as const) {
     const b = page.getByRole("button", { name: new RegExp(`^${part}`) })
     await b.click()
     await expect(b).toHaveAttribute("aria-pressed", "true")
@@ -84,7 +81,7 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
     await expect(page.locator(".hd p").filter({ hasText: words })).toBeVisible()
   }
   const logos = page.locator('img[src^="/couriers/"]')
-  await page.locator("section.partners").scrollIntoViewIfNeeded()
+  await page.locator(".partners").scrollIntoViewIfNeeded()
   await expect.poll(() => logos.evaluateAll((els) => els.filter((i) => !((i as HTMLImageElement).naturalWidth > 0)).length)).toBe(0)
   await page.click("#h-city")
   await page.keyboard.press("ArrowDown")
@@ -107,6 +104,18 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   const nojs = await browser.newContext({ javaScriptEnabled: false })
   const np = await nojs.newPage()
   await np.goto(`${APP.replace("app.", "")}/`)
+  // All four day summaries and the four SSR estimate rows stay readable without JS; JS-only controls stay hidden.
+  for (const words of ["Cukup HP atau laptop", "JNE ke Tebet", "Kurir menjemput", "catatan Mengantar"]) {
+    await expect(np.locator(".hd p").filter({ hasText: words })).toBeVisible()
+  }
+  await expect(np.locator("#h-list li")).toHaveCount(4)
+  await expect(np.locator(".hd-go").first()).toBeHidden()
+  await expect(np.locator("#h-wt")).toBeHidden()
+  // The example is answered by the server; every step of the day at the counter is a plain list with its sentence.
+  await expect(np.locator("#h-picked")).toContainText("Rp 2.625")
+  await expect(np.locator("[data-flow] .fl-say")).toHaveCount(4)
+  for (const p of await np.locator("[data-flow] .fl-say").all()) await expect(p).toBeVisible()
+  await expect(np.locator(".fl-next")).toBeHidden()
   await np.locator("#h-name").fill("Warung Sari")
   await np.getByRole("button", { name: "Daftarkan gerai ini" }).click()
   await expect(np).toHaveURL(/\/daftar\?nama=Warung(\+|%20)Sari$/)
@@ -115,7 +124,132 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   const sp = await still.newPage()
   await sp.goto(`${APP.replace("app.", "")}/`)
   expect(await sp.locator(".shut").evaluate((el) => [getComputedStyle(el).animationName, new DOMMatrix(getComputedStyle(el).transform).m42])).toEqual(["none", -410])
+  await expect(sp.locator('[data-act="pagi"]')).toHaveText("Lanjut") // already open, so the button leads on
   await still.close()
+})
+
+test("Brand hero interaktif: satu tombol dari buka loket sampai cocokkan kas", async ({ page }, info) => {
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/`)
+  const hero = page.locator(".hero")
+  const live = page.locator("#h-live")
+  // Phone and tablet: the steps sit right under the picture and the name card follows; desktop keeps the card beside it.
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!
+  const [sign, scene, tabs, form] = [await box(".gerai"), await box(".h-scene"), await box('.hd>button[data-d="pagi"]'), await box(".h-form")]
+  const work = await box(".hd>button[aria-pressed=true]+.hd-body")
+  const stepsFirst = await page.evaluate(() => Boolean(document.querySelector(".h-days")!.compareDocumentPosition(document.querySelector(".h-form")!) & Node.DOCUMENT_POSITION_FOLLOWING))
+  if (info.project.name === "desktop-1280") {
+    expect(form.y + form.height).toBeLessThanOrEqual(tabs.y)
+    expect(stepsFirst).toBe(false)
+  } else {
+    expect(tabs.y - (scene.y + scene.height)).toBeLessThanOrEqual(24)
+    expect(form.y).toBeGreaterThanOrEqual(work.y + work.height)
+    expect(stepsFirst).toBe(true)
+    // The whole picture and the step being worked fit in one view (DEC-343: the picture takes the height that is left).
+    expect(sign.y).toBeGreaterThanOrEqual(0)
+    expect(work.y + work.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  }
+  // DEC-344: one button per part of the day. It does the work, then leads on; the last one starts the day again.
+  const go = page.locator(".hd-go:visible")
+  await expect(hero).toHaveAttribute("data-open", "0")
+  await expect(go).toHaveCount(1)
+  await expect(go).toHaveText("Buka loket")
+  expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await go.click()
+  await expect(hero).toHaveAttribute("data-open", "1")
+  await expect(live).toContainText("Loket buka")
+  await expect.poll(() => page.locator(".shut").evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42))).toBe(-410)
+  await expect(go).toHaveText("Lanjut")
+
+  // The keyboard stays on the button through the whole day.
+  await go.focus()
+  await page.keyboard.press("Enter")
+  await expect(hero).toHaveAttribute("data-day", "siang")
+  await expect(go).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(hero).toHaveAttribute("data-printed", "1")
+  await expect(page.locator("#hd-siang")).toHaveText("Label tercetak, tinggal tempel.")
+  await page.keyboard.press("Enter")
+  await expect(go).toHaveText("Pindai paket")
+  await page.keyboard.press("Enter")
+  await expect(hero).toHaveAttribute("data-sore-ok", "1")
+  await expect(page.locator("#hd-sore")).toHaveText("Cocok dengan JNE, masuk Surat Jalan.")
+  await page.keyboard.press("Enter")
+  await expect(go).toHaveText("Cocokkan kas")
+  await page.keyboard.press("Enter")
+  // The COD row is never shown as settled: it waits for Mengantar.
+  await expect(page.locator("#hd-malam")).toContainText("Paket COD menunggu Mengantar")
+  await expect(page.locator("#h-rk-sum")).toHaveText("1 cocok · 1 menunggu")
+  await expect(go).toHaveText("Ulangi")
+  await go.click()
+  await expect(hero).toHaveAttribute("data-day", "pagi")
+  await expect(hero).toHaveAttribute("data-open", "0")
+  await expect(go).toHaveText("Buka loket")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+
+  // Any order: straight to Sore, the shutter is open there without Pagi.
+  await page.getByRole("button", { name: /^Sore/ }).click()
+  await expect(hero).toHaveAttribute("data-day", "sore")
+  await expect.poll(() => page.locator(".shut").evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42))).toBe(-410)
+})
+
+test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan sinkron dengan hero", async ({ page }, info) => {
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/`)
+  await page.locator("#h-name").fill("Melati Express")
+  await expect(page.locator("#e-host")).toHaveText("melatiexpress.geraimitra.com")
+
+  const est = page.locator("#ringkasan")
+  await est.scrollIntoViewIfNeeded()
+  const w2 = page.locator('[data-hw="2"]')
+  if (isPhone(info)) expect((await w2.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await w2.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#h-qmeta")).toContainText("Coblong · Reguler 2 kg")
+  await expect(w2).toBeFocused()
+  await expect(page.locator('#h-list [data-c="lion"]')).toContainText("Rp 21.000")
+
+  // Change destination to Tebet -> query caption & rates update.
+  await page.click("#h-city")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Reguler 2 kg")
+  await expect(page.locator('#h-list [data-c="jne"]')).toContainText("Rp 24.000")
+
+  // Select courier row via keyboard -> total + cashier next step + link to /simulasi-kasir, synced to hero.
+  const jneRow = page.locator('#h-list [data-c="jne"]')
+  await jneRow.focus()
+  await page.keyboard.press("Enter")
+  await expect(jneRow).toHaveAttribute("aria-pressed", "true")
+  await expect(jneRow).toContainText("✓ Dipilih")
+  const picked = page.locator("#h-picked")
+  await expect(picked).toContainText("Rp 24.000")
+  await expect(picked).toContainText("Untung toko sampai")
+  await expect(picked).toContainText("Rp 6.000") // 25% of the public price, always worded as "sampai"
+  await expect(page.locator("#h-lbl-kurir")).toHaveText("JNE")
+
+  // Switch to Kargo -> 12 kg & 20 kg chips appear and update total.
+  await page.locator("#h-car").click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 12 kg")
+  await page.locator('[data-hw="20"]').click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Kargo 20 kg")
+
+  // The parcel labelled in the hero (JNE, Tebet, 1 kg) shows the same destination, weight and price here.
+  await page.click('#h-city')
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Enter")
+  await page.locator('.hd>button[data-d="siang"]').click()
+  await page.locator('[data-act="siang"]').click()
+  await expect(page.locator("#h-qmeta")).toContainText("Tebet · Reguler 1 kg")
+  await expect(page.locator("#h-city-val")).toContainText("Tebet")
+  await expect(page.locator("#h-picked")).toContainText("Rp 12.000")
+
+  // At 360 px the name card keeps its margin on both sides.
+  await page.setViewportSize({ width: 360, height: 740 })
+  const card = (await page.locator(".h-form").boundingBox())!
+  expect(card.x).toBeGreaterThanOrEqual(12)
+  expect(card.x + card.width).toBeLessThanOrEqual(348)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 })
 
 // DEC-247 Borderless White-Gallery: every page with zero console/page/CSP errors and zero horizontal overflow on every
@@ -133,7 +267,7 @@ test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizo
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), p).toBe(0)
     await expect(page.locator(".mnav-dim"), p).toHaveCount(1)
   }
-  await page.goto(`${apex}/`)
+  await page.goto(`${apex}/fitur`)
   const shot = page.locator('img[src="/produk-kasir-loket.webp"]')
   await shot.scrollIntoViewIfNeeded()
   await expect.poll(() => shot.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBe(1440)
@@ -240,34 +374,24 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
 })
 
 // DEC-247: the asymmetric pricing — choosing a tier radio swaps the readout and its CTA.
-test("Brand DEC-247: radio paket mengganti panel rincian", async ({ page }) => {
-  const apex = APP.replace("app.", "")
-  await page.goto(`${apex}/biaya-dan-paket`)
-  const std = page.locator('.readout[data-plan="standar"]')
-  const pro = page.locator('.readout[data-plan="pro"]')
-  await expect(page.getByRole("radio", { name: /Mitra Gerai Standar/ })).toBeChecked()
-  await expect(std).toBeVisible()
-  await expect(pro).toBeHidden()
-  await expect(std.getByRole("link", { name: "Daftar Gerai" })).toHaveAttribute("href", `${APP}/daftar`)
-  await page.locator(".tier", { hasText: "Domain Sendiri (Pro)" }).click()
-  await expect(page.getByRole("radio", { name: /Domain Sendiri \(Pro\)/ })).toBeChecked()
-  await expect(pro).toBeVisible()
-  await expect(std).toBeHidden()
-  await expect(pro).toHaveAttribute("data-active", "")
-  await expect(std).not.toHaveAttribute("data-active", "")
-  await expect(pro.getByRole("link", { name: "Hubungi Kemitraan" })).toHaveAttribute("href", "/hubungi-kami")
-  await expect(pro).toContainText("Seluruh fasilitas Mitra Gerai Standar")
-  await page.getByRole("radio", { name: /Mitra Gerai Standar/ }).check()
-  await expect(std).toBeVisible()
-  await expect(pro).toBeHidden()
-  // DEC-256: interactive profit estimator on /biaya-dan-paket updates daily/monthly spread with zero network calls.
+test("Brand DEC-342: biaya, geser jumlah paket dengan keyboard, dua cara bermitra", async ({ page }) => {
+  await page.goto(`${APP.replace("app.", "")}/biaya-dan-paket`)
   const profit = page.locator("[data-profit]")
   await expect(profit.locator("[data-out-mo]")).toHaveText("s.d. Rp 4.500.000")
-  await profit.getByRole("button", { name: "50 paket/hari" }).click()
+  const slider = page.getByRole("slider", { name: /paket sehari/ })
+  expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await slider.focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight")
+  await expect(profit.locator("[data-out-vol]")).toHaveText("50")
   await expect(profit.locator("[data-out-day]")).toHaveText("s.d. Rp 250.000")
   await expect(profit.locator("[data-out-mo]")).toHaveText("s.d. Rp 7.500.000")
-  await profit.getByRole("button", { name: "15 paket/hari" }).click()
-  await expect(profit.locator("[data-out-mo]")).toHaveText("s.d. Rp 2.250.000")
+  await expect(profit.locator(".pile .on")).toHaveCount(10)
+  const duo = page.locator(".duo > div")
+  await expect(duo).toHaveCount(2)
+  await expect(duo.nth(0).getByRole("link", { name: "Daftar Gerai" })).toHaveAttribute("href", `${APP}/daftar`)
+  await expect(duo.nth(1).getByRole("link", { name: "Tanya harga domain" })).toHaveAttribute("href", "/hubungi-kami")
+  await page.getByText("Dibanding cara lain membuka loket").click()
+  await expect(page.locator("table.cmp")).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 })
 
@@ -318,46 +442,111 @@ test("Brand DEC-247: validasi form berbahasa Indonesia di browser en-US", async 
 
 // DEC-247A (supervisor visual check): the product screenshot on the home pedestal must really load — served as
 // image/webp through BRAND_ASSETS and decoded (eager since DEC-250, so a fast scroll never shows a blank pedestal).
-test("Brand DEC-247: screenshot kasir di pedestal termuat (WebP, naturalWidth > 0)", async ({ page }) => {
-  const apex = APP.replace("app.", "")
-  const res = await page.request.get(`${apex}/produk-kasir-loket.webp`)
-  expect(res.status()).toBe(200)
-  expect(res.headers()["content-type"]).toBe("image/webp")
-  await page.goto(`${apex}/`)
-  const img = page.locator("figure.shot img")
-  await img.scrollIntoViewIfNeeded()
-  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth), { timeout: 10_000 }).toBe(1440)
-  expect(await img.getAttribute("alt")).toMatch(/^Layar kasir GeraiExpress/)
+// DEC-343: the header stands in the sky of the hero, and the hero is one small viewport high (svh, so browser bars and
+// in-app browsers never cover its end).
+test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua ukuran", async ({ page }) => {
+  await page.goto(`${APP.replace("app.", "")}/`)
+  const hdr = page.locator(".hdr")
+  const surface = () => hdr.evaluate((h) => getComputedStyle(h).backgroundColor)
+  const bar = () => page.locator('meta[name="theme-color"]').getAttribute("content")
+  await expect.poll(surface).toBe("rgba(0, 0, 0, 0)")
+  await page.locator('.hero [data-d="malam"]').click()
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+  await expect.poll(bar).toBe("#08123d")
+  await expect(page.locator(".hdr .brand-by")).toHaveCSS("color", "rgb(255, 255, 255)")
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }))
+  await expect.poll(surface).toBe("rgba(255, 255, 255, 0.9)")
+  await expect.poll(bar).toBe("#ffffff")
+  await expect(page.locator(".hdr .brand-by")).not.toHaveCSS("color", "rgb(255, 255, 255)")
+
+  // 390x664 is what Safari leaves visible on a 390x844 iPhone, 360x640 a small Android; 844x340 is a phone on its side.
+  for (const [width, height] of [[360, 640], [390, 664], [390, 844], [430, 932], [768, 954], [844, 340], [1280, 720], [1920, 1000]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${APP.replace("app.", "")}/`)
+    const at = `${width}x${height}`
+    const m = await page.evaluate(() => ({ hero: document.querySelector(".hero")!.getBoundingClientRect().height, cta: document.querySelector(".h-form .cta")!.getBoundingClientRect().bottom, ox: document.documentElement.scrollWidth - document.documentElement.clientWidth }))
+    expect(m.hero, at).toBeGreaterThanOrEqual(height - 1)
+    expect(m.cta, at).toBeLessThanOrEqual(height)
+    expect(m.ox, at).toBe(0)
+    if (width < 641 && height >= 664) {
+      // The words neither stick to the header nor leave a hole above the gerai.
+      const g = await page.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); return { top: r(".h-copy h1").top - r(".hdr").bottom, gap: r(".gerai").top - r(".h-copy p").bottom } })
+      expect(g.top, at).toBeGreaterThanOrEqual(23)
+      expect(g.gap, at).toBeLessThanOrEqual(g.top)
+    }
+  }
 })
 
-// DEC-247A home parity: the pricing radios and the FAQ rows also work on the home page.
-test("Brand DEC-247: beranda memuat paket, perbandingan, FAQ dan langkah penutup", async ({ page }) => {
+// DEC-342: the step block shared by the home, /fitur and /cara-kerja, and the people behind the counter.
+test("Brand DEC-342: langkah di loket berganti gambar, paket berpindah tangan, bisa lewat keyboard dan tautan", async ({ page, browser }, info) => {
   const apex = APP.replace("app.", "")
-  const errors: string[] = []
-  page.on("pageerror", (e) => errors.push(e.message))
   await page.goto(`${apex}/`)
-  const pricing = page.locator("[data-pricing]")
-  await pricing.scrollIntoViewIfNeeded()
-  const pro = pricing.locator('.readout[data-plan="pro"]')
-  await expect(pro).toBeHidden()
-  await pricing.locator(".tier", { hasText: "Domain Sendiri (Pro)" }).click()
-  await expect(pro).toBeVisible()
-  await expect(pricing.locator('.readout[data-plan="standar"]')).toBeHidden()
-  // DEC-249: the comparison table lives on /biaya-dan-paket; the home links to it.
-  await expect(page.locator("table.cmp")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Lihat tabel perbandingan & skema diskon →" })).toHaveAttribute("href", "/biaya-dan-paket")
+  const flow = page.locator("[data-flow]").first()
+  await flow.scrollIntoViewIfNeeded()
+  const p = flow.locator('[data-tk="p"]')
+  const k = flow.locator('[data-tk="k"]')
+  await expect(p.locator("svg")).toHaveCount(1)
+  await expect(k.locator("svg")).toHaveCount(1)
+  await expect(k).toHaveClass(/tk-off/)
+  const step = flow.locator("[data-step]")
+  if (isPhone(info)) for (const b of await step.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(flow.locator(".fl-say:visible")).toHaveCount(1)
+  await step.nth(2).focus()
+  await page.keyboard.press("Enter")
+  await expect(step.nth(2)).toHaveAttribute("aria-pressed", "true")
+  await expect(flow.locator(".fl-say:visible")).toContainText("Kurir datang menjemput")
+  await expect(k).not.toHaveClass(/tk-off/)
+  // One parcel: it leaves the shopkeeper and stands with the courier.
+  const shows = (who: typeof p, c: string) => who.locator(`g[id="gx-${c}-prop-parcel"]`).evaluate((g) => (g as SVGElement).style.display !== "none")
+  await expect.poll(() => shows(k, "k")).toBe(true)
+  expect(await shows(p, "p")).toBe(false)
+  const next = flow.getByRole("button", { name: "Lanjut" })
+  await next.click()
+  await expect(flow.locator(".fl-say:visible")).toContainText("dicocokkan per resi")
+  await flow.getByRole("button", { name: "Ulangi" }).click()
+  await expect(step.first()).toHaveAttribute("aria-pressed", "true")
+  const broken = await page.locator('img[src^="/toko"], img[src^="/benda"]').evaluateAll((els) => Promise.all(els.map(async (el) => { const i = el as HTMLImageElement; i.loading = "eager"; await i.decode().catch(() => undefined); return i.naturalWidth > 0 ? "" : i.src })))
+  expect(broken.filter(Boolean)).toEqual([])
+
+  // The old anchors open their step.
+  for (const [path, id, words] of [["/fitur", "retur", "Kode Ambil"], ["/cara-kerja", "langkah-4", "tempel label"]] as const) {
+    await page.goto(`${apex}${path}#${id}`)
+    await expect(page.locator(`#${id}`)).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator(".fl-say:visible")).toContainText(words)
+    await expect(page.locator(`#${id}`)).toBeInViewport()
+  }
+  await page.goto(`${apex}/ekspedisi`)
+  await page.getByRole("button", { name: "Barang berat" }).click()
+  await expect(page.locator("[data-kurir-say]")).toHaveText("Kargo mulai 5 kg, Non-COD.")
+  await expect(page.locator(".klogo .off")).toHaveCount(5)
+  await page.goto(`${apex}/tentang-kami`)
+  await page.getByRole("button", { name: "Mengantar" }).click()
+  await expect(page.locator(".tb-pane:visible")).toContainText("Memegang saldo kiriman")
+
+  const still = await browser.newContext({ reducedMotion: "reduce", viewport: page.viewportSize()! })
+  const sp = await still.newPage()
+  await sp.goto(`${apex}/`)
+  const sf = sp.locator("[data-flow]").first()
+  await sf.scrollIntoViewIfNeeded()
+  await expect(sf.locator('[data-tk="k"] svg')).toHaveCount(1)
+  await sf.locator("[data-step]").nth(2).click()
+  await expect(sf.locator('[data-tk="k"]')).toHaveAttribute("data-pose", "receive", { timeout: 500 })
+  expect(await sf.locator('[data-tk="p"] g[id="gx-p-head"]').evaluate((g) => getComputedStyle(g).transitionDuration)).toBe("0s")
+  await still.close()
+})
+
+test("Brand DEC-342: beranda memuat harga, tiga pertanyaan tertutup, dan penutup", async ({ page }) => {
+  await page.goto(`${APP.replace("app.", "")}/`)
+  await expect(page.getByRole("heading", { name: "Mulai Rp 0" })).toBeAttached()
+  await expect(page.getByRole("link", { name: "Lihat biaya" })).toHaveAttribute("href", "/biaya-dan-paket")
   const faq = page.locator('section[aria-labelledby="faq-title"] details')
-  await expect(faq).toHaveCount(5)
+  await expect(faq).toHaveCount(3)
   const second = faq.nth(1)
   await expect(faq.first()).not.toHaveAttribute("open", "") // DEC-249: the home FAQ starts closed
-  await expect(second).not.toHaveAttribute("open", "")
   await second.locator("summary").click()
   await expect(second).toHaveAttribute("open", "")
-  // DEC-248: the closing callout no longer lists three steps.
-  await expect(page.locator(".closing .cl-steps")).toHaveCount(0)
   await expect(page.locator(".closing .row a")).toHaveCount(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
-  expect(errors).toEqual([])
 })
 
 
@@ -433,27 +622,8 @@ test("Brand DEC-247B: dropdown custom simulasi kasir (klik, keyboard, Escape, sa
 
 // DEC-247B Part 1: /cara-kerja jump strip and pipeline (pulse only while on screen; still under reduced motion);
 // /tanya-jawab pill index; the phone footer puts its two link columns side by side.
-test("Brand DEC-247B: halaman dalam (lompat langkah, pipeline, indeks FAQ, footer 2 kolom)", async ({ page, browser }, info) => {
+test("Brand DEC-247B: halaman dalam (indeks FAQ, footer 2 kolom, tanpa geser)", async ({ page }, info) => {
   const apex = APP.replace("app.", "")
-  await page.goto(`${apex}/cara-kerja`)
-  await page.locator('.jump a[href="#langkah-4"]').click()
-  await expect(page).toHaveURL(/#langkah-4$/)
-  await expect(page.locator("#langkah-4-title")).toBeInViewport()
-  const pipe = page.locator("[data-pipeline]")
-  await pipe.scrollIntoViewIfNeeded()
-  await expect(pipe).toHaveClass(/is-playing/)
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await expect(pipe).not.toHaveClass(/is-playing/)
-  const still = await browser.newContext({ reducedMotion: "reduce", viewport: page.viewportSize()! })
-  const sp = await still.newPage()
-  await sp.goto(`${apex}/cara-kerja`)
-  await sp.locator("[data-pipeline]").scrollIntoViewIfNeeded()
-  await sp.waitForTimeout(400)
-  await expect(sp.locator("[data-pipeline]")).not.toHaveClass(/is-playing/)
-  await expect(sp.locator(".pulse")).toBeHidden()
-  expect(await sp.locator(".node").first().evaluate((n) => getComputedStyle(n).backgroundColor)).toBe("rgb(11, 79, 227)")
-  await still.close()
-
   await page.goto(`${apex}/tanya-jawab`)
   await page.locator('.faq-index a[href="#perangkat-cetak"]').click()
   await expect(page.locator("#perangkat-cetak-title")).toBeInViewport()
@@ -465,13 +635,13 @@ test("Brand DEC-247B: halaman dalam (lompat langkah, pipeline, indeks FAQ, foote
   for (const p of ["/fitur", "/cara-kerja", "/tanya-jawab", "/hubungi-kami", "/ekspedisi", "/simulasi-kasir"]) {
     await page.goto(`${apex}${p}`)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), p).toBeLessThanOrEqual(0)
-    await expect(page.locator(".phead .eyebrow"), p).toBeVisible()
+    await expect(page.locator(".phead .lead"), p).toBeVisible()
   }
 })
 
-// DEC-249 + 2026-12-26 addendum: slim home (<= 6,300px at 1440), balanced static courier logos (5+4 below 1024px,
-// 1 row of 9 at >= 1024px, no clipping or horizontal scroll across 320–1440), and /fitur opens with the moved showcase.
-test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi, dan /fitur diperkaya", async ({ page, browser }, info) => {
+// DEC-249 + 2026-12-26 addendum: slim home (<= 4,400px at 1440), balanced static courier logos (5+4 below 1024px,
+// 1 row of 9 at >= 1024px, no clipping or horizontal scroll across 320–1440).
+test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi", async ({ page, browser }, info) => {
   const apex = APP.replace("app.", "")
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
@@ -513,36 +683,29 @@ test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi, dan /fitur 
   await page.goto(`${apex}/`)
   if (info.project.name === "desktop-1280") {
     await page.setViewportSize({ width: 1440, height: 900 })
-    // <= 6,300 px at 1440.
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(6300)
+    // DEC-342: <= 4,400 px at 1440.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4400)
   }
   await expect(page.locator(".street a")).toHaveCount(6)
   await expect(page.locator(".mq-pause")).toHaveCount(0)
   await expect(page.locator('.mq-list[aria-hidden="true"]')).toHaveCount(0)
 
-  const widths: Array<[number, number[]]> = info.project.name === "phone-390"
+  const widths: Array<[number, number[]]> = isPhone(info)
     ? [[320, [5, 4]], [360, [5, 4]], [390, [5, 4]]]
     : [[768, [5, 4]], [1024, [9]], [1280, [9]], [1440, [9]]]
   for (const [vw, rows] of widths) {
     await checkLogos("/", "ul.mq-list", vw, rows)
-    await checkLogos("/ekspedisi", "ul.pgrid", vw, rows)
   }
 
-  // Without JavaScript: all nine logos remain visible and presets stay hidden.
-  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.name === "phone-390" ? { width: 320, height: 740 } : { width: 1280, height: 800 } })
+  // Without JavaScript: all nine logos remain visible.
+  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: isPhone(info) ? { width: 320, height: 740 } : { width: 1280, height: 800 } })
   const np = await nojs.newPage()
   await np.goto(`${apex}/`)
-  await expect(np.locator(".h-presets")).toBeHidden()
   await expect(np.locator(".mq-list img")).toHaveCount(9)
   for (const img of await np.locator(".mq-list img").all()) await expect(img).toBeVisible()
   expect(await np.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   await nojs.close()
 
-  // /fitur: the showcase and the proof band sit between the page head and the six pillars.
-  await page.goto(`${apex}/fitur`)
-  const order = await page.evaluate(() => ["satu-layar-title", "bukti-title", "kasir-title"].map((id) => document.getElementById(id)!.getBoundingClientRect().top + scrollY))
-  expect(order[0]).toBeLessThan(order[1]!)
-  expect(order[1]).toBeLessThan(order[2]!)
   expect(errors).toEqual([])
 })
 
@@ -552,6 +715,7 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, toko 2 kolom, satu CTA 
   const apex = APP.replace("app.", "")
   for (const path of ["/ekspedisi", "/cara-kerja"]) {
     await page.goto(`${apex}${path}`)
+    await page.getByText(/^Rincian /).click()
     const wrap = page.locator(".tbl-wrap")
     await expect(wrap).toHaveCount(1)
     expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth), path).toBe(0)
@@ -564,20 +728,8 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, toko 2 kolom, satu CTA 
     expect(label, path).toBe(path === "/ekspedisi" ? '"Reguler & Ekonomi"' : '"Spesifikasi minimum"')
   }
   await page.goto(`${apex}/`)
-  // Supervisor pre-review: the bento is a horizontal scroll-snap track (next card peeking) that never scrolls the page,
-  // takes keyboard focus, and brings `/` to ~7,800 px at 390 (was 10,499 on main).
-  const bento = page.locator("[data-bento]")
-  const t = await bento.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, snap: getComputedStyle(el).scrollSnapType, first: el.firstElementChild!.getBoundingClientRect().width }))
-  expect(t.sw).toBeGreaterThan(t.cw)
-  expect(t.snap).toBe("x mandatory")
-  expect(t.first).toBeLessThan(t.cw)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
-  await bento.focus()
-  await expect(bento).toBeFocused()
-  await page.keyboard.press("ArrowRight")
-  await expect.poll(() => bento.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(8_000)
-  expect(await page.locator("figure.shot img").first().getAttribute("loading")).toBeNull()
+  // DEC-342: about two thirds of the height it had (8,000 px at 390).
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(5_600)
   const lefts = await page.locator(".street li").evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().left)))])
   expect(lefts).toHaveLength(2)
   await page.goto(`${apex}/simulasi-kasir`)
@@ -599,7 +751,7 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
   // Zoom href matches the displayed picture source on phone vs desktop.
   const firstLink = page.locator("figure.gshot a").first()
   const firstHref = await firstLink.getAttribute("href")
-  if (info.project.name === "phone-390") expect(firstHref).toMatch(/-hp\.webp$/)
+  if (isPhone(info)) expect(firstHref).toMatch(/-hp\.webp$/)
   else expect(firstHref).toMatch(/(?<!-hp)\.webp$/)
   // Clicking a screenshot opens the in-page lightbox <dialog>; Escape closes it and returns focus.
   await firstLink.click()
@@ -632,7 +784,12 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
     }
   })
   await expect.poll(
-    () => page.locator("figure.gshot img").evaluateAll((els) => els.filter((i) => !((i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)).length),
+    // Safari skips lazy pictures that only flash by, so the first one still missing is brought back into view; a broken one never passes.
+    () => page.locator("figure.gshot img").evaluateAll((els) => {
+      const missing = els.filter((i) => !((i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))
+      missing[0]?.scrollIntoView({ behavior: "instant", block: "center" })
+      return missing.length
+    }),
     { timeout: 15_000 },
   ).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

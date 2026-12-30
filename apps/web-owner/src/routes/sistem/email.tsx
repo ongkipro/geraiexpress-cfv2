@@ -19,13 +19,14 @@ const nf = new Intl.NumberFormat("id-ID")
 /** `Email 7 hari`: what was sent, by template and cause, and what happened to the mail one person asks about. */
 export function EmailWeek({ mails, ready }: { mails: ReturnType<typeof useApi<{ items: EmailGroup[] }>>; ready: boolean }) {
   const { data, error, loading, reload } = mails
+  const hasLost = (data?.items ?? []).some((r) => emailLost(r.state, r.code) && r.n > 0)
   return (
     <HashTarget id="email" ready={ready}>
       <SectionCard
         id="email-7h"
         icon={MailIcon}
+        tone={hasLost ? "warn" : "primary"}
         title="Email 7 hari"
-        description="Email yang dikirim sistem, menurut jenis dan hasilnya."
         flush
       >
         <div className="flex flex-col">
@@ -123,7 +124,7 @@ function EmailCheck() {
           <Input id="cek-email-alamat" type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} aria-invalid={error?.field ? true : undefined} aria-describedby={error?.field ? "cek-email-alamat-err" : undefined} />
         </Field>
         <Field>
-          <FieldLabel htmlFor="cek-email-alasan">Alasan (wajib, dicatat di log audit)</FieldLabel>
+          <FieldLabel htmlFor="cek-email-alasan">Alasan (min. 5 karakter, dicatat di log audit)</FieldLabel>
           <Input id="cek-email-alasan" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoComplete="off" aria-describedby="cek-email-alasan-hint" />
         </Field>
         <Button type="submit" variant="outline" disabled={pending !== null || !email.trim() || !reasonOk}>

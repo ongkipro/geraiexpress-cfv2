@@ -3,6 +3,7 @@
 // message and stored only as a salted SHA-256; the condition can be corrected until handback; handback by code (5 wrong → 15 min lock) or owner ID override with a
 // reason records custody `rts_returned_to_sender`. Contradicting provider data surfaces as `Status Bertentangan`.
 import { normalizeSlug } from "@gx/domain/slug"
+import { returnStandsFinished } from "../exceptions"
 import { SENDER_COLUMNS } from "../listing"
 import { recordCustody } from "../status"
 import { ticketsOf, type TicketRef } from "../tickets"
@@ -174,17 +175,21 @@ export async function handback(
   return { ok: true, value: { method } }
 }
 
+/** Mengantar reports the return as finished: its own status, or the last category that courier uses (`isReturnFinished`). */
+export const returnFinished = (sql: SqlStorage, s: { slug: string; status: string; courier_code: string }): boolean =>
+  s.status === "provider_returned" || (s.status === "rts_in_transit" && returnStandsFinished(sql, s.slug, s.courier_code))
+
 /**
  * `Diterima di Alamat Retur Lain` (owner): a return Mengantar reports as finished that never came to the gerai leaves
  * the list. Status, custody and claims stay as they are, and a later Meja Retur scan is still accepted.
  */
 export function closeElsewhere(sql: SqlStorage, slug: string, reason: unknown, now: number): { ok: true; value: { reason: string } } | { ok: false; error: ReturnError } {
-  const s = sql.exec<{ status: string; closed: number | null; intake: number }>("SELECT status, return_closed_elsewhere_at AS closed, slug IN (SELECT slug FROM return_intakes) AS intake FROM shipments WHERE slug = ?", slug).toArray()[0]
+  const s = sql.exec<{ slug: string; status: string; courier_code: string; closed: number | null; intake: number }>("SELECT slug, status, courier_code, return_closed_elsewhere_at AS closed, slug IN (SELECT slug FROM return_intakes) AS intake FROM shipments WHERE slug = ?", slug).toArray()[0]
   if (!s) return err(404, "NOT_FOUND", "Paket ini tidak terdaftar di gerai ini.")
   const why = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim() : ""
   if (why.length < 5 || why.length > 200) return err(422, "REASON_REQUIRED", "Tulis alasannya, 5 sampai 200 karakter.", { reason: "Tulis alasannya, 5 sampai 200 karakter." })
   if (s.intake) return err(409, "ALREADY_INTAKEN", "Paket retur ini sudah diterima di gerai.")
-  if (s.status !== "provider_returned") return err(409, "RETURN_NOT_FINISHED", "Mengantar belum mencatat retur ini selesai, jadi belum bisa ditutup.")
+  if (!returnFinished(sql, s)) return err(409, "RETURN_NOT_FINISHED", "Mengantar belum mencatat retur ini selesai, jadi belum bisa ditutup.")
   if (s.closed !== null) return err(409, "ALREADY_CLOSED", "Retur ini sudah ditutup sebelumnya.")
   sql.exec("UPDATE shipments SET return_closed_elsewhere_at = ? WHERE slug = ?", now, slug)
   return { ok: true, value: { reason: why } }
@@ -193,13 +198,14 @@ export function closeElsewhere(sql: SqlStorage, slug: string, reason: unknown, n
 export type DeskRow = IntakeRow & { awb_number: string | null; courier_code: string; status: string; provider_status: string | null; conflict: number; cod: number; tickets: TicketRef[] } & Parties
 /** Who the parcel belongs to, masking-safe: a masked INV carries only its printed sender (ADR-0005). */
 type Parties = { sender: string | null; sender_brand: string | null; recipient: string | null }
-type IncomingRow = { slug: string; awb_number: string | null; courier_code: string; status: string } & Parties
+/** `finished`: `closeElsewhere` accepts it. */
+type IncomingRow = { slug: string; awb_number: string | null; courier_code: string; status: string; finished: boolean } & Parties
 const PARTIES = `${SENDER_COLUMNS}, json_extract(s.true_recipient_json, '$.name') AS recipient`
 
 const INCOMING_PAGE = 20
 
 /** `shipments s` whose finished return the owner closed: it went to another address (spec 04 §2, `closeElsewhere`). */
-export const CLOSED_ELSEWHERE_SQL = "(s.status = 'provider_returned' AND s.return_closed_elsewhere_at IS NOT NULL)"
+export const CLOSED_ELSEWHERE_SQL = "(s.status IN ('rts_in_transit','provider_returned') AND s.return_closed_elsewhere_at IS NOT NULL)"
 /** Coming back and not received yet. */
 const UNDER_WAY = `s.status IN ('rts_in_transit','provider_returned') AND NOT ${CLOSED_ELSEWHERE_SQL} AND s.slug NOT IN (SELECT slug FROM return_intakes)`
 /** Couriers that send a return to the separate return address of the pickup address (Mengantar update-address). */
@@ -239,13 +245,14 @@ export function desk(sql: SqlStorage, now: number, page = 1, pageSize = INCOMING
     open: open.map(withTickets),
     returned: returned.map(withTickets),
     incoming: sql
-      .exec<IncomingRow>(
+      .exec<Omit<IncomingRow, "finished">>(
         `SELECT s.slug, s.awb_number, s.courier_code, s.status, ${PARTIES} FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id
          WHERE ${UNDER_WAY} ORDER BY s.last_provider_event_at, s.slug LIMIT ? OFFSET ?`,
         pageSize,
         (at - 1) * pageSize,
       )
-      .toArray(),
+      .toArray()
+      .map((r) => ({ ...r, finished: returnFinished(sql, r) })),
     incomingPage: { page: at, pageSize, total, totalPages },
   }
 }

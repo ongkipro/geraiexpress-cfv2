@@ -21,13 +21,15 @@ test("Menunggu Saldo → isi saldo → sinkronkan → resi terbit otomatis", asy
 
   await page.goto(`${APP}/kiriman/${slug}`)
   await expect(page.getByText("Menunggu saldo Mengantar").first()).toBeVisible()
-  await expect(page.getByText("Label belum bisa dicetak.", { exact: false })).toBeVisible()
+  await expect(page.getByText("Resi belum terbit. Pastikan saldo cukup, lalu tekan tombol di bawah.")).toBeVisible()
+  // The counter payment can be recorded while the resi waits for the balance.
+  await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toBeVisible()
   await api.post(`${APP}/api/app/dev/mock-invoices`, { headers: h, data: { topUp: 200_000 } })
   await page.goto(`${APP}/keuangan`)
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText(/Sinkron selesai/)).toBeVisible({ timeout: 15_000 })
   await page.goto(`${APP}/kiriman/${slug}`)
-  await expect(page.getByText(/Resi terbit/).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toBeVisible()
   await expect(page.getByText(/^JT\d{10}$/).first()).toBeVisible()
   await api.post(`${APP}/api/app/dev/mock-invoices`, { headers: h, data: { sellerBalance: 1_000_000 } })
 })

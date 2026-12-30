@@ -15,9 +15,12 @@ import { accessRefusal, keyRefusal } from "../core/refusals"
 import { aboutIdempotency, answerCode, carriesData, findIssued, ownEnvelope, resendCreate, unknownCreate, type Found, releaseIssueClaims, recordRefused } from "./read-back"
 import type { IssueResult } from "../types"
 import { pickupOutlet, dropshipperFor } from "./pickup"
+import { bookedPickup } from "../pickup"
 
 /** Issue rate limit per gerai (spec 10 §4.4). */
 export const ISSUES_PER_MINUTE = 20
+/** Paket Massal stops earlier in the same minute, so a sender at the counter is never refused because of it (spec 03 §1.3). */
+export const BULK_ISSUES_PER_MINUTE = 15
 /** Account-wide or passing refusals: a Paket Massal row that got one is sent again later, so it keeps its cap reservation. */
 const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
 
@@ -26,8 +29,9 @@ const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
  * the outcome; ambiguous → `reconciliation_needed` (read back, never re-send blindly). A second call while one is in
  * flight returns `DISPATCH_IN_PROGRESS`; a call after issue returns the issued shipment (double submit → one order).
  */
-export async function dispatchShipment(host: VaultHost, tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null): Promise<IssueResult> {
-  return withCause(host, slug, await dispatchGuarded(host, tenantId, slug, actorId, now, platform, apiSpend))
+export async function dispatchShipment(host: VaultHost, tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null, perMinute: number): Promise<IssueResult> {
+  const r = withCause(host, slug, await dispatchGuarded(host, tenantId, slug, actorId, now, platform, apiSpend, perMinute))
+  return r.ok && r.value.state === "issued" ? { ok: true, value: { ...r.value, pickup: bookedPickup(host.storage.sql, slug) } } : r
 }
 
 /** An answer without a resi says why (spec 09 §3.2), from the state it left behind. */
@@ -35,7 +39,7 @@ export function withCause(host: VaultHost, slug: string, r: IssueResult): IssueR
   return r.ok ? { ok: true, value: { ...r.value, ...causeFields(host.storage.sql, slug) } } : r
 }
 
-async function dispatchGuarded(host: VaultHost, tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null): Promise<IssueResult> {
+async function dispatchGuarded(host: VaultHost, tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null, perMinute: number): Promise<IssueResult> {
   const sql = host.storage.sql
   await host.adoptInterrupted(now)
   const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
@@ -46,7 +50,7 @@ async function dispatchGuarded(host: VaultHost, tenantId: string, slug: string, 
   const ready = readyToDispatch(sql, slug, now)
   if (!ready.ok) return { ok: false, error: ready.error }
   // Per-tenant issue rate limit (spec 10 §4.4).
-  if (!host.allowRate("issue", ISSUES_PER_MINUTE, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
+  if (!host.allowRate("issue", perMinute, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
   // Own the INV before the first await: a concurrent re-quote is refused (SHIPMENT_LOCKED) and a second dispatch
   // answers DISPATCH_IN_PROGRESS, so the quote read above is the one that gets journaled and sent.
   host.dispatching.add(slug)
@@ -124,10 +128,10 @@ async function dispatchOwned(
       setDispatchStatus(sql, slug, "issuing_in_flight", claimedAt, {
         dispatch_state: "issuing_in_flight",
         true_sender_json: JSON.stringify({ id: ready.sender.id, name: ready.sender.true_name, phone: ready.sender.true_phone, brand: ready.sender.display_brand_name }),
-        true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, area: ready.recipient.subdistrict_name }),
+        true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, note: ready.recipient.address_note, area: ready.recipient.subdistrict_name, postal: ready.recipient.postal_code }),
         outlet_id: pickup.value.outletId,
         mask_snapshot_json: JSON.stringify({ preset, ...printed }),
-        pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId }),
+        pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId, slotAt: pickup.value.type === "scheduledPickup" ? pickup.value.slotAt : null }),
       })
       return c
     })

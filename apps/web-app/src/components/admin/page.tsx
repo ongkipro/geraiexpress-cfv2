@@ -11,19 +11,34 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty"
 import { Skeleton } from "../ui/skeleton"
 import { linkTo, NavLink } from "./shell"
+import { TOKOH, type Who } from "./tokoh"
 import { Switch } from "../ui/switch"
 
 // Shared admin kit (DEC-236, DEC-239): one page vocabulary for Gerai Admin (`app.`) and Super Admin (`owner.`), built
 // only on the copied base-nova primitives and the desk size contract (`design/admin-contract.json`: 14px body, 12px
 // labels, 24px figures — AdsBookCMS / TokoPhi / dashboard-01). Both SPAs import these.
 
+export type Tone = "primary" | "safe" | "warn" | "danger" | "violet"
+/** The solid tile behind a white icon (DEC-365). The colour says what the thing is: blue work, green money in hand or done,
+ *  amber waiting, red urgent, violet returns and others' turn. The words beside it say the same. */
+export const TILE: Record<Tone, string> = {
+  primary: "bg-primary text-white",
+  safe: "bg-safe text-white",
+  warn: "bg-warn-fill text-white",
+  danger: "bg-danger text-white",
+  violet: "bg-violet text-white",
+}
+
+/** The pale surface of a figure card, in the colour of its tile. */
+export const TINT: Record<Tone, string> = { primary: "bg-brand-tint", safe: "bg-safe-bg", warn: "bg-warn-bg", danger: "bg-danger-bg", violet: "bg-violet-bg" }
+
 /**
  * Page heading row — the page's only `h1` (the topbar breadcrumb is navigation, never a second title): 24px title,
  * one muted line, actions on the right (they wrap under the title on phones).
  */
-export function PageHeader({ title, description, children, inlineActions, className }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string }) {
+export function PageHeader({ title, description, children, inlineActions, className, pinned }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string; /** From 768 px the title and its controls stay on top while the page scrolls under them. */ pinned?: boolean }) {
   return (
-    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 [.flex-col>&]:mb-0", inlineActions && "max-md:items-center", className)}>
+    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 [.flex-col>&]:mb-0", inlineActions && "max-md:items-center", pinned && "md:sticky md:top-0 md:z-30 md:-mx-6 md:-my-3 md:bg-canvas md:px-6 md:py-3 xl:-mx-8 xl:px-8", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
         {description ? <p className="max-w-[65ch] text-sm text-muted-foreground">{description}</p> : null}
@@ -49,8 +64,11 @@ export function SectionCard({
   className,
   id,
   icon: Icon,
+  tone = "primary",
 }: {
   icon?: LucideIcon
+  /** Colour of the icon tile; blue unless the section is about something with a colour of its own. */
+  tone?: Tone
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
@@ -63,19 +81,21 @@ export function SectionCard({
   id?: string
 }) {
   const headingId = id ? `${id}-judul` : undefined
+  // A closed optional card is its header alone.
+  const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("border-b border-slate-200/70 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("bg-brand-tint py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]", inlineAction && !description && "items-center")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
-            {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
+            {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", TILE[tone])}><Icon className="size-4" /></span> : null}
             {title}
           </h2>
         </CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}
-        {action ? <CardAction className={inlineAction ? "col-start-2 row-span-2 row-start-1 mt-0 justify-self-end" : undefined}>{action}</CardAction> : null}
+        {action ? <CardAction className={inlineAction ? cn("col-start-2 row-start-1 mt-0 justify-self-end", description ? "row-span-2" : "-my-2 self-center sm:@[25rem]/card-header:row-span-1") : undefined}>{action}</CardAction> : null}
       </CardHeader>
-      <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent>
+      {hasBody ? <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent> : null}
       {footer ? <CardFooter>{footer}</CardFooter> : null}
     </Card>
   )
@@ -84,30 +104,36 @@ export function SectionCard({
 export type Trend = { value: number; label: string; goodWhen?: "up" | "down" }
 
 /**
- * KPI tile (TokoPhi `kpi-tile` rhythm): header row = small muted icon + 12px label, delta pill on the right; 24px bold
- * tabular figure; one 12px caption. Padding 16/20px, 12px between groups, 4px inside a group. No icon tile, no
- * gradient; the delta pill pairs a glyph with a word (never colour alone). `to` makes the whole tile a link.
+ * KPI tile (TokoPhi `kpi-tile` rhythm): header row = solid icon tile + 12px label, delta pill on the right; 24px bold
+ * tabular figure; one 12px caption. Padding 16/20px, 12px between groups, 4px inside a group. No gradient; the delta
+ * pill pairs a glyph with a word (never colour alone). `to` makes the whole tile a link.
  */
 export function MetricCard({
   label,
   value,
   trend,
   footer,
+  fullFooter,
   to,
   tone,
   icon: Icon,
   priority,
   unavailable,
+  className,
 }: {
   label: string
   value: ReactNode
   trend?: Trend | null
   footer?: ReactNode
+  /** Never cut the caption: its last words are a figure shown nowhere else. */
+  fullFooter?: boolean
   to?: string
-  tone?: "warn"
+  /** Colour of the icon tile. `warn` also colours the figure and the card: it waits for the operator. */
+  tone?: Tone
   icon?: typeof ArrowUpRightIcon
   priority?: "primary" | "secondary"
   unavailable?: boolean
+  className?: string
 }) {
   const isPrimary = priority === "primary"
   const isSecondary = priority === "secondary"
@@ -116,35 +142,36 @@ export function MetricCard({
       data-metric
       className={cn(
         "h-full gap-0 p-4 md:p-5",
-        isSecondary && "bg-slate-50/70",
-        to && "transition-colors duration-150 group-hover/metric:border-slate-300 group-hover/metric:bg-brand-tint/30 group-active/metric:bg-brand-tint/50 group-active/metric:duration-0",
+        unavailable ? isSecondary && "bg-slate-50" : TINT[tone ?? "primary"],
+        to && "transition-colors duration-150 group-active/metric:duration-0",
+        to && (tone === "warn" ? "group-hover/metric:border-warn/40 group-active/metric:border-warn/60" : "group-hover/metric:border-primary/40 group-active/metric:border-primary/60"),
+        className,
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className={cn("flex min-w-0 items-center gap-2 text-xs font-medium", isPrimary ? "text-slate-700" : "text-muted-foreground")}>
-          {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}
+        <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs font-medium", isPrimary ? "text-slate-700" : "text-muted-foreground")}>
           {/* DEC-281: on a linked card the tile answers hover (CSS only, no motion under reduced-motion). */}
-          {Icon ? <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-lg transition motion-safe:duration-200", isPrimary ? "size-8" : "size-7", tone === "warn" ? "bg-warn-bg text-warn" : unavailable ? "bg-slate-200/70 text-slate-500" : "bg-brand-tint text-primary", to && (tone === "warn" ? "group-hover/metric:bg-warn group-hover/metric:text-white" : "group-hover/metric:bg-primary group-hover/metric:text-white"), to && "motion-safe:group-hover/metric:scale-105")}><Icon className="size-4" /></span> : null}
-          {/* Phones: two narrow tiles per row, so a label or a word value wraps instead of ending in "…" (DEC-260). */}
-          <span className="line-clamp-2 md:truncate">{label}</span>
+          {Icon ? <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-lg", isPrimary ? "size-8" : "size-7", unavailable ? "bg-slate-200 text-slate-500" : TILE[tone ?? "primary"], to && "transition-transform duration-150 motion-safe:group-hover/metric:scale-105")}><Icon className="size-4" /></span> : null}
+          {/* A label wraps instead of ending in "…" (DEC-260); it drops under the icon only when its longest word does not fit. */}
+          <span className="min-w-0 flex-1 basis-[min-content]">{label}</span>
         </span>
         {trend ? <TrendBadge trend={trend} /> : to ? <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-slate-400 transition-[color,transform] duration-150 group-hover/metric:text-primary motion-safe:group-hover/metric:translate-x-0.5" /> : null}
       </div>
       <div
         className={cn(
-          "mt-3 tracking-[-0.02em] break-words tabular-nums md:truncate",
+          "mt-3 tracking-[-0.02em] break-words tabular-nums",
           unavailable
             ? "inline-flex items-center gap-1.5 text-sm leading-8 font-semibold text-muted-foreground"
             : isPrimary
-              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px] md:leading-none"
-              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl md:leading-none",
+              ? "text-2xl leading-tight font-bold text-slate-950 sm:text-[28px]"
+              : "text-xl leading-tight font-bold text-slate-950 sm:text-2xl",
           tone === "warn" && !unavailable && "text-warn",
         )}
       >
         {unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
         {value}
       </div>
-      {footer ? <div className="mt-1.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</div> : null}
+      {footer ? <div className={cn("mt-1.5 text-xs text-muted-foreground tabular-nums", !fullFooter && "line-clamp-2")}>{footer}</div> : null}
     </Card>
   )
   return to ? (
@@ -167,6 +194,7 @@ export function TrendBadge({ trend }: { trend: Trend }) {
         "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
         good === true ? "bg-safe-bg text-safe" : good === false ? "bg-danger-bg text-danger" : "bg-slate-100 text-muted-foreground",
       )}
+      title={trend.label}
       aria-label={`${trend.value > 0 ? "naik" : trend.value < 0 ? "turun" : "tetap"} ${Math.abs(trend.value)}% ${trend.label}`}
     >
       <Icon aria-hidden className="size-3" />
@@ -178,10 +206,11 @@ export function TrendBadge({ trend }: { trend: Trend }) {
 
 /**
  * DEC-277 segmented stat strip (volum-admin): MetricCards share one bordered panel split by 1 px rules (the panel's
- * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), `cols` on wide screens.
+ * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), one below 19rem (enlarged text), `cols` on wide screens
+ * (four columns by the strip's own width in rem, so enlarged text keeps amounts whole).
  */
 export function MetricGrid({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) {
-  return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div>
+  return <div className="@container"><div className={cn("grid grid-cols-2 gap-px overflow-hidden @max-[19rem]:grid-cols-1 rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "@[54rem]:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 @max-[19rem]:[&>*:last-child:nth-child(odd)]:col-span-1 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div></div>
 }
 
 const DOT = { safe: "bg-safe", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted-foreground", primary: "bg-primary", violet: "bg-violet" } as const
@@ -207,13 +236,14 @@ export function StatusBadge({ tone, children, className }: { tone: StatusTone; c
   )
 }
 
-/** Page-level condition (banner): Alert with title, description and an optional action. Not for toasts. */
-export function CalloutAlert({ title, children, action, tone = "default" }: { title: string; children?: ReactNode; action?: ReactNode; tone?: "default" | "destructive" }) {
+/** Page-level condition (banner): Alert with title, description and an optional action. Amber: every one of them asks the
+ *  operator for something; red for what failed. Not for toasts. */
+export function CalloutAlert({ title, children, action, tone = "default" }: { title: ReactNode; children?: ReactNode; action?: ReactNode; tone?: "default" | "destructive" }) {
   return (
-    <Alert variant={tone}>
+    <Alert variant={tone} className={cn("border-transparent text-slate-900", tone === "destructive" ? "bg-danger-bg *:[svg]:text-danger" : "bg-warn-bg *:[svg]:text-warn")}>
       <AlertCircleIcon aria-hidden />
       <AlertTitle>{title}</AlertTitle>
-      {children ? <AlertDescription>{children}</AlertDescription> : null}
+      {children ? <AlertDescription className="text-slate-700">{children}</AlertDescription> : null}
       {action ? <AlertAction>{action}</AlertAction> : null}
     </Alert>
   )
@@ -230,15 +260,15 @@ export function LoadingState({ label = "Memuat…", rows = 3 }: { label?: string
   )
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({ message, onRetry, pending }: { message: string; onRetry?: () => void; pending?: boolean }) {
   return (
     <Alert variant="destructive">
       <AlertCircleIcon aria-hidden />
       <AlertTitle>{message}</AlertTitle>
       {onRetry ? (
         <AlertDescription>
-          <Button variant="outline" onClick={onRetry} className="mt-2">
-            Coba lagi
+          <Button variant="outline" onClick={onRetry} disabled={pending} className="mt-2">
+            {pending ? "Memuat…" : "Coba lagi"}
           </Button>
         </AlertDescription>
       ) : null}
@@ -247,14 +277,15 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 }
 
 /** DEC-281: an empty state leads with a meaning icon on a tinted tile (green when "nothing to do" is good news); it
- *  settles in with a short fade/zoom, none under reduced motion. */
-export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary" }: { title: string; body?: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
+ *  settles in with a short fade/zoom, none under reduced motion. `who` puts a shopkeeper or the courier there instead
+ *  (DEC-342): first-use and "all done" states only, never a search without results and never a cashier form. */
+export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary", who }: { title: string; who?: Who; body?: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
   return (
     <Empty className="border-0 py-10">
       <EmptyHeader>
-        <span aria-hidden className={cn("mb-1 grid size-12 place-items-center rounded-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-300", tone === "safe" ? "bg-safe-bg text-safe" : "bg-brand-tint text-primary")}>
+        {who ? <img src={TOKOH[who]} alt="" width={350} height={335} className="mb-1 h-36 w-auto rounded-3xl bg-primary/10 px-3 pt-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300" /> : <span aria-hidden className={cn("mb-1 grid size-12 place-items-center rounded-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-300", tone === "safe" ? "bg-safe-bg text-safe" : "bg-brand-tint text-primary")}>
           <Icon className="size-6" strokeWidth={1.75} />
-        </span>
+        </span>}
         <EmptyTitle>{title}</EmptyTitle>
         {body ? <EmptyDescription>{body}</EmptyDescription> : null}
       </EmptyHeader>
@@ -262,6 +293,19 @@ export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone =
     </Empty>
   )
 }
+
+const PART: Record<StatusTone, string> = { safe: "bg-safe", warn: "bg-warn-fill", danger: "bg-danger", violet: "bg-violet", primary: "bg-primary", muted: "bg-slate-300" }
+/** One amount split into coloured parts (DEC-365), for the eye only: each part's figure is written beside it, with the same
+ *  dot. What is left of `total` stays grey. */
+export function SplitBar({ parts, total, className }: { parts: Array<{ value: number; tone: StatusTone }>; total: number; className?: string }) {
+  return (
+    <span aria-hidden className={cn("flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-200", className)}>
+      {parts.map((p) => p.value > 0 ? <span key={p.tone} className={cn("min-w-1 shrink-0", PART[p.tone])} style={{ width: `${Math.min(100, (p.value / Math.max(1, total)) * 100)}%` }} /> : null)}
+    </span>
+  )
+}
+/** The dot that ties a written figure to its part of a `SplitBar`. */
+export const PartDot = ({ tone }: { tone: StatusTone }) => <span aria-hidden className={cn("mr-1.5 inline-block size-2 rounded-full align-[0.05em]", PART[tone])} />
 
 /** Proportional bar for a share of a total (e.g. order sources); value text is always shown beside it. */
 export function ShareBar({ label, value, total, suffix }: { label: string; value: number; total: number; suffix?: string }) {
@@ -346,7 +390,7 @@ export function ChoiceGroup<V extends string>({
       value={value ?? ""}
       onValueChange={(v) => onValueChange(v as V)}
       className={cn(
-        layout === "row" ? "flex flex-wrap gap-2" : layout === "grid" ? "grid gap-2 sm:grid-cols-2" : seg ? "inline-flex w-auto gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5" : "flex flex-col gap-2",
+        layout === "row" ? "flex flex-wrap gap-2" : layout === "grid" ? "grid grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))] gap-2" : seg ? "inline-flex w-auto gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5" : "flex flex-col gap-2",
         className,
       )}
     >
@@ -356,7 +400,7 @@ export function ChoiceGroup<V extends string>({
           className={cn(
             seg
               ? "relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-600 transition-colors hover:text-slate-950 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-checked:bg-white has-data-checked:text-primary has-data-checked:shadow-[0_1px_2px_rgba(15,23,42,0.08)] has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-8"
-              : "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base md:text-sm transition-colors hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-brand-tint has-data-checked:text-primary has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-9 md:text-sm",
+              : "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base md:text-sm transition-colors hover:border-primary/40 hover:bg-brand-tint/60 has-data-checked:border-primary has-data-checked:bg-brand-tint has-data-checked:text-primary has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-9 md:text-sm",
             !seg && c.description && "items-start",
           )}
         >
@@ -395,11 +439,11 @@ export function CopyField({ label, value, action, copyLabel = "Salin" }: { label
   const [copied, setCopied] = useState(false)
   const id = `cf-${label.replace(/\W+/g, "-").toLowerCase()}`
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="@container flex min-w-0 flex-col gap-1.5">
       <span id={id} className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-col gap-2 sm:@[22rem]:flex-row sm:@[22rem]:items-center">
         <code aria-labelledby={id} className="flex min-h-9 min-w-0 flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs break-all text-slate-800">{value}</code>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Button
             type="button"
             variant="outline"
@@ -483,13 +527,13 @@ export function TabStrip({
     nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
   }, [activeId])
   return (
-    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0", className)}>
-      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
+    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0", className)}>
+      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-200/70 p-1 md:w-fit md:max-w-full md:flex-wrap">
         {items.map((t) => {
           const active = t.id === activeId
           const itemClass = cn(
             "flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm",
-            active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950",
+            active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-slate-600 hover:bg-white/60 hover:text-slate-950 active:text-slate-950",
           )
           const content = (
             <>
@@ -524,13 +568,23 @@ export function TabStrip({
  * Phones only: compact KPI strip so four tiles do not push lists a screen down.
  * Desktop keeps `MetricCard` / `MetricGrid` inside `hidden md:block`.
  */
-export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn" }> }) {
+export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn"; to?: string }> }) {
   return (
     <dl className="grid auto-cols-fr grid-flow-col divide-x divide-slate-100 rounded-xl border border-slate-200 bg-white md:hidden">
       {items.map((m) => (
-        <div key={m.label} className="flex min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
+        <div key={m.label} className="relative flex min-h-11 min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
           <dt className="text-xs leading-tight text-muted-foreground">{m.label}</dt>
-          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>{m.value}</dd>
+          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>
+            {m.to ? (
+              // The link covers the whole cell (over 44 px high).
+              <Link {...(linkTo(m.to) as { to: string })} className="outline-none after:absolute after:inset-0 after:rounded-lg active:after:bg-brand-tint/50 focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
+                <span className="sr-only">{m.label}: </span>
+                {m.value}
+              </Link>
+            ) : (
+              m.value
+            )}
+          </dd>
         </div>
       ))}
     </dl>
@@ -558,7 +612,7 @@ export function FilterChip({
         pill && "rounded-full",
         active
           ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60 hover:text-primary"
-          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950",
+          : "border-slate-200 bg-white text-slate-700",
         className,
       )}
       {...props}

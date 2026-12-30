@@ -1,6 +1,6 @@
-/* DEC-277 (volum-admin visual system) on the DEC-239 desk scale: neutral zinc surfaces, Mengantar blue kept for the
-   action colour and focus ring, light only. The sidebar sits on the #FAFAFA canvas and the page is one white inset
-   panel; cards are white with a 1 px border and no shadow. Shared by both SPAs. */
+/* DEC-277 frame (volum-admin) on the DEC-239 desk scale, in the colours of DEC-365: blue-grey instead of zinc, the
+   sidebar on a pale blue rail, the page on a paler canvas, cards white with a 1 px border and no shadow. Mengantar blue is
+   the action colour and focus ring. Light only. Shared by both SPAs. */
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -22,6 +22,13 @@
   --color-brand-tint: #eef1fb;
   --color-brand-tint-strong: #dce2f7;
   --color-brand-deep: #24399a;
+  /* DEC-365: the page area behind the white cards, the solid amber of an icon tile (its white icon needs 3:1; words use
+     `warn`), a table row under the pointer (paler than a blue chip in it), and the marker of `gx-stabilo`. */
+  --color-canvas: #f3f6fe;
+  --color-warn-fill: #cf7300;
+  --color-row-hover: #f5f7fd;
+  --color-stabilo: #ffe66b;
+  --color-stabilo-thin: #fff3ad;
   --color-violet: var(--pickup-warn);
   --color-violet-bg: var(--pickup-warn-bg);
   --font-heading: var(--font-sans);
@@ -73,54 +80,63 @@
   --radius-2xl: calc(var(--radius) * 1.5);
   --radius-3xl: calc(var(--radius) * 1.5);
   --radius-4xl: calc(var(--radius) * 1.5);
-  /* DEC-277: the codebase's `slate-*` utilities render as volum-admin's neutral zinc (one remap instead of renaming
-     hundreds of classes). Status colours (safe/warn/danger) are separate tokens and unchanged. */
-  --color-slate-50: #fafafa;
-  --color-slate-100: #f4f4f5;
-  --color-slate-200: #e4e4e7;
-  --color-slate-300: #d4d4d8;
-  --color-slate-400: #a1a1aa;
-  --color-slate-500: #68686f;
-  --color-slate-600: #52525b;
-  --color-slate-700: #3f3f46;
-  --color-slate-800: #27272a;
-  --color-slate-900: #18181b;
-  --color-slate-950: #09090b;
+  /* DEC-365: one blue-grey ramp for every quiet surface, line and word (hue of the action blue, low chroma). 500 is the
+     lightest step for words: 5.4:1 on white, 5.0:1 on the canvas, 4.7:1 on the rail. */
+  --color-slate-50: #f7f9fe;
+  --color-slate-100: #eff2fb;
+  --color-slate-200: #dee3ef;
+  --color-slate-300: #ccd2e3;
+  --color-slate-400: #9ca4b9;
+  --color-slate-500: #626a7f;
+  --color-slate-600: #4c5467;
+  --color-slate-700: #394154;
+  --color-slate-800: #232a3a;
+  --color-slate-900: #141927;
+  --color-slate-950: #080c16;
 }
 
 :root {
   color-scheme: light;
   --background: #ffffff;
-  --foreground: #18181b;
+  --foreground: #141927;
   --card: #ffffff;
-  --card-foreground: #18181b;
+  --card-foreground: #141927;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
+  --popover-foreground: #141927;
   --primary: #2e47ba;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #68686f;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
+  --secondary: #eff2fb;
+  --secondary-foreground: #141927;
+  --muted: #eff2fb;
+  --muted-foreground: #626a7f;
+  --accent: #eff2fb;
+  --accent-foreground: #141927;
   --destructive: #c92a2a;
-  --border: #e4e4e7;
-  --input: #8e8e98;
+  --border: #dee3ef;
+  /* The outline of what has no tinted fill: checkboxes, radios, the signature pad. 3:1 on white (AGENTS 3.6). */
+  --input: #8a94b3;
+  /* Fields (DEC-371, `gx-field`): a light fill, faint sides, one clear bottom edge at 3:1 on white and on the fill. */
+  --field: #eff2fb;
+  --field-side: #d3daeb;
+  --field-edge: #7c86a8;
+  --field-hover: #e8edfa;
+  --field-side-hover: #8291d6;
+  --field-off: #e9ecf4;
+  --field-invalid: #fff5f5;
   --ring: #2e47ba;
   --chart-1: #2e47ba;
   --chart-2: #e07a2f;
   --chart-3: #1e7e34;
   --chart-4: #6b2fba;
-  --chart-5: #68686f;
+  --chart-5: #626a7f;
   --radius: 0.625rem;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #18181b;
+  --sidebar: #eaeffd;
+  --sidebar-foreground: #141927;
   --sidebar-primary: #2e47ba;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ececee;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
+  --sidebar-accent: #d9e1f8;
+  --sidebar-accent-foreground: #141927;
+  --sidebar-border: #d0d9f0;
   --sidebar-ring: #2e47ba;
   --safe: #1e7e34;
   --safe-bg: #eaf7ed;
@@ -131,13 +147,19 @@
   --pickup-warn: #6b2fba;
   --pickup-warn-bg: #f4ecff;
   --shell-max-w: 1440px;
+  /* What a sticky element or a scroll target inside the page must clear: the topbar on phones, nothing from 768 px,
+     where the page scrolls under neither (DEC-368). */
+  --shell-top: 3.5rem;
   /* CSS-first motion & interaction tokens (no JS animation dep; reduced-motion honoured below). */
   --ease-out: cubic-bezier(0.22, 0.8, 0.36, 1);
   --t-hover: 150ms;
   --t-release: 180ms;
   --t-glide: 200ms;
   --t-arrive: 200ms;
-  --pressed: #e4e4e7;
+  --t-exit: 140ms;
+  --t-swap: 120ms;
+  --t-mark: 1200ms;
+  --pressed: #dee3ef;
 }
 
 /* Text size preference (visual 01 §1): root rem only, never zoom. */
@@ -145,6 +167,7 @@ html[data-text="besar"] { font-size: 112.5%; }
 html[data-text="sangat-besar"] { font-size: 125%; }
 /* SSR wide-mode toggle (DEC-257): Worker stamps data-shell-wide="1" from host cookie gx_wide=1 before first paint. */
 html[data-shell-wide="1"] { --shell-max-w: none; }
+@media (min-width: 768px) { :root { --shell-top: 0px; } }
 /* DEC-260 §1.4 (TASK-725): no fixed layer while a phone keyboard is open — a page's bottom commit bar steps aside
    (`data-keyboard` comes from the visible area, see useKeyboardFlag). */
 @media (max-width: 767.98px) {
@@ -155,7 +178,16 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   * { @apply border-border outline-ring/50; }
   html { @apply font-sans; font-size: 16px; }
   /* Prevent 15px horizontal layout shift when switching between tall and short admin pages (e.g. Profil Gerai ↔ Mini-Site) while keeping scrollWidth === clientWidth in Chromium. */
-  html:has([data-admin-shell]) { overflow-y: scroll; }
+  @media (max-width: 767.98px) {
+    html:has([data-admin-shell]) { overflow-y: scroll; }
+  }
+  @media (min-width: 768px) {
+    [data-shell-scroll] { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--color-slate-300) transparent; }
+  }
+  /* Paper has no frame: the whole page prints, not the part on screen. */
+  @media print {
+    [data-shell-frame], [data-slot="sidebar-inset"], [data-shell-scroll] { height: auto !important; overflow: visible !important; }
+  }
   body { @apply bg-background text-sm text-foreground; }
   a, button, summary, [role="button"] { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
@@ -185,19 +217,127 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
 
 /* DEC-280: a sticky bar inside the page (Kasir progress) sets --sticky-offset; focused or scrolled-to content (also
    headings and sections, the targets of `scrollIntoView`) keeps clear of it. Focusable elements always clear the
-   56 px topbar. */
+   phone topbar, and from 768 px a sticky table head. */
 @layer base {
   main * {
     scroll-margin-top: var(--sticky-offset, 0px);
   }
   [data-admin-shell] main :is(a[href], button, summary, input, select, textarea, [tabindex="0"]) {
-    scroll-margin-top: max(72px, var(--sticky-offset, 0px));
+    scroll-margin-top: max(calc(var(--shell-top) + 1rem), 3.75rem, var(--sticky-offset, 0px));
   }
   [data-admin-shell] main p {
     text-wrap: pretty;
   }
   [data-admin-shell] main p.text-muted-foreground:not([class*="border"], [class*="text-center"], [class*="flex"], [class*="grid"], .truncate, .tabular-nums) {
     max-width: 65ch;
+  }
+}
+
+@keyframes gx-appear {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes gx-mark {
+  from { background-color: var(--color-brand-tint); }
+}
+@keyframes gx-fade {
+  from { opacity: 0; }
+}
+@keyframes gx-stroke {
+  from { transform: scaleX(0); }
+}
+
+@layer utilities {
+  /* A message that just arrived: it fades in and rises 4 px, once. No fill mode: a kept transform would make a new
+     layer of every message. */
+  .gx-appear {
+    animation: gx-appear var(--t-hover) var(--ease-out);
+  }
+  /* A row or card whose value just changed: a pale tint that fades away, no change of size. */
+  .gx-mark {
+    animation: gx-mark var(--t-mark) var(--ease-out);
+  }
+  /* What a tab shows after a change: opacity only. */
+  .gx-swap {
+    animation: gx-fade var(--t-swap) var(--ease-out);
+  }
+}
+
+/* The look of every text field, select, combobox and textarea (DEC-371). The faint sides run into the bottom edge, so
+   the field reads as a soft shape with a base line instead of a box. The bare control inside an input group stays bare:
+   the group is the field. Registered colours, because a gradient alone cannot fade between states. */
+@property --f-fill { syntax: "<color>"; inherits: false; initial-value: #eff2fb; }
+@property --f-side { syntax: "<color>"; inherits: false; initial-value: #d3daeb; }
+@property --f-edge { syntax: "<color>"; inherits: false; initial-value: #7c86a8; }
+@utility gx-field {
+  &:not([data-slot="input-group-control"]) {
+    --f-fill: var(--field);
+    --f-side: var(--field-side);
+    --f-edge: var(--field-edge);
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--f-fill), var(--f-fill)) padding-box,
+      linear-gradient(to bottom, var(--f-side) calc(100% - 6px), var(--f-edge) calc(100% - 1px)) border-box;
+    transition:
+      --f-fill var(--t-hover) var(--ease-out),
+      --f-side var(--t-hover) var(--ease-out),
+      --f-edge var(--t-hover) var(--ease-out),
+      box-shadow var(--t-hover) var(--ease-out);
+    @media (hover: hover) {
+      &:hover {
+        --f-fill: var(--field-hover);
+        --f-side: var(--field-side-hover);
+        --f-edge: var(--primary);
+      }
+    }
+    &:is(:focus-visible, [data-popup-open], :has([data-slot="input-group-control"]:focus-visible)) {
+      --f-fill: #fff;
+      --f-side: var(--ring);
+      --f-edge: var(--ring);
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
+    }
+    &:is([aria-invalid="true"], :has([data-slot][aria-invalid="true"])) {
+      --f-fill: var(--field-invalid);
+      --f-side: var(--destructive);
+      --f-edge: var(--destructive);
+    }
+    &:is(:disabled, [readonly], [data-disabled], :has([data-slot="input-group-control"]:disabled)) {
+      --f-fill: var(--field-off);
+      --f-side: var(--field-off);
+      --f-edge: var(--field-off);
+      color: var(--muted-foreground);
+    }
+  }
+}
+
+/* A marker stroke (DEC-365): strong behind the one figure a view is about, thin (`gx-stabilo-thin`) behind the action an
+   empty step waits for, where hover and press bring the full colour. On one line, never behind a status. A solid colour
+   cut to the uneven shape of a brush, drawn once when it appears. */
+@utility gx-stabilo {
+  position: relative;
+  isolation: isolate;
+  white-space: nowrap;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 12% -0.34em -2% -0.3em;
+    background-color: var(--stabilo, var(--color-stabilo));
+    transition: background-color var(--t-hover) var(--ease-out);
+    clip-path: polygon(1.5% 20%, 9% 11%, 27% 13%, 46% 6%, 68% 9%, 87% 2%, 98.5% 7%, 97.4% 21%, 100% 33%, 98% 47%, 99.4% 61%, 97% 76%, 98.6% 90%, 82% 94%, 61% 91%, 39% 98%, 18% 94%, 2.5% 99%, 0.6% 84%, 2.2% 69%, 0% 55%, 1.7% 38%);
+    transform-origin: 0 50%;
+    animation: gx-stroke 420ms var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      animation: none;
+    }
+  }
+}
+
+@utility gx-stabilo-thin {
+  --stabilo: var(--color-stabilo-thin);
+  :where(a, button):is(:hover, :active) & {
+    --stabilo: var(--color-stabilo);
   }
 }
 
@@ -210,14 +350,37 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   [data-slot="button"]:active:not(:disabled) {
     transition-duration: 0s;
   }
+  /* Command palette (⌘K) stays instant with no animation (high-frequency keyboard action). */
+  [data-slot="dialog-content"]:has(#cmdk-list),
+  [data-slot="dialog-portal"]:has(#cmdk-list) [data-slot="dialog-overlay"] {
+    transition: none !important;
+    animation: none !important;
+  }
 }
+/* Who asked for less motion: nothing moves, grows or spins. Colour and opacity still change, so a change stays visible. */
 @media (prefers-reduced-motion: reduce) {
-  [data-admin-shell] *,
-  [data-admin-shell] *::before,
-  [data-admin-shell] *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+  *,
+  *::before,
+  *::after {
+    transition-property: color, background-color, border-color, outline-color, box-shadow, fill, stroke, opacity !important;
+  }
+  .animate-in,
+  .animate-spin,
+  .animate-pulse {
+    animation: none !important;
+  }
+  .gx-appear {
+    animation-name: gx-fade;
+  }
+  /* An overlay fades where it stands; a dialog keeps the translate that centres it. */
+  [data-slot$="-content"]:is([data-starting-style], [data-ending-style]) {
+    scale: none !important;
+  }
+  [data-slot$="-content"]:not([data-slot*="dialog"]):is([data-starting-style], [data-ending-style]) {
+    translate: none !important;
+  }
+  [data-slot="collapsible-content"]:is([data-starting-style], [data-ending-style]) {
+    height: auto !important;
   }
 }
 

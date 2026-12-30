@@ -90,7 +90,8 @@ counts as "already here". Everybody else adds the CNAME and nothing more.
   one record covers root + `www`. Stored in `dns_records_json.owner_proof` with the reason and `verified_at`; found once is
   enough. A proof still owed survives removing the domain and adding it again.
 - Read over `https://cloudflare-dns.com/dns-query` (JSON API) on every poll and `Periksa Lagi`; a failed read means not
-  found yet. The page shows the record, with the reason, in the DNS table (remedy `owner_txt`).
+  found yet. The page shows the record, with the reason, in the DNS table (remedy `owner_txt`). Every name in that
+  table has the same short form, without the domain (`kirim`, `_geraiexpress.kirim`, `@`).
 
 Every write after a Cloudflare call is bound to the registration that was read (host, gerai, `created_at`, Cloudflare id):
 a name purged and registered again meanwhile is never touched by the older answer. A removal, and `Periksa Lagi`, also skip
@@ -134,7 +135,8 @@ Services / Let's Encrypt in CAA; `Blocked` → owner releases the zone hold, the
 - Purge cache by hostname when a gerai's domain or mini-site content changes.
 
 > **Implementation note (TASK-505, 2026-11-16):** `apps/worker/src/hostnames/` (`cloudflare.ts` client + local fake,
-> `service.ts` lifecycle). Pro entitlement = `tenants.custom_domain_enabled` (Super Admin, TOTP + reason). Request
+> `service.ts` lifecycle). Pro entitlement = `tenants.custom_domain_enabled` (Super Admin, TOTP + reason); switched off, a
+> domain already added stays, and its owner can still check and remove it. Request
 > writes `pending` rows and enqueues `gx-hostnames`; the consumer creates at Cloudflare (D1-throttled 15/min; a lost
 > race deletes its duplicate) and re-reads DCV records 30 s later. Cron: poll every 10 min (`*/5` tick, minute % 10;
 > a `pending` host still without a Cloudflare id 10 min after its request is queued for creation again, and a Cloudflare

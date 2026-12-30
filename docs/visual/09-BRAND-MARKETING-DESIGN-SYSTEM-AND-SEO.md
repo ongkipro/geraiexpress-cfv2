@@ -100,7 +100,7 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 3. **Canonical & Host:** `www.geraiexpress.com/*` dialihkan permanen (`301`) ke `https://geraiexpress.com/*`. Setiap halaman memasang `<link rel="canonical" href="https://geraiexpress.com/...">` mandiri tanpa parameter atau fragmen `#`. Hanya `production` yang boleh diindeks: di luar itu (`staging`, `local`) setiap halaman memasang `<meta name="robots" content="noindex">` dan mengirim header `X-Robots-Tag: noindex`, termasuk `/sitemap.xml`. `production` tidak mengirim header robots, sehingga header dan meta tidak pernah berbeda (DEC-329). Jawaban `404` tidak membawa header itu: status 404 tidak pernah diindeks dan halamannya memasang meta `noindex` di semua lingkungan.
 4. **Open Graph, Author & Publisher:**
    - `<meta name="author" content="GeraiExpress">` & `<meta name="publisher" content="...">` (menggunakan `legal_name` jika sudah diisi di Super Admin, atau `GeraiExpress`).
-   - `og:title`, `og:description`, `og:type="website"`, `og:url` (= canonical), `og:site_name="GeraiExpress"`, `og:locale="id_ID"`, `og:image="https://geraiexpress.com/og-geraiexpress.png"`, `og:image:width="1200"`, `og:image:height="630"`, `og:image:alt` deskriptif, dan `twitter:card="summary_large_image"`.
+   - `og:title`, `og:description`, `og:type="website"`, `og:url` (= canonical), `og:site_name="GeraiExpress"`, `og:locale="id_ID"`, `og:image` dua kali (DEC-367): `https://geraiexpress.com/og/<nama>.webp` milik halaman itu, atau `og/beranda.webp` bila tidak punya, lalu gambar yang sama sebagai `.jpg`; masing-masing dengan `og:image:type`, `og:image:width="1200"`, `og:image:height="630"`, `og:image:alt` deskriptif, dan `twitter:card="summary_large_image"`.
 5. **Structured Data (`application/ld+json` dengan `<` di-escape `\u003c`):**
    - **Beranda (`/`):** `@graph` berisi `Organization` (dengan `name`, `url`, `logo` raster `https://geraiexpress.com/logo-192.png`, `legalName` & `email` bila terisi di `platform_legal_profile`), `WebSite` (khusus beranda), dan `SoftwareApplication` (`applicationCategory: "BusinessApplication"`, `operatingSystem: "Web, Windows, macOS, Android"`).
    - **Seluruh Sub-halaman (`/fitur`, `/ekspedisi`, dst.):** `Organization` + **`BreadcrumbList`** yang sama persis dengan elemen navigasi **`<nav aria-label="Breadcrumb">`** yang tampak di atas `<h1>` (`Beranda › Nama Halaman`). *(Catatan: Schema `FAQPage` tidak dipasang karena Google menghentikan tampilan rich result FAQ untuk situs komersial umum sejak Mei 2026; fokus pada struktur `<details>`/`<h3>` yang bersih untuk pembaca dan cuplikan organik.)*
@@ -330,14 +330,69 @@ galat konsol, tanpa gambar rusak.
 
 ## 8. DEC-328 — Gerai milik pengunjung (menggantikan hero 3D, seksi Raka, header, menu dan footer di §4.1 dan §6.2)
 
-- **Tugas layar pertama:** dalam lima detik terjawab *ini apa* (`h1` "Buka agen kirim paket di toko Anda" + satu kalimat), *untuk siapa*, dan *lakukan apa* (satu isian nama toko + `Daftarkan gerai ini`). Urutan ponsel: judul, gerai, isian; papan nama tetap terlihat saat mengetik.
+- **Tugas layar pertama:** dalam lima detik terjawab *ini apa* (`h1` "Buka agen kirim paket di toko Anda" + satu kalimat), *untuk siapa*, dan *lakukan apa* (satu isian nama toko + `Daftarkan gerai ini`). Urutan di bawah 960 px (DEC-341): judul, gerai, langkah Pagi–Malam, isian; tanpa JavaScript: judul, gerai, isian, langkah. Saat mengetik di ponsel papan nama bisa berada di luar layar; baris "Halaman gerai Anda" di bawah tombol yang menjawab.
 - **Adegan:** SVG di `street.ts`, bentuk dan warna sama dengan Masuk/Daftar (`auth-art.tsx`). Nama yang diketik tampil di papan bersama alamat `*.geraimitra.com`, lampu papan menyala per huruf. Pagi, Siang, Sore, Malam mengganti langit, orang, dan pintu. Bergerak hanya sebagai jawaban atas tekanan; diam pada `prefers-reduced-motion`; lengkap tanpa JavaScript.
-- **Alamat yang terbaca:** begitu nama diketik, baris "Halaman gerai Anda: `nama.geraimitra.com`" muncul di bawah tombol (aturan slug sama dengan `/daftar`), karena tulisan di papan terlalu kecil di ponsel. Di ponsel adegan selebar `62vw` supaya judul, gerai, isian, tombol, dan kalimat "Rp 0" muat di layar 360×740.
+- **Satu paket sepanjang hari (DEC-341, disederhanakan DEC-344):** satu bilah Pagi–Malam, satu kalimat, satu tombol. Tombol mengerjakan tugas waktu itu, hasilnya mengganti kalimatnya, lalu tombol yang sama menjadi `Lanjut` (terakhir `Ulangi`). Tanpa kartu; satu-satunya tombol biru adalah `Daftarkan gerai ini`. Baris COD tetap menunggu mutasi Mengantar.
+- **Tinjau Tarif Loket (DEC-341):** berat 1/2/3 kg (Reguler) atau 12/20 kg (Kargo); baris kurir bisa dipilih dan menampilkan total serta langkah kasir. Kurir dari adegan memakai tujuan dan berat yang sama (Tebet, 1 kg). Angka tetap `Data contoh`.
+- **Alamat yang terbaca:** begitu nama diketik, baris "Halaman gerai Anda: `nama.geraimitra.com`" muncul di bawah tombol (aturan slug sama dengan `/daftar`), karena tulisan di papan terlalu kecil di ponsel. Di ponsel adegan selebar `62vw` supaya judul, gerai, dan langkah yang sedang dikerjakan muat di satu layar; isian dan tombol ikut terlihat di 390×844, dan di 360×740 tombolnya sedikit di bawah layar (tombol `Daftar` di header tetap ada).
 - **Nama sampai di Daftar (DEC-329):** `nama` dikeluarkan dari alamat sebelum formulir tampil, jadi tidak tersimpan di riwayat peramban dan muat ulang tidak mengembalikannya. Nama itu mengganti nama pendaftaran yang masih di langkah 1 dengan alamat saran; pendaftaran yang sudah di langkah 2, alamat yang diketik sendiri, atau pemohon yang sudah masuk tidak diubah. Anggota gerai aktif diarahkan ke ruang kerja dan nama itu dibuang; sesi demo publik diakhiri lalu pendaftaran dibuka dengan nama itu (DEC-330). Karakter yang tidak terlihat (kontrol, lebar-nol, pembalik arah, pemilih variasi, pengisi kosong) dibuang dan huruf dengan aksen terpisah disatukan; karakter terlihat yang ditolak server tetap tampil dan langkah 1 menyebut karakter yang boleh.
-- **Orang:** `pemilik-gerai.webp`, `pelanggan-gerai.webp`, `kurir-gerai.webp` dibuat untuk kita, bukan orang sungguhan, tanpa merek ekspedisi. Dua yang terakhir dimuat setelah halaman selesai.
+- **Orang (diganti DEC-342):** gambar SVG di `/tokoh/`, lihat §9. Pelanggan dan kurir di adegan dimuat setelah halaman selesai.
 - **Logo teks:** `logo-teks.svg` di folder ini, dari `wordmark.ts`. Huruf `E` = tiga bilah lambang GE, titik `i` biru langit. Di atas latar gelap semua huruf putih. Tinggi minimum 20 px. Kontur huruf dari Plus Jakarta Sans (SIL OFL 1.1).
 - **Header:** mulai 1100 px lima menu + `Lainnya` + Masuk + Daftar Gerai; di bawahnya `Daftar`, ikon Masuk, menu (masing-masing 44 px; `Daftar` hilang di bawah 360 px).
 - **Footer:** `#0a1a52` di bawah tenda; tautan 44 px di ponsel. Baris terakhir: hak cipta di kiri, Ketentuan Layanan · Kebijakan Privasi · Pengaduan Konsumen di kanan; baris badan hukum 12 px di bawahnya.
 - **Seksi jalan toko** (`.street`): enam toko, tiap toko menaut ke bagiannya di `/jenis-usaha`.
 - **Data terstruktur:** `SoftwareApplication` memuat `offers` Rp 0 tanpa `aggregateRating` maupun `review`, karena belum ada ulasan asli. Hasil kaya *Software App* di Google mensyaratkan salah satunya, jadi Search Console akan melaporkan item ini tidak memenuhi syarat. Itu sudah diperkirakan dan tidak memengaruhi indeks; jangan menambah rating karangan.
 - **Gambar bagikan** `og-geraiexpress.png` diambil dari adegan yang sama (yang lama masih menulis "10+ kurir").
+
+---
+
+## 9. DEC-342 — Loket yang menjawab (semua halaman)
+
+Bila berbeda dengan §4.2, §6.1, atau §6.2, bagian ini yang berlaku. Fakta, URL, `title`, `description`, dan `h1` tidak berubah.
+
+### 9.1 Kata
+
+- Judul bagian paling banyak enam kata, lalu paling banyak satu kalimat. Beranda ≤ 380 kata yang terlihat; batas halaman lain ada di `brand.test.ts`.
+- Kalimat lengkap (syarat, pengecualian, tabel) tetap di halaman yang sama dalam `Rincian`, tertutup. Yang dipendekkan tidak boleh mengubah arti: diskon selalu "sampai 25%", untung selalu contoh, saldo dipotong hanya untuk Non-COD, biaya COD dipotong Mengantar dari dana tagihan.
+- Jawaban Tanya Jawab ≤ 40 kata dan dimulai dari jawabannya.
+
+### 9.2 Permukaan
+
+- Tidak ada kotak di dalam kotak dan tidak ada garis antarbagian. Bagian disambung warna: langit pagi di hero, pita biru muda (`.band`), tenda toko, lalu malam `#0a1a52` untuk penutup dan footer.
+- Garis hanya pada isian, pilihan, dan fokus.
+
+### 9.3 Tokoh, benda, toko, ikon
+
+| Berkas | Isi |
+| --- | --- |
+| `/tokoh/p.svg`, `i.svg`, `k.svg` + `poses.json` | Bapak dan Ibu penjaga toko, kurir. Bagian tubuh punya `data-pivot`; pose di `poses.json`. |
+| `/tokoh/k-full.svg`, `c-full.svg` | Kurir dan pelanggan berdiri, untuk adegan hero. |
+| `/tokoh/<tokoh>-<pose>.svg` | Satu pose diam, untuk aplikasi (Masuk, Daftar, keadaan kosong). |
+| `/benda/*.svg`, `/toko/*.svg` | 20 benda di meja, enam toko. |
+| `icons.ts` | Ikon Lucide yang dipakai, dibuat `scripts/brand/icons.mjs`. |
+
+Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip menolak SVG yang memuat skrip, teks, atau tautan luar. Tokoh selalu `aria-hidden`: artinya ada di kalimat di sampingnya. Tidak memakai merek ekspedisi.
+
+### 9.4 Komponen (`apps/worker/src/brand/stage.ts`)
+
+- `flow()` — gambar di atas, satu ikon per langkah, satu kalimat, `Lanjut`. Dipakai Beranda, Fitur, Cara Kerja. `poses` mengatur sikap, `then` untuk paruh kedua langkah (paket berpindah tangan).
+- `tabs()` — satu pilihan, satu jawaban: jalur uang, siapa mengerjakan apa.
+- `marks()` — ikon dan beberapa kata. `benda()`, `tokoh()`, `AWNING`.
+- `/tokoh.js` menggerakkan semuanya sebagai jawaban atas tekanan. Tanpa JavaScript semua langkah tampil sebagai daftar; pada `prefers-reduced-motion` sikap berganti tanpa gerak. Jangkar lama (`/fitur#retur`, `/cara-kerja#langkah-4`) membuka langkahnya.
+
+### 9.5 Isi tiap halaman
+
+- **Beranda:** hero (DEC-341) → Berapa untungnya? → sembilan ekspedisi → Cocok untuk toko Anda → Begini cara kerjanya → Mulai Rp 0 → Masih ragu? → penutup.
+- **Fitur:** enam langkah + Dipakai setiap hari. **Cara Kerja:** lima langkah, Uangnya ke mana?, Alat di meja loket. **Biaya:** geser jumlah paket, dua cara bermitra. **Ekspedisi:** pilih jenis kiriman, kurir yang menerima tetap menyala. **Jenis Usaha:** enam toko, dua kelebihan, satu hal yang perlu diperhatikan. **Tentang:** empat pihak. **Hubungi:** dua pintu. **Panduan:** isi §7 tetap.
+
+### 9.6 Header menyatu dan hero setinggi layar (DEC-343)
+
+- Beranda, posisi paling atas: header tanpa latar; malam hari tulisannya putih. Setelah digulir 8 px: header putih seperti halaman lain. Tanpa JavaScript selalu putih. Warna bilah peramban mengikuti langit.
+- Tinggi hero `100svh` (cadangan `100vh`), sebagai tinggi minimum. Jangan memakai `100vh` saja: Safari iOS dan peramban di dalam aplikasi menghitung area di balik bilahnya.
+- Di bawah 960 px gambar gerai mengisi sisa tinggi (minimum 148 px). Judul berjarak 24 px dari header (8 px di layar sangat pendek); sisa tinggi dibagi dua, di atas judul dan di atas gerai. Angka `432px` di `street.ts` adalah tinggi isi lainnya pada 390 px; ubah bila isi hero berubah.
+- HP miring (lebar 641–959 px, tinggi ≤ 500 px): kata dan isian di kiri, gerai di kanan, langkah di bawah.
+- Tepi halaman memakai `env(safe-area-inset-*)`.
+
+### 9.7 Goresan stabilo (DEC-366)
+
+- `.mk`, `.ep-win b`, `.price h2 strong` di `styles.ts`: kuning `#FFE66B`, paling banyak satu per seksi, hanya di belakang yang didapat pemilik toko (`sampai 25%`, untung, `Rp 0`). Tulisan di atasnya selalu gelap, juga malam hari. Tidak untuk judul utuh, tombol atau status.

@@ -28,10 +28,17 @@ const shortArea = (area: string | null | undefined): string | null => {
   return (parts.length >= 3 ? parts.slice(1, 3) : parts.slice(-2)).join(", ") || null
 }
 
-const wibStamp = (ms: number) => {
+/** Kecamatan (second part of `kelurahan, kecamatan, kota, provinsi`) and postcode in 20 characters; the postcode is never cut. */
+const sortingArea = (area: string, postal: string) => {
+  const parts = area.split(",").map((x) => x.trim())
+  const zip = postal && ` ${postal}`
+  return `${(parts.length >= 3 ? parts[1]! : parts[0]!).toUpperCase().slice(0, 20 - zip.length).trimEnd()}${zip}`.trim() || "—"
+}
+
+const wibStamp = (ms: number, year = false) => {
   const d = new Date(ms + 7 * 3600_000)
   const p = (n: number) => String(n).padStart(2, "0")
-  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}${year ? `/${d.getUTCFullYear()}` : ""} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`
 }
 const parse = <T>(s: SqlStorageValue | undefined): T | null => {
   if (typeof s !== "string" || !s) return null
@@ -45,13 +52,14 @@ const parse = <T>(s: SqlStorageValue | undefined): T | null => {
 export function labelDataFrom(s: Row, opts: { quote: Row | null; lastPayment: Row | null; remark: string; trackingHost: string; now: number; reprint: boolean }): LabelData | null {
   if (typeof s.awb_number !== "string" || !s.awb_number) return null // label printable only with an AWB
   const mask = parse<{ sender: { name: string; phone: string | null }; recipientPhonePrinted: string; showOutletBranding: boolean; showShippingFee: boolean }>(s.mask_snapshot_json)
-  const rec = parse<{ name: string; phone: string; street: string; area: string | null }>(s.true_recipient_json)
+  const rec = parse<{ name: string; phone: string; street: string; note?: string | null; area: string | null; postal?: string | null }>(s.true_recipient_json)
   const pick = parse<{ name: string | null; phone: string | null; area: string | null }>(s.pickup_snapshot_json)
   if (!mask || !rec) return null
   const slug = String(s.slug)
   const feeMode = (String(s.cod_fee_mode ?? "none") as LabelData["stub"]["feeMode"]) ?? "none"
   const cod = feeMode !== "none"
   const area = rec.area ?? ""
+  const postal = rec.postal ?? "" // INVs issued before it was stored have none
   const pay = opts.lastPayment
   const status = String(s.counter_payment_status)
   const payment: LabelData["stub"]["payment"] =
@@ -81,11 +89,12 @@ export function labelDataFrom(s: Row, opts: { quote: Row | null; lastPayment: Ro
     serviceName: serviceNames[svcCode] ?? svcCode.replace(/Cargo$/, " Cargo"),
     awb: s.awb_number,
     printedAt: wibStamp(opts.now),
+    issuedAt: wibStamp(Number(s.issued_at ?? s.created_at), true),
     sortingCode: typeof s.sorting_code === "string" && s.sorting_code ? s.sorting_code : null,
-    destinationFallback: area.split(",")[0]!.trim().toUpperCase().slice(0, 20) || "—",
+    destinationFallback: sortingArea(area, postal),
     destinationLine: area.toUpperCase(),
     cod: cod ? { collectIdr: Number(s.cod_collection_total_idr) } : null,
-    recipient: { name: rec.name, phone: mask.recipientPhonePrinted, street: rec.street, area },
+    recipient: { name: rec.name, phone: mask.recipientPhonePrinted, street: [rec.street, rec.note].filter(Boolean).join(" · "), area: [area, postal].filter(Boolean).join(" ") },
     sender: { name: mask.sender.name, phone: mask.sender.phone, area: mask.showOutletBranding ? shortArea(pick?.area) : null },
     outlet: mask.showOutletBranding && pick?.name ? { name: pick.name, whatsapp: pick.phone } : null,
     content: String(s.content_declaration_text ?? ""),

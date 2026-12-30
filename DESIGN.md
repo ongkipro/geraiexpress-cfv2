@@ -34,7 +34,8 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
   `AdminBarChart`, `CheckboxField`, `ChoiceGroup`; Sonner for toasts. No hand-rolled cards or controls.
 - C2: phone shell = 64 px header (four items, C11) + 64 px bottom bar with a center `＋`; POS (`/kasir`, `/kiriman/:slug`) replaces the
   bottom bar with a sticky checkout bar; the menu opens as a Sheet with the same tree (visual 07 §1.3).
-- C3: list pages = title → in-page tabs with counts → filter bar → table; tables become cards under 768 px.
+- C3: list pages = title → in-page tabs with counts → filter bar → table; phones, and any card narrower than 38 rem,
+  show the same rows as a stacked list; secondary columns need 56 rem of card (visual 11 §4).
 - C4: POS = two columns at ≥ 1024 px (fluid inputs left; sticky `Ringkasan & Pembayaran` right, 352 px wide, 392 px at ≥ 1280 px); single column on phones;
   one primary issues without leaving `/kasir` (DEC-237).
 - C5: dashboard (owner) = period filter: presets + calendar range (default 7 hari terakhir, visual 08 §1) → one strip of
@@ -60,6 +61,7 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 ## Tokens
 
 ### Colour
+DEC-365 (visual 11 §7) widens this: tinted canvas, card heads and figure cards, one meaning per colour, one marker stroke per view.
 Mengantar blue, light only (DEC-222) on the DEC-277 volum-admin surfaces: canvas `#FAFAFA` shared by the sidebar;
 page panel, topbar (`white/95` + blur) and cards white with `#E4E4E7` hairlines, no shadow, radius 10 px; zinc ink
 `#18181B`, muted `#68686F`, inputs `#8E8E98` (`slate-*` utilities remapped to zinc in `styles/theme.css`). DEC-278
@@ -123,11 +125,12 @@ C3: anonymous tracking shows initials + district/city only; the 4-digit gate is 
 Picked-by: owner standing recommendation 2026-12-26 — **Etalase Gerai Hidup** (extends DEC-328). Full tokens, page map, SEO: `docs/visual/09-BRAND-MARKETING-DESIGN-SYSTEM-AND-SEO.md`.
 Surface/job: shop owners deciding "is this worth signing up for and does it fit my counter?" — thirteen SSR pages incl. `/panduan`.
 References: `design/refs/biteship.com` (elevated command widget + type hierarchy), `design/refs/majoo.id` (porcelain partner band + storefront depth), `design/refs/mengantar.com`, `design/refs/komship.id`, `design/refs/kasirpintar.co.id`, `design/refs/shipper.id` — never transfer fake counters, pop banners, floating WhatsApp, or clipped tickers.
-Sections (home): frosted header (drawn wordmark + `by Mengantar`) → living first screen (plain kicker dot, `h1`, elevated white shop-name card + quick-try presets, animated SVG gerai across 4 parts of day, dock with icons + rail) → rate check → static balanced 9-courier band (1 row ≥ 1024 px, 2 balanced rows 5+4 below) → street of six shop types → bento `01`–`06` → POS screenshot → pricing summary → FAQ → closing callout → navy footer.
+Sections (home, DEC-342): header without a surface over the sky (DEC-343) → living first screen, `100svh` high (`h1`, one sentence, shop-name card, SVG gerai across 4 parts of day, one strip and one button, DEC-344) → "Berapa untungnya?" (rate check answers with the example profit) → static 9-courier band → street of six shops → "Begini cara kerjanya" (step block) → "Mulai Rp 0" → three questions → evening closing joined with the navy footer under the awning.
+People and things: one SVG family (two older shopkeepers, one courier, counter objects, shops), `docs/visual/09` §9. No box inside a box, no line between sections, headings ≤ 6 words.
 Dial: ENERGY 2 / RHYTHM 2 / MOTION 2 (transform & opacity only, zero blur > 8 px, static under reduced motion & no-JS).
 ### Composition contract
-C1: SSR, no client framework, no cookies on apex, inline JS only for hero scene, home rate preview, and `/simulasi-kasir`. Hero form is a plain GET form (`app./daftar?nama=`) working without JS; `h1` and `.owner` paint immediately at full opacity.
-C2: Real courier logos only, never recoloured or clipped, no horizontal scroll across 320–1440 px (`ul.mq-list` on `/`, `ul.pgrid` on `/ekspedisi` share `.pband`); no invented customers, metrics, ratings, or counts (nine couriers, never `10+`).
+C1: SSR, no client framework, no cookies on apex. Inline JS is hashed; the one script file is `/tokoh.js` (DEC-342), which only answers a press. Hero form is a plain GET form (`app./daftar?nama=`) working without JS; `h1` and `.owner` paint immediately at full opacity.
+C2: Real courier logos only, never recoloured or clipped, no horizontal scroll across 320–1440 px (`ul.mq-list` on `/`, `ul.klogo` on `/ekspedisi`); no invented customers, metrics, ratings, or counts (nine couriers, never `10+`).
 C3: Titles 55–70 with ` - GeraiExpress`, descriptions 120–155, single `h1`, breadcrumbs on sub-pages.
 C4 (`/panduan`): ≥ 1000 px sticky 232 px TOC beside reading column; below it 2-column contents on top.
 C5 (`/panduan`): step numbers match `#C2410C` screenshot markers; ≤ 700 px loads 390 px capture (`-hp.webp`).

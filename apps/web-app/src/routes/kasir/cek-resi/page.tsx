@@ -2,7 +2,7 @@ import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
-import { CheckIcon, CopyIcon, ExternalLinkIcon, ScanLineIcon, SearchIcon, SearchXIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, SearchIcon, SearchXIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
 import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
@@ -126,44 +126,38 @@ export function CekResiPage() {
   }
   return (
     <div className="pb-24 md:pb-0">
-      <PageTitle title="Cek Resi" description="Lacak kiriman gerai ini lewat nomor INV, resi, atau HP penerima." />
-      <Panel as="form" onSubmit={search} className="flex flex-col gap-2 sm:flex-row sm:items-end" role="search">
-        <Field className="min-w-0 flex-1" data-invalid={msg ? true : undefined}>
+      <PageTitle title="Cek Resi" />
+      <Panel as="form" onSubmit={search} role="search">
+        <Field data-invalid={msg ? true : undefined}>
           <FieldLabel htmlFor="cari-resi">Nomor INV, resi, atau HP penerima</FieldLabel>
           {/* A barcode scanner types straight away; on phones the keyboard would cover the page. */}
-          <Input
-            id="cari-resi"
-            type="search"
-            autoFocus={!phone && !initialQ}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="INV 8K4M2P7 / JP1234567890 / 0857…"
-            aria-invalid={msg ? true : undefined}
-          />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id="cari-resi"
+              type="search"
+              autoFocus={!phone && !initialQ}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="INV 8K4M2P7 / JP1234567890 / 0857…"
+              aria-invalid={msg ? true : undefined}
+              className="min-w-0 sm:flex-1"
+            />
+            <Button type="submit" disabled={busy || q.trim().length < 4}>
+              <SearchIcon aria-hidden /> {busy ? "Mencari…" : "Cari"}
+            </Button>
+          </div>
           {msg ? (
             <FieldError>{msg}</FieldError>
           ) : (
-            <FieldDescription>Minimal 4 karakter. Scanner barcode bisa langsung memindai.</FieldDescription>
+            <FieldDescription>Minimal 4 karakter.</FieldDescription>
           )}
         </Field>
-        <Button type="submit" size="lg" className="sm:self-center md:self-auto" disabled={busy || q.trim().length < 4}>
-          <SearchIcon aria-hidden /> {busy ? "Mencari…" : "Cari"}
-        </Button>
       </Panel>
       <div className="mt-5" aria-live="polite">
         {busy ? (
           <SectionCard id="melacak" title="Melacak kiriman">
             <LoadingState label="Sedang melacak kiriman" rows={2} />
           </SectionCard>
-        ) : null}
-        {!busy && !res && !msg ? (
-          <Panel className="p-0 md:p-0">
-            <EmptyState
-              icon={ScanLineIcon}
-              title="Siap melacak paket"
-              body="Ketik atau pindai nomor INV, resi kurir, atau nomor HP penerima untuk melihat riwayat perjalanan."
-            />
-          </Panel>
         ) : null}
         {!busy && res?.kind === "none" ? (
           <Panel className="p-0 md:p-0">
@@ -207,7 +201,7 @@ export function CekResiPage() {
             <ul className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-3">
               {COURIER_TRACK.map((c) => (
                 <li key={c.key}>
-                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white pr-3 pl-1.5 text-base font-medium transition-colors outline-none hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm">
+                  <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white pr-3 pl-1.5 text-base font-medium transition-colors outline-none hover:border-primary/40 hover:bg-brand-tint/60 focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm">
                     <CourierLogo code={c.key} name={c.name} decorative className="border-0" />
                     <span className="min-w-0 flex-1 truncate">{c.name}</span>
                     <ExternalLinkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

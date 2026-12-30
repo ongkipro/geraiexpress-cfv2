@@ -8,7 +8,7 @@ import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination
 import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { EmptyState, ErrorState, LoadingState } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
-import { type HistoryResp, when, statusTone, METHOD_LABEL } from "./types"
+import { type HistoryResp, type HistorySummary, day, when, statusTone, METHOD_LABEL } from "./types"
 
 export function PaymentPill({ status, method }: { status: string; method: string | null }) {
   if (status === "paid") return <StatusBadge tone="safe">{method ? `Lunas · ${METHOD_LABEL[method] ?? method}` : "Lunas"}</StatusBadge>
@@ -16,6 +16,15 @@ export function PaymentPill({ status, method }: { status: string; method: string
   if (status === "voided") return <StatusBadge tone="muted">Dibatalkan</StatusBadge>
   return <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
 }
+
+/** The parcels without a card of their own are named here, so the cards add up to the total. */
+const totalNote = (s: HistorySummary) =>
+  [
+    s.last_shipment_at ? `Terakhir ${day(s.last_shipment_at)}` : "Belum pernah kirim",
+    s.cancelled ? `${s.cancelled} dibatalkan` : null,
+    s.lost ? `${s.lost} hilang` : null,
+    s.failed ? `${s.failed} gagal terbit` : null,
+  ].filter(Boolean).join(" · ")
 
 export function ContactHistorySection({
   kind,
@@ -44,10 +53,10 @@ export function ContactHistorySection({
     <div className="flex flex-col gap-5">
       {history ? (
         <MetricGrid>
-          <MetricCard icon={PackageIcon} label="Total kiriman" value={history.summary.total.toLocaleString("id-ID")} footer={history.summary.last_shipment_at ? `Terakhir ${when(history.summary.last_shipment_at)}` : "Belum pernah kirim"} />
-          <MetricCard icon={TruckIcon} label="Dalam proses" value={history.summary.in_progress.toLocaleString("id-ID")} footer="Siap jemput hingga diantar kurir" />
-          <MetricCard icon={PackageCheckIcon} label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} footer="Sudah diterima tujuan" />
-          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "warn" : undefined} footer={history.summary.cancelled > 0 ? `${history.summary.cancelled} dibatalkan` : "Paket kembali ke gerai"} />
+          <MetricCard icon={PackageIcon} label="Total kiriman" value={history.summary.total.toLocaleString("id-ID")} fullFooter footer={totalNote(history.summary)} />
+          <MetricCard icon={TruckIcon} label="Dalam proses" value={history.summary.in_progress.toLocaleString("id-ID")} />
+          <MetricCard icon={PackageCheckIcon} tone="safe" label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} />
+          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "violet" : undefined} />
         </MetricGrid>
       ) : null}
 
@@ -55,7 +64,6 @@ export function ContactHistorySection({
         id={`riwayat-${kind}-${id}`}
         icon={HistoryIcon}
         title={kind === "sender" ? "Riwayat pengiriman aktual" : "Riwayat penerimaan paket"}
-        description="Klik INV untuk membuka detail lengkap, riwayat kurir, dan sinkronisasi status Mengantar."
         flush
       >
         {error ? (
@@ -72,10 +80,10 @@ export function ContactHistorySection({
               <EmptyState
                 icon={PackageIcon}
                 title={kind === "sender" ? "Belum ada riwayat pengiriman" : "Belum ada riwayat penerimaan"}
-                body="Kiriman yang sudah diterbitkan atau diproses untuk kontak ini akan muncul di sini lengkap dengan status terbarunya."
+                body="Kiriman untuk kontak ini akan muncul di sini."
                 action={!canSend ? undefined : (
                   <LinkButton variant="outline" to="/kasir" search={(kind === "sender" ? { pengirim: id } : { penerima: id }) as never}>
-                    <PlusIcon aria-hidden data-icon="inline-start" /> Mulai Kirim Paket
+                    <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
                   </LinkButton>
                 )}
               />
@@ -101,6 +109,8 @@ export function ContactHistorySection({
                       INV {r.slug.toUpperCase()}
                     </Link>
                     <span className="block text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>
+                    {/* Below 56rem of card the other contact has no column of its own. */}
+                    <span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{otherLabel}: {r.counterparty_name ?? "—"}{r.counterparty_area ? ` (${r.counterparty_area.split(",")[0]})` : ""}</span>
                   </div>
                 ),
               },
@@ -109,7 +119,7 @@ export function ContactHistorySection({
                 header: "Kurir & resi",
                 cell: (r) => (
                   <div className="flex items-center gap-2.5">
-                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 lg:inline-flex" />
+                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 @[56rem]:inline-flex" />
                     <div className="min-w-0">
                       <span className="font-medium">{courierLabel(r.courier_code)}</span>
                       <span className="block font-mono text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>
@@ -190,7 +200,7 @@ export function ContactHistorySection({
                   <p className="flex items-center gap-2 font-mono text-xs tabular-nums">
                     <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative />
                     <span className="font-sans text-sm text-foreground">{courierLabel(r.courier_code)}</span>
-                    <span className="min-w-0 break-all text-muted-foreground">{r.awb_number ?? "Resi belum terbit"}</span>
+                    <span className="min-w-0 wrap-anywhere text-muted-foreground">{r.awb_number ?? "Resi belum terbit"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">{otherLabel}: {r.counterparty_name ?? "—"}{r.counterparty_area ? ` (${r.counterparty_area.split(",")[0]})` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1.5">

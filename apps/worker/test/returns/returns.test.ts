@@ -4,10 +4,12 @@
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
+import { mapMengantarCategory } from "@gx/domain/status"
 import { hostCache } from "../../src/host/lookup"
 import { mockAddresses, mockCreated, mockFaults, mockLog, mockScan, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
+import { addCashier } from "../tickets/helpers"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
@@ -65,6 +67,36 @@ describe("Meja Retur", () => {
     const row = (await desk()).open.find((r) => r.slug === masked.slug)
     expect(row).toMatchObject({ sender: "TOKO HIJAB NISA", recipient: "Rina Kartika" })
     expect(JSON.stringify(row)).not.toContain("Siti")
+  })
+
+  it("a return that ends with category RTS can be closed as received elsewhere; one still under way, or moving again, cannot", async () => {
+    const t = await checkoutGerai("returakhir")
+    const { slug } = await inReturn(t)
+    const sql = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
+    await sql((s) => void s.exec("UPDATE shipments SET courier_code = 'spx' WHERE slug = ?", slug))
+    const scan = (category: string, at: number) => sql((s) => void recordProviderObservation(s, { slug, eventKey: `${category}-${at}`, source: "webhook", rawCategory: category, mapped: mapMengantarCategory(category), eventAt: at, eventAtText: null }, Date.now()))
+    const incoming = async () => ((await (await appGet("/returns", t.cookie)).json()) as { data: { incoming: Array<{ slug: string; status: string; finished: boolean }> } }).data.incoming
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.returakhir@contoh.test")
+    const detail = async () => Promise.all([t.cookie, kasir.cookie].map(async (cookie) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { return_finished: boolean } }).data.return_finished))
+    const close = () => post(`/returns/${slug}/elsewhere`, t.cookie, { reason: "Diterima gudang toko pengirim" })
+    await sql((s) => void s.exec("DELETE FROM shipment_events WHERE slug = ? AND source != 'local'", slug))
+    await scan("RETURN IN PROGRESS", Date.now() + 60_000)
+    expect(await incoming()).toMatchObject([{ slug, status: "rts_in_transit", finished: false }])
+    expect(await detail()).toEqual([false, false])
+    expect((await close()).status).toBe(409)
+    await scan("RTS", Date.now() + 120_000)
+    expect(await incoming()).toMatchObject([{ slug, status: "rts_in_transit", finished: true }])
+    expect(await detail()).toEqual([true, true])
+    // The courier has it under way again: that end no longer stands.
+    await scan("SHIPMENT RETURN", Date.now() + 180_000)
+    expect(await incoming()).toMatchObject([{ slug, status: "rts_in_transit", finished: false }])
+    expect(await detail()).toEqual([false, false])
+    expect((await close()).status).toBe(409)
+    await scan("RTS", Date.now() + 240_000)
+    await scan("IN WAREHOUSE", Date.now() + 300_000) // names no status, so it takes nothing back
+    expect(await incoming()).toMatchObject([{ slug, finished: true }])
+    expect((await close()).status).toBe(200)
+    expect(await incoming()).toEqual([])
   })
 
   it("five wrong codes lock; a Kasir cannot use the ID override; the owner can with a reason", async () => {

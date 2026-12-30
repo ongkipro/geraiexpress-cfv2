@@ -52,15 +52,15 @@ test("Detail Kiriman: an uncertain cancel is read again at once and is resolved 
     return route.fulfill({ json: { ok: true, data: { state: "cancelled" } } })
   })
   await page.goto(`${APP}/kiriman/${slug}`)
-  await expect(page.getByText(/Resi terbit ·/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toBeVisible()
   await page.getByRole("button", { name: /^Batalkan kiriman/ }).click()
   await page.getByLabel("Alasan pembatalan").fill("pengirim batal")
   await page.getByRole("button", { name: "Batalkan Kiriman" }).click()
   await page.getByRole("button", { name: "Ya, Batalkan Kiriman" }).click()
 
-  // The old `Resi terbit` page and its print bar are gone without a manual reload.
+  // The old resi page and its print bar are gone without a manual reload.
   await expect(page.getByRole("alert")).toContainText("Hasil pembatalan belum pasti")
-  await expect(page.getByText(/Resi terbit ·/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Salin Resi" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Cetak (Ulang )?Label/ })).toHaveCount(0)
   await expect(page.getByText("Jangan serahkan paket ini ke kurir dulu.")).toBeVisible()
   await page.screenshot({ path: info.outputPath("cancel-unknown.png"), fullPage: true })
@@ -234,6 +234,50 @@ test("Detail Kiriman: closing the payment dialog before the re-read still retire
   expect(new Set(keys).size).toBe(2)
 })
 
+// The server counts a print when it hands out the label. When the printer stops or the answer gets lost after that, the
+// sheet must offer the reason that the next print needs.
+for (const [what, tag] of [["stops halfway", "e2e-printerputus"], ["never gets the label", "e2e-labelhilang"]] as const) {
+  test(`Cetak: a Bluetooth printer that ${what} can print again, with a reason`, async ({ page }) => {
+    const { api, slug } = await seeded(page, tag)
+    const lost = tag === "e2e-labelhilang"
+    await page.addInitScript((broken) => {
+      let n = 0
+      const ch = { writeValueWithoutResponse: () => (broken && n++ === 0 ? Promise.reject(new Error("GATT Server is disconnected.")) : Promise.resolve()) }
+      const server = { getPrimaryService: () => Promise.resolve({ getCharacteristic: () => Promise.resolve(ch) }) }
+      Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { requestDevice: () => Promise.resolve({ gatt: { connect: () => Promise.resolve(server) } }) } })
+    }, !lost)
+    let drop = lost
+    await page.route("**/api/app/print", async (route) => {
+      if (!drop || (route.request().postDataJSON() as { preview?: boolean }).preview) return route.continue()
+      drop = false
+      await route.fetch()
+      return route.abort()
+    })
+    const count = async () => ((await (await api.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: { print_count: number } } }).data.shipment.print_count
+    await page.goto(`${APP}/kiriman/${slug}`)
+    await page.getByRole("button", { name: "Cetak Label" }).click()
+    // The preview comes after the gerai's saved format, which would replace a paper picked earlier.
+    await expect(page.getByTitle("Pratinjau label")).toBeVisible()
+    await page.getByRole("radio", { name: /Roll 58 mm/ }).click()
+    const print = page.getByRole("button", { name: /^Cetak (Ulang )?Bluetooth$/ })
+    await print.click()
+    await expect(page.getByText("Gagal mencetak. Coba lagi.")).toBeVisible()
+    // The page cannot know that a lost answer was counted: the next press finds out.
+    if (lost) {
+      await print.click()
+      await expect(page.getByText("Kiriman ini sudah pernah dicetak. Tulis alasan cetak ulang.")).toBeVisible()
+    }
+    const reason = page.getByLabel("Alasan cetak ulang (dicatat)")
+    await expect(reason).toBeVisible()
+    await expect(print).toBeDisabled()
+    expect(await count()).toBe(1)
+    await reason.fill("kertas macet")
+    await print.click()
+    await expect.poll(count).toBe(2)
+    await expect(page.getByText("Gagal mencetak. Coba lagi.")).toHaveCount(0)
+  })
+}
+
 test("Kasir: a new round after Cek Ongkir Cepat opens blank", async ({ page }) => {
   await seeded(page, "e2e-kosong")
   await page.goto(`${APP}/kasir?tujuan=${AREA}&wilayah=Tebet%20Barat&berat=2000&mode=buyer_bears_fee&cod=150000&layanan=JT`)
@@ -367,10 +411,11 @@ test("Kiriman: an INV the courier refused, or whose cancel is not settled, does 
   const { slug } = await seeded(page, "e2e-tolakdaftar")
   let refused = false
   let state = "failed"
+  let status = ""
   await page.route("**/api/app/shipments?*", async (route) => {
     const res = await route.fetch()
     const j = (await res.json()) as { data: { items: Array<Record<string, unknown>> } }
-    for (const r of j.data.items) if (r.slug === slug) Object.assign(r, { dispatch_state: state, awb_number: null, courier_refused: refused ? 1 : 0 })
+    for (const r of j.data.items) if (r.slug === slug) Object.assign(r, { dispatch_state: state, awb_number: null, courier_refused: refused ? 1 : 0, ...(status ? { status } : {}) })
     await route.fulfill({ response: res, json: j })
   })
   await page.goto(`${APP}/kiriman`)
@@ -386,6 +431,12 @@ test("Kiriman: an INV the courier refused, or whose cancel is not settled, does 
   state = "cancel_unknown"
   await page.reload()
   await expect(page.getByText("Pembatalan belum pasti").filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
+  // Nor one the courier cancelled.
+  state = "issued"
+  status = "cancelled"
+  await page.reload()
+  await expect(page.getByRole("link", { name: `INV ${slug.toUpperCase()}` }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
 })
 
@@ -497,7 +548,7 @@ test("Detail Kiriman: the owner confirms an unknown issue through the two dialog
   await record.click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText("Order itu milik INV ini dan sudah dicatat. Resi sudah terbit.")).toBeVisible()
-  await expect(page.getByText(/Resi terbit ·/)).toBeVisible()
+  await expect(page.getByText(/^Resi · /)).toBeVisible()
   await expect(exists).toHaveCount(0)
   expect(sent.map((s) => s.body)).toEqual([{ action: "order_exists", orderId: "MGT-00000000" }, { action: "order_exists", orderId: "MGT-12345678" }])
   // A refusal changed nothing, so the next press is a new attempt under a new key.

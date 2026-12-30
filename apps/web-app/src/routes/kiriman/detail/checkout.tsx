@@ -1,6 +1,7 @@
 import { BanknoteIcon, PackageOpenIcon, PrinterIcon, RefreshCwIcon, SendIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { CheckboxField, SectionCard, StickyActionBar } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { BalanceAdvice } from "../../../components/balance-advice"
 import { PresetPicker, type MaskPreset } from "../../../components/masking/preset-picker"
 import { Button } from "../../../components/ui/button"
@@ -9,7 +10,7 @@ import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
 import { useWorkspace } from "../../../shell/workspace"
-import { cardWeightAdvisory, rp, type QuoteCard } from "../../kasir/quote-panel"
+import { cardWeightAdvisory, money, rp, type QuoteCard } from "../../kasir/quote-panel"
 import { CancelSection } from "./cancel"
 import { PartyPicker } from "./party-picker"
 import { Summary } from "./summary"
@@ -98,7 +99,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
   const busy = s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "reconciliation_needed"
   const cashShort = needPay && method === "tunai" && cashNum < due
   return (
-    <div className="grid gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:@min-[42rem]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="flex flex-col gap-4 md:gap-5">
         <SectionCard id="pengirim" icon={SendIcon} title="Pengirim">
           <div className="flex flex-col gap-3">
@@ -118,7 +119,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
             {errors.content ? <FieldError>{errors.content}</FieldError> : null}
           </Field>
           <CheckboxField checked={ack} onCheckedChange={setAck}>
-            Isi paket bukan barang terlarang atau berbahaya
+            {Number(d.quote?.is_dangerous_goods ?? 0) === 1 ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
           </CheckboxField>
           {errors.prohibitedAck ? <p role="alert" className="text-base md:text-sm text-danger">{errors.prohibitedAck}</p> : null}
         </div>
@@ -130,7 +131,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
         <SectionCard id="bayar" icon={BanknoteIcon} title="Pembayaran loket">
           <div className="flex flex-col gap-3">
           {alreadyPaid ? (
-            <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</p>
+            <FormAlert tone="safe" filled>Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</FormAlert>
           ) : s.counter_payment_status === "not_required" ? (
             <p className="text-base md:text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
           ) : (
@@ -144,7 +145,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
               {method === "tunai" ? (
                 <Field data-invalid={errors.cashReceivedIdr ? true : undefined}>
                   <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
-                  <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="tabular-nums" />
+                  <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(money(e.target.value))} className="tabular-nums" />
                   {cashNum >= due ? <p className="text-base md:text-sm font-medium text-safe tabular-nums">Kembalian {rp(cashNum - due)}</p> : <FieldDescription>Masukkan uang diterima minimal {rp(due)}.</FieldDescription>}
                 </Field>
               ) : null}
@@ -152,9 +153,10 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
             </>
           )}
           <BalanceAdvice owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} />
-          {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-          {okMsg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base md:text-sm font-medium text-safe">{okMsg}</p> : null}
-          {busy ? <p role="status" className="text-base md:text-sm text-warn">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</p> : null}
+          {msg ? <FormAlert>{msg}</FormAlert> : null}
+          {okMsg ? <FormAlert tone="safe">{okMsg}</FormAlert> : null}
+          {busy ? <FormAlert tone="warn" role="status">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</FormAlert> : null}
+          {busy ? <div><Button type="button" variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : null}
           <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
             <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
           </Button>
@@ -210,13 +212,11 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
   return (
     <SectionCard id="hitung-ulang" icon={RefreshCwIcon} title="Hitung ulang ongkir">
       <div className="flex flex-col gap-3">
-        <p role={expired ? "alert" : undefined} className={`text-base md:text-sm ${expired ? "border-l-4 border-warn py-1 pl-3 font-medium" : "text-muted-foreground"}`}>
-          {expired
-            ? `Ongkir INV ini sudah kedaluwarsa. Hitung ulang dulu sebelum ${paid === null ? "menerima pembayaran" : "menerbitkan resi"}.`
-            : s.dispatch_state === "failed"
-              ? "Bila kurir ini tetap ditolak, pilih ekspedisi lain untuk INV yang sama."
-              : "Ganti ekspedisi atau perbarui ongkir untuk INV yang sama."}
-        </p>
+        {expired ? (
+          <FormAlert tone="warn">Ongkir INV ini sudah kedaluwarsa. Hitung ulang dulu sebelum {paid === null ? "menerima pembayaran" : "menerbitkan resi"}.</FormAlert>
+        ) : (
+          <p className="text-base text-muted-foreground md:text-sm">{s.dispatch_state === "failed" ? "Bila kurir ini tetap ditolak, pilih ekspedisi lain untuk INV yang sama." : "Ganti ekspedisi atau perbarui ongkir untuk INV yang sama."}</p>
+        )}
         <div>
           <Button type="button" variant={expired ? "default" : "outline"} disabled={pending} onClick={() => void act(load)}>
             <RefreshCwIcon aria-hidden /> {pending ? "Memproses…" : "Hitung Ulang Ongkir"}

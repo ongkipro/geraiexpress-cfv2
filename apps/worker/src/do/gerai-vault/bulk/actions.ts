@@ -7,14 +7,14 @@ import { ensureDraft, latestQuote, movedOrigin, NO_BRAND, recentInvsOfBatch, set
 import { causeFields, isAccessCode, openPays, type CauseFields } from "../dispatch/cause"
 import { payableWhere } from "../payment"
 import { openShiftOf } from "../shift"
-import { BatchPaymentAbort, claimLostSteps, createBatch, payBatch, readBatch, refreshCounts, repeatedRows, totalsOf, type BulkError, type BulkRow } from "./index"
+import { BatchPaymentAbort, claimLostSteps, createBatch, payBatch, readBatch, refreshCounts, repeatedRows, shownSender, totalsOf, type BulkError, type BulkRow } from "./index"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { QUOTE_TTL_MS } from "../../../pricing/quote/engine"
 import { checkPreset, type Platform } from "../masking"
 import { isSenderMasked, type MaskPreset } from "@gx/domain/masking"
 import type { VaultHost } from "../core/host"
 import type { FrozenQuote, BulkRun, BulkSummary, BulkBalance, VaultRefusal, VaultResult, BulkView } from "../types"
-import { ISSUES_PER_MINUTE } from "../dispatch/actions"
+import { BULK_ISSUES_PER_MINUTE } from "../dispatch/actions"
 
 /** Busy answers one Paket Massal row takes before it counts as failed (30 s apart), so a stuck account ends the batch. */
 const BULK_BUSY_TRIES = 5
@@ -111,7 +111,7 @@ export async function bulkView(host: VaultHost, tenantId: string, batchId: strin
     }
     return { ...r, ...why, recent_slug: recent.get(r.row_no) ?? null, same_as_row: repeated.get(r.row_no) ?? null }
   })
-  return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
+  return { ok: true, value: { ...shownSender(sql, batch, sender), rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
 }
 
 /** What the Non-COD rows about to be created will debit, against the balance (spec 09 §3.1). An unknown cost is not 0. */
@@ -153,9 +153,9 @@ function bulkMaterializeTx(host: VaultHost, tenantId: string, batchId: string, a
   const sql = host.storage.sql
   return host.storage.transactionSync((): { ok: true; value: { created: number } } | { ok: false; error: BulkError } => {
     const rows = sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND state = 'ready' ORDER BY row_no", batchId).toArray()
-    // Issuing is limited to ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
+    // Issuing is limited to BULK_ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
     // otherwise the last rows of a large batch become INVs that can no longer be issued.
-    const issueMs = (Math.ceil(rows.length / ISSUES_PER_MINUTE) + 2) * 60_000
+    const issueMs = (Math.ceil(rows.length / BULK_ISSUES_PER_MINUTE) + 2) * 60_000
     const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now + issueMs || movedOrigin(sql, (JSON.parse(r.quote_json) as FrozenQuote).origin_area_id))
     if (expired.length) {
       for (const r of expired) sql.exec("UPDATE bulk_import_rows SET state = 'pending' WHERE batch_id = ? AND row_no = ?", batchId, r.row_no)
@@ -169,9 +169,11 @@ function bulkMaterializeTx(host: VaultHost, tenantId: string, batchId: string, a
     let created = 0
     const createdSlugs: Array<{ slug: string; amount: number }> = []
     for (const r of rows) {
+      // The label prints the contact's name, so another name at the same phone and address is another contact.
       const existing = sql
-        .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.area_id, r.street)
+        .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND name = ? COLLATE NOCASE AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.recipient_name, r.area_id, r.street)
         .toArray()[0]
+      if (existing && r.postal_code) sql.exec("UPDATE recipient_contacts SET postal_code = ?, updated_at = ? WHERE id = ? AND postal_code IS NULL", r.postal_code, now, existing.id)
       const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code }, now)
       // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. It is checked again
       // here for rows stored before the 120-character limit.
@@ -225,7 +227,7 @@ export async function bulkDispatchRun(host: VaultHost, tenantId: string, batchId
     if (!row) break
     // Suspended: stop before this row and leave the batch `dispatching`, so `bulkView` nudges it on once active.
     if (await host.suspended(tenantId)) return { issued, held, failed, more: false }
-    const r = await host.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
+    const r = await host.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform, null, BULK_ISSUES_PER_MINUTE)
     if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS", "PICKUP_CHANGED"].includes(r.error.code)) return { issued, held, failed, more: true }
     // Each busy answer is journaled, so the count survives the pause; past the limit the row fails like any other.
     if (!r.ok && r.error?.code === "PROVIDER_BUSY") {
@@ -285,7 +287,7 @@ export async function bulkPay(host: VaultHost, tenantId: string, p: { batchId: s
 }
 
 /** `Batalkan yang Belum Terbit`: cancels batch INVs without an AWB (issued ones follow the normal cancel rules). */
-export async function bulkCancelUnissued(host: VaultHost, tenantId: string, batchId: string, actorId: string): Promise<{ ok: true; value: { cancelled: number; skipped: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+export async function bulkCancelUnissued(host: VaultHost, tenantId: string, batchId: string, actorId: string): Promise<{ ok: true; value: { cancelled: number; skipped: number; paid: number; failed: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
   const sql = host.storage.sql
   const b = readBatch(sql, batchId)
   if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Paket Massal tidak ditemukan." } }
@@ -295,7 +297,7 @@ export async function bulkCancelUnissued(host: VaultHost, tenantId: string, batc
       sql.exec("UPDATE bulk_import_batches SET state = 'cancelled', updated_at = ? WHERE id = ?", now, batchId)
       host.audit(tenantId, now, "user", actorId, "bulk.cancel", { batchId, cancelled: 0 })
     })
-    return { ok: true, value: { cancelled: 0, skipped: 0 } }
+    return { ok: true, value: { cancelled: 0, skipped: 0, paid: 0, failed: 0 } }
   }
   const rows = sql
     .exec<{ slug: string; dispatch_state: string; awb_number: string | null; counter_payment_status: string }>(
@@ -304,21 +306,23 @@ export async function bulkCancelUnissued(host: VaultHost, tenantId: string, batc
     )
     .toArray()
   let cancelled = 0
-  let skipped = 0
+  let paid = 0
+  let failed = 0
   for (const r of rows) {
     if (r.awb_number || !["draft", "failed"].includes(r.dispatch_state)) continue
     if (r.counter_payment_status === "paid") {
-      skipped++
+      paid++
       continue
     }
     const c = await host.cancelShipment(tenantId, r.slug, actorId, "Batalkan yang belum terbit (Paket Massal)")
     if (c.ok) cancelled++
-    else skipped++
+    else failed++
   }
+  const skipped = paid + failed
   const open = sql
     .exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ? AND r.state = 'created' AND s.dispatch_state != 'cancelled'", batchId)
     .one().n
-  // What could not be cancelled (already paid) is left to its own INV page: no later step may issue it after host.
+  // What could not be cancelled (already paid) is left to its own INV page: no later step may issue it after this.
   sql.exec("UPDATE bulk_import_batches SET state = CASE WHEN ?1 = 0 THEN 'cancelled' WHEN ?2 > 0 AND state = 'dispatching' THEN 'partially_failed' ELSE state END, updated_at = ?3 WHERE id = ?4", open, skipped, now, batchId)
-  return { ok: true, value: { cancelled, skipped } }
+  return { ok: true, value: { cancelled, skipped, paid, failed } }
 }

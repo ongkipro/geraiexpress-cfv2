@@ -1,6 +1,7 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { Link } from "@tanstack/react-router"
-import { CheckIcon, ShieldCheckIcon } from "lucide-react"
+import { cn } from "cn"
+import { CheckIcon, CircleAlertIcon, CircleCheckIcon, InfoIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { Button } from "../ui/button"
 import { BrandWordmark } from "../brand-wordmark"
 import { AwningEdge, DaftarArt, DaftarStrip, dayPart, DoorStrip, MasukArt, type DaftarScene, type MasukScene } from "./auth-art"
@@ -325,19 +326,23 @@ export function SignInLink() {
   )
 }
 
-// Inline status text with a coloured left rule (no nested box inside the card).
-export function FormAlert({ tone = "danger", children }: { tone?: "danger" | "safe" | "warn" | "info"; children: ReactNode }) {
-  const cls =
-    tone === "safe"
-      ? "border-safe text-safe"
-      : tone === "warn"
-        ? "border-warn text-warn"
-        : tone === "info"
-          ? "border-primary text-primary"
-          : "border-danger text-danger"
+const ALERT = {
+  danger: { Icon: CircleAlertIcon, ink: "text-danger", tint: "bg-danger-bg" },
+  warn: { Icon: TriangleAlertIcon, ink: "text-warn", tint: "bg-warn-bg" },
+  safe: { Icon: CircleCheckIcon, ink: "text-safe", tint: "bg-safe-bg" },
+  info: { Icon: InfoIcon, ink: "text-primary", tint: "bg-brand-tint" },
+} as const
+
+/**
+ * The one way a page says what an action answered: an icon and words in the tone's colour, so neither rests on colour
+ * alone. `filled` puts dark words on the tint, for a notice that stands on its own instead of beside its button.
+ */
+export function FormAlert({ tone = "danger", filled = false, role = tone === "danger" || tone === "warn" ? "alert" : "status", className, children, ref }: { tone?: keyof typeof ALERT; filled?: boolean; role?: "alert" | "status"; className?: string; children: ReactNode; ref?: Ref<HTMLParagraphElement> }) {
+  const { Icon, ink, tint } = ALERT[tone]
   return (
-    <p role={tone === "danger" || tone === "warn" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base font-medium md:text-sm ${cls}`}>
-      {children}
+    <p ref={ref} role={role} className={cn("gx-appear flex items-start gap-2 text-base font-medium md:text-sm", filled ? cn("rounded-lg px-3 py-2.5 text-slate-900", tint) : ink, className)}>
+      <Icon aria-hidden className={cn("mt-1 size-4 shrink-0 md:mt-0.5", ink)} />
+      <span className="min-w-0 flex-1 break-words">{children}</span>
     </p>
   )
 }

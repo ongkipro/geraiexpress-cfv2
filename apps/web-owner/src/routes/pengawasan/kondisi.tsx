@@ -26,7 +26,7 @@ export function GeraiConditions({ ready }: { ready: boolean }) {
         id="kondisi-gerai"
         icon={ActivityIcon}
         title="Kondisi per Gerai"
-        description={data ? `Diperiksa ${formatDate(data.checkedAt)} · ${data.items.length.toLocaleString("id-ID")} gerai aktif` : "Sinkron keuangan, webhook, tiket, dan klaim setiap gerai aktif (hanya baca)."}
+        description={data ? `Diperiksa ${formatDate(data.checkedAt)} · ${data.items.length.toLocaleString("id-ID")} gerai aktif` : "Keuangan, webhook, tiket, dan klaim."}
         action={
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => (asked ? reload() : setAsked(true))}>
             <RefreshCwIcon aria-hidden className={busy ? "animate-spin" : undefined} /> {busy ? "Memeriksa…" : "Periksa Kondisi Gerai"}
@@ -81,10 +81,8 @@ export function GeraiConditions({ ready }: { ready: boolean }) {
             <EmptyState
               icon={ActivityIcon}
               title="Belum diperiksa"
-              body="Tekan Periksa Kondisi Gerai untuk membaca status sinkron keuangan, webhook, tiket, dan klaim setiap gerai aktif."
             />
           ) : null}
-          <p className="border-t border-slate-100 px-4 py-3 text-xs text-muted-foreground md:px-5">Balasan tiket dilakukan oleh gerai.</p>
         </div>
       </SectionCard>
     </HashTarget>

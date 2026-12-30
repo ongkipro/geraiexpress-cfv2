@@ -5,9 +5,10 @@ import { cancelOnly, ensureDraft, latestQuote, setParties, type DispatchError } 
 import { causeFields } from "./cause"
 import { releaseOpensAt } from "./release"
 import { receiptsFor } from "../payment"
-import { returnRecord } from "../returns"
+import { bookedPickup } from "../pickup"
+import { returnFinished, returnRecord } from "../returns"
 import { courierCancel } from "../exceptions"
-import { readShipment, returnElsewhere, type ShipmentRow } from "../status"
+import { readShipment, returnElsewhere, shownEvents, type ShipmentRow } from "../status"
 import type { VaultHost } from "../core/host"
 import type { FrozenQuote, ShipmentDetail, VaultRefusal, VaultResult } from "../types"
 
@@ -92,10 +93,13 @@ export async function shipmentDetail(host: VaultHost, tenantId: string, slug: st
   const hidden = !["draft", "failed"].includes(String(s0.dispatch_state)) && s0.mask_preset !== null && s0.mask_preset !== "standar_gerai"
   // The contact id goes too: it opens the same name and phone in the contact book.
   const s = hidden ? { ...s0, true_sender_json: null, sender_contact_id: null } : s0
+  // Being issued from the first step on, not only from the journal: the lookups before it can take a minute, and an INV
+  // that still reads `draft` then would let the counter make a second one after a lost answer.
+  const issuing = host.dispatching.has(slug) && ["draft", "failed"].includes(String(s0.dispatch_state))
   return {
     ok: true,
     value: {
-      shipment: s,
+      shipment: issuing ? { ...s, dispatch_state: "issuing_in_flight" } : s,
       quote: q as unknown as Record<string, SqlStorageValue> | null,
       // lazy: the smallest promo this INV was ever quoted with, as only a borne difference raises it and no screen edits
       // a promo; an editable promo needs its own column for the borne part.
@@ -108,9 +112,11 @@ export async function shipmentDetail(host: VaultHost, tenantId: string, slug: st
       ...causeFields(sql, slug),
       ...courierCancel(sql, slug),
       return_elsewhere: returnElsewhere(s0),
+      return_finished: returnFinished(sql, { slug, status: String(s0.status), courier_code: String(s0.courier_code) }),
+      pickup: bookedPickup(sql, slug),
       cancel_only: cancelOnly(s0),
       release_opens_at: releaseOpensAt(sql, slug),
-      events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
+      events: shownEvents(sql, slug, 50),
     },
   }
 }

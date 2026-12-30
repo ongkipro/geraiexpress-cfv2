@@ -107,13 +107,23 @@ export const detail = async (c: AppCtx, slug: string, advice = true) => {
   // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
   // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
   const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined, cancel_only: v.cancel_only }
-  return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, return_intake: v.return_intake, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, courier_cancelled: v.courier_cancelled, cancel_refused: v.cancel_refused, return_elsewhere: v.return_elsewhere, release_opens_at: m.role === "gerai_admin" ? v.release_opens_at : null, serverNow: now() }))
+  return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, return_intake: v.return_intake, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, courier_cancelled: v.courier_cancelled, cancel_refused: v.cancel_refused, return_elsewhere: v.return_elsewhere, return_finished: v.return_finished, pickup: v.pickup, release_opens_at: m.role === "gerai_admin" ? v.release_opens_at : null, serverNow: now() }))
 }
 
 export const idemKey = (c: AppCtx) => {
   const k = c.req.header("idempotency-key") ?? ""
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(k)) throw new AppError(400, "IDEMPOTENCY_KEY_REQUIRED", "Permintaan tidak lengkap. Muat ulang halaman lalu coba lagi.")
   return k
+}
+
+/**
+ * An owner tab opened before the release of DEC-354 formats unknown (`null`) figures as numbers, crashes and blames the
+ * connection. It sends no `x-gx-client` (web-app `lib/api.ts`), so it gets a sentence that it shows as it is. Only
+ * browsers send `Sec-Fetch-Site`; an older Safari does not and keeps the crash until it is reloaded.
+ * lazy: presence only; compare the number when a later release changes these answers again.
+ */
+export function refuseOldTab(c: AppCtx): void {
+  if (c.req.header("sec-fetch-site") && !c.req.header("x-gx-client") && c.get("membership")!.role !== "cashier") throw new AppError(409, "CLIENT_OUTDATED", "Aplikasi baru saja diperbarui. Muat ulang halaman ini.")
 }
 
 export const actorOf = (c: AppCtx) => ({ userId: c.get("session").user.id, role: c.get("membership")!.role })

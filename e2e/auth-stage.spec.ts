@@ -762,13 +762,16 @@ test("DEC-327: pintu loket naik mengikuti isian dan turun saat ditolak; gerai Da
   await page.getByLabel("Kata sandi").fill("salah-sekali-9")
   seen.push(await door())
   expect(seen[0]! < seen[1]! && seen[1]! < seen[2]!, seen.join(" ")).toBe(true)
+  // DEC-342: the shopkeeper behind the shutter is really served by the app host (an SVG `image` fails silently).
+  const who = await page.locator("[data-auth-visual] image").first().getAttribute("href")
+  expect((await page.request.get(new URL(who!, APP).href)).headers()["content-type"]).toContain("image/svg+xml")
   await expect(page.locator("[data-plate]:visible")).toHaveText("TUTUP")
   await page.getByRole("button", { name: "Masuk", exact: true }).click()
   await expect(page.getByRole("alert")).toBeVisible()
   expect(await door()).toBeLessThan(seen[1]!)
-  // Reduced motion: the picture changes, nothing travels.
+  // Reduced motion: the picture changes, nothing travels (DEC-364: only colour and opacity may still ease).
   await page.emulateMedia({ reducedMotion: "reduce" })
-  expect(await page.locator("[data-auth-visual] [data-shutter]").evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none")
+  expect(await page.locator("[data-auth-visual] [data-shutter]").evaluate((el) => getComputedStyle(el).transitionProperty)).not.toMatch(/all|transform|translate|scale|height/)
 
   await page.goto(`${APP}/daftar`)
   const part = (name: string) => page.locator(`[data-auth-preview] [data-part="${name}"]`)

@@ -25,9 +25,9 @@ export const isJenis = (v: string): v is Jenis => Object.hasOwn(JENIS, v)
 const typeClause = (j: Jenis) => (j === "lainnya" ? ` AND m.type NOT IN (${[...KNOWN_TYPES].map((t) => `'${t}'`).join(",")})` : JENIS[j] ? ` AND m.type = '${JENIS[j]}'` : "")
 
 type MutationSql = { invoice_id: string; inv_number: string | null; type: string; status: string | null; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; description: string | null; link_state: string; slugs: string | null; order_count: number }
-type ProfitSql = { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; return_debit_idr: number | null; adjustment_debit_idr: number | null; cod_lost: string | null; quote_drift: number }
-/** `cod_lost_label`: why Laba Kas is not waiting; null when it is known or still waits. `deductions`: what Mengantar took off it. */
-type ProfitRow = Omit<ProfitSql, "cod_lost" | "return_debit_idr" | "adjustment_debit_idr"> & { cod_lost_label: string | null; deductions: string[] }
+type ProfitSql = { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; return_debit_idr: number | null; adjustment_debit_idr: number | null; cod_paid_out_idr: number | null; cod_lost: string | null; quote_drift: number }
+/** `cod_lost_label`: why Laba Kas is not waiting; null when it is known or still waits. `deductions`: what was taken off it. */
+type ProfitRow = Omit<ProfitSql, "cod_lost" | "return_debit_idr" | "adjustment_debit_idr" | "cod_paid_out_idr"> & { cod_lost_label: string | null; deductions: string[] }
 type MutationLabels = Omit<MutationSql, "description"> & { type_label: string; status_label: string; settled: boolean }
 /** `slugs`: the first three INVs of the mutation; `slug_count`: all of them. `order_count`: lines in `Rincian`. */
 export type MutationRow = Omit<MutationLabels, "slugs"> & { slugs: string[]; slug_count: number }
@@ -57,7 +57,8 @@ const SOURCE: Record<FinanceKind, { columns: string; from: string; order: string
     order: MUTATION_ORDER,
   },
   laba: {
-    columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, s.reconciled_extra_adjustment_idr AS return_debit_idr, ${ADJUSTMENT_DEBIT_SQL} AS adjustment_debit_idr, CASE WHEN ${COD_LOST_SQL} THEN s.status END AS cod_lost, s.quote_drift`,
+    columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, s.reconciled_extra_adjustment_idr AS return_debit_idr, ${ADJUSTMENT_DEBIT_SQL} AS adjustment_debit_idr,
+      CASE WHEN s.reconciled_provider_cod_credit_idr IS NULL AND ${COD_LOST_STATUS_SQL} THEN s.sender_cod_paid_idr END AS cod_paid_out_idr, CASE WHEN ${COD_LOST_SQL} THEN s.status END AS cod_lost, s.quote_drift`,
     from: `FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
       WHERE ${ISSUED_WHERE} AND s.issued_at >= ?1 AND s.issued_at < ?2`,
     order: "s.issued_at DESC, s.slug DESC",
@@ -85,16 +86,20 @@ const labels = (m: { type: string; status: string | null; description: string | 
 })
 const mutationRow = ({ description, ...m }: MutationSql): MutationLabels => ({ ...m, ...labels({ ...m, description }) })
 
-const profitRow = ({ cod_lost, return_debit_idr: back, adjustment_debit_idr: adjusted, ...p }: ProfitSql): ProfitRow => ({
+const profitRow = ({ cod_lost, return_debit_idr: back, adjustment_debit_idr: adjusted, cod_paid_out_idr: paidOut, ...p }: ProfitSql): ProfitRow => ({
   ...p,
-  cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : "Retur, COD tidak cair",
+  cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : cod_lost === "cancelled" ? "Dibatalkan kurir, COD tidak cair" : "Retur, COD tidak cair",
   deductions:
     // Mengantar took one amount for several INVs without saying how much for each.
     adjusted === null
       ? ["Rincian potongan Mengantar belum diketahui"]
       : p.cash_profit_idr === null
         ? []
-        : [back ? `Dikurangi ongkir retur Rp ${back.toLocaleString("id-ID")}` : "", adjusted ? `Dikurangi penyesuaian berat Rp ${adjusted.toLocaleString("id-ID")}` : ""].filter(Boolean),
+        : [
+            back ? `Dikurangi ongkir retur Rp ${back.toLocaleString("id-ID")}` : "",
+            adjusted ? `Dikurangi penyesuaian berat Rp ${adjusted.toLocaleString("id-ID")}` : "",
+            paidOut ? `COD sudah dibayar ke pengirim Rp ${paidOut.toLocaleString("id-ID")}` : "",
+          ].filter(Boolean),
 })
 
 /** `orderLines`: order lines of all these mutations, so the page can say before the download that `rincian` will be cut. */

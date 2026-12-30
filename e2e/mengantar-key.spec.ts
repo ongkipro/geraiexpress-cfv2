@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-740: a new gerai whose email already has a Mengantar account is pointed to Pengaturan › Mengantar once per
 // session, finds the key tutorial there, connects, then sees the key as saved; replacing it needs the emailed code.
@@ -42,7 +42,7 @@ test("API key Mengantar: arahan, tutorial, tersimpan, ganti pakai kode email", a
   await expect(page).toHaveURL(/\/pengaturan\/mengantar$/)
   await expect(page.getByText("Cara mengambil API Key")).toBeVisible()
   await expect(page.locator("ol").getByText(email)).toBeVisible()
-  if (isPhone(info)) expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  if (isPhone(info)) expect(await sideways(page)).toBeLessThanOrEqual(1)
 
   await page.getByLabel("API Key Mengantar").fill("API-E2E-KUNCI-LAMA-1")
   await page.getByRole("button", { name: "Hubungkan Akun" }).click()
@@ -85,7 +85,7 @@ test("Pengaturan Mengantar: Kembalikan Retur ke Gerai dan Skor penerima COD", as
   })
   await page.route("**/api/app/settings/mengantar/receiver-score/retry", (r) => r.fulfill({ json: { ok: true, data: { receiverScore: "unknown" } } }))
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
   const tall = async (name: string) => isPhone(info) && expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)

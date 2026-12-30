@@ -19,13 +19,14 @@ import {
   PAPER_HINT,
   PrintError,
   printPdf,
+  printRollHtml,
   setDeviceDensity,
   type Format,
   type RollPreviewLine,
 } from "./print"
 
 // Print drawer (visual 04 §5): 2x2 paper format cards, live true-paper preview for both 100 mm PDFs and 58 mm rolls,
-// thermal density toggle, duplicate-print guard (`Cetak Ulang Label (sudah dicetak n×)` + reason), and instant PDF fallback.
+// thermal density toggle, duplicate-print guard (`Cetak Ulang Label (sudah dicetak n×)` + reason), and a system-print fallback (PDF, or the 58 mm roll).
 const FORMATS: Format[] = ["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"]
 
 const svgDataUri = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
@@ -161,7 +162,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
   }, [rollKey, slug])
 
   const reprint = printCount > 0
-  const time = firstPrintedAt ? new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(firstPrintedAt) : ""
+  const time = firstPrintedAt ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(firstPrintedAt) : ""
 
   async function go(mode: "auto" | "pdf" | "download") {
     if (pending) return
@@ -172,15 +173,19 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
         // Connect first: the print is recorded (print_count) only when the printer is really there.
         const write = await connectBluetooth()
         if (!write) {
-          setError("Printer Bluetooth tidak tersedia. Gunakan Buka PDF / Cetak Sistem.")
+          setError("Printer Bluetooth tidak tersedia. Gunakan Cetak lewat Sistem.")
           return
         }
         const { blob } = await fetchPrint({ slugs: [slug], format, reason: reprint ? reason : undefined, density })
+        // Counted from here on, also when the printer stops halfway: the next try needs the field for its reason.
+        onPrinted()
         await write(new Uint8Array(await blob.arrayBuffer()))
+        return
+      } else if (format === "roll_58mm") {
+        // USB printers and browsers without Bluetooth: the same 58 mm roll through the system print dialog.
+        printRollHtml(await fetchRollPreview(slug, { reason: reprint ? reason : undefined }), density, `Label INV ${slug.toUpperCase()}`)
       } else {
-        // 58 mm bytes are not a PDF: the system-print fallback uses the 10×15 label PDF.
-        const pdfFormat = format === "roll_58mm" ? "label_10x15_with_stub" : format
-        const { blob } = await fetchPrint({ slugs: [slug], format: pdfFormat, reason: reprint ? reason : undefined, density })
+        const { blob } = await fetchPrint({ slugs: [slug], format, reason: reprint ? reason : undefined, density })
         if (mode === "download") {
           const url = URL.createObjectURL(blob)
           const a = document.createElement("a")
@@ -200,6 +205,8 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
       }
       onPrinted()
     } catch (e) {
+      // The label was counted without this page knowing: the answer of an earlier press got lost.
+      if (e instanceof PrintError && e.code === "REPRINT_REASON_REQUIRED") onPrinted()
       setError(e instanceof PrintError ? e.message : "Gagal mencetak. Coba lagi.")
     } finally {
       setPending(false)
@@ -219,7 +226,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
     <>
       {/* Phones: full width in the page's commit bar; a long reprint label wraps instead of running off the screen. */}
       <Button size="lg" variant={reprint ? "outline" : "default"} className={`max-md:h-auto max-md:min-h-11 max-md:w-full max-md:whitespace-normal ${reprint ? "border-warn text-warn" : ""}`} onClick={() => setOpen(true)}>
-        <PrinterIcon aria-hidden /> {reprint ? `Cetak Ulang Label (sudah dicetak ${printCount}×${time ? ` · ${time}` : ""})` : "Cetak Label"}
+        <PrinterIcon aria-hidden /> {reprint ? <span>Cetak Ulang<span className="max-md:sr-only"> Label</span> (<span className="max-md:sr-only">sudah dicetak </span>{`${printCount}×${time ? ` · ${time}` : ""}`})</span> : "Cetak Label"}
       </Button>
       <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent side="right" className="overflow-y-auto data-[side=right]:w-[92vw] data-[side=right]:sm:max-w-lg">
@@ -239,7 +246,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
                     role="radio"
                     aria-checked={active}
                     onClick={() => setFormat(f)}
-                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:bg-brand-tint/60"}`}
                   >
                     <span className="flex w-full items-start justify-between gap-1.5 text-sm font-semibold leading-snug">
                       <span>{FORMAT_LABEL[f]}</span>
@@ -289,7 +296,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
               <Button onClick={() => go("auto")} disabled={!ready || pending || reasonInvalid}>
                 <PrinterIcon aria-hidden /> {pending ? "Menyiapkan…" : format === "roll_58mm" ? (reprint ? "Cetak Ulang Bluetooth" : "Cetak Bluetooth") : reprint ? "Cetak Ulang" : "Cetak"}
               </Button>
-              <Button variant="outline" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>Buka PDF / Cetak Sistem</Button>
+              <Button variant="outline" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>{format === "roll_58mm" ? "Cetak lewat Sistem" : "Buka PDF / Cetak Sistem"}</Button>
               {format !== "roll_58mm" ? (
                 <Button variant="ghost" onClick={() => go("download")} disabled={!ready || pending || reasonInvalid}><DownloadIcon aria-hidden /> Unduh PDF</Button>
               ) : null}

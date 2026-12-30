@@ -18,7 +18,7 @@ export function SistemPage() {
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Sistem & Audit" />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/sistem", search: v === "kesehatan" ? {} : { tab: v as Exclude<Tab, "kesehatan"> } })} className="min-w-0">
-        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+        <div className="-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian sistem" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
             <TabsTrigger value="kesehatan">Kesehatan & Relay</TabsTrigger>
             <TabsTrigger value="mengantar">Integrasi Mengantar</TabsTrigger>

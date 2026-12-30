@@ -20,6 +20,8 @@ export interface LabelData {
   serviceName: string
   awb: string
   printedAt: string // "14/11 14:22"
+  /** When the gerai issued the parcel; the date of the sender's receipt, also on a later reprint. */
+  issuedAt: string // "14/11/2026 14:22"
   sortingCode: string | null
   destinationFallback: string // "COBLONG 40132" when no sorting code
   destinationLine: string // "KEC. COBLONG · KOTA BANDUNG 40132"

@@ -122,7 +122,7 @@ export function createBatch(
   sql: SqlStorage,
   tenantId: string,
   p: { senderId: string; source: "manual" | "csv"; fileName: string | null; maskPreset: string; codFeeMode: string; serviceCode: string; actorId: string },
-  rows: Array<{ raw: Record<string, string>; valid: ValidRow | null; errors: string[] }>,
+  rows: Array<{ raw: Record<string, string>; valid: ValidRow | null; errors: string[]; area?: { id: string; label: string } | null }>,
   now: number,
 ): BatchRow {
   const id = crypto.randomUUID()
@@ -141,11 +141,11 @@ export function createBatch(
     now,
     now,
   )
-  rows.forEach((r, i) => insertRow(sql, id, i + 1, r, now))
+  rows.forEach((r, i) => insertRow(sql, id, i + 1, r, r.area ?? null))
   return refreshCounts(sql, id, now)!
 }
 
-function insertRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Record<string, string>; valid: ValidRow | null; errors: string[] }, _now: number): void {
+function insertRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Record<string, string>; valid: ValidRow | null; errors: string[] }, area: { id: string; label: string } | null): void {
   const v = r.valid
   sql.exec(
     `INSERT INTO bulk_import_rows (batch_id, row_no, raw_json, recipient_name, recipient_phone, street, area_text, postal_code, content, weight_gram, length_cm, width_cm, height_cm,
@@ -178,6 +178,8 @@ function insertRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Re
     r.errors.length ? JSON.stringify(r.errors) : null,
     r.errors.length ? "needs_fix" : "pending",
   )
+  // Kept on a row that still needs fixing too: its district is not chosen twice.
+  if (area) sql.exec("UPDATE bulk_import_rows SET area_id = ?, area_label = ? WHERE batch_id = ? AND row_no = ?", area.id, area.label, batchId, rowNo)
 }
 
 /** Inline edit of one row (re-validated by the caller); a picked area skips matching. */
@@ -185,10 +187,15 @@ export function editRow(sql: SqlStorage, batchId: string, rowNo: number, r: { ra
   const b = readBatch(sql, batchId)
   if (!b) return err(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
   if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman Paket Massal ini sudah dibuat; baris tidak bisa diubah.")
-  const cur = sql.exec<{ state: string }>("SELECT state FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
+  const cur = sql.exec<{ state: string; area_id: string | null; postal_code: string | null; raw_json: string; candidates_json: string | null }>("SELECT state, area_id, postal_code, raw_json, candidates_json FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
   if (!cur || cur.state === "created" || cur.state === "removed") return err(404, "ROW_NOT_FOUND", "Baris tidak ditemukan.")
-  insertRow(sql, batchId, rowNo, r, now)
-  if (area && r.valid) sql.exec("UPDATE bulk_import_rows SET area_id = ?, area_label = ? WHERE batch_id = ? AND row_no = ?", area.id, area.label, batchId, rowNo)
+  insertRow(sql, batchId, rowNo, r, area)
+  // The form sends the cells of the file: a postal code the district brought is not among them and stays with it. One that
+  // was typed and is now cleared does not come back. A district picked from the list brings its own.
+  const typed = Boolean((JSON.parse(cur.raw_json) as { postalCode?: string }).postalCode)
+  const listed = area && area.id !== cur.area_id ? (JSON.parse(cur.candidates_json ?? "[]") as Array<{ id: string; postalCode: string | null }>).find((c) => c.id === area.id)?.postalCode : null
+  const zip = area?.id === cur.area_id ? (typed ? null : cur.postal_code) : /^\d{5}$/.test(listed ?? "") ? listed : null
+  if (area && zip) sql.exec("UPDATE bulk_import_rows SET postal_code = COALESCE(postal_code, ?) WHERE batch_id = ? AND row_no = ?", zip, batchId, rowNo)
   refreshCounts(sql, batchId, now)
   return { ok: true }
 }
@@ -204,7 +211,7 @@ export function removeRow(sql: SqlStorage, batchId: string, rowNo: number, now: 
 
 /** Result of server-side area match + quote for one pending row. */
 export type RowCheck =
-  | { kind: "ready"; areaId: string; areaLabel: string; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
+  | { kind: "ready"; areaId: string; areaLabel: string; postalCode?: string | null; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
   | { kind: "needs_fix"; errors: string[]; candidates?: Array<{ id: string; label: string; postalCode: string | null }> }
 
 export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: RowCheck, seen: Pick<BulkRow, "raw_json" | "area_id">, now: number): void {
@@ -213,10 +220,11 @@ export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: R
   if (!sql.exec("SELECT 1 FROM bulk_import_rows WHERE batch_id = ? AND row_no = ? AND state = 'pending' AND raw_json = ? AND area_id IS ?", batchId, rowNo, seen.raw_json, seen.area_id).toArray().length) return
   if (c.kind === "ready") {
     sql.exec(
-      `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,
+      `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, postal_code = COALESCE(postal_code, ?), service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,
          counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?, quote_json = ?, quoted_at = ? WHERE batch_id = ? AND row_no = ? AND state = 'pending'`,
       c.areaId,
       c.areaLabel,
+      c.postalCode ?? null,
       c.serviceCode,
       c.P,
       c.F,
@@ -315,12 +323,34 @@ export class BatchPaymentAbort extends Error {
 }
 
 /** A batch in `Riwayat Massal`; paid and unpaid count its INVs, because one paid singly never touches the batch flag. */
-export type BatchListRow = BatchRow & { sender_name: string | null; total_due_idr: number; paid_count: number; unpaid_count: number }
+export type ShownBatch = Omit<BatchRow, "sender_contact_id"> & { sender_contact_id: string | null }
+export type ShownSender = { id: string | null; name: string | null; phone: string | null; brand: string | null }
+export type BatchListRow = ShownBatch & { sender_name: string | null; total_due_idr: number; paid_count: number; unpaid_count: number }
 
-export function listBatches(sql: SqlStorage, limit = 50): BatchListRow[] {
-  return sql
-    .exec<BatchListRow>(
-      `SELECT b.*, s.true_name AS sender_name,
+export type BatchList = { items: BatchListRow[]; total: number }
+
+/** An INV `s` of a masked batch that left the counter (the same rule as `listing`): only its printed sender may be shown (ADR-0005). */
+const MASKED_INV = "s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')"
+const PRINTED_NAME = "json_extract(s.mask_snapshot_json, '$.sender.name')"
+/** `{"name": …}` of the sender printed on such an INV of the batch (`null` when it has none); NULL while the true sender may be shown. */
+const printedSender = (batchId: string) => `(SELECT json_object('name', ${PRINTED_NAME}) FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ${batchId} AND ${MASKED_INV} ORDER BY ${PRINTED_NAME} IS NULL LIMIT 1)`
+const printedName = (json: string) => (JSON.parse(json) as { name: string | null }).name
+
+/**
+ * The batch and its sender as the screens may show them. Once an INV of a masked batch is issued, the true sender is
+ * read only through the audited `Lihat Pengirim Asli` of that INV: no contact id, name or phone here.
+ */
+export function shownSender(sql: SqlStorage, batch: BatchRow, sender: { id: string; true_name: string; true_phone: string; display_brand_name: string | null } | null): { batch: ShownBatch; sender: ShownSender | null } {
+  const { printed } = sql.exec<{ printed: string | null }>(`SELECT ${printedSender("?")} AS printed`, batch.id).one()
+  if (printed) return { batch: { ...batch, sender_contact_id: null }, sender: { id: null, name: printedName(printed), phone: null, brand: null } }
+  return { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null }
+}
+
+/** The newest batches and how many there are, so the screen can say when older ones are left out. */
+export function listBatches(sql: SqlStorage, limit = 200): BatchList {
+  const items = sql
+    .exec<BatchRow & Omit<BatchListRow, keyof BatchRow> & { printed: string | null }>(
+      `SELECT b.*, s.true_name AS sender_name, ${printedSender("b.id")} AS printed,
          (SELECT COALESCE(SUM(r.counter_due_idr), 0) FROM bulk_import_rows r LEFT JOIN shipments s2 ON s2.slug = r.shipment_slug
            WHERE r.batch_id = b.id AND r.state IN ('ready','created') AND COALESCE(s2.dispatch_state, '') != 'cancelled'
              AND NOT COALESCE(s2.counter_payment_status = 'unpaid' AND NOT ${payableWhere("s2")}, 0)) AS total_due_idr,
@@ -330,4 +360,6 @@ export function listBatches(sql: SqlStorage, limit = 50): BatchListRow[] {
       Math.min(200, limit),
     )
     .toArray()
+    .map(({ printed, ...b }) => (printed ? { ...b, sender_contact_id: null, sender_name: printedName(printed) } : b))
+  return { items, total: sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_batches").one().n }
 }

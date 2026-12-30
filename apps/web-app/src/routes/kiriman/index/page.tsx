@@ -1,18 +1,17 @@
 import { MAX_SPAN_DAYS, paramsOf, periodFromParams, rangeLabel, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { COD_MODE_LABEL as MODE, PAYMENT_METHOD_LABEL as METHOD } from "@gx/domain/status"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, ExternalLinkIcon, LayersIcon, PackageIcon, PrinterIcon, RotateCcwIcon, SearchIcon, SearchXIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
+import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, LayersIcon, PrinterIcon, RotateCcwIcon, SearchIcon, SearchXIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { CourierFilter } from "../../../components/admin/courier-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { CalloutAlert, SectionCard, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { Button } from "../../../components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
-import { Field, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
@@ -25,6 +24,7 @@ import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { rp } from "../../kasir/quote-panel"
 import { Kendala } from "../kendala/page"
+import { PayDialog, type PayMethod } from "../pay-dialog"
 import { PickupQueue } from "../pickup/page"
 import { MejaRetur } from "../retur/page"
 import { ListStatus, kg, BookingParties, BookingStatus, ProcessBooking, PickupFailedChip, RowCheck, ArtiStatus, Payment } from "./cells"
@@ -58,9 +58,10 @@ export function KirimanPage() {
   const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [justPaid, setJustPaid] = useState<string | null>(null)
+  const [justPaidQs, setJustPaidQs] = useState<string | null>(null)
   const [payRow, setPayRow] = useState<Row | null>(null)
-  const [payMethod, setPayMethod] = useState<"qris" | "tunai" | "transfer">("qris")
-  const [payCash, setPayCash] = useState("")
+  const [payOpen, setPayOpen] = useState(false)
   const [paying, setPaying] = useState(false)
   const [payErr, setPayErr] = useState<string | null>(null)
   const [payKey, setPayKey] = useState(newKey)
@@ -183,13 +184,11 @@ export function KirimanPage() {
   }
   function openPayDialog(r: Row) {
     setPayRow(r)
-    setPayMethod("qris")
-    setPayCash("")
+    setPayOpen(true)
     setPayErr(null)
     setPayKey(newKey())
   }
-  const payCashNum = Number(payCash.replace(/\D/g, ""))
-  async function confirmPay() {
+  async function confirmPay(method: PayMethod, cashReceivedIdr: number | undefined) {
     if (!payRow || paying) return
     setPaying(true)
     setPayErr(null)
@@ -199,16 +198,17 @@ export function KirimanPage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", "idempotency-key": payKey },
-        body: JSON.stringify({ method: payMethod, expectedDueIdr: payRow.counter_due_idr, cashReceivedIdr: payMethod === "tunai" ? payCashNum : undefined }),
+        body: JSON.stringify({ method, expectedDueIdr: payRow.counter_due_idr, cashReceivedIdr }),
       })
       const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
       if (!j?.ok) {
         setPayErr(j?.error?.message ?? "Pembayaran gagal dicatat. Coba lagi.")
         return
       }
-      const mLabel = METHOD[payMethod] ?? payMethod
-      setMsg({ tone: "safe", text: `INV ${payRow.slug.toUpperCase()} ditandai lunas (${mLabel}).` })
-      setPayRow(null)
+      setMsg({ tone: "safe", text: `INV ${payRow.slug.toUpperCase()} ditandai lunas (${METHOD[method] ?? method}).` })
+      setJustPaid(payRow.slug)
+      setJustPaidQs(qs)
+      setPayOpen(false)
       load()
     } catch {
       setPayErr("Koneksi terputus saat mencatat pembayaran. Coba lagi.")
@@ -220,13 +220,15 @@ export function KirimanPage() {
   const exportHref = `/api/app/shipments-export.csv?${filterQs}`
   // The CSV holds INVs; a pre-booking has none yet, so its tab offers no file.
   const canExport = owner && tab !== "draf-qr"
+  // A pre-booking has no courier, label or movement either: only search and period apply there.
+  const parcels = tab !== "draf-qr"
   const filtered = !!(search.q || search.cetak || macet || terbit || search.kurir || asked)
   // The widest range the period filter accepts (MAX_SPAN_DAYS), offered when nothing matches a narrower one.
   const widest = { dari: wibDay(mountedAt - (MAX_SPAN_DAYS - 1) * 86_400_000), sampai: wibDay(mountedAt) }
   if (station) {
     return (
       <div className="min-w-0">
-        <PageTitle title={station.title} description={station.description} />
+        <PageTitle title={station} />
         {tab === "pickup" ? <PickupQueue /> : tab === "retur" ? <MejaRetur /> : <Kendala />}
       </div>
     )
@@ -263,7 +265,7 @@ export function KirimanPage() {
             id: t.id,
             label: t.label,
             to: "/kiriman",
-            search: { ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined },
+            search: { ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined, ...(t.id === "draf-qr" ? { kurir: undefined, cetak: undefined, macet: undefined, terbit: undefined } : {}) },
             badge: count !== undefined && count !== null ? { count, tone: countTone(t.id, count, t.id === tab) } : null,
           }
         })}
@@ -308,9 +310,9 @@ export function KirimanPage() {
                     </span>
                   ) : null}
                 </Button>
-                <span className="inline-flex h-11 shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-medium whitespace-nowrap text-slate-700">
-                  {allTime ? "Semua waktu" : rangeLabel(period, true)}
-                </span>
+                <button type="button" aria-label={`Ubah periode: ${allTime ? "Semua waktu" : rangeLabel(period)}`} onClick={() => setFilterOpen(true)} className="inline-flex h-11 shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-medium whitespace-nowrap text-slate-700">
+                  {allTime ? "Semua waktu" : rangeLabel(period)}
+                </button>
                 {search.kurir ? (
                   <button type="button" aria-label={`Hapus filter: ${courierLabel(search.kurir)}`} onClick={() => go({ kurir: undefined })} className="inline-flex h-11 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-brand-tint px-3 text-xs font-medium whitespace-nowrap text-primary">
                     {courierLabel(search.kurir)} <XIcon aria-hidden className="size-3.5" />
@@ -333,33 +335,37 @@ export function KirimanPage() {
                     <span className="text-xs font-medium text-muted-foreground">Periode</span>
                     <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
                   </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">Kurir</span>
-                    <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">Status cetak</span>
-                    <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-                      {(["semua", "belum", "sudah"] as const).map((c) => (
-                        <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">Pergerakan paket</span>
-                    <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full ${macet ? "border-warn/60 text-warn" : ""}`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {STUCK.map((o) => (
-                            <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                  {parcels ? (
+                    <>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-medium text-muted-foreground">Kurir</span>
+                        <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-medium text-muted-foreground">Status cetak</span>
+                        <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                          {(["semua", "belum", "sudah"] as const).map((c) => (
+                            <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
                           ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                        </ToggleGroup>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-medium text-muted-foreground">Pergerakan paket</span>
+                        <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                          <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full ${macet ? "font-medium text-warn" : ""}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              {STUCK.map((o) => (
+                                <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </>
+                  ) : null}
                   <div className="grid grid-cols-2 gap-2">
                     <Button type="button" variant="outline" disabled={!hasSecondary} onClick={resetFilters}>
                       <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset
@@ -375,37 +381,41 @@ export function KirimanPage() {
               <div className="flex flex-wrap items-center gap-2">
                 {!phone ? searchForm : null}
                 <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
-                <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
-                  <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-                    {(["semua", "belum", "sudah"] as const).map((c) => (
-                      <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
-                </div>
-                <div className="flex items-center gap-2">
-                  {hasSecondary ? (
-                    <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-                      <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
-                    </Button>
-                  ) : null}
-                  <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                    <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {STUCK.map((o) => (
-                          <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+              {parcels ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+                    <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "font-medium text-warn" : ""}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {STUCK.map((o) => (
+                            <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
+                      <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                        {(["semua", "belum", "sudah"] as const).map((c) => (
+                          <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
                         ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                      </ToggleGroup>
+                    </div>
+                    {hasSecondary ? (
+                      <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                        <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
+                      </Button>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
             </div>
           </>
         )
@@ -418,7 +428,7 @@ export function KirimanPage() {
       {canExport && data && (data.total ?? 0) > CSV_MAX_ROWS ? (
         <CalloutAlert title="CSV akan terpotong">Daftar ini berisi {data.total.toLocaleString("id-ID")} kiriman, sedangkan satu CSV memuat {CSV_MAX_ROWS.toLocaleString("id-ID")} kiriman terbaru. Pilih periode yang lebih pendek agar semua kiriman ikut.</CalloutAlert>
       ) : null}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
           <EmptyState
@@ -433,18 +443,28 @@ export function KirimanPage() {
             }
           />
         ) : (
-          <EmptyState icon={PackageIcon} title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
+          <EmptyState who="i-point" title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
         )
       ) : (
-        <SectionCard id="daftar-kiriman" icon={PackageIcon} title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)} WIB` : ""}`} flush>
-          <div className="px-4 pb-1 md:hidden"><ArtiStatus trigger="link" /></div>
+        <SectionCard
+          id="daftar-kiriman"
+          title={<span className="sr-only">Daftar kiriman</span>}
+          description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}
+          inlineAction
+          // Beside `Diperbarui` while the rows are a list: 35.5rem of header is 38rem of card, where the table brings its own ⓘ.
+          action={<span className="-mt-2 -mb-4 block md:@[35.5rem]/card-header:hidden"><ArtiStatus trigger="link" /></span>}
+          flush
+        >
           <div ref={tableRef} onClick={onTableClick} className="lg:[&_tbody_tr]:cursor-pointer">
           <DataTableShell
             bare
             caption="Daftar kiriman"
             rows={rows}
             rowKey={(r) => r.slug}
-            rowClassName={(r) => (lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : undefined)}
+            rowClassName={(r) => {
+              const cls = [lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : "", justPaid === r.slug && justPaidQs === qs ? "gx-mark" : ""].filter(Boolean).join(" ")
+              return cls || undefined
+            }}
             footer={
               <PageNav
                 page={data.page ?? page}
@@ -458,8 +478,8 @@ export function KirimanPage() {
             }
             columns={[
               { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-9 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
-              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground md:max-lg:block"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
-              { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* Below 56rem of card the next two columns are hidden, so courier and AWB stay here, with the sender and recipient. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden"><span className="block">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</span>{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>{r.print_count ? <span className="block text-xs text-muted-foreground tabular-nums">{r.print_count}× cetak</span> : null}</> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => isBooking(r) ? "—" : <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.is_issued && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
               { key: "bayar", header: "Pembayaran", cell: (r) => isBooking(r) ? <ProcessBooking r={r} size="sm" /> : (
@@ -468,33 +488,21 @@ export function KirimanPage() {
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-w-44 whitespace-normal", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
-              // Pinned to the card's right edge, so quick actions stay in view when the table is wider than the card.
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-2 [tr:hover_&]:bg-slate-50", cell: (r) => isBooking(r) ? null : (
-                <span className="inline-flex items-center justify-end gap-1">
-                  {/* ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes. */}
-                  <Button
-                    variant={lihat === r.slug ? "secondary" : "ghost"}
-                    size="sm"
-                    data-peek={r.slug}
-                    aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`}
-                    onClick={() => openPeek(r.slug)}
-                    className={lihat === r.slug ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70" : "text-slate-600 hover:text-primary"}
-                  >
-                    <ArrowUpRightIcon aria-hidden />
-                    <span className="hidden xl:inline">Lihat</span>
-                  </Button>
-                  <Link
-                    to="/kiriman/$slug"
-                    params={{ slug: r.slug }}
-                    state={FROM_LIST}
-                    aria-label={`Buka halaman penuh ${r.slug.toUpperCase()}`}
-                    title="Buka halaman penuh"
-                    className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                  >
-                    <ExternalLinkIcon aria-hidden className="size-3.5" />
-                  </Link>
-                </span>
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-lg:pr-5", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
+              // By the screen, as the side panel it opens; pinned to the card's right edge, so it stays in view when the table is wider than the card.
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white pl-2 lg:table-cell [thead_&]:bg-slate-50 [tr:hover_td&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
+                // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
+                <Button
+                  variant={lihat === r.slug ? "secondary" : "ghost"}
+                  size="icon-sm"
+                  data-peek={r.slug}
+                  aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`}
+                  title="Lihat ringkasan"
+                  onClick={() => openPeek(r.slug)}
+                  className={lihat === r.slug ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70" : "text-slate-600 hover:text-primary"}
+                >
+                  <ArrowUpRightIcon aria-hidden />
+                </Button>
               ) },
             ]}
             mobile={(r) => isBooking(r) ? (
@@ -519,7 +527,7 @@ export function KirimanPage() {
                   <span className="text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>
                 </div>
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
-                <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
+                <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}{r.cod_collection_total_idr ? <span className="tabular-nums"> · {MODE[r.cod_fee_mode] ?? r.cod_fee_mode} {rp(r.cod_collection_total_idr)}</span> : null}</p>
                 <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /> <PickupFailedChip at={r.pickup_failed_at} /></p>
                 {unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}
                 {payable(r) ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
@@ -538,7 +546,7 @@ export function KirimanPage() {
               <Button variant="ghost" size="icon" className="size-11 md:size-9" aria-label="Batal pilih" onClick={clearSel}><XIcon aria-hidden /></Button>
             </span>
           </div>
-          {selMsg ? <p role="alert" className="text-sm text-warn">{selMsg}</p> : null}
+          {selMsg ? <FormAlert tone="warn">{selMsg}</FormAlert> : null}
         </div>
       ) : null}
       {peekMounted ? (
@@ -546,42 +554,7 @@ export function KirimanPage() {
           <LazyPeek slug={lihat} onClose={closePeek} returnFocus={peekFocus} linkState={FROM_LIST} />
         </Suspense>
       ) : null}
-      <Dialog open={payRow !== null} onOpenChange={(o) => !o && !paying && setPayRow(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Tandai Lunas {payRow ? `INV ${payRow.slug.toUpperCase()}` : ""}</DialogTitle>
-            <DialogDescription>Pilih metode pembayaran yang diterima di loket sebesar <strong className="tabular-nums">{payRow ? rp(payRow.counter_due_idr) : ""}</strong>.</DialogDescription>
-          </DialogHeader>
-          {payRow ? (
-            <div className="flex flex-col gap-3">
-              <ToggleGroup value={[payMethod]} onValueChange={(v) => v[0] && setPayMethod(v[0] as typeof payMethod)} variant="outline" aria-label="Metode pembayaran" className="grid w-full grid-cols-3 gap-1.5">
-                <ToggleGroupItem value="qris" className="w-full">QRIS</ToggleGroupItem>
-                <ToggleGroupItem value="tunai" className="w-full">Tunai</ToggleGroupItem>
-                <ToggleGroupItem value="transfer" className="w-full">Transfer</ToggleGroupItem>
-              </ToggleGroup>
-              {payMethod === "tunai" ? (
-                <Field>
-                  <FieldLabel htmlFor="pay-dialog-cash">Uang diterima</FieldLabel>
-                  <Input id="pay-dialog-cash" inputMode="numeric" className="tabular-nums" value={payCash} onChange={(e) => setPayCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
-                  <div className="flex flex-wrap gap-1.5">
-                    {[payRow.counter_due_idr, Math.ceil(payRow.counter_due_idr / 50000) * 50000, 100000].filter((v, i, a) => v >= payRow.counter_due_idr && a.indexOf(v) === i).slice(0, 3).map((v) => (
-                      <button key={v} type="button" onClick={() => setPayCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:px-2.5 md:text-xs">
-                        {v === payRow.counter_due_idr ? "Uang pas" : rp(v)}
-                      </button>
-                    ))}
-                  </div>
-                  {payCashNum >= payRow.counter_due_idr ? <p className="text-sm font-medium text-safe tabular-nums">Kembalian {rp(payCashNum - payRow.counter_due_idr)}</p> : <p className="text-xs text-muted-foreground">Masukkan uang diterima atau klik Uang pas.</p>}
-                </Field>
-              ) : null}
-              {payErr ? <p role="alert" className="text-sm font-medium text-danger">{payErr}</p> : null}
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button variant="outline" disabled={paying} onClick={() => setPayRow(null)}>Batal</Button>
-            <Button disabled={paying || !payRow || (payMethod === "tunai" && payCashNum < payRow.counter_due_idr)} onClick={confirmPay}>{paying ? "Menyimpan…" : "Simpan Lunas"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {payRow ? <PayDialog open={payOpen} slug={payRow.slug} dueIdr={payRow.counter_due_idr} busy={paying} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} /> : null}
     </div>
   )
 }

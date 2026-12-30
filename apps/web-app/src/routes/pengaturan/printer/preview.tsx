@@ -71,6 +71,7 @@ function buildSampleLabel({
   const common = {
     inv: "8k4m2p7",
     printedAt: "25/11 09:30",
+    issuedAt: "25/11/2026 09:30",
     sortingCode: kind === "cod" ? "BDG-CBL-01" : "SUB-GUB-04",
     destinationFallback: kind === "cod" ? "COBLONG 40132" : "GUBENG 60281",
     destinationLine: kind === "cod" ? "KEC. COBLONG · KOTA BANDUNG 40132" : "KEC. GUBENG · KOTA SURABAYA 60281",
@@ -286,7 +287,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
             <BluetoothIcon aria-hidden /> Bluetooth
           </Button>
         ) : null}
-        <Button type="button" variant="ghost" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0">
+        <Button type="button" variant="outline" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0 bg-white">
           <Maximize2Icon aria-hidden /> Perbesar
         </Button>
       </div>
@@ -303,7 +304,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
       ) : null}
 
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Data contoh memakai nama gerai &amp; catatan unboxing Anda. Cetak uji tidak membuat kiriman dan tidak memotong saldo.
+        Cetak uji tidak membuat kiriman dan tidak memotong saldo.
       </p>
 
       <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>

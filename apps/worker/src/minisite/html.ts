@@ -82,7 +82,7 @@ input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--danger)}
 .seg.unit label:hover{background:transparent;color:var(--ink)}.seg.unit label:active{background:transparent;color:var(--ac)}
 .seg.unit label:has(input:checked),.seg.unit label:has(input:checked):hover{background:#fff;color:var(--ac);box-shadow:inset 0 0 0 1.5px var(--ac)}.seg.unit input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.seg.unit label:has(input:focus-visible){outline:2px solid var(--ac);outline-offset:2px}
 @media(forced-colors:active){.seg label{transition:none}.seg.unit label{outline:1px solid ButtonBorder;outline-offset:-1px}.seg.unit label:has(input:checked){outline:3px solid SelectedItem;outline-offset:-3px;background:SelectedItem;color:SelectedItemText;forced-color-adjust:none}.seg.unit label:has(input:focus-visible){outline:2px solid CanvasText;outline-offset:3px}}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px}.out{margin-top:24px;padding-top:20px;border-top:1px solid var(--hair)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px}.out{margin-top:24px;padding-top:20px;border-top:1px solid var(--hair)}#hasil,#rincian{scroll-margin-top:88px}
 .rates{list-style:none;margin:8px 0 0;padding:0}.rates li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--hair)}.rates li:first-child{border-top:0}
 .clogo{flex:none;display:grid;place-items:center;width:60px;height:40px;border-radius:10px;background:var(--tile)}.clogo img{max-width:48px;max-height:22px;width:auto;height:auto}
 .rn{flex:1;min-width:0;color:var(--ink);font-weight:600;font-size:15px}.tag{display:block;color:var(--muted);font-weight:400;font-size:14px}.best{color:var(--ac);font-weight:600}
@@ -97,7 +97,7 @@ input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--danger)}
 .qr{max-width:260px;margin:16px 0;padding:12px;border-radius:16px;background:var(--tile)}.qr svg{width:100%;height:auto;display:block}
 .inv{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:28px;font-weight:700;color:var(--ink);letter-spacing:.06em;margin:4px 0 0}
 footer{margin-top:64px;background:var(--tile);border-top:1px solid var(--hair);padding:24px 0 32px;font-size:14px;color:var(--body)}footer .wrap{display:flex;flex-wrap:wrap;gap:0 24px;align-items:center;justify-content:space-between}footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--body);text-decoration:none}footer a:hover{color:var(--ac);text-decoration:underline}footer a:active{color:var(--ac-h)}
-.ac{list-style:none;margin:6px 0 0;padding:6px;background:#fff;border-radius:12px;box-shadow:var(--float)}.ac button{display:block;width:100%;text-align:left;min-height:44px;padding:8px 10px;background:#fff;border:0;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer;transition:background-color .15s}.ac button:hover,.ac button.hl{background:var(--tile)}.ac button:active{background:#EBEEF4}.ac .ac-msg{padding:10px 12px;font-size:14px;color:var(--muted)}
+.ac{list-style:none;margin:6px 0 0;padding:6px;max-height:288px;overflow-y:auto;background:#fff;border-radius:12px;box-shadow:var(--float)}.ac button{display:block;width:100%;text-align:left;min-height:44px;padding:8px 10px;background:#fff;border:0;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer;transition:background-color .15s}.ac button:hover,.ac button.hl{background:var(--tile)}.ac button:active{background:#EBEEF4}.ac .ac-msg{padding:10px 12px;font-size:14px;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}`
 
 const TABS: Array<[Shell["tab"], string, string]> = [
@@ -185,7 +185,7 @@ function shareTags(s: Shell): string {
     ...(o.address || locality ? { address: { "@type": "PostalAddress", ...(o.address ? { streetAddress: o.address } : {}), ...(locality ? { addressLocality: locality } : {}), addressCountry: "ID" } } : {}),
     ...(at ? { geo: { "@type": "GeoCoordinates", ...at } } : {}),
   }
-  return `<meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}">` : ""}
+  return `<meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}">` : ""}<meta property="og:locale" content="id_ID"><meta name="twitter:card" content="summary">
 <script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
 }
 

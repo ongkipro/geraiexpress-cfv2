@@ -142,7 +142,7 @@ describe("outlet MCP", () => {
     const bot = await key(t.cookie, ["tracking:read"])
     expect((await call(MCP, bot, "get_shipment_by_inv_or_awb", {})).structuredContent).toEqual({ error: { code: "INVALID_ARGUMENTS", message: "inv: Isi inv atau awb.", field_errors: { inv: "Isi inv atau awb." } } })
     // API-10 through the tool: the courier's own reason, not "this route".
-    expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." } })
+    expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp 1.000 untuk kurir ini." } })
   })
 
   it("an AWB older than 180 days is found, and the texts promise only what the tools do (API-08, API-14, API-17, MONEY-07)", async () => {
@@ -253,13 +253,14 @@ describe("public mini-site MCP", () => {
 
   it("a store name is kept only when the gerai can print it, and the answer says so (SITE-03)", async () => {
     const t = await site("mcptoko")
-    const book = () => call(t.mcp, null, "create_public_prebooking_inv", { sender_name: "Ibu Siti Nisa", sender_phone: "081234567890", sender_store: "Toko Hijab Nisa", recipient_name: "Rina Kartika", recipient_phone: "085799998821", recipient_area_id: DEST, recipient_street: "Jl. Tebet Barat No. 14 RT 02", content: "Pakaian" }, "203.0.113.210")
+    const book = (sender_store = "Toko Hijab Nisa") => call(t.mcp, null, "create_public_prebooking_inv", { sender_name: "Ibu Siti Nisa", sender_phone: "081234567890", sender_store, recipient_name: "Rina Kartika", recipient_phone: "085799998821", recipient_area_id: DEST, recipient_street: "Jl. Tebet Barat No. 14 RT 02", content: "Pakaian" }, "203.0.113.210")
     const stored = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ s: string | null }>("SELECT sender_store AS s FROM minisite_drafts ORDER BY created_at, rowid").toArray().map((r) => r.s))
     expect((await book()).structuredContent).toMatchObject({ inv: expect.stringMatching(/^INV /), note: "Gerai ini belum melayani label atas nama toko." })
     expect(await stored()).toEqual([null])
     await env.DB.prepare("UPDATE tenants SET masking_enabled = 1 WHERE id = ?").bind(t.tenantId).run()
     await post("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" })
     expect((await book()).structuredContent).not.toHaveProperty("note")
+    expect(await book("https://tokohijab.contoh.id")).toMatchObject({ isError: true, structuredContent: { error: { code: "INVALID_PREBOOKING", message: "Nama toko maksimal 60 huruf, tanpa tautan." } } })
     expect(await stored()).toEqual([null, "Toko Hijab Nisa"])
   })
 

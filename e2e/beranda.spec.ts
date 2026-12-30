@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways } from "./helpers"
 import type { APIRequestContext, Page } from "@playwright/test"
 
 // TASK-750 (DEC-276, visual 11 §3): Beranda leads with `Perlu dikerjakan` in three columns (Mendesak · Hari ini ·
@@ -8,6 +8,8 @@ import type { APIRequestContext, Page } from "@playwright/test"
 // Kasir gets the same card and no money text. Phones show a compact header, `Perlu dikerjakan` first, two-tier
 // `Ringkasan periode` cards (primary 2-col + swipeable secondary rail), compact single-row shortcuts, and the chart.
 const COLUMNS = ["Mendesak", "Hari ini", "Menunggu orang lain"]
+/** Nothing a Kasir sees waits on someone else: open claims are the owner's row. */
+const KASIR_COLUMNS = COLUMNS.slice(0, 2)
 const h = { origin: APP, "content-type": "application/json" }
 
 async function signupOwner(api: APIRequestContext, request: APIRequestContext) {
@@ -28,20 +30,20 @@ async function seedUnpaid(api: APIRequestContext, n = 0) {
   return slug
 }
 
-/** The three queues in order: column headings side by side (desktop) or chips in one row (phone). */
-async function expectColumns(page: Page, phone: boolean) {
+/** The queues in order: column headings side by side (desktop) or chips in one row (phone). */
+async function expectColumns(page: Page, phone: boolean, columns = COLUMNS) {
   const card = page.getByRole("region", { name: "Perlu dikerjakan" })
   if (phone) {
     const chips = card.getByRole("group", { name: "Jenis antrean" }).getByRole("button")
-    await expect(chips).toHaveText(COLUMNS.map((c) => new RegExp(`^${c}\\s*\\d+$`)))
-    const boxes = await Promise.all(COLUMNS.map(async (_, i) => (await chips.nth(i).boundingBox())!))
+    await expect(chips).toHaveText(columns.map((c) => new RegExp(`^${c}\\s*\\d+$`)))
+    const boxes = await Promise.all(columns.map(async (_, i) => (await chips.nth(i).boundingBox())!))
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x)
     expect(boxes[0]!.height).toBeGreaterThanOrEqual(44)
     return card
   }
   const heads = card.getByRole("heading", { level: 3 })
-  await expect(heads).toHaveText(COLUMNS)
-  const boxes = await Promise.all(COLUMNS.map(async (_, i) => (await heads.nth(i).boundingBox())!))
+  await expect(heads).toHaveText(columns)
+  const boxes = await Promise.all(columns.map(async (_, i) => (await heads.nth(i).boundingBox())!))
   for (let i = 1; i < boxes.length; i++) {
     if (phone) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y)
     else {
@@ -69,8 +71,8 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await seedUnpaid(api)
   await page.reload()
   await expectColumns(page, phone)
-  await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toHaveCount(0)
-  // Nothing waits on Mengantar CS in a fresh gerai: that column (phone: that chip) says so in one muted line.
+  await expect(card.getByText("Semua beres.")).toHaveCount(0)
+  // Nothing waits on Mengantar in a fresh gerai: that column (phone: that chip) says so in one muted line.
   if (phone) {
     const chip = (n: string) => card.getByRole("button", { name: new RegExp(`^${n}`) })
     await expect(chip("Hari ini")).toHaveAttribute("aria-pressed", "true")
@@ -193,12 +195,12 @@ test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi meny
   await card.scrollIntoViewIfNeeded()
   if (phone) await expect(card.getByRole("listitem")).toContainText(/3 paket.*Terkirim 1.*Retur 33,3%/)
   else {
-    await expect(card.getByRole("columnheader")).toHaveText(["Kurir", "Paket", "Laba", "Terkirim", "Retur"])
+    await expect(card.getByRole("columnheader")).toHaveText(["Kurir", "Paket", "Estimasi Laba", "Terkirim", "Retur"])
     await expect(card.getByRole("row").nth(1).getByRole("cell").nth(3)).toHaveText("1")
     await expect(card.getByRole("row").nth(1).getByRole("cell").nth(4)).toHaveText("33,3%")
   }
   await card.screenshot({ path: info.outputPath("kurir.png") })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 
   // The figure's list: the same three INVs, the chip names the filter and stays when the tab changes, and it can go.
   await figures.getByRole("link", { name: /^Kiriman/ }).click()
@@ -233,7 +235,7 @@ test("Beranda gerai baru: persiapan kiriman pertama hilang setelah resi pertama 
   await expect(first.getByRole("link", { name: /^Terbitkan resi pertama/ })).toHaveAttribute("href", "/kasir")
   for (const l of await first.getByRole("link").all()) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(page.getByText("Semua beres", { exact: false })).toHaveCount(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 
   // First resi issued: the card is gone for good; once that INV is paid and delivered the queue says all clear.
   const slug = await seedUnpaid(api)
@@ -244,7 +246,7 @@ test("Beranda gerai baru: persiapan kiriman pertama hilang setelah resi pertama 
   expect((await api.post(`${APP}/api/app/shipments/${slug}/payment`, { headers: { ...h, "idempotency-key": `e2eberanda${slug}` }, data: { method: "qris" } })).status()).toBe(200)
   expect((await api.post(`${APP}/api/app/dev/provider-status`, { headers: h, data: { slug, category: "DELIVERED" } })).status()).toBe(200)
   await page.reload()
-  await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toBeVisible()
+  await expect(card.getByText("Semua beres.")).toBeVisible()
   await expect(first).toHaveCount(0)
 })
 
@@ -284,7 +286,7 @@ test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, reques
   await kp.getByRole("button", { name: "Buat Akun" }).click()
   await expect(kp.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
 
-  const card = await expectColumns(kp, phone)
+  const card = await expectColumns(kp, phone, KASIR_COLUMNS)
   await expect(card.getByRole("link", { name: /^INV belum dibayar\s*1$/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
   if (phone) {
     // Phone hero carries the counts; the Kasir shortcuts have no Keuangan.
@@ -300,8 +302,99 @@ test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, reques
   await expect(figures.getByText("Kiriman hari ini", { exact: true })).toBeVisible()
   await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&terbit=1&periode=hari-ini")
   await expect(figures.getByRole("link", { name: /^Kiriman hari ini/ })).toHaveAttribute("href", "/kiriman?terbit=1&periode=hari-ini")
-  await expect(figures.getByText("Resi yang terbit hari ini (WIB)")).toBeVisible()
+  await expect(figures.getByRole("link", { name: /^Siap dijemput kurir/ })).toHaveAttribute("href", "/kiriman?tab=pickup")
   // No money on the Kasir Beranda (server projection; nothing added in the UI).
   await expect(kp.getByRole("main")).not.toContainText(/Rp\s?\d|Laba/)
   await k.close()
+})
+
+// A refresh that fails keeps the work list and the figures it already has, and says how old they are; past midnight WIB
+// the dates move together with the figures (the server resolves `Hari ini` when it reads).
+test("Beranda: gagal memperbarui tidak menghapus data; tanggal ikut data yang dibaca", async ({ page, context, request }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  await signupOwner(context.request, request)
+  await seedUnpaid(context.request)
+  let mode: "ok" | "fail" | "yesterday" = "yesterday"
+  const day = (n: number) => new Date(Date.now() + 7 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10)
+  await page.route("**/api/app/dashboard*", async (route) => {
+    if (mode === "fail") return route.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui." } } })
+    const response = await route.fetch()
+    const json = await response.json()
+    if (mode === "yesterday") Object.assign(json.data.period, { from: day(1), to: day(1) })
+    await route.fulfill({ response, json })
+  })
+  const label = (d: string) => new RegExp(`Hari ini.*\\b${Number(d.slice(8))} \\S+ ${d.slice(0, 4)}`)
+  const field = page.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ })
+  const back = async () => {
+    await page.clock.setFixedTime(Date.now() + 6 * 60_000)
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  }
+  await page.goto(`${APP}/?periode=hari-ini`)
+  const work = page.getByRole("region", { name: "Perlu dikerjakan" })
+  await expect(work).toBeVisible()
+  await expect(field).toHaveAttribute("aria-label", label(day(1)))
+
+  mode = "fail"
+  await back()
+  const notice = page.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(notice).toBeVisible()
+  await expect(work).toBeVisible()
+  await expect(field).toHaveAttribute("aria-label", label(day(1)))
+  mode = "ok"
+  await notice.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(field).toHaveAttribute("aria-label", label(day(0)))
+
+  // Another period that cannot be read shows its error, without the time of the figures it took the place of.
+  const time = page.getByRole("main").getByText(/Diperbarui \d{2}\.\d{2}/)
+  await expect(time.first()).toBeVisible()
+  mode = "fail"
+  await field.click()
+  if (isPhone(info)) await page.getByRole("option", { name: /^7 hari terakhir/ }).click()
+  else await page.getByRole("button", { name: /^7 hari terakhir/ }).first().click()
+  await expect(page.getByText("Data gerai sedang diperbarui.")).toBeVisible()
+  await expect(time).toHaveCount(0)
+})
+
+// TASK-839: `Ukuran Teks` 125% on a phone. Figures of a busy gerai, the period and the three queues are read in full;
+// nothing ends in "…" and the page never scrolls sideways.
+test("Ukuran Teks 125% di ponsel: nominal, periode, dan antrean Beranda serta filter Kiriman terbaca utuh", async ({ page, context, request }, info) => {
+  test.skip(!isPhone(info), "phone layout")
+  await signupOwner(context.request, request)
+  await seedUnpaid(context.request)
+  await page.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  await page.route("**/api/app/dashboard*", async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const kpi = json?.data?.data?.kpi
+    if (kpi) Object.assign(kpi, { shipments: 1248, nonCod: 910, cod: 338, paidIdr: 128_450_000, unpaidCount: 14, unpaidIdr: 12_875_000 })
+    await route.fulfill({ response, json })
+  })
+  /** Texts wider than their own clipping box, or a page that scrolls sideways. */
+  const cut = () => page.evaluate(() => {
+    const out = document.documentElement.scrollWidth > innerWidth ? [`page ${document.documentElement.scrollWidth}`] : []
+    for (const el of document.querySelectorAll("main *")) {
+      const st = getComputedStyle(el)
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
+      if (own && !el.closest(".sr-only") && el.clientWidth > 1 && ["hidden", "clip"].includes(st.overflowX) && el.scrollWidth > el.clientWidth + 1) out.push(el.textContent!.trim().slice(0, 60))
+    }
+    return out
+  })
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`${APP}/`)
+    const work = page.getByRole("region", { name: "Perlu dikerjakan" })
+    await expect(work).toBeVisible()
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("20px")
+    await expect(page.getByText("Rp 128.450.000")).toBeVisible()
+    for (const chip of await work.getByRole("group", { name: "Jenis antrean" }).getByRole("button").all()) {
+      const b = (await chip.boundingBox())!
+      expect(b.x + b.width, `queue chip off screen at ${width}`).toBeLessThanOrEqual(width)
+    }
+    expect(await cut(), `Beranda at ${width}`).toEqual([])
+    await page.goto(`${APP}/kiriman`)
+    await page.getByRole("button", { name: /^Filter/ }).click()
+    await expect(page.getByRole("group", { name: "Filter kiriman" }).getByRole("combobox", { name: /^Periode/ })).toBeVisible()
+    expect(await cut(), `Kiriman at ${width}`).toEqual([])
+  }
 })

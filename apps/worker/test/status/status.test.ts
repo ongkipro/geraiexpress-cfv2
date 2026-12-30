@@ -24,7 +24,7 @@ describe("buildGeraiStatus", () => {
   it("all green → healthy, icon count 0", () => {
     const s = buildGeraiStatus(base)
     expect(s.overall.tone).toBe("healthy")
-    expect(s.icon).toEqual({ tone: "healthy", label: "Status operasional: Semua sinyal sehat", count: 0 })
+    expect(s.icon).toEqual({ tone: "healthy", label: "Status operasional: Tidak ada gangguan", count: 0 })
     expect(s.signals.map((x) => x.state)).toEqual(["healthy", "healthy", "healthy", "healthy"])
   })
   it("an unfinished setup is `setup`, never a fault", () => {
@@ -36,8 +36,7 @@ describe("buildGeraiStatus", () => {
     // Copy states what is known: a schedule without a webhook, the webhook when it is active, and never a sync promise
     // for a gerai that is not connected.
     expect(s.signals.find((x) => x.id === "webhook")!.detail).toContain("dijadwalkan diperiksa tiap jam")
-    expect(s.overall.summary).toContain("dijadwalkan diperiksa tiap jam")
-    expect(buildGeraiStatus(base).overall.summary).toContain("Webhook status kiriman aktif.")
+    expect(buildGeraiStatus(base).signals.find((x) => x.id === "webhook")!.detail).toBe("Webhook aktif.")
     for (const webhookState of [null, "unconfigured", "awaiting_seller_setup"] as const) {
       const off = buildGeraiStatus({ ...base, onboardingState: "not_connected", webhookState, health: null })
       expect(off.signals.find((x) => x.id === "webhook")).toMatchObject({ state: "unknown", detail: "Belum terhubung ke Mengantar." })
@@ -46,7 +45,9 @@ describe("buildGeraiStatus", () => {
     // The label format always has a default, so the printer step is never open; the address step names what it checks.
     const d = buildGeraiStatus({ ...base, counts: { ...base.counts!, printFormat: null, hasCoordinates: false } })
     expect(d.setupSteps.find((x) => x.id === "printer")!.done).toBe(true)
-    expect(d.setupSteps.find((x) => x.id === "profil")).toMatchObject({ done: true, label: "Alamat titik jemput terisi" })
+    expect(d.setupSteps.find((x) => x.id === "profil")).toMatchObject({ done: true, label: "Alamat titik jemput terisi", detail: expect.stringContaining("Pos Indonesia") as string })
+    // A finished step repeats nothing; only the missing map pin above still says what it is for.
+    expect(buildGeraiStatus(base).setupSteps.map((x) => [x.done, x.detail])).toEqual([[true, ""], [true, ""], [true, ""], [true, ""]])
     expect(buildGeraiStatus({ ...base, counts: { ...base.counts!, outletReady: false } }).overall.tone).toBe("setup")
     const n = buildGeraiStatus({ ...base, onboardingState: "not_connected", webhookState: null, health: null })
     expect(n.overall.tone).toBe("setup")
@@ -55,9 +56,15 @@ describe("buildGeraiStatus", () => {
   it("faults win over setup: secret mismatch, unpaid hold, stale finance, broken domain", () => {
     expect(buildGeraiStatus({ ...base, webhookState: "secret_mismatch" }).overall.tone).toBe("problem")
     const hold = buildGeraiStatus({ ...base, counts: { ...base.counts!, unpaidHold: 2 } })
-    expect(hold.overall.tone).toBe("problem")
+    expect(hold.overall).toMatchObject({ tone: "problem", title: "1 hal perlu ditangani" })
     expect(hold.signals[0]).toMatchObject({ state: "degraded", actionTo: "/kiriman?tab=menunggu-saldo" })
     expect(buildGeraiStatus({ ...base, counts: { ...base.counts!, financeLastOkAt: NOW - 2 * 3600_000 } }).signals[2]!.state).toBe("degraded")
+    // `Sinkronkan Saldo` is offered for a failed or stale sync only: it does not settle an open Selisih.
+    const finance = (counts: Partial<NonNullable<StatusInputs["counts"]>>) => buildGeraiStatus({ ...base, counts: { ...base.counts!, ...counts } }).signals[2]!
+    expect(finance({ discrepancies: 2 })).toMatchObject({ state: "degraded", actionLabel: "Buka Selisih" })
+    expect(finance({ discrepancies: 2 }).recheck).toBeUndefined()
+    expect(finance({ discrepancies: 2, financeLastError: "TIMEOUT" }).recheck).toBe("finance_sync")
+    expect(finance({ financeLastOkAt: NOW - 2 * 3600_000 }).recheck).toBe("finance_sync")
     const dom = buildGeraiStatus({ ...base, domains: [{ hostname: "kirim.toko.id", state: "moved", lastCheckedAt: NOW }] })
     expect(dom.icon).toMatchObject({ tone: "problem", count: 1 })
     expect(dom.signals[3]).toMatchObject({ state: "degraded", recheck: "domain_check" })

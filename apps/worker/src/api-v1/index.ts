@@ -7,7 +7,7 @@ import { AppError, fail, fromError, ok } from "../http/envelope"
 import { clientIp, ipGroup } from "../http/request"
 import { searchAreas } from "../couriers/areas"
 import { PROVIDER_UNAVAILABLE_MESSAGE } from "../pricing/quote/messages"
-import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { cashierCard, frozenFrom, MAX_GOODS_VALUE_IDR, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { TEMPLATE_HEADERS } from "@gx/domain/bulk"
 import { cleanText } from "@gx/domain/contacts"
 import { normalizeSlug } from "@gx/domain/slug"
@@ -112,7 +112,7 @@ export const QuoteBody = z.object({
   height_cm: z.number().int().min(1).max(300).optional(),
   cod_fee_mode: z.enum(["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in", "dfod"]).default("none"),
   cod_goods_amount_idr: z.number().int().min(0).optional(),
-  declared_value_idr: z.number().int().min(0).max(10_000_000).optional().describe("Goods value of a Non-COD parcel, sent to Mengantar as goodsValue: the basis of Mengantar's compensation, at no extra charge. Some couriers need at least 1000"),
+  declared_value_idr: z.number().int().min(0).max(MAX_GOODS_VALUE_IDR).optional().describe("Goods value of a Non-COD parcel, sent to Mengantar as goodsValue: the basis of Mengantar's compensation, at no extra charge. Anteraja, Pos and SPX accept 1000 to 10000000 only"),
   dangerous_goods: z.boolean().optional().describe("Dangerous goods (SiCepat HALU / iDexpress only)"),
 })
 const toQuoteInput = (b: z.infer<typeof QuoteBody>) => ({ destinationAreaId: b.destination_area_id, weightGram: b.weight_gram, lengthCm: b.length_cm, widthCm: b.width_cm, heightCm: b.height_cm, mode: b.cod_fee_mode, codGoodsIdr: b.cod_goods_amount_idr, declaredValueIdr: b.declared_value_idr, dangerousGoods: b.dangerous_goods })
@@ -274,7 +274,7 @@ const ShipmentResponse = z.looseObject({
       sender_contact_id: z.string().nullable().optional().describe(`${CONTACTS_ONLY}; \`null\` when the sender's identity is hidden on the label`),
       recipient_contact_id: z.string().nullable().optional().describe(CONTACTS_ONLY),
       true_sender_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, brand } from issue on; \`null\` when the sender's identity is hidden on the label`),
-      true_recipient_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, street, area } from issue on`),
+      true_recipient_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, street, note, area, postal } from issue on`),
     })
     .describe("The fields to rely on; the answer also carries weights, dates and amounts of the record. Phone numbers, addresses and contact ids need `contacts:read`"),
   quote: z
@@ -379,7 +379,7 @@ const ExceptionsResponse = z.looseObject({
 const ReturnItem = z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), condition: z.string().nullable(), intake_at: ms.nullable(), storage_deadline_at: ms.nullable(), handback_at: ms.nullable() })
 const ReturnsResponse = z.looseObject({ at_gerai: z.array(ReturnItem).describe("Waiting at the gerai for the sender"), returned_7d: z.array(ReturnItem), incoming: z.array(ReturnItem).describe("On the way back; without finished returns the owner recorded as received at another return address") })
 const count = z.number().int()
-const CASH_PROFIT = "Paid shipments settled by Mengantar, minus return shipping and weight adjustments it has already taken; can be negative. An approved claim is not added back."
+const CASH_PROFIT = "Paid shipments settled by Mengantar, minus return shipping and weight adjustments it has already taken, and minus COD paid to a sender early for a parcel whose COD does not come; can be negative. An approved claim is not added back."
 const AnalyticsResponse = z.looseObject({
   period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
   kpi: z.looseObject({
@@ -395,7 +395,7 @@ const AnalyticsResponse = z.looseObject({
     estimated_margin_idr: idr,
     cash_profit_idr: idr.describe(CASH_PROFIT),
     cashProfitPending: count.describe("Paid shipments that Mengantar has not settled yet"),
-    cashProfitReturned: count.describe("Returned or lost COD parcels: no COD credit comes and no return debit is synced, so they are not in `cashProfitPending`"),
+    cashProfitReturned: count.describe("COD parcels returned, lost or cancelled by the courier: no COD credit comes, no return debit is synced and no COD was paid out early, so they are not in `cashProfitPending`"),
     balance: z.looseObject({ synced_balance_idr: idr.nullable(), reserve_idr: idr, safe_balance_idr: idr.nullable(), syncedAt: ms.nullable() }),
   }),
   chart: z.array(z.looseObject({ bucket: z.string(), nonCod: count, cod: count })),
@@ -636,7 +636,8 @@ export const ROUTES: Route[] = [
       // (one reservation per INV, kept for held/ambiguous orders, released when non-issue is established).
       const r = await vault.dispatchShipment(c.key.tenantId, s, c.actor, Date.now(), await platformOf(c.env, c.key.tenantId), spendOf(c.key))
       if (!r.ok) return issueErr(c, r)
-      return ok(r.value)
+      const { pickup: _p, ...issued } = r.value
+      return ok(issued)
     },
   },
   {

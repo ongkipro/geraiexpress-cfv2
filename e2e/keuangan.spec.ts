@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-401: Keuangan — issue an INV, Mengantar mutations appear after `Sinkronkan Sekarang`, the INV is linked, an
-// unknown type lands in `Selisih`, a second tap within 30 s is refused politely.
+// unknown type lands in `Selisih`, a second tap within 30 s is refused politely; the owner closes the Selisih by its tick.
 test("Keuangan: sinkronkan mutasi Mengantar, Selisih", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-uang")
   const api = context.request
@@ -28,6 +28,14 @@ test("Keuangan: sinkronkan mutasi Mengantar, Selisih", async ({ page, context, r
   await expect(page.getByText("Tipe belum dikenali")).toBeVisible()
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText("Sinkronisasi baru saja dijalankan. Coba lagi dalam 30 detik.")).toBeVisible()
+  const main = page.getByRole("main")
+  await main.getByRole("checkbox", { name: /Tipe belum dikenali/ }).check()
+  await main.getByLabel("Alasan (dicatat)").fill("Sudah dicek di Mengantar")
+  await main.getByRole("button", { name: "Selesaikan 1 Selisih" }).click()
+  await expect(main.getByText("1 Selisih diselesaikan.")).toBeVisible()
+  await expect(main.getByText("Tidak ada selisih")).toBeVisible()
+  await page.reload()
+  await expect(main.getByText("Tidak ada selisih")).toBeVisible()
 })
 
 // TASK-1225: the period moves the profit summary, both lists and their CSV; pages come from the server; Aktivitas
@@ -72,7 +80,7 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await page.goto(`${APP}/keuangan`)
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
-  await expect(main.getByText("Angka di atas adalah posisi saat ini dan tidak mengikuti periode yang dipilih.")).toBeVisible()
+  await expect(main.getByText(/^Sinkron terakhir \d{2}\.\d{2} WIB$/)).toBeVisible()
   await shot("ringkasan")
 
   // Mutasi: 20 per page from the server, no row on both pages; the CSV holds the whole period.
@@ -100,6 +108,21 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await shot("laba")
 
+  // Left open past midnight WIB: the dates move with the next reading.
+  const label = await main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ }).getAttribute("aria-label")
+  await page.clock.setFixedTime(Date.now() + 86_400_000)
+  // Answered here: the server allows one sync per 30 seconds, and the first one of this test can be younger than that.
+  await page.route("**/api/app/finance/sync", (r) => r.fulfill({ json: { ok: true, data: { rows: 0, newRows: 0, error: null } } }), { times: 1 })
+  await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
+  await expect(main.getByRole(isPhone(info) ? "combobox" : "button", { name: /^Periode:/ })).not.toHaveAttribute("aria-label", label!)
+  // The figures belong to the new day too, and do not stay on "…".
+  await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
+  await main.getByRole("link", { name: "Ringkasan & Saldo" }).click()
+  const profit = main.getByRole("region", { name: "Ringkasan laba" })
+  await expect(profit).toBeVisible()
+  await expect(profit).not.toContainText("…")
+  await page.clock.setFixedTime(Date.now())
+
   await main.getByRole("link", { name: "Aktivitas Anggota" }).click()
   await expect(main.getByText("Bu Periode").filter({ visible: true }).first()).toBeVisible()
   await expect(main.getByText("Tidak tercatat")).toHaveCount(0)
@@ -108,7 +131,7 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   // The open tab is on screen in the phone strip (before the full-page screenshot, which resizes the page).
   await expect(main.getByRole("link", { name: "Aktivitas Anggota" })).toBeInViewport({ ratio: 1 })
   await shot("aktivitas")
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 })
 
 // PRD-04, MONEY-05, MONEY-06, IAM-05, FACTS-08: who is owed COD money, cash paid out beside the sales figures, returned COD
@@ -153,7 +176,7 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
 
   const main = page.getByRole("main")
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
-  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  const wide = () => sideways(page)
   await page.goto(`${APP}/keuangan`)
   await expect(main.getByText("COD dibayar ke pengirim hari ini: Tunai Rp 50.000 · Transfer Rp 0")).toBeVisible()
   const open = main.getByRole("link", { name: "Lihat daftar" })
@@ -196,7 +219,7 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
   await shot("cadangan")
 
   await page.goto(`${APP}/`)
-  if (!isPhone(info)) await expect(page.getByRole("region", { name: "Ringkasan periode" }).getByRole("link", { name: /^Laba Kas/ })).toContainText("1 COD retur atau hilang")
+  if (!isPhone(info)) await expect(page.getByRole("region", { name: "Ringkasan periode" }).getByRole("link", { name: /^Laba Kas/ })).toContainText("1 COD retur, hilang, atau batal")
   await shot("beranda")
 })
 
@@ -213,16 +236,16 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
   ]
   const profit = (slug: string, cash: number | null, deductions: string[]) => ({ slug, issued_at: at, estimated_margin_idr: 5_500, cash_profit_idr: cash, cod_lost_label: null, deductions, quote_drift: 0 })
   const items = [profit("aaaaaa2", -23_500, ["Dikurangi ongkir retur Rp 9.000", "Dikurangi penyesuaian berat Rp 20.000"]), profit("aaaaaa4", null, ["Rincian potongan Mengantar belum diketahui"])]
-  await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], reserve, codPaidOutToday: null } } }))
+  await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], cashProfitPending: 1, reserve, codPaidOutToday: null } } }))
   await page.route("**/api/app/finance/rows?*", (r) => r.fulfill({ json: { ok: true, data: { items, total: 2, page: 1, pageSize: 20, totalPages: 1 } } }))
   const main = page.getByRole("main")
   const row = (slug: string) => main.locator(isPhone(info) ? "li" : "tbody tr").filter({ hasText: `INV ${slug.toUpperCase()}` })
   const done = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
   await page.goto(`${APP}/keuangan`)
-  await expect(main.getByText("Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian")).toBeVisible()
+  await expect(main.getByText("Hanya yang lunas dan cocok. 1 INV belum direkonsiliasi")).toBeVisible()
   await done("ringkasan-laba")
   await main.getByRole("link", { name: "Laba per Kiriman" }).click()
   await expect(row("aaaaaa2")).toContainText("-Rp 23.500")
@@ -237,4 +260,72 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
   await expect(row("aaaaaa5")).toContainText("Tagihan ongkir retur, belum dipotong Mengantar")
   await expect(main.getByText(/paling lama 14 hari/)).toBeVisible()
   await done("cadangan-kembali")
+})
+
+// The held parcels ask for a top-up only while the balance is short (DEC-352, as in Pengaturan › Mengantar), a refresh
+// that fails keeps the figures and says how old they are, and several Selisih close with one reason, inline above the
+// list. Stubbed answers; the route is proven in test/finance/period.test.ts.
+test("Keuangan: saldo cukup, gagal memperbarui, dan beberapa Selisih dengan satu alasan", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const at = Date.now() - 3_600_000
+  const summary = { balance: 200_000, safeBalance: 200_000, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 2, amount: 36_000 }, payableToSenders: 0, estimated_margin_idr: 5_500, cash_profit_idr: 4_500, lastSync: { at, status: "ok", error: null } }
+  let open = ["s1", "s2", "s3"].map((id) => ({ id, kind: "unmatched", invoice_id: id, shipment_slug: null, expected_idr: null, actual_idr: -9_000, detail: `Mutasi contoh ${id}`, created_at: at }))
+  let failing = false
+  const sent: unknown[] = []
+  await page.route(/\/api\/app\/finance(\?|$)/, (r) =>
+    failing
+      ? r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui.", field_errors: {} } } })
+      : r.fulfill({ json: { ok: true, data: { summary, discrepancies: open, discrepancyCount: open.length, cashProfitPending: 0, reserve: [], codPaidOutToday: null } } }),
+  )
+  await page.route("**/api/app/finance/sync", (r) => r.fulfill({ json: { ok: true, data: { newRows: 2, error: null } } }))
+  await page.route("**/api/app/finance/discrepancies/resolve", (r) => {
+    const body = r.request().postDataJSON() as { ids: string[]; reason: string }
+    sent.push(body)
+    open = open.filter((x) => !body.ids.includes(x.id))
+    return r.fulfill({ json: { ok: true, data: { resolved: body.ids.length } } })
+  })
+  const main = page.getByRole("main")
+  const done = async (name: string) => {
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
+  }
+  await page.goto(`${APP}/keuangan`)
+  await expect(main.getByText("Saldo cukup. Tekan Sinkronkan Sekarang untuk melanjutkan kiriman yang tertahan.")).toBeVisible()
+  await expect(main.getByText(/Isi saldo di aplikasi Mengantar/)).toHaveCount(0)
+
+  // The sync worked, the read after it did not: the profit figures wait for the new answer (DEC-346), the rest stays.
+  failing = true
+  await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
+  const notice = main.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(notice).toBeVisible()
+  await expect(main.getByText("Sinkron selesai: 2 mutasi baru.")).toBeVisible()
+  await expect(main.getByText("Rp 200.000", { exact: true }).first()).toBeVisible()
+  await expect(main.getByText("Rp 5.500", { exact: true })).toHaveCount(0)
+  await done("gagal-memperbarui")
+  failing = false
+  await notice.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(main.getByText("Rp 5.500", { exact: true })).toBeVisible()
+
+  await main.getByRole("link", { name: /^Selisih/ }).click()
+  const all = main.getByRole("checkbox", { name: "Pilih semua" })
+  const finish = main.getByRole("button", { name: /^Selesaikan \d+ Selisih$/ })
+  await expect(main.getByRole("checkbox", { checked: true })).toHaveCount(0)
+  await expect(finish).toHaveCount(0)
+  await all.check()
+  await expect(main.getByText("3 dipilih")).toBeVisible()
+  await main.getByRole("checkbox", { name: /Mutasi contoh s3/ }).uncheck()
+  await expect(main.getByText("2 dipilih")).toBeVisible()
+  await expect(all).not.toBeChecked()
+  await expect(finish).toBeDisabled()
+  const reason = main.getByLabel("Alasan (dicatat)")
+  await reason.fill("Sudah dicek di Mengantar")
+  if (isPhone(info)) for (const target of [finish, main.getByRole("button", { name: "Batal" }), reason]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await done("selisih-dipilih")
+  await finish.click()
+  await expect(main.getByText("2 Selisih diselesaikan.")).toBeVisible()
+  expect(sent).toEqual([{ ids: ["s1", "s2"], reason: "Sudah dicek di Mengantar" }])
+  await expect(main.getByText(/Mutasi contoh s[12]/)).toHaveCount(0)
+  await expect(main.getByRole("checkbox")).toHaveCount(1)
+  await expect(main.getByRole("checkbox")).not.toBeChecked()
 })

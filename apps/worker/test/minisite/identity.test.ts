@@ -140,6 +140,7 @@ describe("mini-site identity (DEC-247)", () => {
         address: { "@type": "PostalAddress", streetAddress: "Jl. Merdeka No. 45", addressLocality: "Coblong, Kota Bandung", addressCountry: "ID" }, geo: { "@type": "GeoCoordinates", latitude: -6.9456, longitude: 107.5703 },
       },
     ])
+    expect(home).toContain("<title>Cek Ongkir &amp; Kirim Paket di Coblong, Kota Bandung - Gerai Berkah Jaya</title>")
     const kirim = await page("/kirim")
     expect(kirim).toContain("lalu tunjukkan ke kasir Gerai Berkah Jaya, Coblong, Kota Bandung. Tidak perlu antre mengetik alamat.")
     expect(kirim).toContain(`<meta property="og:url" content="${origin}/kirim">`)
@@ -151,6 +152,7 @@ describe("mini-site identity (DEC-247)", () => {
     const bare = await page("/")
     expect(ld(bare)).toEqual([{ "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/` }])
     expect(bare).not.toContain("og:image")
+    expect(bare).toContain("<title>Cek Ongkir - Gerai Berkah Jaya</title>")
     expect(bare).toContain("dan ekspedisi lain dari Gerai Berkah Jaya. Reguler")
     // A hostile name stays text in every tag.
     const evil = `</script><script>alert(1)</script>"><img src=x onerror=alert(2)>`
@@ -275,7 +277,7 @@ describe("mini-site identity (DEC-247)", () => {
     // Server validation stays authoritative: COD without a price is refused in Indonesian.
     const r = await postForm(`${t.base}/kirim`, { cod: "1", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14", content: "Pakaian", weight: "1000", "cf-turnstile-response": "ok" })
     expect(r.status).toBe(422)
-    expect(await r.text()).toContain("Harga barang COD Rp10.000–Rp5.000.000.")
+    expect(await r.text()).toContain("Harga barang COD Rp 10.000–Rp 5.000.000.")
   })
 
   it("WhatsApp: never in the header — in the Lokasi & Jam Buka card beside Buka Peta and as the phone menu's last row; < 35 KB, no cookies", async () => {

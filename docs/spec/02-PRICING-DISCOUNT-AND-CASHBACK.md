@@ -16,7 +16,7 @@ name so that older links work.
 3. **Courier Rounding Tolerance & Exact Upstream `weight` Dispatch:**
    - Each courier defines `rounding_tolerance_gram` (verified against live Mengantar production `/order/estimate` 2026-11-26, `docs/evidence/TASK-604/mengantar-prod-checks-2026-11-26.md`: `300` g for JNE, SiCepat, iDexpress, JT, Lion Parcel, Anteraja, Pos Indonesia; `299` g for SAP Express and SPX Express because both step to 2 kg starting at `1.30 kg`; Lion Parcel steps at `1.31 kg`, so `300` g is the safe integer ceiling).
    - For `raw_weight_gram >= 1000`: if `raw_weight_gram % 1000 == 0`, `billed_kg = raw_weight_gram / 1000`; else if `(raw_weight_gram % 1000) <= rounding_tolerance_gram`, `billed_kg = floor(raw_weight_gram / 1000)`; else `billed_kg = ceil(raw_weight_gram / 1000)`. Both Mengantar `/order/estimate` and `POST /order` send this exact integer `billed_kg` so upstream rounding ambiguity cannot create surprise weight surcharges.
-   - Sub-kilogram parcels (`raw_weight_gram < 1000`): for explicit sub-kg services (`route_min_weight_gram < 1000`), send `raw_weight_gram / 1000` decimal kg; for standard 1 kg-minimum couriers (`route_min_weight_gram == 1000`), send integer `billed_kg = 1`. *(Live 2026-11-26 note: `iDexpress` exposes a `<= 500 g` `iDlite` tier with a 10% discount under the `iDexpress` key vs 30% on `>= 1 kg`, so `iDexpress` stays at `1000 g` minimum until `iDlite` has separate discount verification.)* Upon creation, provider echo `WEIGHT` is recorded in `provider_echoed_weight_kg_text` and flagged if mismatched.
+   - Sub-kilogram parcels (`raw_weight_gram < 1000`): for explicit sub-kg services (`route_min_weight_gram < 1000`), send `raw_weight_gram / 1000` decimal kg; for standard 1 kg-minimum couriers (`route_min_weight_gram == 1000`), send integer `billed_kg = 1`. *(Live 2026-11-26 note: `iDexpress` exposes a `<= 500 g` `iDlite` tier with a 10% discount under the `iDexpress` key vs 30% on `>= 1 kg`, so `iDexpress` stays at `1000 g` minimum until `iDlite` has separate discount verification.)* Upon creation, provider echo `WEIGHT` is recorded in `provider_echoed_weight_kg_text` for reference only; a different billed weight surfaces at finance sync as `debit_differs` or `cod_credit_differs`.
    - Exception: Lion Minipack at the counter sends the parcel's own weight up to 300 g (DEC-273).
    - **Billed weight on screen and paper:** `Tagih` / `Berat ditagih` shows `billed_kg` (`provider_weight_kg_text`), the weight the price is made of and the resi is ordered with: the counter, the customer display, the mini-site, the public MCP and the label or receipt. `billable_weight_gram` (before the courier's rounding) stays the basis of weight limits and pickup volume.
 4. **Cargo Service Isolation (`NON_COD` Only at Launch):**
@@ -132,9 +132,10 @@ it off the debit at once, so nothing is paid back later and the console never sa
 - **Unread rate:** when the estimate for a weight failed, only the cards of that weight are unavailable (`Tarif kurir ini
   belum bisa diambil. Tekan Hitung Ulang.`) and freezing one answers `502 PROVIDER_UNAVAILABLE`, never `409`. The
   two public lists (mini-site, `quote_public_shipping_rates`) say that some rates could not be read and crown nobody; with
-  no rate left they answer the outage, never "no courier serves this route". In Paket
-  Massal a COD estimate that failed for a moment (no answer, `5xx`, `429`) leaves the row waiting for the next run; any
-  other `4xx` or a missing `codFee` marks that row only.
+  no rate at all, also for a gerai without a usable key, both say `Tarif belum bisa diambil. Coba lagi sebentar lagi atau
+  tanya gerai.` (`PROVIDER_UNAVAILABLE`), naming neither Mengantar nor the key, and never "no courier serves this route".
+  In Paket Massal a COD estimate that failed for a moment (no answer, `5xx`, `429`) leaves the row waiting for the next
+  run; any other `4xx` or a missing `codFee` marks that row only.
 - **Badges:** `Termurah` is the lowest amount paid: shipping, plus the COD fee on `cod_all_in`. With two or more cards and
   one equal value nobody gets the badge. `Cair Terbesar` exists only where the sender is paid (never on `dfod`).
 - **Estimate keys (DEC-238):** a `courier=all` estimate answers `SAP`/`SAPCargo` for the `Sap` services (normalised in
@@ -223,8 +224,8 @@ in the POS, OpenAPI (`POST /api/v1/quotes`, `/shipments`) and MCP tools.
   (`counter_receipts.event = 'sender_cod_payout'`).
 - **Guard for `cod_all_in`:** reject the quote when `G < P + I0 + F + 1000` (`COD all-in tidak cukup menutup ongkir dan
   biaya COD`). Never store a negative payable.
-- **Bounds:** `G` for COD Barang `Rp10.000–Rp5.000.000`. `D`: Rp0–Rp10.000.000 on Non-COD; Anteraja, Pos and SPX
-  need at least Rp1.000 (DEC-238). The two public price checks (mini-site `Cek Ongkir`, `quote_public_shipping_rates`)
+- **Bounds:** `G` for COD Barang `Rp10.000–Rp5.000.000`. `D`: Rp0–Rp999.999.999 on Non-COD; Anteraja, Pos and SPX
+  accept only Rp1.000–Rp10.000.000, and above it only their cards are unavailable (DEC-238). The two public price checks (mini-site `Cek Ongkir`, `quote_public_shipping_rates`)
   send `D = 1000`, so these three are listed at their counter price with a note; the value is never stored and never
   reaches the estimate. The counter, freeze, Paket Massal and `/api/v1` keep the refusal at `D = 0`.
 - **Service fee `S`:** `0` by default; when the outlet enables it, `Rp1.000–Rp200.000`, allowed on `none` and `dfod`
@@ -236,9 +237,10 @@ in the POS, OpenAPI (`POST /api/v1/quotes`, `/shipments`) and MCP tools.
   2. Fixed collection modes (`sender_bears_fee`: `C = G + P + I0`; `cod_all_in`: `C = G`): one COD estimate with
      `COD_AMOUNT = C`; its `codFee` is `F`.
   3. Fee-inclusive modes (`buyer_bears_fee`: base `B = G + P + I0`; `dfod`: `B = P + I0`; `C = B + F`): estimate at
-     `COD_AMOUNT = B` to get `F0`, re-estimate at `COD_AMOUNT = B + F0` to get `F1`; accept when `F1 = F0`, otherwise
-     re-estimate at `B + F1` (at most 3 estimates). If it is still changing, the quote fails with `COD_FEE_UNSTABLE` (`Biaya COD berubah, ulangi
-     cek ongkir`) — never guess.
+     `COD_AMOUNT = B` to get `F0`, take the solved share `F = round(F0 × B / (B − F0))`, and re-estimate at `B + F`
+     until the answer equals the `F` that was sent; otherwise the answer becomes the next `F` (at most 6 estimates;
+     Mengantar's 3.33 % fee needs two or three). Only an exact answer is accepted. If it is still changing, the quote
+     fails with `COD_FEE_UNSTABLE` (`Biaya COD berubah, ulangi cek ongkir`) — never guess.
   4. The **frozen** quote stores `F`, `N` and `C` from the **final** estimate, whose `COD_AMOUNT` equals the create-order
      `COD`. Create-order always sends that frozen `C`; it never re-derives it.
   5. After create, the order's raw `COD_FEE` text is compared with `F`; a difference of 1 Rupiah or more marks the INV
@@ -279,13 +281,14 @@ information only (never booked).
     amount and the lines add up to the invoice (or Mengantar sent no total for it). Otherwise the split is unknown and so is the Laba Kas of those INVs
     (`NULL`, `Rincian potongan Mengantar belum diketahui`); it is never guessed. `reconciled_extra_adjustment_idr` is then
     `NULL` too, never the sum of the known parts.
-  - **Returned or lost COD with a return or `penyesuaian` debit and no COD credit:** `K + S − V − sender_cod_paid_idr − debits`. The sender
-    paid only `K + S − V` at the counter and is owed nothing, because no COD came; a payout the owner made before the COD
-    arrived (`Bayar sebelum cair`) is money the counter no longer has.
+  - **Returned, lost or courier-cancelled COD without a COD credit, once it has a return or `penyesuaian` debit or an early payout:**
+    `K + S − V − sender_cod_paid_idr − debits`. The sender paid only `K + S − V` at the counter and is owed nothing, because no
+    COD came; a payout the owner made before the COD arrived (`Bayar Lebih Dulu`) is money the counter no longer has, also when
+    Mengantar bills no return (SPX, §4). The list names it: `COD sudah dibayar ke pengirim Rp 500.000`.
   - **An approved claim credit is not added back.** No owner decision covers it (open).
-  - An INV without a value waits for reconciliation (`cashProfitPending`), except a returning, returned or lost COD INV
-    without a COD credit and without any debit (a debit with an unknown split is one): it has its own count (`cashProfitReturned`) and reads
-    `Retur, COD tidak cair` or `Hilang, COD tidak cair`.
+  - An INV without a value waits for reconciliation (`cashProfitPending`), except a returning, returned, lost or courier-cancelled COD INV
+    without a COD credit, without any debit (a debit with an unknown split is one) and without an early payout: it has its own count (`cashProfitReturned`) and reads
+    `Retur, COD tidak cair`, `Hilang, COD tidak cair` or `Dibatalkan kurir, COD tidak cair`.
   - One SQL constant (`CASH_PROFIT_SQL`) gives the figure on Beranda, Keuangan, Laba per Kiriman, its CSV and API v1. The
     list and the CSV name each deduction. `Estimasi Laba` does not change.
 

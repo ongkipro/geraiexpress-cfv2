@@ -68,9 +68,15 @@ export function PartyPicker({
   const label = kind === "senders" ? "Pengirim" : "Penerima"
   const trimmedQ = q.trim()
   const shortQ = trimmedQ.length > 26 ? `${trimmedQ.slice(0, 26)}…` : trimmedQ
+  // Enter takes the one row that answers what is typed now, never a row of the search before it.
+  const only = trimmedQ && !loading && !err && items.length === 1 ? items[0]! : null
   return (
     <div className="flex flex-col gap-2">
-      <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari nama atau nomor HP`} value={q} onChange={(e) => setQ(e.target.value)} type="search" autoFocus={autoFocus} />
+      <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari nama atau nomor HP`} value={q} onChange={(e) => setQ(e.target.value)} type="search" autoFocus={autoFocus} onKeyDown={(e) => {
+        if (e.key !== "Enter" || !only || disabled) return
+        e.preventDefault()
+        onPick(only)
+      }} />
       {/* TASK-729: the list is suggestions, not a choice already made — say which list it is. */}
       {/* Titled by the query the shown rows answer (not the one being typed); the list is by last update, so "terbaru". */}
       {/* Present while loading too: a title that appears with the rows pushed the cards below it mid-click (TASK-730). */}
@@ -78,12 +84,17 @@ export function PartyPicker({
       <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label={`Pilihan ${label.toLowerCase()}`}>
         {items.map((c) => (
           <li key={c.id}>
-            <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-brand-tint font-medium text-primary" : "hover:bg-slate-50"}`}>
-              <span className="w-full truncate font-medium text-slate-900">{c.display_brand_name ?? c.true_name ?? c.name}</span>
-              {/* One line (the loading row reserves its height): only the area name gives way, never the postcode or the WA status. */}
-              <span className="flex w-full min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
-                <span className="truncate">{c.true_phone ?? c.phone}{c.subdistrict_name ? ` · ${c.subdistrict_name}` : ""}</span>
-                <span className="shrink-0">{c.subdistrict_name && c.postal_code ? ` ${c.postal_code}` : ""}{kind === "senders" ? (c.wa_verified_at ? " · WA terverifikasi" : " · WA belum dicek") : ""}</span>
+            <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`group/contact grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-brand-tint font-medium text-primary" : "hover:bg-brand-tint active:bg-brand-tint-strong"}`}>
+              {/* Marks one entry of the list; for a sender in the colour of the WA status its line also says in words. */}
+              <span aria-hidden className={`size-2 rounded-full transition-transform motion-safe:group-hover/contact:scale-150 ${kind === "recipients" ? "bg-primary" : c.wa_verified_at ? "bg-safe" : "bg-warn-fill"}`} />
+              <span className="truncate font-medium text-slate-900 group-hover/contact:text-primary">{c.display_brand_name ?? c.true_name ?? c.name}</span>
+              {/* One line (the loading row reserves its height): the area name and the WA status give way, never the phone
+                  number or the postcode. No `truncate` here: its nowrap drops the space in front of `·`. */}
+              <span className="col-start-2 flex min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
+                <span className="shrink-0">{c.true_phone ?? c.phone}</span>
+                {c.subdistrict_name ? <span className="overflow-hidden text-ellipsis">{` · ${c.subdistrict_name}`}</span> : null}
+                {c.subdistrict_name && c.postal_code ? <span className="shrink-0">{` ${c.postal_code}`}</span> : null}
+                {kind === "senders" ? <span className="overflow-hidden text-ellipsis">{c.wa_verified_at ? " · WA terverifikasi" : " · WA belum diverifikasi"}</span> : null}
               </span>
             </button>
           </li>
@@ -104,11 +115,7 @@ export function PartyPicker({
                   ? `Data ${label.toLowerCase()} “${shortQ}” belum tercatat di gerai.`
                   : `Belum ada data ${label.toLowerCase()} tersimpan.`}
               </p>
-              <p className="text-xs text-muted-foreground">
-                {onCreateNew
-                  ? "Klik tombol di bawah untuk langsung menambahkan data baru."
-                  : "Tambahkan dulu di menu Kontak."}
-              </p>
+              {onCreateNew ? null : <p className="text-xs text-muted-foreground">Tambahkan dulu di menu Kontak.</p>}
             </div>
             {onCreateNew ? (
               <Button

@@ -130,7 +130,8 @@ describe("Layar Pelanggan pairing and view", () => {
     expect(typeof pv.state.awb).toBe("string")
     expect(String(pv.state.trackingQrSvg).startsWith("<svg")).toBe(true)
     expect(ownerOnlyKeysIn(pv)).toEqual([])
-    expect(JSON.stringify(pv)).not.toMatch(/0812|0857|Ibu Siti|Rina|Jl\./)
+    // A phone number starts there; the same digits inside the random `pairId` are none (hosted CI 2026-12-30).
+    expect(JSON.stringify(pv)).not.toMatch(/(?<![0-9a-f-])0(812|857)|Ibu Siti|Rina|Jl\./)
 
     // 20 s after `paid`, the display returns to idle by itself.
     await runInDurableObject(vaultFor(env, t.tenantId), (_i, s) => {

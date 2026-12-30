@@ -32,7 +32,8 @@ The visual language of `geraiexpress-cfv2` is **calm, high-contrast, Apple-clean
 | `--ink-secondary` | `#333333` | Body text, street lines, helper copy | **12.6 : 1** (AAA) |
 | `--ink-muted` | `#595959` | Timestamps, units, secondary captions | **7.0 : 1** (AAA) |
 | `--border-hairline` | `#D2D2D7` | Card & table row dividers | — |
-| `--border-input` | `#7A7A7A` | Textboxes, segmented toggles, courier radio cards | **4.4 : 1** (AA UI) |
+| `--input` | `#8A94B3` | Outline of checkboxes and radios | **3.01 : 1** on white (AA UI) |
+| `--field` / `--field-side` / `--field-edge` | `#EFF2FB` / `#D3DAEB` / `#7C86A8` | Textboxes, selects, comboboxes, textareas (`gx-field`, DEC-371): light fill, faint sides, clear bottom edge; white with a blue outline on focus | Edge **3.60 : 1** on white, **3.21 : 1** on the fill |
 | `--brand-primary` | `#0066CC` | Primary CTA, selected courier ring, active tab | **5.5 : 1** (AA) |
 | `--status-safe` | `#1E7E34` / `#EAF7ED` | `Terkirim`, `Sync Mengantar ✓`, green COD score (<10% RTS) | >= 5.1 : 1 |
 | `--status-warn` | `#9A5B00` / `#FFF4E0` | `Menunggu Saldo`, amber COD score, unit-mistake guard | >= 5.0 : 1 |

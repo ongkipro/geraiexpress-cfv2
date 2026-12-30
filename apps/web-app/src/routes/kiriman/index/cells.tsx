@@ -7,14 +7,16 @@ import { Button } from "../../../components/ui/button"
 import { Checkbox } from "../../../components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../../../components/ui/dialog"
 import { shipmentColour, statusLabel } from "../../../lib/status"
+import { pickupTime } from "../../../lib/utils"
 import { type Row, time, ARTI_STATUS } from "./types"
 
 /** The list's status pill (also the side panel header): issued INVs show their delivery status, others their dispatch state. */
 export function ListStatus({ dispatchState, status }: { dispatchState: string; status: string }) {
-  return <StatusBadge tone={shipmentColour(dispatchState, status)}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
+  return <StatusBadge tone={shipmentColour(dispatchState, status)} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal md:whitespace-nowrap">{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
 }
 
-export const kg = (r: Row) => `${((r.booking_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg`
+/** An unknown weight is not 0 kg. */
+export const kg = (r: Pick<Row, "booking_weight_gram">) => (r.booking_weight_gram == null ? "—" : `${(r.booking_weight_gram / 1000).toLocaleString("id-ID")} kg`)
 export const BookingParties = ({ r }: { r: Row }) => <>{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</>
 export const BookingStatus = ({ r }: { r: Row }) =>
   r.booking_claimed_at ? (
@@ -27,7 +29,7 @@ export const ProcessBooking = ({ r, size }: { r: Row; size?: "sm" }) => (
   <LinkButton variant="outline" size={size} className="w-fit" to="/kasir" search={{ qr: r.slug } as never} aria-label={`Proses di Loket INV ${r.slug.toUpperCase()}`}>Proses di Loket</LinkButton>
 )
 
-export const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Penjemputan gagal · {time(at)}</StatusBadge> : null)
+export const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Penjemputan gagal · {pickupTime(at)}</StatusBadge> : null)
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
 export function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: boolean; onChange: (slug: string, v: boolean) => void; shiftRef: RefObject<boolean> }) {
@@ -43,7 +45,7 @@ export function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: 
   )
 }
 
-/** `Arti status`: the header `ⓘ` (tablet/desktop) or a text link above the cards (phones) opens the explainer. */
+/** `Arti status`: the `ⓘ` in the table's Status header, or a text link in the card header while the rows are a list, opens the explainer. */
 export function ArtiStatus({ trigger }: { trigger: "icon" | "link" }) {
   return (
     <Dialog>

@@ -26,7 +26,7 @@ export function openShiftOf(sql: SqlStorage, userId: string): ShiftRow | null {
 export function openShift(sql: SqlStorage, tenantId: string, userId: string, floatIdr: unknown, now: number): { ok: true; value: ShiftRow } | { ok: false; error: ShiftError } {
   if (openShiftOf(sql, userId)) return { ok: false, error: { status: 409, code: "SHIFT_ALREADY_OPEN", message: "Shift Anda masih terbuka. Tutup dulu sebelum membuka shift baru." } }
   const f = typeof floatIdr === "number" ? floatIdr : Number(floatIdr)
-  if (!Number.isSafeInteger(f) || f < 0 || f > 100_000_000) return { ok: false, error: { status: 422, code: "INVALID_FLOAT", message: "Isi modal awal laci (Rp0 atau lebih).", fields: { openingFloatIdr: "Nominal tidak valid." } } }
+  if (!Number.isSafeInteger(f) || f < 0 || f > 100_000_000) return { ok: false, error: { status: 422, code: "INVALID_FLOAT", message: "Isi modal awal laci (Rp 0 atau lebih).", fields: { openingFloatIdr: "Nominal tidak valid." } } }
   const id = crypto.randomUUID()
   sql.exec("INSERT INTO cashier_shifts (id, tenant_id, cashier_user_id, opened_at, opening_float_idr, state) VALUES (?, ?, ?, ?, ?, 'open')", id, tenantId, userId, now, f)
   return { ok: true, value: openShiftOf(sql, userId)! }

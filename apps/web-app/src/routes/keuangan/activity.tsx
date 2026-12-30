@@ -13,7 +13,7 @@ const ROLE_LABEL = { gerai_admin: "Pemilik", cashier: "Kasir" }
 
 /** Who recorded what (TASK-1225): records in this app, listed by name — no ranking and no netting. */
 export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
-  const { data: d, stale, error, load } = usePeriodData<Activity>(`/finance/activity?${qs}&page=${page}`, "Aktivitas anggota tidak dapat dimuat.")
+  const { data: d, stale, error, notice, load } = usePeriodData<Activity>(`/finance/activity?${qs}&page=${page}`, "Aktivitas anggota tidak dapat dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat aktivitas anggota" rows={5} />
   const sum = (x: Sum) => (x.count ? <span>{rp(x.idr)}<span className="block text-xs text-muted-foreground">{x.count} kali</span></span> : <span className="text-muted-foreground">—</span>)
@@ -32,26 +32,26 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
       <>
         {who(p)}
         {hasExtra ? (
-          <div className="mt-1 flex flex-col gap-0.5 text-xs font-normal text-muted-foreground tabular-nums lg:hidden">
+          <div className="mt-1 flex flex-col gap-0.5 text-xs font-normal text-muted-foreground tabular-nums">
             {p.payouts.count || p.payoutVoids.count ? (
               <span>
                 <span>COD dibayar ke pengirim</span>
-                {p.payouts.count ? `: ${rp(p.payouts.idr)}` : ""}
+                {p.payouts.count ? `: ${rp(p.payouts.idr)} · ${p.payouts.count} kali` : ""}
                 {p.payoutVoids.count ? <> · <span>{p.payoutVoids.count} kali dibatalkan</span></> : null}
               </span>
             ) : null}
-            {p.voids.count ? <span>Bayar dibatalkan: {rp(p.voids.idr)}</span> : null}
+            {p.voids.count ? <span>Bayar dibatalkan: {rp(p.voids.idr)} · {p.voids.count} kali</span> : null}
             {p.cancelled ? <span>{p.cancelled} INV dibatalkan</span> : null}
           </div>
         ) : null}
       </>
     )
   }
-  const paysOut = d.people.some((p) => p.payouts.count || p.payoutVoids.count)
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
-      <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Yang tercatat di aplikasi menurut orang yang mencatat, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
+      {notice}
+      <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Catatan di aplikasi, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
         <DataTableShell
           bare
           caption="Aktivitas per anggota"
@@ -62,12 +62,9 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             { key: "nama", header: "Nama", cell: whoTable, wrap: true },
             { key: "inv", header: "INV dibuat", align: "right", cell: (p) => count(p.inv) },
             ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
-            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, wide: true, cell: (p: Person) => <>{sum(p.payouts)}{p.payoutVoids.count ? <span className="block text-xs text-muted-foreground">{p.payoutVoids.count} kali dibatalkan</span> : null}</> }] : []),
-            { key: "void", header: "Bayar dibatalkan", align: "right", wide: true, cell: (p) => sum(p.voids) },
-            { key: "batal", header: "INV dibatalkan", align: "right", wide: true, cell: (p) => count(p.cancelled) },
           ]}
           mobile={(p) => (
-            <div className="flex flex-col gap-2 text-base">
+            <div className="flex flex-col gap-2 text-base md:text-sm">
               {who(p)}
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 tabular-nums">
                 {[
@@ -94,7 +91,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             columns={[
               { key: "waktu", header: "Waktu", cell: (v) => <span className="tabular-nums">{when(v.at)}</span> },
               { key: "inv", header: "INV", cell: (v) => <InvLink slug={v.slug} /> },
-              { key: "jenis", header: "Jenis", wrap: true, cell: what },
+              { key: "jenis", header: "Jenis", className: "whitespace-normal", cell: what },
               {
                 key: "oleh",
                 header: "Oleh",
@@ -102,7 +99,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
                 cell: (v) => (
                   <>
                     <span>{v.name}</span>
-                    {v.reason ? <span className="mt-0.5 block text-xs text-muted-foreground lg:hidden">{v.reason}</span> : null}
+                    {v.reason ? <span className="mt-0.5 block text-xs text-muted-foreground @[56rem]:hidden">{v.reason}</span> : null}
                   </>
                 ),
               },
@@ -110,7 +107,7 @@ export function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
               { key: "jumlah", header: "Jumlah", align: "right", cell: (v) => (v.amount_idr === null ? "—" : rp(v.amount_idr)) },
             ]}
             mobile={(v) => (
-              <div className="flex flex-col gap-1 text-base">
+              <div className="flex flex-col gap-1 text-base md:text-sm">
                 <span className="flex items-center justify-between gap-2"><InvLink slug={v.slug} phone /><span className="text-muted-foreground tabular-nums">{when(v.at)}</span></span>
                 <span className="flex flex-wrap justify-between gap-x-3"><span className="font-medium">{what(v)}</span>{v.amount_idr === null ? null : <span className="tabular-nums">{rp(v.amount_idr)}</span>}</span>
                 <span className="break-words text-muted-foreground">{v.name}{v.reason ? ` · ${v.reason}` : ""}</span>
@@ -129,11 +126,12 @@ const ACCESS_LABEL: Record<Access["action"], string> = { "label.reprint": "Cetak
 /** Reprints and opened sender identities (IAM-05). Its own page number: `?page=` belongs to the cancellation list. */
 export function AccessLog({ qs }: { qs: string }) {
   const [page, setPage] = useState(1)
-  const { data: d, stale, error, load } = usePeriodData<Paged<Access>>(`/finance/access-log?${qs}&page=${page}`, "Riwayat cetak ulang tidak dapat dimuat.")
+  const { data: d, stale, error, notice, load } = usePeriodData<Paged<Access>>(`/finance/access-log?${qs}&page=${page}`, "Riwayat cetak ulang tidak dapat dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat riwayat cetak ulang" rows={2} />
   return (
-    <div className={fade(stale)} aria-busy={stale}>
+    <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
+      {notice}
       <SectionCard id="cetak-ulang" icon={PrinterIcon} title="Cetak Ulang & Buka Data Pengirim" description="Siapa yang mencetak ulang atau membuka data pengirim yang disamarkan, terbaru di atas" flush>
         <DataTableShell
           bare
@@ -151,7 +149,7 @@ export function AccessLog({ qs }: { qs: string }) {
               cell: (x) => (
                 <>
                   <span>{x.name}</span>
-                  {x.reason ? <span className="mt-0.5 block text-xs text-muted-foreground lg:hidden">{x.reason}</span> : null}
+                  {x.reason ? <span className="mt-0.5 block text-xs text-muted-foreground @[56rem]:hidden">{x.reason}</span> : null}
                 </>
               ),
             },
@@ -160,7 +158,7 @@ export function AccessLog({ qs }: { qs: string }) {
             { key: "alasan", header: "Alasan", wide: true, cell: (x) => x.reason ?? "-", wrap: true },
           ]}
           mobile={(x) => (
-            <div className="flex flex-col gap-1 text-base">
+            <div className="flex flex-col gap-1 text-base md:text-sm">
               <span className="flex items-center justify-between gap-2"><InvLink slug={x.slug} phone /><span className="text-muted-foreground tabular-nums">{when(x.at)}</span></span>
               <span className="font-medium">{ACCESS_LABEL[x.action]}</span>
               <span className="break-words text-muted-foreground">{x.name} · {x.reason ?? "-"}</span>

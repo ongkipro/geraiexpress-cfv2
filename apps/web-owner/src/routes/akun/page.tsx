@@ -18,9 +18,10 @@ import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
 import { applyTextSize, storedTextSize, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "@shared/shell/workspace"
 import { AuthenticatorQr } from "../../components/authenticator-qr"
-import { formatDate } from "../../components/page"
+import { formatDate, ReloadFailed } from "../../components/page"
 import { RecoveryCodesBox } from "../../components/recovery-codes"
 import { api, ApiError } from "../../lib/api"
+import { stepUp } from "../../lib/step-up"
 
 // `Profil & Keamanan Akun` (DEC-246, visual 07 §3.3 `/akun`): the Super Admin's own profile, password, second factor
 // (authenticator rotation + 8 single-use recovery codes), email, display size and sessions. Credential changes need a
@@ -37,7 +38,8 @@ type Msg = { tone: "safe" | "danger"; text: string } | null
 /** Server message + field errors; a stale TOTP goes to `/totp` and returns to `/akun` (null = navigating away). */
 function handle(err: unknown, fallback: string): { msg: string; fields: Record<string, string> } | null {
   if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") {
-    window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent("/akun")}`)
+    // Nothing typed is kept (passwords); the console says that it was not saved.
+    stepUp("/akun")
     return null
   }
   return err instanceof ApiError ? { msg: err.body.message, fields: err.body.field_errors ?? {} } : { msg: fallback, fields: {} }
@@ -75,11 +77,12 @@ export function OwnerAkunPage() {
     load()
     void router.invalidate()
   }, [load, router])
-  if (error) return <div className="flex flex-col gap-4"><PageHeader title="Profil & Keamanan Akun" /><ErrorState message={error} onRetry={retryLoad} /></div>
+  if (error && !a) return <div className="flex flex-col gap-4"><PageHeader title="Profil & Keamanan Akun" /><ErrorState message={error} onRetry={retryLoad} /></div>
   if (!a) return <div className="flex flex-col gap-4"><PageHeader title="Profil & Keamanan Akun" /><LoadingState label="Memuat akun" /></div>
   return (
     <div className="flex w-full max-w-4xl flex-col gap-4 md:gap-5">
-      <PageHeader title="Profil & Keamanan Akun" description={`Masuk sebagai ${a.profile.email} · Super Admin. Perubahan di sini hanya untuk akun Anda sendiri dan tercatat di log audit.`} />
+      <PageHeader title="Profil & Keamanan Akun" description={`${a.profile.email} · Super Admin`} />
+      <ReloadFailed error={error} onRetry={retryLoad} />
       <ProfileCard p={a.profile} onSaved={refreshAll} />
       <PasswordCard onChanged={load} />
       <SecondFactorCard a={a} onChanged={load} />
@@ -122,11 +125,11 @@ function ProfileCard({ p, onSaved }: { p: Account["profile"]; onSaved: () => voi
     }
   }
   return (
-    <SectionCard id="akun-profil" icon={UserRoundIcon} title="Profil Saya" description="Nama tampil di log audit dan menu akun.">
+    <SectionCard id="akun-profil" icon={UserRoundIcon} title="Profil Saya">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <TextField name="name" label="Nama" autoComplete="name" value={name} onChange={setName} error={fields.name} />
-          <TextField name="phone" label="Nomor HP" inputMode="tel" autoComplete="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={setPhone} error={fields.phone} hint="Opsional." />
+          <TextField name="phone" label="Nomor HP (opsional)" inputMode="tel" autoComplete="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={setPhone} error={fields.phone} />
         </div>
         {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
         <div className="flex justify-end"><Button type="submit" disabled={!dirty || pending}>{pending ? "Menyimpan…" : "Simpan"}</Button></div>
@@ -182,14 +185,13 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
 function SecondFactorCard({ a, onChanged }: { a: Account; onChanged: () => void }) {
   const { remaining, generatedAt } = a.recoveryCodes
   return (
-    <SectionCard id="akun-2fa" icon={ShieldCheckIcon} title="Verifikasi 2 Langkah & Cadangan Darurat" description="Autentikator dipakai setiap masuk; kode pemulihan menggantikannya sekali pakai bila HP hilang, rusak, atau diganti." flush>
+    <SectionCard id="akun-2fa" icon={ShieldCheckIcon} tone="safe" title="Verifikasi 2 Langkah & Cadangan Darurat" description="Kode pemulihan dipakai bila HP hilang atau diganti." flush>
       <ul className="divide-y divide-slate-100">
         <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center md:px-5">
           <span className="flex min-w-0 flex-1 items-start gap-3">
             <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><SmartphoneIcon className="size-4" /></span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex flex-wrap items-center gap-2 text-sm font-medium">Aplikasi Autentikator (TOTP) <StatusBadge tone={a.totp.state === "active" ? "safe" : "warn"}>{a.totp.state === "active" ? "Aktif" : "Belum aktif"}</StatusBadge></span>
-              <span className="text-xs text-muted-foreground">Perangkat baru aktif setelah kodenya terbukti benar; bila dibatalkan, autentikator lama tetap berlaku.</span>
             </span>
           </span>
           <RotateDialog onDone={onChanged} />
@@ -474,7 +476,7 @@ function TextSizeCard() {
     return () => window.removeEventListener(TEXT_SIZE_EVENT, sync)
   }, [])
   return (
-    <SectionCard id="akun-ukuran-teks" icon={TypeIcon} title="Ukuran Teks" description="Berlaku di perangkat ini saja; zoom peramban tetap dapat digunakan.">
+    <SectionCard id="akun-ukuran-teks" icon={TypeIcon} title="Ukuran Teks" description="Berlaku di perangkat ini saja.">
       <ChoiceGroup
         label="Ukuran teks tampilan"
         layout="row"
@@ -529,7 +531,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
                 <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   {s.device}
                   <StatusBadge tone="muted">{s.host === "owner" ? "Konsol Super Admin" : "Aplikasi Gerai"}</StatusBadge>
-                  {s.current ? <span className="text-xs font-medium text-safe">· perangkat ini</span> : null}
+                  {s.current ? <StatusBadge tone="safe">Perangkat ini</StatusBadge> : null}
                 </span>
                 <span className="text-xs text-muted-foreground">Masuk {formatDate(s.createdAt)} · terakhir aktif {formatDate(s.lastSeenAt)}</span>
               </span>
@@ -566,7 +568,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
             <AlertDialogDescription>
               {target?.kind === "allOthers"
                 ? "Semua sesi di perangkat lain (konsol Super Admin dan aplikasi gerai) akan berakhir. Perangkat ini tetap masuk."
-                : "Sesi di perangkat tersebut langsung berakhir dan harus masuk ulang dengan kata sandi serta TOTP."}
+                : "Perangkat itu langsung keluar dan harus masuk ulang."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -1,5 +1,5 @@
 // Quote orchestration (TASK-303, spec 02 §3.3): one Non-COD `courier=all` estimate per provider weight, then for COD
-// modes the per-service COD passes (`resolveCodFee`: fixed modes 1 estimate, fee-inclusive ≤ 3, else
+// modes the per-service COD passes (`resolveCodFee`: fixed modes 1 estimate, fee-inclusive ≤ 6, else
 // COD_FEE_UNSTABLE). Records `observed_bps` per service class for the TASK-207 verifier on every quote. Per-tenant
 // quote rate limit (spec 10 §4.4). Quick check (`cek cepat`) allocates no slug and stores nothing but observations.
 import { MoneyRuleError, resolveCodFee, type CodFeeMode } from "@gx/domain/money"
@@ -12,10 +12,12 @@ import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
 import { recordObservations } from "../rules"
 import { isDemoTenantId } from "../../demo/constants"
-import { CARGO_BELOW_MINIMUM, COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, PROVIDER_UNAVAILABLE_MESSAGE, RATE_UNREAD_MESSAGE, SPX_NO_SLOT_MESSAGE } from "./messages"
+import { CARGO_BELOW_MINIMUM, COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, PROVIDER_UNAVAILABLE_MESSAGE, PUBLIC_RATES_UNAVAILABLE_MESSAGE, RATE_UNREAD_MESSAGE, SPX_NO_SLOT_MESSAGE } from "./messages"
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
+/** Nine digits, as the counter form keeps. */
+export const MAX_GOODS_VALUE_IDR = 999_999_999
 const AREA = /^[0-9a-f]{24}$/
 const MODES: CodFeeMode[] = ["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in", "dfod"]
 
@@ -33,14 +35,15 @@ export function parseQuoteInput(b: Record<string, unknown>, originAreaId: string
   const anyDim = dimsRaw.some((d) => d > 0)
   if (anyDim && !dimsRaw.every((d) => Number.isSafeInteger(d) && d >= 1 && d <= 300)) errors.dims = "Isi panjang, lebar dan tinggi (1–300 cm) atau kosongkan semuanya."
   const G = mode === "none" || mode === "dfod" ? 0 : int(b.codGoodsIdr, 0)
-  if (mode !== "none" && mode !== "dfod" && (!Number.isSafeInteger(G) || G < 10_000 || G > 5_000_000)) errors.codGoodsIdr = "Harga barang COD Rp10.000–Rp5.000.000."
+  if (mode !== "none" && mode !== "dfod" && (!Number.isSafeInteger(G) || G < 10_000 || G > 5_000_000)) errors.codGoodsIdr = "Harga barang COD Rp 10.000–Rp 5.000.000."
   const K = int(b.packingIdr, 0)
   const S = int(b.serviceFeeIdr, 0)
   const V = int(b.promoIdr, 0)
   for (const [k, v] of Object.entries({ packingIdr: K, serviceFeeIdr: S, promoIdr: V })) if (!Number.isSafeInteger(v) || v < 0 || v > 10_000_000) errors[k] = "Nominal tidak valid."
-  // DEC-238: Non-COD goods value (`goodsValue`), up to Mengantar's Rp10.000.000 non-COD ceiling; COD sends `COD` instead.
+  // DEC-238: Non-COD goods value (`goodsValue`); COD sends `COD` instead. This is only a plain upper bound: the couriers
+  // with a maximum of their own (Anteraja, Pos, SPX) are refused one by one from the catalog.
   const D = mode === "none" ? int(b.declaredValueIdr, 0) : 0
-  if (!Number.isSafeInteger(D) || D < 0 || D > 10_000_000) errors.declaredValueIdr = "Nilai barang Rp0–Rp10.000.000."
+  if (!Number.isSafeInteger(D) || D < 0 || D > MAX_GOODS_VALUE_IDR) errors.declaredValueIdr = "Nilai barang Rp 0–Rp 999.999.999."
   if (b.dangerousGoods !== undefined && typeof b.dangerousGoods !== "boolean") errors.dangerousGoods = "Pilihan barang berbahaya tidak valid."
   if (Object.keys(errors).length) throw new AppError(422, "INVALID_QUOTE", Object.values(errors)[0]!, errors)
   return {
@@ -67,7 +70,7 @@ export interface QuoteResult {
 }
 
 /** Runs a quote for a tenant. Throws `AppError` 429 when the per-tenant quote limit is exceeded. */
-export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; /** Customers read the answer: never the gerai's account trouble. */ publicPage?: boolean; serviceCode?: string | null; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
+export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; /** Customers read the answer: never Mengantar, its key or the gerai's account trouble. */ publicPage?: boolean; serviceCode?: string | null; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
   const limit = await hit(env.DB, opts.rateKey ?? `quote:${tenantId}`, opts.perMinute ?? QUOTES_PER_MINUTE, 60_000, now)
   if (!limit.allowed) throw new AppError(429, "QUOTE_RATE_LIMITED", "Terlalu banyak cek ongkir. Coba lagi sebentar lagi.", {}, { "retry-after": String(Math.ceil(limit.retryAfterMs / 1000)) })
   const vault = vaultFor(env, tenantId)
@@ -94,7 +97,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   const estimateAll = () => Promise.all(
     weights.map(async (w) => {
       const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: "all", weightKg: w, dangerousGoods: input.dangerousGoods }, now)
-      if (!r.ok && r.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti.")
+      if (!r.ok && r.refused === "NO_KEY" && !opts.publicPage) throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti.")
       if (!r.ok && r.refused === "KEY_REJECTED") keyRejected = true
       pass1.set(w, r.ok ? r.value : null)
     }),
@@ -114,7 +117,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       throw new AppError(502, "KEY_REJECTED", conn.ok && conn.value?.onboardingState === "byok_connected" ? "Mengantar menolak API key gerai. Pemilik gerai perlu memasang API key terbaru di Pengaturan › Mengantar." : "Mengantar menolak API key gerai. Sistem mengambil kunci terbaru otomatis; coba lagi beberapa menit lagi, atau minta pemilik menekan Sinkronkan API Key di Pengaturan › Mengantar.")
     }
   }
-  if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", opts.publicPage ? PUBLIC_RATES_UNAVAILABLE_MESSAGE : PROVIDER_UNAVAILABLE_MESSAGE)
 
   const cards: QuoteCard[] = []
   const observations: Array<{ serviceCode: string; bps: number }> = []
@@ -185,6 +188,9 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
           const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: entry.booking_eco ? "all" : (entry.courier_code as Courier), weightKg, codAmountIdr: codAmount, dangerousGoods: input.dangerousGoods })
           rateUnread = !r.ok && r.transient === true
           const x = r.ok ? r.value[entry.service_code] : undefined
+          // A courier may answer an amount above its COD maximum without a price: name the limit, not a passing failure.
+          const over = rateUnread || (x && !x.unsupported && x.codFee !== null) ? null : codLimitReason({ min_cod_idr: null, max_cod_idr: entry.max_cod_idr }, codAmount)
+          if (over) throw new AppError(422, "COD_LIMIT", over)
           if (!x || x.codFee === null || !Number.isSafeInteger(x.codFee)) throw new AppError(502, "PROVIDER_UNAVAILABLE", "Biaya COD tidak bisa dihitung saat ini.")
           finalRow = x
           return x.codFee
@@ -229,7 +235,7 @@ export const billedWeightGram = (c: Pick<QuoteCard, "providerWeightKg">) => Math
  */
 export function publicListIncomplete(cards: QuoteCard[]): boolean {
   if (!cards.some((x) => x.rateUnread)) return false
-  if (!cards.some((x) => x.available)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  if (!cards.some((x) => x.available)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PUBLIC_RATES_UNAVAILABLE_MESSAGE)
   return true
 }
 

@@ -6,7 +6,7 @@ export interface Workspace {
   tenant: { id: string; name: string; slug: string; miniSiteHost: string; logoUrl?: string | null }
   role: "gerai_admin" | "cashier"
   menus: string[]
-  /** `tiket`: tickets waiting for the gerai's reply (`Replied`, DEC-275); absent on an older server = 0. */
+  /** `kiriman`: `Kiriman perlu tindakan`; `tiket`: tickets waiting for the gerai's reply (`Replied`, DEC-275); absent on an older server = 0. */
   badges: { kiriman: number; notifications: number; tiket?: number }
   /** `mengantarSetup: "byok"`: the owner must paste their own Mengantar API key before the gerai can ship (TASK-740);
    *  `"correct"`: Mengantar refused the seller phone or email. */

@@ -4,19 +4,20 @@ import { HandCoinsIcon, MailIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { DataTableShell } from "../../../components/admin/data-table"
 import { SectionCard, StatusBadge, ToggleRow } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
-import { Notice, readSettingsCache, saveFailed, saveOk, SettingsLayout, writeSettingsCache, type SettingsView } from "../index/shared"
+import { readSettingsCache, saveFailed, saveOk, SettingsLayout, writeSettingsCache, type SettingsView } from "../index/shared"
 
 // Pengaturan › Anggota (visual 08 §2.3): members, invite a Kasir by email, revoke with a confirm that names the
 // person (danger zone rule), and the instant switch `Kasir boleh bayar COD` (spec 03 §1.2) in its own card.
 interface Member { id: string; name: string; email: string; role: "gerai_admin" | "cashier"; created_at: number; last_seen_at: number | null }
 interface Invite { email: string; expires_at: number }
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("")
-const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum pernah")
+const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum pernah")
 
 export function AnggotaPage() {
   const w = useWorkspace()
@@ -25,7 +26,6 @@ export function AnggotaPage() {
   const [data, setData] = useState<{ members: Member[]; invitations: Invite[] } | null>(() => readSettingsCache<{ members: Member[]; invitations: Invite[] }>(membersKey))
   const [mayPay, setMayPay] = useState<boolean | null>(() => readSettingsCache<SettingsView>(settingsKey)?.cashierMayPay ?? null)
   const [error, setError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [email, setEmail] = useState("")
   const [inviteErr, setInviteErr] = useState<string | null>(null)
   const [confirm, setConfirmState] = useState<Member | null>(null)
@@ -68,9 +68,7 @@ export function AnggotaPage() {
     try {
       await api("/members/invitations", { body: { email } })
       setEmail("")
-      const text = "Undangan terkirim. Berlaku 7 hari."
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk("Undangan terkirim. Berlaku 7 hari.")
       load()
     } catch (err) {
       setInviteErr(err instanceof ApiError ? err.body.message : "Gagal mengirim undangan.")
@@ -83,9 +81,7 @@ export function AnggotaPage() {
     setRevoking(true)
     try {
       await api(`/members/${m.id}/revoke`, { body: {} })
-      const text = `Akses ${m.name} dicabut.`
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk(`Akses ${m.name} dicabut.`)
       setConfirm(null)
       load()
     } catch (err) {
@@ -101,9 +97,7 @@ export function AnggotaPage() {
     setRevokeErr(null)
     try {
       await api("/members/invitations/cancel", { body: { email: i.email } })
-      const text = `Undangan untuk ${i.email} dibatalkan.`
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk(`Undangan untuk ${i.email} dibatalkan.`)
       setCancelInv(null)
       load()
     } catch (err) {
@@ -122,12 +116,9 @@ export function AnggotaPage() {
       await api("/settings/cashier-payout", { body: { enabled: v } })
       const cached = readSettingsCache<SettingsView>(settingsKey)
       if (cached) writeSettingsCache(settingsKey, { ...cached, cashierMayPay: v })
-      const text = v ? "Kasir sekarang boleh membayar COD ke pengirim." : "Hanya pemilik yang boleh membayar COD ke pengirim."
-      setMsg({ tone: "safe", text })
-      saveOk(text)
+      saveOk(v ? "Kasir sekarang boleh membayar COD ke pengirim." : "Hanya pemilik yang boleh membayar COD ke pengirim.")
     } catch {
       setMayPay(!v)
-      setMsg({ tone: "danger", text: "Gagal menyimpan." })
       saveFailed("Gagal menyimpan.")
     } finally {
       setToggling(false)
@@ -185,7 +176,7 @@ export function AnggotaPage() {
             {
               key: "aktivitas",
               header: "Aktivitas",
-              wide: true,
+              className: "whitespace-normal",
               cell: (r) => (
                 <span className="flex flex-col text-xs text-muted-foreground tabular-nums">
                   <span>{r.kind === "member" ? "Terakhir aktif" : "Berlaku sampai"}</span>
@@ -248,7 +239,7 @@ export function AnggotaPage() {
         />
       </SectionCard>
       <SectionCard icon={UserPlusIcon} title="Undang kasir" description="Kasir menerima email berisi tautan. Undangan berlaku 7 hari.">
-        <form onSubmit={invite} className="flex flex-col gap-2 sm:flex-row sm:items-start" noValidate>
+        <form onSubmit={invite} className="flex flex-col gap-2 @sm:flex-row @sm:items-start" noValidate>
           <Field className="min-w-0 flex-1" data-invalid={inviteErr ? true : undefined}>
             <FieldLabel htmlFor="inv-email" className="sr-only">Email kasir</FieldLabel>
             <Input id="inv-email" type="email" placeholder="kasir@contoh.id" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -257,7 +248,7 @@ export function AnggotaPage() {
           <Button type="submit" disabled={!email.trim() || inviting}><MailIcon aria-hidden /> {inviting ? "Mengirim…" : "Kirim Undangan"}</Button>
         </form>
       </SectionCard>
-      <SectionCard icon={HandCoinsIcon} title="Pembayaran COD ke pengirim" description="Perubahan langsung tersimpan.">
+      <SectionCard icon={HandCoinsIcon} title="Pembayaran COD ke pengirim">
         <ToggleRow id="cashier-pay" title="Kasir boleh bayar COD" description="Bila mati, hanya pemilik yang boleh mencairkan hak COD pengirim di loket." checked={!!mayPay} disabled={toggling} onCheckedChange={togglePay} />
       </SectionCard>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && !revoking && setConfirm(null)}>
@@ -266,7 +257,7 @@ export function AnggotaPage() {
             <AlertDialogTitle>Cabut akses {confirm?.name}?</AlertDialogTitle>
             <AlertDialogDescription>Kasir langsung keluar dari gerai ini dan tidak bisa masuk lagi sampai diundang ulang.</AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          {revokeErr ? <FormAlert>{revokeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => confirm && revoke(confirm)}>{revoking ? "Mencabut…" : "Ya, Cabut Akses"}</AlertDialogAction>
@@ -279,14 +270,13 @@ export function AnggotaPage() {
             <AlertDialogTitle>Batalkan undangan {cancelInv?.email}?</AlertDialogTitle>
             <AlertDialogDescription>Tautan di email undangan langsung tidak berlaku. Anda bisa mengundang lagi kapan saja.</AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          {revokeErr ? <FormAlert>{revokeErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Kembali</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => cancelInv && cancelInvite(cancelInv)}>{revoking ? "Membatalkan…" : "Ya, Batalkan"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Notice msg={msg} />
     </SettingsLayout>
   )
 }

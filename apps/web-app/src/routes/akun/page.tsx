@@ -19,7 +19,7 @@ import { applyTextSize, storedTextSize, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSi
 interface Session { id: string; device: string; createdAt: number; lastSeenAt: number; current: boolean }
 interface Account { profile: { name: string; email: string; phone: string | null }; sessions: Session[] }
 type Msg = { tone: "safe" | "danger"; text: string } | null
-const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)
+const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB"
 const errOf = (e: unknown, fallback: string) => (e instanceof ApiError ? { msg: e.body.message, fields: e.body.field_errors ?? {} } : { msg: fallback, fields: {} as Record<string, string> })
 
 export function AkunPage() {
@@ -42,8 +42,8 @@ export function AkunPage() {
   if (error) return <div><PageTitle title="Akun Saya" /><ErrorState message={error} onRetry={load} /></div>
   if (!a) return <div><PageTitle title="Akun Saya" /><LoadingState label="Memuat akun" /></div>
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-4 pb-24 md:gap-5 md:pb-0">
-      <PageTitle title="Akun Saya" description={`Masuk sebagai ${a.profile.email}. Pengaturan ini milik Anda pribadi, bukan gerai.`} />
+    <div className="flex w-full max-w-4xl flex-col gap-4 md:gap-5">
+      <PageTitle title="Akun Saya" />
       <ProfileCard p={a.profile} onSaved={refreshAll} />
       <PasswordCard onChanged={load} />
       <EmailCard current={a.profile.email} onChanged={refreshAll} />
@@ -78,7 +78,7 @@ function ProfileCard({ p, onSaved }: { p: Account["profile"]; onSaved: () => voi
     }
   }
   return (
-    <SectionCard icon={UserRoundIcon} title="Profil" description="Nama tampil di log aktivitas gerai.">
+    <SectionCard icon={UserRoundIcon} title="Profil">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={fields.name ? true : undefined}><FieldLabel htmlFor="ak-name">Nama</FieldLabel><Input id="ak-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />{fields.name ? <FieldError>{fields.name}</FieldError> : null}</Field>
@@ -237,15 +237,15 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
     <SectionCard
       icon={MonitorSmartphoneIcon} title="Perangkat yang masuk"
       description={<span className="tabular-nums">{sessions.length} perangkat</span>}
-      action={others.length ? <Button variant="outline" size="sm" disabled={pending} onClick={() => { setConfirmErr(null); setConfirmTarget({ kind: "all" }) }}>Keluar dari Semua Perangkat Lain</Button> : null}
+      action={others.length ? <Button variant="outline" size="sm" disabled={pending} onClick={() => { setConfirmErr(null); setConfirmTarget({ kind: "all" }) }}>Keluarkan Semua Perangkat Lain</Button> : null}
       flush
     >
       <ul className="divide-y divide-slate-100">
-        {sessions.map((s) => (
+        {[...sessions.filter((s) => s.current), ...others].map((s) => (
           <li key={s.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
             <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><MonitorSmartphoneIcon className="size-4" /></span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{s.device}{s.current ? <span className="text-xs font-medium text-safe">· perangkat ini</span> : null}</span>
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{s.device}{s.current ? <span className="rounded-full bg-safe-bg px-2 py-0.5 text-xs font-medium text-safe">Perangkat ini</span> : null}</span>
               <span className="text-xs text-muted-foreground">Terakhir aktif {when(s.lastSeenAt)}</span>
             </span>
             {s.current ? null : <Button variant="outline" size="sm" disabled={pending} onClick={() => { setConfirmErr(null); setConfirmTarget({ kind: "one", session: s }) }}>Keluarkan</Button>}
@@ -257,7 +257,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirmTarget?.kind === "all" ? "Keluar dari semua perangkat lain?" : `Keluarkan ${confirmTarget?.session.device ?? "perangkat ini"}?`}
+              {confirmTarget?.kind === "all" ? "Keluarkan semua perangkat lain?" : `Keluarkan ${confirmTarget?.session.device ?? "perangkat ini"}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmTarget?.kind === "all"
@@ -265,7 +265,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
                 : "Perangkat ini langsung keluar dan harus masuk ulang memakai email dan kata sandi."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {confirmErr ? <p role="alert" className="text-sm font-medium text-danger">{confirmErr}</p> : null}
+          {confirmErr ? <FormAlert>{confirmErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction
@@ -276,7 +276,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
                 void revoke(confirmTarget.kind === "all" ? { all: true } : { id: confirmTarget.session.id })
               }}
             >
-              {pending ? "Mengeluarkan…" : confirmTarget?.kind === "all" ? "Ya, Keluar Semua" : "Ya, Keluarkan"}
+              {pending ? "Mengeluarkan…" : confirmTarget?.kind === "all" ? "Ya, Keluarkan Semua" : "Ya, Keluarkan"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -293,13 +293,13 @@ function TextSizeCard() {
     return () => window.removeEventListener(TEXT_SIZE_EVENT, sync)
   }, [])
   return (
-    <SectionCard icon={TypeIcon} title="Ukuran teks" description="Berlaku di perangkat ini.">
+    <SectionCard icon={TypeIcon} title="Ukuran Teks" description="Berlaku di perangkat ini.">
         <ToggleGroup value={[size]} onValueChange={(v) => {
           const s = (v[0] as TextSize) ?? size
           setSize(s)
           applyTextSize(s)
-        }} variant="outline" aria-label="Ukuran teks" className="flex-wrap">
-          {TEXT_SIZES.map((t) => <ToggleGroupItem key={t.id} value={t.id}>{t.label}</ToggleGroupItem>)}
+        }} variant="outline" aria-label="Ukuran Teks" className="grid w-full grid-cols-1 gap-1.5 sm:inline-flex sm:w-auto sm:gap-0">
+          {TEXT_SIZES.map((t) => <ToggleGroupItem key={t.id} value={t.id} className="max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">{t.label}</ToggleGroupItem>)}
         </ToggleGroup>
     </SectionCard>
   )

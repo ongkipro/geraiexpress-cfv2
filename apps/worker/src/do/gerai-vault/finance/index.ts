@@ -79,6 +79,13 @@ const orderOf = (s: Raw): string | null => {
   return str(s.ORDER_ID, 60) ?? (d && /^(?=.*\d)[A-Za-z0-9-]{6,40}$/.test(d) ? d : null)
 }
 
+/** How a Selisih names a line: by its resi, else by its order number. */
+const nameOf = (s: Raw): string => {
+  const awb = str(s.cnote_no, 60)
+  const order = orderOf(s)
+  return awb || !order ? `resi ${awb ?? "?"}` : `nomor order ${order}`
+}
+
 /** Sub-item fields kept in the mirror; receiver name/phone, goods and pickup names are never stored. */
 // `paymentSettings` (Public API v2.0.7): the seller's bank account name and masked number — never mirrored.
 const PII = ["RECEIVER_NAME", "RECEIVER_PHONE", "RECEIVER_ADDRESS", "GOODS_DESC", "PICKUP_NAME", "PICKUP_PHONE", "PICKUP_ADDRESS", "SHIPPER_NAME", "SHIPPER_PHONE", "paymentSettings"]
@@ -124,6 +131,23 @@ function flag(sql: SqlStorage, invoiceId: string, kind: string, slug: string | n
     now,
   )
 }
+
+/**
+ * When this gerai sent its first order to Mengantar, less a minute: the two clocks may differ. A money row of an account
+ * that was in use before is older than that: it can never belong to an INV here, so it opens no Selisih. A draft was
+ * never sent, nor was an INV cancelled without a call in the journal; without a sent order every row is older.
+ */
+const firstOrderAt = (sql: SqlStorage): number => {
+  const { t } = sql
+    .exec<{ t: number | null }>(
+      `SELECT COALESCE((SELECT MIN(created_at) FROM dispatch_journal WHERE op = 'create_order'),
+         (SELECT MIN(created_at) FROM shipments WHERE dispatch_state NOT IN ('draft','cancelled'))) AS t`,
+    )
+    .one()
+  return t === null ? Number.MAX_SAFE_INTEGER : t - 60_000
+}
+/** A Selisih that names no INV here: none was found, or Mengantar's type is unknown. */
+const namesNoInv = (kind: string, slug: string | null) => kind === "unmatched" || kind === "unknown_type" || (kind === "adjustment" && !slug)
 
 export type Outcome = { invoiceId: string; type: string; linked: number; unlinked: number; final: boolean; status: string | null; balance: number | null; created: number | null; isNew: boolean }
 
@@ -182,8 +206,11 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
   // What this read finds. A finding of an earlier read that no longer holds (linked since, moved to another INV, failed)
   // goes away; one the owner closed stays closed. A failed or expired invoice moved nothing, so nothing has to be matched.
   const found: string[] = []
+  const created = ms(raw.createdAt)
+  let since: number | undefined
   const finding = (kind: string, slug: string | null, expected: number | null, actual: number | null, detail: string): void => {
     if (kind !== "unknown_type" && (status === "statusFailed" || status === "statusExpired")) return
+    if (namesNoInv(kind, slug) && created !== null && created < (since ??= firstOrderAt(sql))) return
     found.push(`${kind} ${slug ?? ""}`)
     flag(sql, id, kind, slug, expected, actual, detail, now)
   }
@@ -223,14 +250,14 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
 
   if (!KNOWN_TYPES.has(type)) {
     state = "unknown_type"
-    finding("unknown_type", null, null, signedAmount, `Tipe ${type} belum dikenali${description ? `: ${description}` : ""}`)
+    finding("unknown_type", null, null, signedAmount, "Jenis mutasi ini belum dikenali. Cek di aplikasi Mengantar.")
   } else if (type === "typeReconciliation") {
     subs.forEach((s, i) => {
       const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: orderOf(s) })
       const amount = int(s.amount)
       if (!ref || amount === null) {
         unlinked++
-        finding("unmatched", `#${i}`, null, amount, `COD cair untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
+        finding("unmatched", `#${i}`, null, amount, `COD cair untuk ${nameOf(s)} tidak ditemukan di gerai ini`)
         return
       }
       linked++
@@ -294,7 +321,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         const amount = int(s.amount)
         if (!ref || amount === null) {
           unlinked++
-          finding("unmatched", `#${i}`, null, amount, `Pembayaran untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
+          finding("unmatched", `#${i}`, null, amount, `Pembayaran untuk ${nameOf(s)} tidak ditemukan di gerai ini`)
           return
         }
         linked++
@@ -345,7 +372,30 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
   sql.exec("UPDATE mengantar_invoice_mirror SET link_state = ? WHERE invoice_id = ?", state, id)
   // `balance_gap` belongs to `settleBalance`.
   sql.exec("DELETE FROM finance_discrepancies WHERE invoice_id = ? AND resolved_at IS NULL AND kind != 'balance_gap' AND kind || ' ' || COALESCE(shipment_slug, '') NOT IN (SELECT value FROM json_each(?))", id, JSON.stringify(found))
-  return { invoiceId: id, type, linked, unlinked, final: status !== null && FINAL_STATUSES.has(status), status, balance: balanceAmount, created: ms(raw.createdAt), isNew: !known }
+  return { invoiceId: id, type, linked, unlinked, final: status !== null && FINAL_STATUSES.has(status), status, balance: balanceAmount, created, isNew: !known }
+}
+
+/**
+ * After the pages of a sync, on what is stored already. An INV that got its order number or resi after its money row was
+ * read is matched now: Mengantar does not send a settled row again. And an open Selisih from before this gerai's first
+ * order is dropped. Applying a stored row again sets amounts, it never adds.
+ */
+export function rematchStored(sql: SqlStorage, now: number): void {
+  const since = firstOrderAt(sql)
+  sql.exec(
+    `DELETE FROM finance_discrepancies WHERE resolved_at IS NULL AND (kind IN ('unmatched','unknown_type') OR (kind = 'adjustment' AND COALESCE(shipment_slug, '') = ''))
+       AND invoice_id IN (SELECT invoice_id FROM mengantar_invoice_mirror WHERE provider_created_at < ?)`,
+    since,
+  )
+  const late = sql
+    .exec<{ raw: string }>(
+      `SELECT m.raw_json AS raw FROM mengantar_invoice_mirror m WHERE m.link_state IN ('unlinked','partial') AND COALESCE(m.provider_created_at, ?1) >= ?1 AND EXISTS (SELECT 1 FROM mengantar_invoice_subitems si
+         WHERE si.invoice_id = m.invoice_id AND si.shipment_slug IS NULL
+           AND (EXISTS (SELECT 1 FROM shipments s WHERE s.awb_number = si.awb_number) OR EXISTS (SELECT 1 FROM shipments s WHERE s.mengantar_order_code = si.order_code)))`,
+      since,
+    )
+    .toArray()
+  for (const r of late) applyInvoice(sql, JSON.parse(r.raw) as Raw, now)
 }
 
 /**
@@ -353,12 +403,13 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
  * running-balance check: `previous balance + signed amount` must equal `balanceAmount` within ±Rp1 (absorbs Mengantar's
  * verified float `COD_FEE` balance residue without masking any real missing mutation ≥ Rp2). A row can clear long after
  * it was created (a late top-up), so a gap is recorded only when it shows both in creation order and in last-change
- * order; a neighbour without `balanceAmount` proves nothing. Gaps are recorded once as `balance_gap`.
+ * order; a neighbour without `balanceAmount` proves nothing. Gaps are recorded once as `balance_gap`, none of them in
+ * the history from before this gerai's first order.
  */
 export function settleBalance(sql: SqlStorage, now: number): { balance: number | null; gaps: number } {
-  type Row = { invoice_id: string; amount_idr: number | null; balance_amount_idr: number | null }
+  type Row = { invoice_id: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null }
   const cleared = (order: string) =>
-    sql.exec<Row>(`SELECT invoice_id, amount_idr, balance_amount_idr FROM mengantar_invoice_mirror WHERE status = 'statusCleared' ORDER BY ${order}`).toArray()
+    sql.exec<Row>(`SELECT invoice_id, amount_idr, balance_amount_idr, provider_created_at FROM mengantar_invoice_mirror WHERE status = 'statusCleared' ORDER BY ${order}`).toArray()
   const rows = cleared("provider_created_at, invoice_id")
   /** Rows that do not follow from the row before them → the balance expected there. */
   const breaks = (list: Row[]) => {
@@ -374,10 +425,12 @@ export function settleBalance(sql: SqlStorage, now: number): { balance: number |
   }
   const byCreated = breaks(rows)
   const byChange = byCreated.size ? breaks(cleared("COALESCE(provider_updated_at, provider_created_at), provider_created_at, invoice_id")) : byCreated
+  const since = byCreated.size ? firstOrderAt(sql) : 0
   const open = new Set<string>()
   for (const cur of rows) {
     const expected = byCreated.get(cur.invoice_id)
     if (expected === undefined || !byChange.has(cur.invoice_id)) continue
+    if (cur.provider_created_at !== null && cur.provider_created_at < since) continue
     open.add(cur.invoice_id)
     flag(sql, cur.invoice_id, "balance_gap", null, expected, cur.balance_amount_idr, "Saldo berjalan tidak cocok dengan mutasi sebelumnya", now)
   }

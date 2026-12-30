@@ -2,10 +2,12 @@ import { Link } from "@tanstack/react-router"
 import { ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ListChecksIcon, type LucideIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { LinkButton } from "../../components/admin/link-button"
-import { SectionCard, StatusBadge, TrendBadge, type Trend } from "../../components/admin/page"
+import { SectionCard, StatusBadge, TILE, TINT, type Tone, TrendBadge, type Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
+import { readTime } from "../../components/balance-advice"
+import { Button } from "../../components/ui/button"
 import { KYC_LABEL } from "../../lib/status"
-import { type FirstShipment, GROUP_DOT, GROUP_TEXT, GROUP_TILE, METHOD, nf, type WorkGroup, figureLink, type Shortcut, type RailItem, type MobilePrimaryItem } from "./types"
+import { type FirstShipment, GROUP_AREA, GROUP_CHIP, GROUP_DOT, GROUP_LINK, GROUP_OPEN, GROUP_TEXT, METHOD, nf, type WorkGroup, figureLink, type Shortcut, type RailItem, type MobilePrimaryItem } from "./types"
 
 export function PaymentBadge({ payment, method }: { payment: string; method: string | null }) {
   if (payment === "paid") {
@@ -16,6 +18,16 @@ export function PaymentBadge({ payment, method }: { payment: string; method: str
   return <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
 }
 
+/** The last answer stays on screen when a refresh fails; this line says how old it is. */
+export function RefreshFailed({ at, retrying, onRetry }: { at: number | null; retrying: boolean; onRetry: () => void }) {
+  return (
+    <div role="alert" className="gx-appear flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn-bg/60 px-3.5 py-2.5 text-sm text-slate-800">
+      <span>Gagal memperbarui.{at ? ` Data terakhir ${readTime(at)}.` : ""}</span>
+      <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying} className="bg-white">{retrying ? "Memuat…" : "Coba lagi"}</Button>
+    </div>
+  )
+}
+
 /** `Perlu dikerjakan` (action queue): urgent first, priority counts, bordered one-tap cards, clear all-clear banner. */
 export function WorkCard({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
@@ -23,30 +35,31 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
   return (
     <SectionCard
       id="kerja"
+      className="@container"
       icon={ListChecksIcon}
       title="Perlu dikerjakan"
-      description={total ? `${nf.format(total)} antrean terbuka · urut dari yang mendesak` : undefined}
+      description={total ? <span className="inline-block gx-stabilo font-semibold text-slate-950">{nf.format(total)} antrean</span> : undefined}
     >
       {total === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-safe/20 bg-safe-bg/60 px-4 py-3.5">
           <p className="flex items-center gap-2 text-sm font-medium text-safe">
-            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres. Mulai kiriman baru dari + Buat.
+            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres.
           </p>
           <LinkButton variant="outline" size="sm" to="/kasir" className="bg-white">Buat Kiriman</LinkButton>
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
+        // Columns by the card's own width in rem: a narrow window or enlarged text stacks them before a label meets its count.
+        <div className={`grid gap-3 @[53rem]:gap-4 ${open.length === 2 ? "@[53rem]:grid-cols-2" : "@[53rem]:grid-cols-3"}`}>
           {open.map((g, i) => {
             // No sum per column: one INV can stand in two queues (unpaid and ready for pickup).
-            const urgentActive = g.tone === "danger" && g.items.length > 0
             return (
               <section
                 key={g.title}
                 aria-labelledby={`kerja-${i}`}
-                className={`flex flex-col gap-2 rounded-xl border p-3 ${urgentActive ? "border-danger/25 bg-danger-bg/35" : "border-slate-200/80 bg-slate-50/50"}`}
+                className={`flex flex-col gap-2 rounded-xl border p-3 ${g.items.length ? GROUP_AREA[g.tone] : "border-slate-200 bg-slate-50"}`}
               >
                 <h3 id={`kerja-${i}`} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
-                  <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${GROUP_TILE[g.tone]}`}><g.icon className="size-4" /></span>
+                  <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${TILE[g.tone]}`}><g.icon className="size-4" /></span>
                   <span className="truncate">{g.title}</span>
                 </h3>
                 {g.items.length === 0 ? (
@@ -57,14 +70,14 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
                       <li key={x.label}>
                         <Link
                           {...(linkTo(x.to) as { to: string })}
-                          className={`group flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-10 ${urgentActive ? "border-danger/20 hover:border-danger/45 hover:bg-danger-bg/40" : "border-slate-200/90 hover:border-primary/40 hover:bg-brand-tint/35"}`}
+                          className={`group flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-10 ${GROUP_LINK[g.tone]}`}
                         >
                           <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${GROUP_DOT[g.tone]}`} />
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{x.label}</span>
                           <span className={`shrink-0 text-base font-bold tabular-nums ${GROUP_TEXT[g.tone]}`}>{nf.format(x.n)}</span>
                           <span
                             aria-hidden
-                            className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors duration-150 ${urgentActive ? "bg-danger-bg text-danger group-hover:bg-danger group-hover:text-white" : "bg-slate-100 text-slate-700 group-hover:bg-primary group-hover:text-white"}`}
+                            className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors duration-150 ${GROUP_OPEN[g.tone]}`}
                           >
                             Buka
                             <ChevronRightIcon className="size-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5" />
@@ -102,7 +115,7 @@ export function FirstShipmentCard({ data }: { data: FirstShipment }) {
               {x.done ? <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-safe" /> : <CircleDashedIcon aria-hidden className={`size-5 shrink-0 ${x.done === null ? "text-slate-400" : "text-warn"}`} />}
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-900">{x.label}</span>
-                <span className="block text-xs text-muted-foreground">{x.detail}</span>
+                {x.detail ? <span className="block text-xs text-muted-foreground">{x.detail}</span> : null}
                 <span className="sr-only">{x.done ? "Selesai" : x.done === null ? "Tidak ditandai otomatis" : "Belum selesai"}</span>
               </span>
             </>
@@ -111,7 +124,7 @@ export function FirstShipmentCard({ data }: { data: FirstShipment }) {
           return (
             <li key={x.id}>
               {x.done ? <div className={row}>{body}</div> : (
-                <Link {...(linkTo(x.to) as { to: string })} className={`${row} group transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}>
+                <Link {...(linkTo(x.to) as { to: string })} className={`${row} group transition-colors hover:bg-row-hover active:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}>
                   {body}
                   <span className="hidden shrink-0 text-sm font-medium text-primary md:inline">{x.ctaLabel}</span>
                   <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
@@ -151,6 +164,7 @@ export function Figure({
   to,
   warn,
   icon: Icon,
+  tone = "primary",
   tier = "secondary",
   unavailable = false,
 }: {
@@ -159,8 +173,10 @@ export function Figure({
   trend?: Trend | null
   footer?: string
   to?: string
+  /** It waits for the operator: amber tile, figure and card, whatever the `tone`. */
   warn?: boolean
   icon?: LucideIcon
+  tone?: Tone
   tier?: "primary" | "secondary"
   /** Non-numeric state ("Belum sinkron", "Menunggu") stays compact so it never stretches the KPI strip. */
   unavailable?: boolean
@@ -169,7 +185,7 @@ export function Figure({
   const body = (
     <>
       {Icon ? (
-        <span aria-hidden className={`mb-2 grid place-items-center rounded-lg ${isPrimary ? "size-8" : "size-7"} ${warn ? "bg-warn-bg text-warn" : unavailable ? "bg-slate-200/70 text-slate-500" : "bg-brand-tint text-primary"}`}>
+        <span aria-hidden className={`mb-2 grid place-items-center rounded-lg ${isPrimary ? "size-8" : "size-7"} ${unavailable ? "bg-slate-200 text-slate-500" : TILE[warn ? "warn" : tone]}`}>
           <Icon className="size-4" />
         </span>
       ) : null}
@@ -193,12 +209,13 @@ export function Figure({
       {footer ? <span className="mt-1 block text-xs text-muted-foreground tabular-nums">{footer}</span> : null}
     </>
   )
-  const surface = isPrimary ? "bg-white px-5 py-4" : "bg-slate-50/60 px-4 py-3.5"
+  const fill = unavailable ? "bg-slate-50" : TINT[warn ? "warn" : tone]
+  const surface = `${fill} ${isPrimary ? "px-5 py-4" : "px-4 py-3.5"}`
   return to ? (
-    <div className={isPrimary ? "bg-white" : "bg-slate-50/60"}>
+    <div>
       <Link
         {...(figureLink(to) as { to: string })}
-        className={`group/fig block h-full min-w-0 ${surface} transition-colors duration-150 active:duration-0 ${isPrimary ? "hover:bg-brand-tint/35 active:bg-brand-tint/55" : "hover:bg-white active:bg-slate-100/80"} focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}
+        className={`group/fig block h-full min-w-0 ${surface} transition-colors duration-150 active:duration-0 hover:brightness-[0.97] active:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}
       >
         {body}
       </Link>
@@ -226,15 +243,15 @@ export function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" 
   return (
     <section aria-labelledby="hero-title" className="flex flex-col gap-2.5">
       <div>
-        <p className="truncate text-xs text-muted-foreground">{greeting} · {tenant}</p>
+        <p className="text-xs break-words text-muted-foreground">{greeting} · {tenant}</p>
         <h1 id="hero-title" className="mt-0.5 text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950">{title}</h1>
       </div>
       {stats?.length ? (
         <dl className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {stats.map((x, i) => (
-            <div key={x.label} className="min-w-0 px-2.5 py-2.5">
-              <dt className="truncate text-xs text-muted-foreground">{x.label}</dt>
-              <dd className={`mt-0.5 truncate tabular-nums ${i === 0 ? "text-base font-bold text-slate-950" : "text-sm font-semibold text-slate-900"}`}>{x.value}</dd>
+            <div key={x.label} className="flex min-w-0 flex-col justify-between px-2.5 py-2.5">
+              <dt className="text-xs text-muted-foreground">{x.label}</dt>
+              <dd className={`mt-0.5 break-words tabular-nums ${i === 0 ? "text-base font-bold text-slate-950" : "text-sm font-semibold text-slate-900"}`}>{x.value}</dd>
             </div>
           ))}
         </dl>
@@ -261,46 +278,42 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
   )
 }
 
-/** The three queues as chips inside a framed card (one list below, switched in place — no overlay, DEC-260). */
+/** The queues as chips inside a framed card (one list below, switched in place — no overlay, DEC-260). */
 export function MobileWork({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
   const firstOpen = Math.max(0, open.findIndex((g) => g.items.length > 0))
   const [pick, setPick] = useState<number | null>(null)
+  const [switched, setSwitched] = useState(false)
   const sel = pick ?? firstOpen
   const total = open.reduce((a, g) => a + g.items.length, 0)
-  const urgent = open[0]?.tone === "danger" && open[0].items.length > 0
   const g = open[sel]!
   return (
     <section aria-labelledby="kerja-m" className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id="kerja-m" className="flex items-center gap-2 text-sm font-semibold text-slate-950">
-          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><ListChecksIcon className="size-4" /></span>
+          <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${TILE.primary}`}><ListChecksIcon className="size-4" /></span>
           Perlu dikerjakan
         </h2>
         {total > 0 ? (
-          <span
-            aria-hidden
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${urgent ? "bg-danger-bg text-danger" : "bg-brand-tint text-primary"}`}
-          >
-            {nf.format(total)} antrean
-          </span>
+          <span aria-hidden className="mr-1 inline-block gx-stabilo text-sm font-semibold text-slate-950 tabular-nums">{nf.format(total)} antrean</span>
         ) : null}
       </div>
       {total === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-safe/20 bg-safe-bg/60 px-3 py-2.5">
           <p className="flex items-center gap-2 text-sm font-medium text-safe">
-            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres. Mulai kiriman baru dari + Buat.
+            <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres.
           </p>
           <LinkButton variant="outline" size="sm" to="/kasir" className="h-11 bg-white">Buat Kiriman</LinkButton>
         </div>
       ) : (
         <>
-          <div role="group" aria-label="Jenis antrean" className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          <div role="group" aria-label="Jenis antrean" className="flex flex-wrap gap-1">
             {open.map((x, i) => {
-              const n = x.items.reduce((a, it) => a + it.n, 0)
+              // Queues, not rows: one INV can stand in two of them, and the chips add up to the `antrean` badge.
+              const n = x.items.length
               const on = i === sel
               return (
-                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
+                <button key={x.title} type="button" aria-pressed={on} onClick={() => { setPick(i); setSwitched(true) }} className={`flex h-11 min-w-0 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap max-[374px]:px-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-slate-50/70 text-slate-700 active:bg-slate-100"}`}>
                   <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on ? "bg-white" : GROUP_DOT[x.tone]}`} />
                   {x.title === "Menunggu orang lain" ? (
                     <>
@@ -309,22 +322,22 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
                   ) : (
                     x.title
                   )}
-                  <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums ${on ? "bg-white/20" : GROUP_TILE[x.tone]}`}>{nf.format(n)}</span>
+                  <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums ${on ? "bg-white/20" : GROUP_CHIP[x.tone]}`}>{nf.format(n)}</span>
                 </button>
               )
             })}
           </div>
           {g.items.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-center text-sm text-muted-foreground">Tidak ada</p>
+            <p key={g.title} className={`rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2.5 text-center text-sm text-muted-foreground ${switched ? "gx-swap" : ""}`}>Tidak ada</p>
           ) : (
-            <ul className="flex flex-col gap-1.5">
+            <ul key={g.title} className={`flex flex-col gap-1.5 ${switched ? "gx-swap" : ""}`}>
               {g.items.map((x) => (
                 <li key={x.label}>
-                  <Link {...(linkTo(x.to) as { to: string })} className={`flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors active:bg-slate-100/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${g.tone === "danger" ? "border-danger/25 bg-danger-bg/30" : "border-slate-200 bg-slate-50/50"}`}>
-                    <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-lg ${GROUP_TILE[g.tone]}`}><g.icon className="size-4" /></span>
+                  <Link {...(linkTo(x.to) as { to: string })} className={`flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors active:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${GROUP_AREA[g.tone]}`}>
+                    <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-lg ${TILE[g.tone]}`}><g.icon className="size-4" /></span>
                     <span className="min-w-0 flex-1 text-sm font-medium text-slate-900">{x.label}</span>
                     <span className={`text-base font-bold tabular-nums ${GROUP_TEXT[g.tone]}`}>{nf.format(x.n)}</span>
-                    <span aria-hidden className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-1 text-xs font-medium ${g.tone === "danger" ? "bg-danger-bg text-danger" : "bg-white text-slate-700 border border-slate-200/80"}`}>
+                    <span aria-hidden className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-1 bg-white text-xs font-medium ${GROUP_TEXT[g.tone]}`}>
                       Buka
                       <ChevronRightIcon className="size-3.5" />
                     </span>
@@ -343,25 +356,22 @@ export function MobileWork({ groups }: { groups: WorkGroup[] }) {
 export function FigureRail({ label, primary, items }: { label: string; primary?: MobilePrimaryItem[]; items: RailItem[] }) {
   return (
     <section aria-label={label} className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-950">{label}</h2>
-        <span aria-hidden className="text-xs text-muted-foreground">Ketuk untuk rincian</span>
-      </div>
+      <h2 className="text-sm font-semibold text-slate-950">{label}</h2>
       {primary?.length ? (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
           {primary.map((x) => {
             const inner = (
               <>
                 <span aria-hidden className="flex items-center justify-between gap-2">
-                  <span className={`grid size-7 place-items-center rounded-lg ${x.warn ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary"}`}><x.icon className="size-3.5" /></span>
+                  <span className={`grid size-7 place-items-center rounded-lg ${TILE[x.warn ? "warn" : (x.tone ?? "primary")]}`}><x.icon className="size-3.5" /></span>
                   {x.to ? <ChevronRightIcon className="size-3.5 text-slate-400" /> : null}
                 </span>
                 <span className="mt-2 flex flex-wrap items-center gap-1 text-xs font-medium text-slate-700">
-                  <span className="truncate">{x.label}</span>
+                  <span className="min-w-0 break-words">{x.label}</span>
                   {x.trend ? <TrendBadge trend={x.trend} /> : null}
                 </span>
-                <span className={`mt-0.5 block truncate text-xl leading-tight font-bold tracking-[-0.02em] tabular-nums ${x.warn ? "text-warn" : "text-slate-950"}`}>{x.value}</span>
-                {x.footer ? <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
+                <span className={`mt-0.5 block text-xl break-words leading-tight font-bold tracking-[-0.02em] tabular-nums ${x.warn ? "text-warn" : "text-slate-950"}`}>{x.value}</span>
+                {x.footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
               </>
             )
             const cls = "block h-full min-h-[104px] min-w-0 bg-white p-3"
@@ -380,20 +390,21 @@ export function FigureRail({ label, primary, items }: { label: string; primary?:
           const body = (
             <>
               <span aria-hidden className="flex items-center justify-between gap-2">
-                <span className={`grid size-7 place-items-center rounded-lg ${x.warn ? "bg-warn-bg text-warn" : x.unavailable ? "bg-slate-200/70 text-slate-500" : "bg-brand-tint text-primary"}`}><x.icon className="size-3.5" /></span>
+                <span className={`grid size-7 place-items-center rounded-lg ${x.unavailable ? "bg-slate-200 text-slate-500" : TILE[x.warn ? "warn" : (x.tone ?? "primary")]}`}><x.icon className="size-3.5" /></span>
                 {x.to ? <ChevronRightIcon className="size-3.5 text-slate-400" /> : null}
               </span>
               <span className="mt-2 block text-xs text-muted-foreground">{x.label}</span>
-              <span className={`mt-0.5 block leading-tight tabular-nums ${x.unavailable ? "inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground" : `truncate text-lg font-bold ${x.warn ? "text-warn" : "text-slate-950"}`}`}>
+              <span className={`mt-0.5 block leading-tight tabular-nums ${x.unavailable ? "inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground" : `text-lg font-bold break-words ${x.warn ? "text-warn" : "text-slate-950"}`}`}>
                 {x.unavailable ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-slate-400" /> : null}
                 {x.value}
               </span>
+              {x.footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{x.footer}</span> : null}
             </>
           )
-          const cls = `block h-full min-h-[88px] w-40 rounded-xl border p-3 ${x.primary ? "border-primary/30 bg-white" : x.unavailable ? "border-slate-200 bg-slate-50/80" : "border-slate-200 bg-slate-50/60"}`
+          const cls = `block h-full min-h-[88px] w-max min-w-40 max-w-[16rem] rounded-xl border p-3 ${x.warn ? "border-warn/25 bg-warn-bg" : x.primary ? "border-primary/30 bg-white" : "border-slate-200 bg-white"}`
           return (
             <li key={x.label} className="shrink-0 snap-start">
-              {x.to ? <Link {...(figureLink(x.to) as { to: string })} className={`${cls} active:bg-white focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}>{body}</Link> : <div className={cls}>{body}</div>}
+              {x.to ? <Link {...(figureLink(x.to) as { to: string })} className={`${cls} active:border-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}>{body}</Link> : <div className={cls}>{body}</div>}
             </li>
           )
         })}

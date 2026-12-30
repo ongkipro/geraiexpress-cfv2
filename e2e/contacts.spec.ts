@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-302: add a reseller sender, confirm WhatsApp at the counter, then a recipient with area search.
 test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async ({ page, context, request }, info) => {
@@ -33,8 +33,11 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await page.getByRole("button", { name: "Tambah Penerima" }).first().click()
   await page.getByLabel("Nama penerima").fill("Rina Kartika")
   await page.getByLabel("Nomor HP penerima").fill("+62 857-1234-8821")
-  await page.getByLabel("Wilayah tujuan").fill("dago")
-  await page.getByRole("option", { name: /Dago, Coblong/ }).click()
+  await page.getByLabel("Kecamatan", { exact: true }).fill("dago")
+  // A kelurahan name fills both fields at once.
+  await page.getByRole("option", { name: /Dago, Kec\. Coblong/ }).click()
+  await expect(page.getByLabel("Kelurahan / desa")).toHaveValue("Dago")
+  await expect(page.getByText(/Kode pos 40135/)).toBeVisible()
   await page.getByLabel("Alamat lengkap").fill("Jl. Dago Asri No. 14")
   await page.getByRole("button", { name: "Simpan" }).click()
   await expect(page.getByRole("cell", { name: /085712348821/ })).toBeVisible()
@@ -44,7 +47,7 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await page.getByRole("link", { name: "Rina Kartika" }).first().click()
   await expect(page).toHaveURL(/\/kontak\/penerima\/.+/)
   await expect(page.getByText("No. HP: 085712348821")).toBeVisible()
-  await page.locator("main").getByRole("link", { name: "Buat Kiriman" }).click()
+  await page.locator("main").getByRole("link", { name: "Buat Kiriman" }).first().click()
   await expect(page).toHaveURL(/\/kasir\?penerima=/)
   // The counter loads on demand, so the contact page stays for a moment after the address changed.
   await expect(page.getByRole("heading", { name: "Rina Kartika" })).toHaveCount(0)
@@ -107,7 +110,7 @@ test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lag
     await page.route(`**/api/app/contacts/${c.path}/${c.id}/unarchive`, (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "PHONE_IN_USE", message: "Nomor ini sudah dipakai pengirim lain yang aktif. Pakai kontak itu, atau arsipkan dulu.", field_errors: {} } }) }), { times: 1 })
     await back.click()
     await expect(main.getByRole("alert")).toHaveText("Nomor ini sudah dipakai pengirim lain yang aktif. Pakai kontak itu, atau arsipkan dulu.")
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`arsip-${c.list}.png`), fullPage: true })
     await back.click()
     await expect(main.getByText("Diarsipkan", { exact: true })).toHaveCount(0)
@@ -135,11 +138,49 @@ test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lag
     await expect(main.getByText("Data pribadi di kontak ini sudah dihapus permanen.")).toBeVisible()
     await expect(main).not.toContainText(c.name)
     await expect(main).not.toContainText(c.phone)
-    for (const name of ["Ubah Data", "Hapus Data Pribadi"]) await expect(page.getByRole("button", { name })).toHaveCount(0)
+    for (const name of ["Ubah", "Hapus Data Pribadi"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0)
     await expect(main.getByRole("link", { name: "Buat Kiriman" })).toHaveCount(0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
 
     await page.goto(`${APP}/kontak/${c.list}?jenis=arsip`)
     await expect(main.getByText("Arsip kosong")).toBeVisible()
   }
+})
+
+// DEC-352 on the contact lists: a failed refresh keeps the rows and says how old they are; a failed search shows its
+// error, never the rows of the list before it.
+test("Kontak: gagal memperbarui tidak menghapus daftar, pencarian yang gagal tidak memakai daftar lama", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const sender = { id: "s-contoh", sender_kind: "walk_in", true_name: "Ibu Contoh Satu", true_phone: "08xx-xxxx-0001", wa_verified_at: null, true_street: null, true_area_id: null, true_area_label: null, display_brand_name: null, display_brand_phone: null, hide_gerai_branding: 0, shipments_count: 3 }
+  let down = false
+  await page.route("**/api/app/contacts/senders?*", (r) =>
+    down
+      ? r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui.", field_errors: {} } } })
+      : r.fulfill({ json: { ok: true, data: { items: [sender], counts: { all: 1, reseller_dropship: 0, walk_in: 1 }, total: 1, page: 1, pageSize: 20, totalPages: 1 } } }),
+  )
+  const main = page.getByRole("main")
+  const row = main.getByRole("link", { name: "Ibu Contoh Satu" })
+  const time = main.getByText(/^Diperbarui \d{2}\.\d{2} WIB$/)
+  const notice = main.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await page.goto(`${APP}/kontak/pengirim`)
+  await expect(row).toBeVisible()
+
+  down = true
+  await page.clock.setFixedTime(Date.now() + 6 * 60_000)
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(notice).toBeVisible()
+  await expect(row).toBeVisible()
+  await expect(time).toBeVisible()
+  await page.screenshot({ path: info.outputPath("kontak-gagal-memperbarui.png") })
+
+  await main.getByRole("searchbox").fill("contoh dua")
+  await expect(main.getByText("Data gerai sedang diperbarui.")).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await expect(notice).toHaveCount(0)
+  await expect(time).toHaveCount(0)
+
+  down = false
+  await main.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(row).toBeVisible()
+  await expect(time).toBeVisible()
 })

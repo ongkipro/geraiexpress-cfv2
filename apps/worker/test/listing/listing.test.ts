@@ -173,13 +173,13 @@ describe("Kiriman list", () => {
     await runInDurableObject(t.vault, (_i, s) => {
       const at = Date.now()
       s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ? WHERE slug = ?", at - 1 * day, fresh)
-      // No courier scan yet: the issue time counts.
-      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = NULL, issued_at = ? WHERE slug = ?", at - 3 * day - 60_000, stuck3)
-      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'in_transit' WHERE slug = ?", at - 8 * day, stuck8)
+      // No courier scan yet, only a booking event of yesterday: the issue time counts.
+      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, issued_at = ? WHERE slug = ?", at - 1 * day, at - 3 * day - 60_000, stuck3)
+      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", at - 8 * day, stuck8)
       s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'delivered' WHERE slug = ?", at - 9 * day, delivered)
     })
     await runInDurableObject(other.vault, (_i, s) => {
-      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ? WHERE slug = ?", Date.now() - 9 * day, otherStuck)
+      s.storage.sql.exec("UPDATE shipments SET last_provider_event_at = ?, status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", Date.now() - 9 * day, otherStuck)
     })
     const slugs = async (qs: string) => (await list(t.cookie, qs)).items.map((r) => r.slug).sort()
     expect(await slugs("")).toEqual([fresh, stuck3, stuck8, delivered].sort())
@@ -200,7 +200,7 @@ describe("Kiriman list", () => {
     const T = Date.UTC(2026, 10, 19, 5, 0, 0)
     const q: ListQuery = { tab: "semua", q: "", fromMs: 0, toMs: T + day, courier: null, printed: "semua", cursor: null, limit: 50, stuckDays: 3 }
     await runInDurableObject(t.vault, (_i, s) => {
-      s.storage.sql.exec("UPDATE shipments SET created_at = ?, issued_at = ?, last_provider_event_at = ? WHERE slug = ?", T - 10 * day, T - 10 * day, T - 3 * day, edge)
+      s.storage.sql.exec("UPDATE shipments SET created_at = ?, issued_at = ?, last_provider_event_at = ?, status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", T - 10 * day, T - 10 * day, T - 3 * day, edge)
       const sql = s.storage.sql
       // Exactly 3 days old at T: stuck. One millisecond earlier: not yet.
       expect(listShipments(sql, q, T).items.map((r) => r.slug)).toEqual([edge])
@@ -306,8 +306,8 @@ describe("Kiriman list", () => {
     await issued(t, true)
     const cancelled = await issued(t, false)
     const failed = await readyInv(t)
-    await set(t, "UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled' WHERE slug = ?", cancelled)
-    await set(t, "UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed)
+    await set(t, "UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled', cod_collection_total_idr = 171200 WHERE slug = ?", cancelled)
+    await set(t, "UPDATE shipments SET dispatch_state = 'failed', cod_collection_total_idr = 99000 WHERE slug = ?", failed)
     const finance = ((await (await appGet("/finance?periode=30d", t.cookie)).json()) as { data: { summary: { estimated_margin_idr: number } } }).data.summary.estimated_margin_idr
     const [head, ...rows] = (await (await appGet("/shipments-export.csv?periode=30d", t.cookie)).text()).replace(/^\uFEFF/, "").trim().split("\r\n").map((l) => l.split(","))
     const at = (r: string[], h: string) => r[head!.indexOf(h)]!
@@ -315,9 +315,9 @@ describe("Kiriman list", () => {
     expect(finance).toBeGreaterThan(0)
     expect(rows.reduce((sum, r) => sum + Number(at(r, "Estimasi Laba")), 0)).toBe(finance)
     const row = (slug: string) => rows.find((r) => at(r, "INV") === `INV ${slug.toUpperCase()}`)!
-    expect([at(row(cancelled), "Biaya Gerai"), at(row(cancelled), "Estimasi Laba"), at(row(cancelled), "Tagihan Loket"), at(row(cancelled), "Status")]).toEqual(["", "", "", "Dibatalkan"])
+    expect(["Biaya Gerai", "Estimasi Laba", "Tagihan Loket", "Total COD", "Status"].map((h) => at(row(cancelled), h))).toEqual(["", "", "", "", "Dibatalkan"])
     expect([at(row(failed), "Biaya Gerai"), at(row(failed), "Estimasi Laba"), at(row(failed), "Terbit (WIB)"), at(row(failed), "Status")]).toEqual(["", "", "", "Gagal diterbitkan"])
-    expect(Number(at(row(failed), "Tagihan Loket"))).toBeGreaterThan(0)
+    expect([Number(at(row(failed), "Tagihan Loket")) > 0, at(row(failed), "Total COD")]).toEqual([true, "99000"])
     // The list marks the same INVs, so the screen shows a profit for those only.
     const marks = (await list(t.cookie)).items as Array<Row & { is_issued: number }>
     expect(marks.filter((r) => !r.is_issued).map((r) => r.slug).sort()).toEqual([cancelled, failed].sort())

@@ -1,6 +1,7 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { escapeHtml as e } from "../http/pages"
 import { BRAND_CSS } from "./styles"
+import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
 import { WORDMARK_SYMBOL, wordmark } from "./wordmark"
 
@@ -24,97 +25,116 @@ export interface BrandPageMeta {
   description: string
   /** Alt text for the Open Graph preview image (10–125 chars). */
   ogAlt: string
+  /** Preview picture `/og/<name>`, 1200×630; pages without their own share the one of the home. */
+  og?: string
   /** Day of the last real content change, for the sitemap; left out when it was not recorded. */
   updated?: string
   /** schema.org page type when it is more exact than WebPage. */
   type?: "AboutPage" | "ContactPage"
 }
 
+/** Link preview of a page. WebP is not in Meta's published list of formats, so the same picture follows as JPEG (DEC-367). */
+export const OG_TYPES = ["webp", "jpg"] as const
+const ogPath = (meta: BrandPageMeta, type: (typeof OG_TYPES)[number] = "webp") => `/og/${meta.og ?? "beranda"}.${type}`
+
 export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/": {
     crumb: "Beranda",
-    titleStem: "Aplikasi Kasir Agen Paket, Diskon Ongkir Sampai 25%",
+    titleStem: "Buka Agen Kirim Paket, Diskon Ongkir Sampai 25%",
     description: "Aplikasi kasir agen kirim paket multi-ekspedisi dengan diskon ongkir mitra sampai 25%, cetak resi 100 mm, kelola COD, dan rekonsiliasi saldo otomatis.",
-    ogAlt: "Aplikasi kasir agen kirim paket multi-ekspedisi GeraiExpress dengan diskon ongkir sampai 25%",
-    updated: "2026-12-25",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
+    updated: "2026-12-30",
   },
   "/fitur": {
     crumb: "Fitur",
     titleStem: "Fitur Kasir Loket, Cetak Resi & Keuangan Agen",
     description: "Enam modul operasional gerai kirim paket: cek tarif, kasir Non-COD dan COD, kirim massal Excel/CSV, Surat Jalan kurir, Meja Retur, dan buku kas dua sisi.",
-    ogAlt: "Fitur kasir loket, cetak resi thermal 100 mm, dan rekonsiliasi keuangan GeraiExpress",
+    ogAlt: "Laptop, printer resi, dan timbangan di meja loket, dengan tulisan Satu aplikasi untuk loket paket",
+    og: "fitur",
+    updated: "2026-12-30",
   },
   "/ekspedisi": {
     crumb: "Ekspedisi",
     titleStem: "Daftar Ekspedisi Reguler, Kargo & Layanan COD",
     description: "Sembilan ekspedisi mitra Mengantar dalam satu loket gerai: J&T, JNE, SiCepat, SAP, Lion Parcel, iDexpress, Anteraja, Pos Indonesia, dan SPX.",
-    ogAlt: "Daftar ekspedisi reguler, kargo, dan layanan COD yang didukung loket GeraiExpress",
+    ogAlt: "Logo sembilan ekspedisi mitra, dengan tulisan Sembilan ekspedisi, satu loket",
+    og: "ekspedisi",
+    updated: "2026-12-30",
   },
   "/cara-kerja": {
     crumb: "Cara Kerja",
     titleStem: "Cara Daftar & Peralatan Buka Loket Kirim Paket",
     description: "Panduan lima langkah membuka loket kirim paket di toko Anda: isi titik jemput, koneksi Mengantar, peralatan kasir standar, dan serah terima kurir.",
-    ogAlt: "Langkah pendaftaran mitra dan peralatan standar meja kasir agen paket GeraiExpress",
+    ogAlt: "Kurir berdiri di depan toko yang baru buka, dengan tulisan Buka loket dalam lima langkah",
+    og: "cara-kerja",
+    updated: "2026-12-30",
   },
   "/biaya-dan-paket": {
     crumb: "Biaya & Paket",
     titleStem: "Biaya Rp 0 & Diskon Ongkir Mitra Sampai 25%",
     description: "Buka loket kirim paket tanpa biaya pendaftaran: nikmati diskon ongkir mitra sampai 25%, halaman publik gratis, dan opsi domain toko sendiri (Pro).",
-    ogAlt: "Skema biaya Rp 0 kemitraan loket, diskon ongkir mitra sampai 25%, dan paket domain Pro GeraiExpress",
+    ogAlt: "Penjaga toko menghitung uang di meja loket, dengan tulisan Mulai Rp 0, diskon ongkir mitra sampai 25%",
+    og: "biaya",
+    updated: "2026-12-30",
   },
   "/simulasi-kasir": {
     crumb: "Simulasi Kasir",
     titleStem: "Simulasi Meja Kasir & Struk Agen Kirim Paket",
     description: "Simulasi interaktif meja kasir GeraiExpress dengan data contoh: hitung ongkir per gram atau kargo, pilih layanan COD, dan tinjau struk pelanggan loket.",
-    ogAlt: "Simulasi meja kasir agen pengiriman paket dan contoh struk pelanggan GeraiExpress",
+    ogAlt: "Layar meja kasir GeraiExpress, dengan tulisan Coba meja kasirnya, tanpa login",
+    og: "simulasi",
+    updated: "2026-12-30",
   },
   "/jenis-usaha": {
     crumb: "Jenis Usaha",
     titleStem: "Buka Agen Paket di Konter, Fotokopi, atau Warung",
     description: "Apa yang cocok, disiapkan, dan diperhatikan saat membuka loket kirim paket di konter pulsa, fotokopi, warung, laundry, koperasi, atau toko online.",
-    ogAlt: "Enam jenis toko yang bisa membuka loket kirim paket GeraiExpress, dari konter pulsa sampai koperasi",
-    updated: "2026-12-25",
+    ogAlt: "Konter pulsa, fotokopi, dan warung berjajar, dengan tulisan Semua bisa jadi agen paket",
+    og: "jenis-usaha",
+    updated: "2026-12-30",
   },
   "/panduan": {
     crumb: "Panduan",
     titleStem: "Panduan Pakai Aplikasi Kasir Gerai Kirim Paket",
     description: "Panduan bergambar langkah demi langkah untuk pemilik gerai dan kasir: daftar, cek ongkir, buat kiriman, cetak resi, COD, serah ke kurir, hingga retur.",
-    ogAlt: "Panduan bergambar memakai aplikasi kasir gerai kirim paket GeraiExpress langkah demi langkah",
+    ogAlt: "Penjaga toko menempel label pada paket, dengan tulisan Panduan bergambar untuk kasir",
+    og: "panduan",
+    updated: "2026-12-30",
   },
   "/tanya-jawab": {
     crumb: "Tanya Jawab",
     titleStem: "Tanya Jawab Syarat & Operasional Agen Paket",
     description: "Jawaban seputar syarat lokasi gerai, modal saldo kiriman, alur dana COD, penanganan paket retur, kirim massal Excel/CSV, dan akses kasir.",
-    ogAlt: "Tanya jawab syarat pendaftaran dan operasional harian agen pengiriman GeraiExpress",
-    updated: "2026-12-25",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
+    updated: "2026-12-30",
   },
   "/tentang-kami": {
     crumb: "Tentang Kami",
     titleStem: "Tentang Kami, Aplikasi Kasir Agen Kirim Paket",
     description: "Siapa yang mengurus paket dan siapa yang memegang uang: peran gerai mitra, GeraiExpress, Mengantar, dan ekspedisi, serta identitas penyelenggara layanan.",
-    ogAlt: "Pembagian peran gerai mitra, GeraiExpress, Mengantar, dan ekspedisi dalam satu kiriman",
-    updated: "2026-12-25",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     type: "AboutPage",
+    updated: "2026-12-30",
   },
   "/hubungi-kami": {
     crumb: "Hubungi Kami",
     titleStem: "Hubungi Tim Kemitraan & Bantuan Agen Paket",
     description: "Saluran resmi tim GeraiExpress melalui email dan WhatsApp untuk konsultasi pendaftaran gerai mitra baru, kerja sama jaringan loket, serta bantuan teknis.",
-    ogAlt: "Kontak resmi tim kemitraan gerai dan bantuan operasional agen paket GeraiExpress",
-    updated: "2026-12-25",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     type: "ContactPage",
+    updated: "2026-12-30",
   },
   "/ketentuan": {
     crumb: "Ketentuan Layanan",
     titleStem: "Ketentuan Layanan Perangkat Lunak Gerai Mitra",
     description: "Ketentuan penggunaan platform kasir GeraiExpress bagi pemilik gerai mitra, mencakup peran pencatatan transaksi, kewajiban verifikasi paket, dan layanan.",
-    ogAlt: "Ketentuan layanan penggunaan perangkat lunak kasir bagi gerai mitra GeraiExpress",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
   },
   "/privasi": {
     crumb: "Kebijakan Privasi",
     titleStem: "Kebijakan Privasi & Pelindungan Data Kiriman",
     description: "Kebijakan pengolahan data pengirim dan penerima paket sesuai UU Pelindungan Data Pribadi, penyamaran kontak di halaman lacak publik, dan hak subjek data.",
-    ogAlt: "Kebijakan privasi dan pelindungan data pribadi kiriman paket pada GeraiExpress",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
   },
 }
 
@@ -172,6 +192,13 @@ export const SHELL_SCRIPT = `<script>
   m.addEventListener("click",function(e){if(e.target.closest("a"))set(false)});
   m.addEventListener("focusout",function(e){var t=e.relatedTarget;if(isO()&&t&&!m.contains(t)&&t!==b)set(false)});
   addEventListener("pageshow",function(){if(isO())set(false)});
+  // Home: at the top the header has no surface of its own, it stands in the sky of the hero (DEC-343). The browser bar and
+  // the overscroll take the same colour; past the top the header is solid again.
+  var hero=d.querySelector(".hero"),tc=d.querySelector("meta[name=theme-color]"),SKY={pagi:"#c5ddff",siang:"#9ec9ff",sore:"#ffce9e",malam:"#08123d"};
+  if(hero&&tc){
+    var paint=function(){var top=scrollY<9,day=hero.getAttribute("data-day");h.toggleAttribute("data-top",top);h.setAttribute("data-sky",day);tc.content=top?SKY[day]:"#ffffff";d.documentElement.style.backgroundColor=top?SKY[day]:"#0a1a52"};
+    paint();addEventListener("scroll",paint,{passive:true});new MutationObserver(paint).observe(hero,{attributes:true,attributeFilter:["data-day"]});
+  }
   // "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
   var x=d.querySelector(".dmore");
   if(x){d.addEventListener("pointerdown",function(e){if(!x.contains(e.target))x.open=false});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){x.open=false;x.firstElementChild.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget))x.open=false})}
@@ -241,7 +268,10 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
     "@type": "Organization",
     "@id": `${origin}/#organization`,
     name: brand,
+    alternateName: "Gerai Express",
     url: `${origin}/`,
+    description: "Penyedia aplikasi kasir untuk toko yang membuka loket kirim paket multi-ekspedisi di Indonesia.",
+    areaServed: "ID",
     logo: {
       "@type": "ImageObject",
       url: `${origin}/logo-192.png`,
@@ -272,7 +302,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
         operatingSystem: "Web, Windows, macOS, Android",
         description: meta.description,
         url: `${origin}/`,
-        image: `${origin}/og-geraiexpress.png`,
+        image: `${origin}${ogPath(meta)}`,
         inLanguage: "id-ID",
         // Rp 0 is the standard plan as shown in the pricing block of this same page.
         offers: { "@type": "Offer", price: "0", priceCurrency: "IDR", url: `${origin}/biaya-dan-paket` },
@@ -317,7 +347,7 @@ export function renderShell(o: {
   const publisher = l?.legal_name || brand
   const title = fitTitle(o.meta.titleStem, brand)
   const canonical = `https://${o.host}${o.path === "/" ? "/" : o.path}`
-  const ogImage = `https://${o.host}/og-geraiexpress.png`
+  const origin = `https://${o.host}`
   const legalLines = [
     l?.legal_name,
     l?.nib ? `NIB ${l.nib}` : null,
@@ -330,8 +360,8 @@ export function renderShell(o: {
       ? ""
       : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
 
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<script>document.documentElement.className="js"</script>
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>
 <title>${e(title)}</title>
 <meta name="description" content="${e(o.meta.description)}">
 <meta name="author" content="${e(brand)}">
@@ -347,16 +377,17 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <meta property="og:url" content="${e(canonical)}">
 <meta property="og:site_name" content="${e(brand)}">
 <meta property="og:locale" content="id_ID">
-<meta property="og:image" content="${e(ogImage)}">
+${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath(o.meta, type))}">
+<meta property="og:image:type" content="image/${type === "jpg" ? "jpeg" : type}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${e(o.meta.ogAlt)}">
+<meta property="og:image:alt" content="${e(o.meta.ogAlt)}">`).join("\n")}
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
-<style>${BRAND_CSS}${STREET_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
-<header class="hdr"><div class="wrap top">
+<header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
 <nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${MORE_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</div></details></nav>
 <div class="hact">
@@ -404,5 +435,5 @@ ${breadcrumbHtml}
 <nav aria-label="Legal"><a href="/ketentuan">Ketentuan Layanan</a><a href="/privasi">Kebijakan Privasi</a><a href="/hubungi-kami#pengaduan">Pengaduan Konsumen</a></nav>
 ${legalLines.length ? `<p class="fco">${legalLines.map(e).join(" · ")}</p>` : ""}
 </div>
-</div></footer>${SHELL_SCRIPT}${o.script ?? ""}</body></html>`
+</div></footer>${SHELL_SCRIPT}${o.script ?? ""}${STAGE_SCRIPT}</body></html>`
 }

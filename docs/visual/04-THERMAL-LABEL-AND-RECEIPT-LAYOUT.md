@@ -17,7 +17,7 @@ This specification refines **both** the physical paper typography of our thermal
 3. **Dispute-Shield Footer on Every Parcel Label:**
    - Prints exact counter weight & dimensions (`Berat: 1.200 g | Ukuran: 30×20×15 cm | Tagih: 2.000 g`) to deter arbitrary hub re-weighing, plus **`"Wajib video paket utuh saat dibuka untuk klaim kerusakan"`**.
 4. **Strict Text Clamping & URL Wrap (Zero Box Overflow):**
-   - Names clamped to `2–60` chars, street to `5–120` chars (max 3 wrapped lines), item description to `3–60` chars, whitespace collapsed.
+   - Names clamped to `2–60` chars, street to `5–120` chars (100 mm: §3.4; the 58 mm roll wraps it over as many lines as it needs), item description to `3–60` chars, whitespace collapsed.
    - On 58mm (`32-col`) receipts, the tracking URL splits across centered lines (`<host>` on line 1 — wrapping at the last `.` or `-` before column 32 if `len(host) > 32` for 24–30-char slugs or long custom domains — and `/lacak/<7-char-slug>` on the final line) so no URL ever clips past column 32.
 5. **Atkinson Dithering + Density Boost for Cheap Paper:**
    - No dithering step exists: the outlet logo is a 1:1 image stored as JPEG and drawn on 100 mm labels only (a monogram tile when there is none). Operators using thin economy thermal rolls can switch density from `Normal` to `Tebal (Dark)` in 1 tap.
@@ -101,7 +101,10 @@ Kembali              Rp   23.000
 - **No field is cut at column 32.** The gerai name and the courier line wrap to a second centred line. The
   sender's name has its own line (two at most, broken at words), the phone shares a line with `INV:`, and the
   sender location line of §4 follows on its own line. `Isi` wraps at words over as many lines as the content needs
-  (100 characters is five lines at most); the quantity joins the last line or takes its own.
+  (100 characters is five lines at most); the quantity joins the last line or takes its own. The recipient's name,
+  street with landmark, area and courier note wrap the same way; text beyond the row limit ends in `...`.
+- **The Bluetooth barcode fits 384 dots:** digit runs of the resi are sent in Code 128 subset C, as on the 100 mm label.
+- **`Tanggal` is the issue date**, also on a reprint. Without a sorting code the black bar shows kecamatan and postcode.
 - **Tracking on the parcel half.** With outlet branding the label ends with `Lacak paket ini:` and the gerai's
   tracking address, so the recipient reaches the gerai's own page. A Dropship label never prints it (the address
   names the gerai to the reseller's customer); the receipt half always does.
@@ -153,6 +156,8 @@ Hak COD Pengirim     Rp  150.000
 Cair setelah paket diterima     
 --------------------------------
   ```
+  With `Biaya dari pengirim` the middle line is `Ongkos Kirim` and `Potongan Fee COD` stands above `Hak COD Pengirim`;
+  with `COD all-in` there is no middle line and `Ongkir + Fee COD` is deducted there. The 100 mm stub adds `Barang Rp …`.
   The counter part (`Dibayar di Loket`) follows the DEC-220 payment-line variants above (`LUNAS · …` or inverted
   `BELUM DIBAYAR`); `Hak COD Pengirim` is `sender_cod_payable_idr` (`G`, `G − F` or `G − P − I0 − F` per mode).
 
@@ -172,11 +177,13 @@ Cair setelah paket diterima
 > 2. **Carrier band** — vector courier mark on the left; `Nomor Resi` Code 128 with the grouped AWB on the right.
 > 3. **Service line** — inverted service pill, optional `KARGO` and `DG` badges, `<KURIR> · Berat: <billable kg>`,
 >    `INV` at the right.
-> 4. **Destination** — full-width black bar `DESTINASI : <kecamatan · kota · kode pos> (<sorting code>)`; on COD an
+> 4. **Destination** — full-width black bar `DESTINASI : <kelurahan, kecamatan, kota, provinsi> (<sorting code>)`; on COD an
 >    outlined notice `Dilarang buka paket sebelum bayar kurir · Konfirmasi pengirim sebelum retur`.
-> 5. **Parties** — two columns `Dari:` | `Kepada:` with no boxes or divider.
+> 5. **Parties** — two columns `Dari:` | `Kepada:` with no boxes or divider. The street carries the saved `Patokan`
+>    and the area ends with the postcode, which stays when a long area is cut.
 > 6. **Contents** — `ISI PAKET:` (with dimensions and insurance), `CATATAN:`, then `Order ID` with a Code 128 of the
->    INV. Only `10×15 · Paket saja` adds a `LACAK & BUKTI DIGITAL` strip with a QR; the compact parcel label has no QR.
+>    INV. Only `10×15 · Paket saja` adds a `LACAK & BUKTI DIGITAL` strip with a QR, and not on a Dropship label: the
+>    address would name the gerai. The compact parcel label has no QR.
 >
 > The cut line of `10×15 · Paket + Bukti` prints `POTONG DI SINI` without a scissor glyph. The 100 mm label prints
 > the billable weight in kg only; the actual gram weight appears on the 58 mm roll. The outlet logo is never printed
@@ -234,7 +241,7 @@ block is identical in all three; only what surrounds it changes.
   touches the barcode or the stub text.
 - **Bottom 100×50 mm (`Bukti Kirim`, for the sender):** INV, AWB, courier + destination city, billed weight and
   charges, **payment status line** (`LUNAS · QRIS GERAI` / `LUNAS · TUNAI` / `LUNAS · TRANSFER` /
-  inverted `BELUM DIBAYAR Rp …`, `DEC-220`), tracking URL + QR, outlet WhatsApp. Masking presets apply to the stub
+  inverted `BELUM DIBAYAR Rp …`, `DEC-220`), tracking URL + QR, `Diterima <issue date>` (always), outlet WhatsApp when it fits. Masking presets apply to the stub
   as well (Dropship Toko prints the reseller brand, never the outlet, on both parts).
 - The specimen above is one consistent INV: `Dropship Toko` preset + COD Barang `buyer_bears_fee` (spec 02 §3.4): the stub
   shows the reseller brand (never the outlet), what the courier collects, what was paid at the counter, and the sender
@@ -315,7 +322,8 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 - As built, sizes differ from the original targets: the smallest text is 5.6 pt (header eyebrow), the recipient name
   is 9.4 pt (11.2 pt on `10×15 · Paket saja`), and the destination bar is 9.2–10.2 pt, shrinking to 6.6 pt for long
   names.
-- Text clamps from §1.4 apply; the street wraps to 3 lines (2 on COD, 4 on `10×15 · Paket saja`).
+- Text clamps from §1.4 apply; the street wraps to 3 lines (4 on `10×15 · Paket saja`); on a compact COD label a
+  third street line leaves the area one line, which keeps its postcode.
 - Output is a vector PDF sized exactly to the paper (no margins added by the app) and an SVG preview of the same
   page; 100 mm printers are driven through the OS print driver. No TSPL or raster path exists. `print_count` and
   `first_printed_at` track duplicates (§5).
@@ -353,7 +361,8 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 > the drawer already open in the outlet's saved format (first print only; `Kembalian` repeated on top after a cash
 > payment); `Cetak Label` reopens it. Controls: four format cards with the
 > paper hint, a density toggle shown only for the 58 mm roll, a reprint reason of at least 3 characters when
-> `print_count >= 1`, and `Cetak` / `Buka PDF / Cetak Sistem` / `Unduh PDF`. Not built: a paired-printer indicator in
+> `print_count >= 1`, and `Cetak` / `Buka PDF / Cetak Sistem` / `Unduh PDF`
+> (58 mm roll: `Cetak Bluetooth` / `Cetak lewat Sistem`). Not built: a paired-printer indicator in
 > the top bar, the `Ctrl+Enter` shortcut, dialog-free printing, the `Isi 58 mm roll` and `Tampilkan Ongkir di Label
 > Non-COD` toggles (`showShippingFee` exists in the model but no renderer reads it), the A4 option, and the animated
 > serrated preview. The items below describe the original intent.

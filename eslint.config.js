@@ -25,4 +25,8 @@ export default defineConfig([
     extends: [js.configs.recommended],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    files: ["apps/web-app/public/**/*.js"],
+    languageOptions: { globals: { ...globals.browser } },
+  },
 ])

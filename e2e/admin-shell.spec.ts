@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, uniqueEmail, opsToken, sideways, pickTebet } from "./helpers"
 
 // DEC-239 shell + POS keyboard behaviour (GPT-6.1 Sol review R1 #1, #3, #7): the courier radio group always has a tab
 // stop in the visible category and arrows move from the focused row; the ⌘K palette keeps the active option in view;
@@ -16,8 +16,9 @@ async function seeded(page: Page, prefix: string, name = "Bu Rapi") {
 }
 
 /**
- * Right-zone gap to the search once layout has settled: the sidebar animates its width after a reload at a new text
- * size, so measure only when two readings 150 ms apart agree.
+ * Gaps beside the search once layout has settled: the sidebar animates its width after a reload at a new text size, so
+ * measure only when two readings 150 ms apart agree. Without the field the search is an icon in the right zone, and
+ * both gaps are the one from the page name to that zone.
  */
 async function searchGap(page: Page) {
   const read = () =>
@@ -25,9 +26,11 @@ async function searchGap(page: Page) {
       const h = document.querySelector("header")!
       const row = h.querySelector("[data-shell-topbar-inner]") ?? h
       const s = row.querySelector("[data-shell-search]")!.getBoundingClientRect()
-      const left = row.children[0]!.getBoundingClientRect()
-      const right = [...row.children[2]!.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
-      return { x: s.left, before: s.left - left.right, after: Math.min(...right.map((r) => r.left)) - s.right }
+      // The page name itself, not only its grid track: text may run out of a track that is too narrow.
+      const left = Math.max(...[row.children[0]!, ...row.children[0]!.querySelectorAll("*")].map((e) => e.getBoundingClientRect().right))
+      const right = Math.min(...[...row.children[2]!.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.left))
+      const field = s.width > 0
+      return { field, x: field ? s.left : right, before: (field ? s.left : right) - left, after: right - (field ? s.right : left) }
     })
   let prev = await read()
   for (let i = 0; i < 20; i++) {
@@ -58,8 +61,7 @@ test("courier rows: one tab stop per category, arrows move from the focused row"
   await page.goto(`${APP}/kasir`)
   // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   await page.getByRole("button", { name: "5 kg" }).click()
   const group = page.getByRole("radiogroup", { name: "Pilih ekspedisi" })
   // The auto-quote for 5 kg has landed (no stale notice) and opened the Cargo tab by itself.
@@ -166,6 +168,15 @@ test("sidebar: Buat Kiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the 
   await page.goto(`${APP}/kiriman?tab=belum-dibayar`)
   await expect(nav.getByRole("link", { name: "Daftar Kiriman" })).toHaveAttribute("aria-current", "page")
 
+  // The menu can be taller than the window: the current entry is in sight on load and after a tab in the page.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 640 })
+  await page.goto(`${APP}/keuangan?tab=laba`)
+  await expect(nav.getByRole("link", { name: "Laba per Kiriman" })).toBeInViewport({ ratio: 0.9 })
+  await page.getByRole("navigation", { name: "Bagian keuangan" }).getByRole("link", { name: "Cadangan Retur" }).click()
+  await expect(nav.getByRole("link", { name: "Cadangan Retur" })).toBeInViewport({ ratio: 0.9 })
+  await page.setViewportSize(size)
+
   // Kiriman Satuan chosen again while a shipment is half filled starts the next customer on a blank form.
   await page.goto(`${APP}/kasir`)
   const isi = page.getByLabel("Isi paket", { exact: true })
@@ -249,19 +260,31 @@ test("DEC-243: utilitas topbar tidak menimpa pencarian; navigasi bulan di HP ≥
     await page.goto(`${APP}/pengaturan/ekspedisi`)
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
     const gap = await searchGap(page)
+    expect(gap.field, `search field at ${width}px`).toBe(true)
     expect(gap.before, `left zone overlaps search at ${width}px`).toBeGreaterThanOrEqual(0)
     expect(gap.after, `right zone overlaps search at ${width}px`).toBeGreaterThanOrEqual(0)
   }
 
-  // Sol R2: the same holds with Ukuran Teks enlarged (root rem 18 / 20 px), long name included.
+  // Sol R2: the same holds with Ukuran Teks enlarged (root rem 18 / 20 px), long name included. At 1024 px the header is
+  // then too narrow for a field: the search is an icon button as high as its neighbours, and opens the same dialog.
   for (const size of ["besar", "sangat-besar"]) {
     await page.evaluate((v) => localStorage.setItem("gx-text-size", v), size)
     for (const width of [1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       await page.goto(`${APP}/pengaturan/ekspedisi`)
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-      const { after } = await searchGap(page)
+      const { field, before, after } = await searchGap(page)
+      expect(field, `search field at ${width}px, text ${size}`).toBe(width !== 1024)
+      expect(before, `left zone overlaps search at ${width}px, text ${size}`).toBeGreaterThanOrEqual(0)
       expect(after, `right zone overlaps search at ${width}px, text ${size}`).toBeGreaterThanOrEqual(0)
+      if (field) continue
+      const icon = page.getByRole("button", { name: "Cari menu, INV, resi, atau HP", exact: true })
+      const bell = page.locator("header").getByRole("button", { name: /^Notifikasi/ })
+      expect((await icon.boundingBox())!.height).toBe((await bell.boundingBox())!.height)
+      await icon.click()
+      await expect(page.getByRole("dialog").getByRole("combobox", { name: "Cari menu atau tugas" })).toBeFocused()
+      await page.keyboard.press("Escape")
+      await expect(icon).toBeFocused()
     }
   }
   await page.evaluate(() => localStorage.removeItem("gx-text-size"))
@@ -285,7 +308,8 @@ test("DEC-243: utilitas topbar tidak menimpa pencarian; navigasi bulan di HP ≥
       await page.evaluate((v) => (v ? localStorage.setItem("gx-text-size", v) : localStorage.removeItem("gx-text-size")), size)
       await page.reload()
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-      const { after } = await searchGap(page)
+      const { field, after } = await searchGap(page)
+      expect(field, `console search field at ${width}px, text ${size ?? "normal"}`).toBe(!size || width !== 1024)
       expect(after, `console right zone overlaps search at ${width}px, text ${size ?? "normal"}`).toBeGreaterThanOrEqual(0)
     }
   }
@@ -376,7 +400,7 @@ test("DEC-244: Super Admin periksa ulang, verifikasi diskon, antrean sinkronisas
   await page.setViewportSize({ width: 390, height: 844 })
   await go(`/tarif/${tenant.data.items[0]!.id}`)
   await page.getByRole("button", { name: "Ubah" }).first().click()
-  const label = page.getByText("Alasan (wajib, dicatat di log audit)").filter({ visible: true })
+  const label = page.getByText("Alasan (min. 5 karakter, dicatat di log audit)").filter({ visible: true })
   await label.click()
   await expect(page.locator("textarea:focus")).toBeVisible()
   expect(await page.evaluate(() => { const ids = [...document.querySelectorAll("[id]")].map((e) => e.id); return ids.length - new Set(ids).size })).toBe(0)
@@ -398,7 +422,7 @@ test("Super Admin: kartu Cadangan Media & Ekspor", async ({ page }, info) => {
   const go = (to: string) => page.goto(`${OWNER}/internal/dev/preview?token=${ops}&as=${encodeURIComponent(admin)}&to=${encodeURIComponent(to)}`)
   const card = page.getByRole("article", { name: "Cadangan Media & Ekspor" })
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
   expect((await page.context().request.post(`${OWNER}/internal/ops/media-copy`, { headers: { authorization: `Bearer ${ops}` } })).status()).toBe(200)
@@ -418,7 +442,7 @@ test("Super Admin: kartu Cadangan Media & Ekspor", async ({ page }, info) => {
     await route.fulfill({ response: res, json: body })
   })
   await go("/sistem")
-  await expect(card.getByText("Perlu dicek", { exact: true })).toBeVisible()
+  await expect(card.getByText("Gangguan", { exact: true })).toBeVisible()
   await expect(card.getByText(missing.detail)).toBeVisible()
   await shot("cadangan-belum-terpasang")
   await go("/")
@@ -463,14 +487,20 @@ test("DEC-277: inset shell — topbar inside the white panel, sticky full-height
   expect(r.sidebarY).toBe(0)
   expect(r.sidebarW).toBe(256)
   expect(r.sidebarBg).toBe(r.canvasBg)
-  expect(r.insetBg).toBe("rgb(255, 255, 255)")
+  expect(r.insetBg).toBe("rgb(243, 246, 254)")
   expect(r.insetBg).not.toBe(r.canvasBg)
   expect(r.wideAttr).toBeNull()
 
   // 2. The sticky sidebar stays at y = 0 while scrolling, and Ctrl+B collapses 256 -> 74 (56 px rail + inset gutter) -> 256.
-  await page.evaluate(() => window.scrollTo(0, 600))
+  // DEC-368: only the page inside the frame moves; topbar, sidebar and frame stand still.
+  const frame = () => page.evaluate(() => [document.querySelector("header")!, document.querySelector("[data-slot=sidebar-inset]")!].map((e) => e.getBoundingClientRect().top))
+  const still = await frame()
+  await page.locator("body").press("PageDown")
+  await expect.poll(() => page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  expect(await frame()).toEqual(still)
+  expect(await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0])
   expect(await page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0)
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTo(0, 0))
   await page.keyboard.press("Control+b")
   await expect.poll(() => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(74)
   await page.keyboard.press("Control+b")
@@ -492,9 +522,9 @@ test("DEC-277: inset shell — topbar inside the white panel, sticky full-height
   expect(await reloadRes!.text()).toContain('data-shell-wide="1"')
   const wideRects = await page.evaluate(() => {
     const inset = document.querySelector("[data-slot=sidebar-inset]")!
-    return { insetW: inset.getBoundingClientRect().width, mainW: inset.querySelector("main")!.getBoundingClientRect().width, sidebarX: document.querySelector("[data-slot=sidebar-container]")!.getBoundingClientRect().left }
+    return { insetW: inset.querySelector("[data-shell-scroll]")!.clientWidth, mainW: inset.querySelector("main")!.getBoundingClientRect().width, sidebarX: document.querySelector("[data-slot=sidebar-container]")!.getBoundingClientRect().left }
   })
-  // Wide mode: content fills the panel (only the panel's own border remains).
+  // Wide mode: content fills the panel (only the scrollbar's own strip remains).
   expect(wideRects.insetW - wideRects.mainW).toBeLessThan(3)
   expect(wideRects.sidebarX).toBe(0)
 
@@ -564,7 +594,7 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await page.reload()
 
   await page.getByRole("button", { name: /^Menu akun/ }).tap()
-  for (const name of [/^Notifikasi/, /^(Status Operasional)/, /Profil Saya/, /Keluar/]) {
+  for (const name of [/^Notifikasi/, /^(Status Operasional)/, /Akun Saya/, /Keluar/]) {
     const item = page.getByRole("menuitem", { name })
     await expect(item).toBeVisible()
     // Polled: the menu opens with a short zoom-in, so the first box is still scaled down.
@@ -752,7 +782,8 @@ test("DEC-280: Kasir progress bar", async ({ page }, info) => {
       return still
     }).toBe(true)
     const under = (await bar.boundingBox())!
-    expect(under.y).toBeCloseTo(56, 0)
+    const topbar = (await page.locator("[data-slot=sidebar-inset] header").first().boundingBox())!
+    expect(Math.abs(under.y - topbar.y - topbar.height)).toBeLessThanOrEqual(1)
     expect(last).toBeGreaterThanOrEqual(under.y + under.height)
   }
   await steps.nth(3).click()
@@ -762,5 +793,106 @@ test("DEC-280: Kasir progress bar", async ({ page }, info) => {
     await expect.poll(async () => Math.round((await bar.boundingBox())!.y)).toBe(56)
     expect((await steps.nth(0).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await sideways(page)).toBeLessThanOrEqual(1)
+})
+
+// DEC-351: the counter and Detail Kiriman pick their columns by the width that is left, so 125 % text never pushes a page sideways.
+test("Ukuran Teks 125%: Kasir dan Detail Kiriman tidak bergeser ke samping", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "both sizes are set in the test")
+  const password = "demo-e2e-kuat-1"
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: { password } })).status()).toBe(201)
+  expect((await context.request.post(`${APP}/api/app/auth/login`, { headers: { origin: APP, "content-type": "application/json" }, data: { email: "demo@geraiexpress.com", password, turnstileToken: "ok" } })).status()).toBe(200)
+  await context.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  const { data } = (await (await context.request.get(`${APP}/api/app/shipments?page=1`)).json()) as { data: { items: Array<{ slug: string; dispatch_state: string }> } }
+  const held = data.items.find((i) => i.dispatch_state === "provider_unpaid_hold")
+  const issued = data.items.find((i) => i.dispatch_state === "issued")
+  expect(held && issued).toBeTruthy()
+  for (const [width, height] of [[1024, 768], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const path of ["/kasir", `/kiriman/${issued!.slug}`, `/kiriman/${held!.slug}`, "/keuangan"]) {
+      await page.goto(APP + path)
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await page.waitForLoadState("networkidle")
+      expect(await sideways(page), `${path} at ${width}px`).toBe(0)
+      if (path !== "/keuangan") continue
+      // The marker keeps an amount on one line: the tile must be wide enough for it.
+      const over = (el: Element) => el.getBoundingClientRect().right - el.closest("[data-metric]")!.getBoundingClientRect().right
+      expect(await page.locator("[data-metric] .gx-stabilo").first().evaluate(over), `amount at ${width}px`).toBeLessThanOrEqual(0)
+    }
+  }
+})
+
+// DEC-351 for Pengaturan and Tiket: beside the settings rail or a conversation the column is narrow at 1024 px, and
+// large text makes it narrower still. Cards and tabs follow the width of their column, not of the window.
+test("Ukuran Teks 125%: kartu Pengaturan dan daftar Tiket utuh di 1024 px", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "the size is set in the test")
+  await seeded(page, "e2e-rapi-lebar")
+  await page.addInitScript(() => localStorage.setItem("gx-text-size", "sangat-besar"))
+  await page.setViewportSize({ width: 1024, height: 768 })
+  for (const section of ["profil", "data-usaha", "ekspedisi", "printer", "label-privasi", "packing", "mengantar", "api-mcp"]) {
+    await page.goto(`${APP}/pengaturan/${section}`)
+    const cards = page.locator("main [data-slot=card]")
+    await expect(cards.first()).toBeVisible()
+    await expect(page.locator("main [data-slot=skeleton]")).toHaveCount(0)
+    // A card clips its content: a control past the card's edge is cut.
+    const cut = await cards.evaluateAll((all) =>
+      all.flatMap((card) => [...card.querySelectorAll("button, a, input")].filter((e) => e.getBoundingClientRect().right > card.getBoundingClientRect().right).map((e) => e.textContent || e.id)),
+    )
+    expect(cut, `cut off in ${section}`).toEqual([])
+    if (section !== "ekspedisi") continue
+    // The pickup choice stands under the services, not on them.
+    const jt = page.getByRole("listitem").filter({ has: page.getByRole("switch", { name: "Aktifkan J&T Express" }) })
+    const service = (await jt.getByText("Reguler", { exact: true }).boundingBox())!
+    expect((await jt.getByRole("radiogroup", { name: "Penjemputan J&T Express" }).boundingBox())!.y).toBeGreaterThanOrEqual(service.y + service.height)
+  }
+
+  await page.goto(`${APP}/tiket`)
+  const list = page.getByRole("region", { name: "Daftar tiket" })
+  await expect(list.getByText("Belum ada tiket", { exact: true })).toBeVisible()
+  // The tabs wrap, so every status is in view; the empty state scrolls inside the pane instead of running out of it.
+  for (const name of [/^Perlu Dibalas/, /^Diproses/, /^Selesai/, /^Semua/]) await expect(list.getByRole("tab", { name })).toBeInViewport({ ratio: 0.9 })
+  const create = list.getByRole("button", { name: "Buat Tiket" })
+  await create.scrollIntoViewIfNeeded()
+  const [pane, button] = [(await list.boundingBox())!, (await create.boundingBox())!]
+  expect(button.y + button.height).toBeLessThanOrEqual(pane.y + pane.height)
+})
+
+// DEC-368: ⌘K finds shipments by name as well as menus, remembers the last menus, and a table's head stays in view.
+test("Cari menemukan kiriman dan mengingat menu; kepala tabel tetap terlihat", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "desktop shell")
+  const password = "demo-e2e-kuat-1"
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: { password } })).status()).toBe(201)
+  expect((await context.request.post(`${APP}/api/app/auth/login`, { headers: { origin: APP, "content-type": "application/json" }, data: { email: "demo@geraiexpress.com", password, turnstileToken: "ok" } })).status()).toBe(200)
+  await page.goto(`${APP}/kiriman`)
+  const head = page.getByRole("columnheader", { name: "Kurir & resi" })
+  await expect(head).toBeVisible()
+  await page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTo(0, 700))
+  await expect(head).toBeInViewport()
+  const box = page.getByRole("combobox", { name: "Cari menu atau tugas" })
+  await page.keyboard.press("Control+k")
+  await box.fill("anisa")
+  const hit = page.getByRole("group", { name: "Kiriman" }).getByRole("option").first()
+  await expect(hit).toContainText(/Anisa Rahma.*INV/)
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/kiriman\/[a-z0-9]{7}$/)
+  // A new page starts at its top, also inside the frame.
+  await expect.poll(() => page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTop)).toBe(0)
+  await page.keyboard.press("Control+k")
+  await box.fill("cek ongkir")
+  await page.getByRole("option", { name: /^Cek Ongkir/ }).first().click()
+  await expect(page).toHaveURL(/cek-cepat/)
+  await page.keyboard.press("Control+k")
+  await expect(page.getByRole("group", { name: "Terakhir dibuka" }).getByRole("option")).toHaveText([/^Cek Ongkir/])
+})
+
+test("menu HP: Pengaturan terlihat tanpa digulir (DEC-373)", async ({ page }, info) => {
+  test.skip(!isPhone(info), "phone sheet")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seeded(page, "e2e-rapi-hp")
+  await page.goto(`${APP}/`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await page.getByRole("button", { name: "Menu", exact: true }).click()
+  const sheet = page.getByRole("dialog")
+  await expect(sheet.getByRole("link", { name: "Pengaturan" })).toBeInViewport({ ratio: 1 })
+  await expect(sheet.getByRole("link", { name: "Lihat status" })).toBeVisible()
 })

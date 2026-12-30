@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { CircleCheckIcon, GaugeIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleCheckIcon, GaugeIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { formatDate, HashTarget, ONBOARDING_LABEL, RecheckButton } from "../../components/page"
 import type { AlertGroup } from "../../lib/alerts"
 import type { ApiHealth } from "../../lib/api-health"
-import { OWNER_OPS_KEY } from "../../lib/ops-status"
+import { healthLook, OWNER_OPS_KEY } from "../../lib/ops-status"
 import { useApi } from "../../lib/use-api"
 import { ApiMengantar } from "./api-mengantar"
 import { EmailWeek, type EmailGroup } from "./email"
@@ -24,10 +24,17 @@ interface HealthData {
   icon: OpsIcon
 }
 const SIG: Record<Signal["state"], { tone: "safe" | "warn" | "danger" | "muted"; label: string; rank: number; cardClass: string }> = {
-  degraded: { tone: "danger", label: "Perlu dicek", rank: 0, cardClass: "border-danger/40 bg-danger-bg/20" },
+  degraded: { tone: "danger", label: "Gangguan", rank: 0, cardClass: "border-danger/40 bg-danger-bg/20" },
   attention: { tone: "warn", label: "Perlu ditindaklanjuti", rank: 1, cardClass: "border-warn/40 bg-warn-bg/20" },
   unknown: { tone: "muted", label: "Belum ada data", rank: 2, cardClass: "border-slate-200 bg-white" },
   healthy: { tone: "safe", label: "Sehat", rank: 3, cardClass: "border-slate-200 bg-white" },
+}
+/** The banner, by `healthLook`. */
+const VERDICT = {
+  problem: { box: "border-danger/40 bg-danger-bg/50", tile: "bg-danger-bg text-danger", icon: TriangleAlertIcon },
+  attention: { box: "border-warn/40 bg-warn-bg/50", tile: "bg-warn-bg text-warn", icon: TriangleAlertIcon },
+  unknown: { box: "border-slate-200 bg-white", tile: "bg-brand-tint text-primary", icon: ShieldCheckIcon },
+  healthy: { box: "border-safe/40 bg-safe-bg/50", tile: "bg-safe-bg text-safe", icon: CircleCheckIcon },
 }
 
 const SIGNAL_LINK: Record<string, { to: string; search?: Record<string, string>; hash?: string; label: string }> = {
@@ -62,18 +69,16 @@ export function Health() {
   if ((error || !data) && !d) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
   const h = d!
   const ready = !alerts.loading && !calls.loading && !mails.loading
-  const problem = h.overall.tone === "problem"
+  const verdict = VERDICT[healthLook(h.overall.tone, h.signals.map((s) => s.state))]
   const sortedSignals = [...h.signals].sort((a, b) => SIG[a.state].rank - SIG[b.state].rank)
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <section
         aria-labelledby="sys-verdict"
-        className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 md:p-5 ${problem ? "border-danger/40 bg-danger-bg/50" : "border-safe/40 bg-safe-bg/50"}`}
+        className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 md:p-5 ${verdict.box}`}
       >
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${problem ? "bg-danger-bg text-danger" : "bg-safe-bg text-safe"}`}>
-            {problem ? <TriangleAlertIcon className="size-5" /> : <CircleCheckIcon className="size-5" />}
-          </span>
+          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${verdict.tile}`}><verdict.icon className="size-5" /></span>
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id="sys-verdict" className="text-base font-semibold text-slate-950">{h.overall.title}</h2>
             <p className="text-xs text-muted-foreground">Diperiksa {formatDate(h.overall.checkedAt)}</p>
@@ -88,7 +93,7 @@ export function Health() {
             rememberOpsStatus(OWNER_OPS_KEY, v.icon)
             alerts.reload()
           }}
-          done={(x) => ((x as HealthData).overall.tone === "problem" || (x as HealthData).signals.some((g) => g.state === "attention") ? `Selesai: ${(x as HealthData).overall.title}.` : "Selesai: semua sinyal sehat.")}
+          done={(x) => `Selesai: ${(x as HealthData).overall.title}.`}
         />
       </section>
       <HashTarget id="sinyal" ready={ready}>
@@ -113,16 +118,13 @@ export function Health() {
       <SectionCard id="kuota-antrean" icon={GaugeIcon} title="Rincian kuota & antrean">
         <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Kuota Partner API menit ini</dt><dd className="tabular-nums">{h.partnerQuota?.minute ?? "—"} / {h.partnerLimits.perMinute}</dd></div>
-          <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Pendaftaran seller hari ini</dt><dd className="tabular-nums">{h.partnerQuota?.day ?? "—"} / {h.partnerLimits.registrationsPerDay}</dd></div>
+          <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Pendaftaran seller hari ini</dt><dd className="tabular-nums">{h.partnerQuota?.day.toLocaleString("id-ID") ?? "—"} / {h.partnerLimits.registrationsPerDay.toLocaleString("id-ID")}</dd></div>
           {h.onboarding.map((o) => (
             <div key={o.onboarding_state} className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Seller: {ONBOARDING_LABEL[o.onboarding_state]?.label ?? "status lain"}</dt><dd className="tabular-nums">{o.n}</dd></div>
           ))}
         </dl>
       </SectionCard>
-      <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-muted-foreground">
-        <p>Pemantau luar berjalan terpisah tiap 10 menit dan mengirim peringatan sendiri; hasilnya tidak terbaca di konsol ini.</p>
-        <p>Rotasi kunci seller dilakukan dari Gerai › Direktori Gerai › detail gerai › Koneksi Mengantar, supaya gerainya tidak salah ketik.</p>
-      </div>
+      <p className="text-xs text-muted-foreground">Pemantau luar mengirim peringatannya sendiri, tidak tampil di sini.</p>
     </div>
   )
 }

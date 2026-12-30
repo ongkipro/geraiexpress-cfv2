@@ -3,11 +3,31 @@
 import * as React from "react"
 import { cn } from "cn"
 
+/**
+ * The head stays in view while the page scrolls (DEC-368). A box that scrolls sideways would hold the head inside
+ * itself, so only a table that fits its box (`data-fits`) gives up that scroll.
+ */
+function useFits() {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const box = ref.current
+    const table = box?.firstElementChild
+    if (!box || !table) return
+    const ro = new ResizeObserver(() => box.toggleAttribute("data-fits", table.scrollWidth <= box.clientWidth))
+    ro.observe(box)
+    ro.observe(table)
+    return () => ro.disconnect()
+  }, [])
+  return ref
+}
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const ref = useFits()
   return (
     <div
+      ref={ref}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="group/table relative w-full overflow-x-auto data-fits:overflow-visible"
     >
       <table
         data-slot="table"
@@ -22,7 +42,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("bg-slate-50 group-data-fits/table:sticky group-data-fits/table:top-0 group-data-fits/table:z-20 group-data-fits/table:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b [&_tr]:hover:bg-transparent", className)}
       {...props}
     />
   )
@@ -56,7 +76,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "border-b transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-brand-tint",
         className
       )}
       {...props}

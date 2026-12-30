@@ -6,7 +6,7 @@ import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { CheckIcon, ClockIcon, PercentIcon, SearchIcon, StoreIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
 import { useMemo, useState } from "react"
-import { CauseBadges } from "../../components/page"
+import { CauseBadges, ReloadFailed } from "../../components/page"
 import { CAUSE_TILE, type CauseCounts } from "../../lib/discount"
 import { geraiHost } from "../../lib/gerai-host"
 import { useApi } from "../../lib/use-api"
@@ -45,7 +45,7 @@ export function GeraiList() {
   const hasFilter = Boolean(q.trim() || filter !== "semua")
 
   if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
 
   const cols: Array<Column<GeraiRow>> = [
     {
@@ -75,7 +75,6 @@ export function GeraiList() {
       key: "total",
       header: "Total layanan",
       align: "right",
-      wide: true,
       cell: (g) => <span className="tabular-nums text-muted-foreground">{g.total}</span>,
     },
     {
@@ -99,6 +98,7 @@ export function GeraiList() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
+      <ReloadFailed error={error} onRetry={reload} />
       <MetricStrip items={metrics} />
       <div className="@container hidden md:block">
         <MetricGrid>
@@ -110,7 +110,7 @@ export function GeraiList() {
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
           <div className="relative w-full lg:max-w-xs">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau slug gerai…" className="pl-9" aria-label="Cari gerai" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau alamat gerai…" className="pl-9" aria-label="Cari gerai" />
           </div>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status diskon">
             {FILTER_TABS.map((f) => {
@@ -133,7 +133,7 @@ export function GeraiList() {
           empty={
             <EmptyState
               title={items.length === 0 ? "Belum ada gerai" : "Tidak ada gerai cocok"}
-              body={items.length === 0 ? "Aturan diskon dibuat otomatis saat pengajuan gerai disetujui." : "Ubah kata kunci atau filter status di atas."}
+              body={items.length === 0 ? "Diskon dibuat otomatis saat gerai mendaftar." : "Ubah kata kunci atau filter status di atas."}
               action={hasFilter ? <Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setFilter("semua") }}>Hapus Filter</Button> : undefined}
             />
           }

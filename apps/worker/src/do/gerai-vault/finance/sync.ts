@@ -3,7 +3,7 @@
 import { publicClient } from "../../../mengantar/factory"
 import { MengantarError } from "@gx/mengantar-sdk"
 import { settleWaiting } from "../../../notifications"
-import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./index"
+import { applyInvoice, FINAL_STATUSES, rematchStored, roundIdr, settleBalance } from "./index"
 import { setTimer } from "../status"
 import type { VaultHost } from "../core/host"
 import { isKeyRejected } from "../core/refusals"
@@ -140,6 +140,7 @@ export async function financeRun(host: VaultHost, tenantId: string, trigger: str
       sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
     }
     const settled = host.storage.transactionSync(() => {
+      rematchStored(sql, now)
       const b = settleBalance(sql, now)
       // Mengantar's own current balance first; a row's `balanceAmount` is the balance after that row and may be missing.
       // A balance read on demand while this run was paging is newer than the one this run started with.

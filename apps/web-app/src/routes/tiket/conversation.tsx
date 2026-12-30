@@ -5,6 +5,7 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LockIcon, Message
 import { cn } from "cn"
 import { toast } from "sonner"
 import { CalloutAlert, StatusBadge } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button, buttonVariants } from "../../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../../components/ui/dropdown-menu"
 import { Skeleton } from "../../components/ui/skeleton"
@@ -15,7 +16,7 @@ import { api, ApiError } from "../../lib/api"
 import { sellerWebUrl } from "../../lib/mengantar-web"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, shownStatus, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { attachmentChips, claimDeadlines, filedLate, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, shownStatus, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
 import { errorMessage, invalidateLists, lateClaims, onDraftAppended, patchRow, readDraft, tiketKeys, useNow, useTicketDetail, writeDraft } from "./queries"
 
 const UNCERTAIN = "Balasan belum pasti terkirim — periksa percakapan"
@@ -91,7 +92,7 @@ function CopyNumber({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: boolean; page: boolean }) {
+function Header({ t, d, owner, page, late }: { t: TicketRow; d: TicketDetail; owner: boolean; page: boolean; late: boolean }) {
   const claim = isClaim(t.type)
   const deadlines = claim ? claimDeadlines(t.type, d.deadlines) : []
   const prio = t.type === "order" ? priorityLabel(t.priority) : null
@@ -136,19 +137,17 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
       {claim ? (
         <p className="flex flex-wrap gap-x-3 text-sm tabular-nums">
           {typeof d.packageReceived !== "boolean" ? null : <span>{d.packageReceived ? "Paket: sudah diterima" : "Paket: belum diterima"}</span>}
-          {t.isPastDeadline ? <span className="font-medium text-danger">Lewat batas waktu</span> : deadlines.map((x) => <span key={x.label}>{x.label}: {x.date}</span>)}
+          {deadlines.map((x) => <span key={x.label}>{x.label}: {x.date}</span>)}
+          {late ? <span className="font-medium text-danger">Diajukan lewat batas</span> : null}
           {/* Owner only: the server strips the amount for a Kasir; an absent field is simply not shown. */}
           {owner && typeof t.claimAmountIdr === "number" ? <span>Nilai klaim Rp {t.claimAmountIdr.toLocaleString("id-ID")}</span> : null}
         </p>
       ) : null}
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar.
-        {owner ? (
-          <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
-            Buka Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
-          </a>
-        ) : null}
-      </p>
+      {owner ? (
+        <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
+          Tutup atau prioritaskan di Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
+        </a>
+      ) : null}
     </div>
   )
 }
@@ -162,11 +161,11 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
     if (page) end.current?.scrollIntoView({ block: "end" })
     else if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
   }, [d.messages.length, page])
-  const late = isClaim(t.type) && (t.isPastDeadline || lateClaims.has(t.ticketId))
+  const late = isClaim(t.type) && (lateClaims.has(t.ticketId) || filedLate(t, d.deadlines))
   const locked = t.isForceClosed || !d.canReply
   return (
     <div className={cn("flex min-h-0 flex-col", !page && "h-full")}>
-      <Header t={t} d={d} owner={owner} page={page} />
+      <Header t={t} d={d} owner={owner} page={page} late={late} />
       {late ? (
         <div className="px-4 pt-3 md:px-5">
           <CalloutAlert title={LATE_CLAIM} />
@@ -212,10 +211,13 @@ function Handled({ t }: { t: TicketRow }) {
       invalidateLists(qc)
       // The sidebar `Perlu Dibalas` badge comes with the workspace. The router scrolls to the top once it has re-read it;
       // on a phone that would push the undo out of sight.
-      const y = window.scrollY
+      const pane = document.querySelector("[data-shell-scroll]")
+      const [y, inner] = [window.scrollY, pane?.scrollTop ?? 0]
       const off = router.subscribe("onRendered", (e) => {
         off()
-        if (!e.hrefChanged) window.scrollTo(0, y)
+        if (e.hrefChanged) return
+        window.scrollTo(0, y)
+        pane?.scrollTo(0, inner)
       })
       void router.invalidate()
     } catch (e) {
@@ -258,7 +260,7 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
       {chips.length ? (
         <div className="flex flex-wrap gap-1.5">
           {chips.map((c, i) => (
-            <a key={`${i}-${c.url}`} href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:min-h-8 md:text-xs">
+            <a key={`${i}-${c.url}`} href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:border-primary/40 hover:bg-brand-tint md:min-h-8 md:text-xs">
               {c.label} <ExternalLinkIcon aria-hidden className="size-3" />
             </a>
           ))}
@@ -350,9 +352,9 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
       style={page ? { bottom: lift } : undefined}
       className={cn("flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 md:px-5", page && "fixed inset-x-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))]")}
     >
-      {notice ? <p className={cn("border-l-4 py-0.5 pl-3 text-sm", notice === "banding" ? "border-warn font-medium text-foreground" : "border-slate-200 text-muted-foreground")}>{NOTICE[notice]}</p> : null}
-      {uncertain ? <p role="alert" className="text-sm font-medium text-warn">{UNCERTAIN}</p> : null}
-      {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+      {notice === "banding" ? <FormAlert tone="warn" role="status">{NOTICE.banding}</FormAlert> : notice ? <p className="text-sm text-muted-foreground">{NOTICE[notice]}</p> : null}
+      {uncertain ? <FormAlert tone="warn">{UNCERTAIN}</FormAlert> : null}
+      {error ? <FormAlert>{error}</FormAlert> : null}
       <AttachmentList a={a} />
       <div className={cn("flex gap-2", page ? "items-end" : "flex-col")}>
         {page ? <AttachButton a={a} id={`${fieldId}-file`} compact disabled={pending} /> : null}
@@ -363,7 +365,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
           value={text}
           maxLength={MESSAGE_MAX}
           rows={page ? 1 : 3}
-          placeholder={`Tulis balasan… (min. ${REPLY_MIN} karakter)`}
+          placeholder="Tulis balasan…"
           aria-describedby={`${fieldId}-count`}
           aria-invalid={Boolean(error) || undefined}
           disabled={pending}
@@ -404,7 +406,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
             }}
           />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <span id={`${fieldId}-count`} className={cn("text-xs tabular-nums", counter > 0 && counter < REPLY_MIN ? "text-warn" : "text-muted-foreground")}>
             {counter.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")}
             {counter < REPLY_MIN ? ` · min. ${REPLY_MIN} karakter` : ""}

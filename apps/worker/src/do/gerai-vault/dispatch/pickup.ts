@@ -87,7 +87,7 @@ export async function pickupFor(host: VaultHost, tenantId: string, q: { courier_
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
     const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
     if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: SPX_NO_SLOT_AT_ISSUE_MESSAGE } }
-    if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
+    if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, slotAt: slot.startsAtMs, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
     try {
       await host.shared(`${addressId} ${slot.date} ${slot.time}`, async () => {
         const timeId = await client.reserveTime(addressId, slot.date, slot.time)

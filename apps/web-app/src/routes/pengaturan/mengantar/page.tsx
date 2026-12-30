@@ -1,5 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router"
-import { ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, PlugZapIcon, RefreshCwIcon, WalletIcon, WebhookIcon } from "lucide-react"
+import { ChevronDownIcon, ExternalLinkIcon, KeyRoundIcon, PlugZapIcon, RefreshCwIcon, WalletIcon, WebhookIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { AnchorButton } from "../../../components/admin/link-button"
 import { CopyField, SectionCard, StatusBadge } from "../../../components/admin/page"
@@ -28,6 +28,7 @@ export function PengaturanMengantarPage() {
   const [balRead, setBalRead] = useState<BalanceInfo | null>(null)
   const [checkingBal, setCheckingBal] = useState(false)
   const [balErr, setBalErr] = useState<string | null>(null)
+  const [balMark, setBalMark] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [secret, setSecret] = useState("")
   const [fieldError, setFieldError] = useState<string | undefined>()
@@ -240,12 +241,14 @@ export function PengaturanMengantarPage() {
 
   async function checkBalance() {
     if (!owner || checkingBal) return
+    const before = currentBalance
     setCheckingBal(true)
     setBalErr(null)
     try {
       const r = await api<BalanceInfo>("/balance/refresh", { body: {} })
       setBalRead(r)
       if (typeof r.synced_balance_idr === "number") {
+        if (r.synced_balance_idr !== before) setBalMark((n) => n + 1)
         setBal((prev) => {
           const next: BalanceSummary = {
             balance: r.synced_balance_idr!,
@@ -291,7 +294,6 @@ export function PengaturanMengantarPage() {
     webhookExpanded ||
     saved ||
     Boolean(fieldError) ||
-    data?.webhookState === "active" ||
     data?.webhookState === "secret_mismatch" ||
     data?.webhookState === "paused"
   const accountLabel =
@@ -304,7 +306,7 @@ export function PengaturanMengantarPage() {
           : "Belum terhubung"
 
   return (
-    <SettingsLayout title="Mengantar" description="Kelola koneksi akun seller Mengantar, sinkronisasi API key, dan pembaruan status kiriman.">
+    <SettingsLayout title="Mengantar" description="Koneksi, saldo, dan status kiriman.">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
       {!data && !error ? (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat pengaturan">
@@ -317,6 +319,7 @@ export function PengaturanMengantarPage() {
         <>
           <SectionCard
             icon={PlugZapIcon}
+            tone={st.tone === "safe" ? "safe" : st.tone === "danger" ? "danger" : st.tone === "warn" ? "warn" : "primary"}
             title="Status koneksi"
             description={st.help}
             action={
@@ -333,14 +336,12 @@ export function PengaturanMengantarPage() {
             }
             flush
           >
-            <dl className={`grid divide-y divide-slate-100 sm:divide-x sm:divide-y-0 ${owner && connected ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <dl className={`grid grid-cols-1 divide-y divide-slate-100 @[34rem]:divide-x @[34rem]:divide-y-0 ${owner && connected ? "@[34rem]:grid-cols-3" : "@[34rem]:grid-cols-2"}`}>
               <div className="flex flex-col gap-1 px-4 py-3.5 md:px-5">
                 <dt className="text-xs text-muted-foreground">Akun Mengantar</dt>
                 <dd className="text-sm font-medium text-slate-950">{accountLabel}</dd>
-                <dd className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                  <span className="truncate">{data.sellerEmail ? data.sellerEmail : "—"}</span>
-                  {data.keyVersion ? <span className="tabular-nums">Kunci v{data.keyVersion}</span> : null}
-                </dd>
+                {data.sellerEmail ? <dd className="truncate text-xs text-muted-foreground">{data.sellerEmail}</dd> : null}
+                {data.keyVersion ? <dd className="text-xs text-muted-foreground tabular-nums">Kunci v{data.keyVersion}</dd> : null}
                 {data.verification ? (
                   <dd className={`text-xs ${data.verification.kycStatus === "verified" ? "text-safe" : data.verification.kycStatus === "rejected" ? "text-danger" : "text-muted-foreground"}`}>
                     Verifikasi: {verificationLine(data.verification)}
@@ -350,7 +351,7 @@ export function PengaturanMengantarPage() {
               {owner && connected ? (
                 <div className="flex flex-col gap-1.5 px-4 py-3.5 md:px-5">
                   <dt className="text-xs text-muted-foreground">Saldo Mengantar</dt>
-                  <dd className="text-xl leading-tight font-bold tracking-[-0.02em] text-slate-950 tabular-nums">
+                  <dd key={balMark} className={`w-fit rounded-md text-xl leading-tight font-bold tracking-[-0.02em] text-slate-950 tabular-nums ${balMark > 0 ? "gx-mark" : ""}`}>
                     {currentBalance === null ? "Belum terbaca" : rp(currentBalance)}
                   </dd>
                   <dd className="text-xs text-muted-foreground tabular-nums">{balanceAge}</dd>
@@ -376,26 +377,19 @@ export function PengaturanMengantarPage() {
               <div className="flex flex-col gap-1.5 px-4 py-3.5 md:px-5">
                 <dt className="text-xs text-muted-foreground">Langkah berikutnya</dt>
                 <dd className="text-sm leading-snug font-medium text-slate-900">{nextStep}</dd>
-                {connected ? (
-                  <div className="pt-0.5">
-                    <a href={webUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
-                      Buka Seller Web Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
-                    </a>
-                  </div>
-                ) : null}
               </div>
             </dl>
-            <dl className="grid divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/50 text-xs sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 md:px-5">
-                <dt className="text-muted-foreground">{data.partnerWebhook ? "Kabar status terakhir" : "Kabar webhook terakhir"}</dt>
+            <dl className="grid divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/50 text-xs @sm:grid-cols-2 @sm:divide-x @sm:divide-y-0">
+              <div className="flex flex-col gap-0.5 px-4 py-2.5 md:px-5">
+                <dt className="text-muted-foreground">Kabar terakhir</dt>
                 <dd className="font-medium text-slate-700 tabular-nums">
-                  {fmt(data.lastEventAt)} · {data.partnerWebhook ? "Otomatis lewat GeraiExpress" : data.hasSecret ? "Secret tersimpan" : "Opsional"}
+                  {fmt(data.lastEventAt)}
                 </dd>
               </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 md:px-5">
-                <dt className="text-muted-foreground">Pemeriksaan berkala terakhir</dt>
+              <div className="flex flex-col gap-0.5 px-4 py-2.5 md:px-5">
+                <dt className="text-muted-foreground">Pemeriksaan terakhir</dt>
                 <dd className="font-medium text-slate-700 tabular-nums">
-                  {fmt(data.lastPolledAt)} · {data.webhookState === "active" ? "Rekonsiliasi harian" : "Tiap jam"}
+                  {fmt(data.lastPolledAt)} · {data.webhookState === "active" ? "tiap hari" : "tiap jam"}
                 </dd>
               </div>
             </dl>
@@ -467,7 +461,7 @@ export function PengaturanMengantarPage() {
           ) : data.onboardingState === "connected" ? (
             <SectionCard
               icon={KeyRoundIcon} title="API Key Mengantar"
-              description="Dibuat dan dipasang otomatis saat gerai terdaftar. Tersimpan terenkripsi, jadi Anda tidak perlu mengisinya."
+              description="Terpasang otomatis dan terenkripsi."
               action={
                 data.canSyncKey ? (
                   <Button type="button" variant="outline" size="sm" onClick={syncKey} disabled={syncingKey || w.demo}>
@@ -478,10 +472,10 @@ export function PengaturanMengantarPage() {
               }
             >
               <div className="flex flex-col gap-3">
-                <SavedRow label="API Key" value={`Tersimpan otomatis${data.keyVersion ? ` · Kunci v${data.keyVersion}` : ""}`} />
+                <SavedRow label="API Key" value={`Tersimpan${data.keyVersion ? ` · Kunci v${data.keyVersion}` : ""}`} />
                 {data.canSyncKey ? (
                   <p className="text-xs text-muted-foreground">
-                    Pakai Sinkronkan API Key hanya bila Anda mengganti (Regenerate) API Key di Seller Web Mengantar dan pengiriman dari GeraiExpress ditolak.
+                    Tekan Sinkronkan API Key hanya bila Anda membuat ulang API Key di Mengantar dan pengiriman ditolak.
                   </p>
                 ) : null}
                 {syncKeyNote ? <FormAlert tone={syncKeyNote.tone}>{syncKeyNote.text}</FormAlert> : null}
@@ -530,7 +524,7 @@ export function PengaturanMengantarPage() {
                 ) : keyCodeErr ? (
                   <FormAlert tone="danger">{keyCodeErr}</FormAlert>
                 ) : null}
-                <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:flex-wrap sm:justify-end">
                   {keyChange ? (
                     <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={cancelChange} disabled={byokSaving}>
                       Batal
@@ -548,8 +542,8 @@ export function PengaturanMengantarPage() {
             <SectionCard
               id="portal-mengantar"
               icon={WalletIcon}
-              title="Masuk Seller Web Mengantar & Saldo"
-              description="Top-up saldo ongkir, pencairan COD, rekening bank, dan integrasi dikelola langsung di Seller Web Mengantar."
+              title="Akun Seller Web Mengantar"
+              description="Isi saldo, cairkan COD, dan atur rekening bank."
               action={
                 <AnchorButton variant="outline" size="sm" href={webUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
                   Buka Mengantar <ExternalLinkIcon aria-hidden />
@@ -558,13 +552,13 @@ export function PengaturanMengantarPage() {
             >
               <div className="flex flex-col gap-2 text-sm text-slate-700">
                 <p>
-                  Masuk menggunakan email{" "}
+                  Masuk dengan email{" "}
                   {data.sellerEmail ? <strong className="font-semibold text-slate-950">{data.sellerEmail}</strong> : "akun Mengantar gerai Anda"}.
                 </p>
                 {data.onboardingState === "connected" ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    <strong className="font-medium text-slate-800">Masuk pertama kali:</strong> Karena akun dibuat otomatis lewat GeraiExpress tanpa kata sandi awal, klik{" "}
-                    <strong className="font-medium text-slate-800">Lupa Password</strong> di halaman masuk Mengantar lalu masukkan email di atas. Tautan reset berlaku ±30 menit (maks. 3 kali per jam); buat kata sandi minimal 8 karakter dengan huruf besar, huruf kecil, dan angka. Setelah selesai, email Anda otomatis terverifikasi. Untuk mencairkan saldo COD, pastikan nomor HP{data.sellerPhone ? <> yang didaftarkan (<strong className="font-medium text-slate-800">{data.sellerPhone}</strong>)</> : null} juga terverifikasi di Mengantar.
+                    <strong className="font-medium text-slate-800">Masuk pertama kali:</strong> tekan{" "}
+                    <strong className="font-medium text-slate-800">Lupa Password</strong> di halaman masuk Mengantar, lalu buat kata sandi dari tautan di email (berlaku ±30 menit): minimal 8 karakter dengan huruf besar, huruf kecil, dan angka. Agar COD bisa dicairkan, verifikasi juga nomor HP{data.sellerPhone ? <> <strong className="font-medium text-slate-800">{data.sellerPhone}</strong></> : null}.
                   </p>
                 ) : null}
               </div>
@@ -575,17 +569,22 @@ export function PengaturanMengantarPage() {
             <SectionCard
               id="webhook-mengantar"
               icon={WebhookIcon}
-              title="Opsi Lanjutan: Webhook Real-Time Mengantar (Opsional)"
-              description="Tidak wajib diatur — status kiriman sudah diperbarui otomatis tiap jam. Buka hanya jika fitur Webhook sudah aktif di akun Mengantar Anda."
+              title="Webhook (opsional)"
+              description={data.webhookState === "active" ? "Webhook aktif. Tidak ada yang perlu diatur." : "Status masuk lebih cepat bila akun Mengantar Anda punya menu Webhook."}
               action={
-                data.webhookState !== "active" && data.webhookState !== "secret_mismatch" && data.webhookState !== "paused" ? (
+                data.webhookState !== "secret_mismatch" && data.webhookState !== "paused" ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="shrink-0"
                     aria-expanded={showWebhookForm}
-                    onClick={() => setWebhookExpanded((v) => !v)}
+                    onClick={() => {
+                      // A saved or refused secret holds the form open too: `Tutup` lets go of both.
+                      setSaved(false)
+                      setFieldError(undefined)
+                      setWebhookExpanded(!showWebhookForm)
+                    }}
                   >
                     {showWebhookForm ? "Tutup" : "Atur Webhook"}
                     <ChevronDownIcon aria-hidden className={`transition-transform ${showWebhookForm ? "rotate-180" : ""}`} />
@@ -595,23 +594,13 @@ export function PengaturanMengantarPage() {
             >
               {showWebhookForm ? (
                 <form onSubmit={save} noValidate className="flex flex-col gap-5">
-                  <div className="flex gap-2.5 rounded-lg border border-primary/20 bg-brand-tint/60 p-3.5 text-xs leading-relaxed text-slate-900">
-                    <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
-                    <div className="flex flex-col gap-1.5">
-                      <p>
-                        <strong className="font-semibold">Menu Webhook belum muncul di Mengantar?</strong> Saat ini, Mengantar mengaktifkan fitur Webhook secara bertahap per akun dan tidak menyediakan pemasangan otomatis. Anda cukup pakai sinkron otomatis bawaan GeraiExpress — atau minta CS Mengantar mengaktifkan Webhook bila ingin kabar langsung.
-                      </p>
-                      <p>
-                        <strong className="font-semibold">Untuk apa Webhook Secret?</strong> Setelah Anda menempelkan <strong>URL webhook gerai</strong> di bawah ke Mengantar lalu menyimpannya (pakai kode verifikasi), Mengantar otomatis membuat <strong>Webhook Secret</strong>. Secret ini dipakai GeraiExpress memeriksa tanda tangan keamanan agar kabar status benar-benar berasal dari Mengantar.
-                      </p>
-                    </div>
-                  </div>
+                  <p className="text-sm text-slate-700">Menu Webhook belum ada? Minta CS Mengantar mengaktifkannya.</p>
 
                   <ol className="flex flex-col gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm">
                     {[
                       "Buka Mengantar › Pengaturan › Integrasi, tab Webhook.",
-                      "Tempel URL webhook gerai di bawah ke kolom Webhook URL di Mengantar, lalu simpan dengan kode verifikasi.",
-                      "Salin Webhook Secret yang otomatis dibuat Mengantar setelah URL disimpan, lalu tempel di formulir ini.",
+                      "Tempel URL di bawah, lalu simpan dengan kode verifikasi.",
+                      "Salin Webhook Secret yang muncul, lalu tempel di sini.",
                     ].map((t, i) => (
                       <li key={t} className="flex gap-2.5">
                         <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
@@ -623,8 +612,8 @@ export function PengaturanMengantarPage() {
                   </ol>
 
                   <div className="flex flex-col gap-1.5">
-                    <CopyField label="URL webhook gerai (pasang di Mengantar)" value={data.webhookUrl} copyLabel="Salin URL" />
-                    <p className="text-xs text-muted-foreground">Rahasiakan URL ini; jangan bagikan ke pihak lain.</p>
+                    <CopyField label="URL webhook gerai" value={data.webhookUrl} copyLabel="Salin URL" />
+                    <p className="text-xs text-muted-foreground">Jangan bagikan URL ini.</p>
                   </div>
 
                   {data.hasSecret && !secretEditing && data.webhookState !== "secret_mismatch" ? (
@@ -639,7 +628,7 @@ export function PengaturanMengantarPage() {
                     />
                   ) : (
                     <TextField
-                      label="Webhook Secret (dibuat otomatis oleh Mengantar)"
+                      label="Webhook Secret"
                       name="secret"
                       type="password"
                       value={secret}
@@ -650,8 +639,8 @@ export function PengaturanMengantarPage() {
                       error={fieldError}
                       hint={
                         data.hasSecret
-                          ? "Isi hanya jika Anda mengganti API Key di Mengantar (mengganti API Key otomatis mengganti Webhook Secret)."
-                          : "Muncul di Mengantar tepat setelah Anda pertama kali menyimpan URL webhook gerai di atas."
+                          ? "Isi ulang setelah mengganti API Key di Mengantar."
+                          : "Muncul di Mengantar setelah URL disimpan."
                       }
                     />
                   )}
@@ -664,14 +653,12 @@ export function PengaturanMengantarPage() {
                         </Button>
                       ) : null}
                       <Button type="submit" className="w-full sm:w-auto" disabled={saving || secret.trim().length === 0}>
-                        {saving ? "Menyimpan…" : "Simpan secret"}
+                        {saving ? "Menyimpan…" : "Simpan"}
                       </Button>
                     </div>
                   ) : null}
                 </form>
-              ) : (
-                <p className="text-xs text-muted-foreground">Status kiriman Anda sudah sinkron otomatis setiap jam tanpa pengaturan tambahan.</p>
-              )}
+              ) : null}
             </SectionCard>
           ) : !canByok && !data.partnerWebhook && data.onboardingState !== "provider_restricted" ? (
             <FormAlert tone="warn">Gerai belum terhubung ke Mengantar. Pengaturan webhook tersedia setelah akun Mengantar aktif.</FormAlert>

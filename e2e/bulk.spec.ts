@@ -1,7 +1,7 @@
 import { deflateRawSync } from "node:zlib"
-import type { APIRequestContext, BrowserContext } from "@playwright/test"
+import type { APIRequestContext, BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways, pickTebet } from "./helpers"
 
 // TASK-308: Paket Massal from a CSV with good and bad rows → fix the ambiguous area inline → Buat n Kiriman →
 // resi terbit → one payment for the batch; Cek Resi finds the INV and refuses a foreign AWB.
@@ -103,7 +103,8 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
   await page.getByRole("tab", { name: "Perlu Diperbaiki (1)" }).click()
   await expect(page.getByText("Kecamatan lebih dari satu, pilih yang benar")).toBeVisible()
-  await page.getByRole("radio", { name: /Gubeng/ }).click()
+  await page.getByRole("button", { name: /^Kec\. Gubeng/ }).click()
+  await page.getByRole("option", { name: /Airlangga/ }).click()
   await page.getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (2)" })).toBeVisible({ timeout: 20_000 })
   await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
@@ -136,7 +137,7 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   const phone = page.viewportSize()!.width < 768
   const shot = async (name: string) => {
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${page.viewportSize()!.width}.png`, fullPage: true })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
   }
 
   await page.goto(`${APP}/kasir/multi`)
@@ -166,14 +167,14 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   await shot("massal-perbaiki")
   const row = (name: string) => page.getByRole("tabpanel").getByRole("listitem").filter({ hasText: name })
   await expect(row("Agus Salim").getByText("Kecamatan tidak diisi")).toBeVisible()
-  await row("Agus Salim").getByLabel("Cari kecamatan tujuan").fill("Tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, row("Agus Salim").getByLabel("Kecamatan tujuan"))
   await row("Agus Salim").getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (3)" })).toBeVisible({ timeout: 30_000 })
   await expect(row("Budi Santoso").getByText("Ukuran harus panjang, lebar, tinggi 1–300 cm")).toBeVisible()
   await expect(row("Budi Santoso").getByText("Nilai barang tidak valid")).toBeVisible()
-  // The district can be corrected whatever the reason is.
-  await expect(row("Budi Santoso").getByLabel("Cari kecamatan tujuan")).toBeVisible()
+  // The file named a district that nobody read yet; it can be corrected whatever the reason is.
+  await expect(row("Budi Santoso").getByText("Tertulis: Tebet Barat · dicek saat disimpan")).toBeVisible()
+  await expect(row("Budi Santoso").getByLabel("Kecamatan tujuan")).toBeVisible()
   await row("Budi Santoso").getByLabel("Lebar (cm)").fill("10")
   await row("Budi Santoso").getByLabel("Tinggi (cm)").fill("5")
   await row("Budi Santoso").getByLabel("Nilai barang (Rp)").fill("100000")
@@ -187,7 +188,9 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   const edit = row("Rina Kartika").getByRole("button", { name: "Ubah baris 1" })
   if (phone) for (const b of [edit, row("Rina Kartika").getByRole("button", { name: "Hapus baris 1" })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await edit.click()
-  await expect(row("Rina Kartika").getByLabel("Cari kecamatan tujuan")).toHaveValue(/Tebet Barat/)
+  await expect(row("Rina Kartika").getByLabel("Kecamatan tujuan")).toHaveValue(/^Kec\. Tebet, /)
+  await expect(row("Rina Kartika").getByLabel("Kelurahan / desa")).toHaveValue("Tebet Barat")
+  await expect(row("Rina Kartika").getByText("Kode pos 12810")).toBeVisible()
   await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
   await expect(page.getByText("Simpan atau batalkan dulu perubahan baris 1.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Buat 4 Kiriman" })).toBeDisabled()
@@ -270,28 +273,126 @@ test("Paket Massal & Kasir: paket yang mungkin sudah dibuat ditandai, tidak dibl
   }
 })
 
+/** The page of a batch with one ready row, made through the API. */
+async function openReadyBatch(page: Page) {
+  const api = page.context().request
+  const h = { origin: APP, "content-type": "application/json" }
+  const senderId = ((await (await api.get(`${APP}/api/app/contacts/senders`)).json()) as { data: { items: Array<{ id: string }> } }).data.items[0]!.id
+  const made = await api.post(`${APP}/api/app/bulk`, { headers: h, data: { senderId, serviceCode: "JT", csv: CSV.split("\r\n").slice(0, 2).join("\r\n") } })
+  const { id } = ((await made.json()) as { data: { id: string } }).data
+  await page.goto(`${APP}/kiriman/massal/${id}`)
+  await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
+  return id
+}
+
+// A bad connection around `Buat n Kiriman`: the rows stay with the time they are from, and a read from before the create
+// that arrives after it does not put the batch back to `Siap`.
+test("Paket Massal: koneksi putus saat membuat kiriman; jawaban lama tidak menimpa hasilnya", async ({ page, context, request }) => {
+  await seedMassal(context, request)
+  await openReadyBatch(page)
+  await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
+  const create = page.getByRole("button", { name: /^Buat 1 Kiriman/ })
+  const notice = page.getByRole("alert").filter({ hasText: /^Gagal memperbarui\. Data terakhir \d\d\.\d\d WIB\./ })
+  await page.route("**/api/app/bulk/*/create", (route) => route.abort(), { times: 1 })
+  await page.route("**/api/app/bulk/*", (route) => route.abort(), { times: 1 })
+  await create.click()
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible()
+
+  let answered!: () => void
+  let release!: () => void
+  const before = new Promise<void>((r) => (answered = r))
+  const held = new Promise<void>((r) => (release = r))
+  await page.route("**/api/app/bulk/*", async (route) => {
+    const response = await route.fetch()
+    answered()
+    await held
+    await route.fulfill({ response })
+  }, { times: 1 })
+  await notice.getByRole("button", { name: "Coba lagi" }).click()
+  await before
+  await create.click()
+  await expect(page.getByText(/^(Menerbitkan resi… )?Terbit \d/)).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  release()
+  await expect(page.getByText("Terbit 1", { exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(create).toHaveCount(0)
+})
+
+// More than 50 labels: one file per press, since a second print dialog may never open. A part whose answer got lost was
+// counted all the same: it stays the one to print, now with a reason, and the next part asks for none.
+test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagian yang pernah dicetak", async ({ page, context, request }) => {
+  await seedMassal(context, request)
+  const id = await openReadyBatch(page)
+  const { data } = (await (await context.request.get(`${APP}/api/app/bulk/${id}`)).json()) as { data: { batch: Record<string, unknown>; rows: Array<Record<string, unknown>> } }
+  const printed = new Set<string>()
+  const slugs = Array.from({ length: 60 }, (_, i) => `nv${String(i + 1).padStart(5, "0")}`)
+  await page.route("**/api/app/bulk/*", (route) =>
+    route.fulfill({ json: { ok: true, data: { ...data, batch: { ...data.batch, state: "done" }, rows: slugs.map((slug, i) => ({ ...data.rows[0], row_no: i + 1, state: "created", shipment_slug: slug, dispatch_state: "issued", awb_number: `JX88${i + 1}`, print_count: printed.has(slug) ? 1 : 0 })) } } }),
+  )
+  const asked: Array<{ first: string; n: number; reason?: string }> = []
+  let cancelled = false
+  await page.route("**/api/app/print", (route) => {
+    const b = route.request().postDataJSON() as { slugs: string[]; reason?: string }
+    if (cancelled && b.slugs[0] === slugs[50]) return route.fulfill({ status: 409, json: { ok: false, error: { code: "CANCELLED", message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak.", field_errors: {} } } })
+    asked.push({ first: b.slugs[0]!, n: b.slugs.length, reason: b.reason })
+    for (const slug of b.slugs) printed.add(slug)
+    return asked.length === 1 ? route.abort() : route.fulfill({ contentType: "text/plain", body: "label" })
+  })
+  // No system print dialog here, also not in the frame that holds the file.
+  await page.addInitScript(() => { window.print = () => undefined })
+  await page.reload()
+  const part = (name: string) => page.getByRole("button", { name, exact: true })
+  const reason = page.getByLabel("Alasan cetak ulang (dicatat)")
+  await expect(reason).toHaveCount(0)
+  await part("Cetak 1–50").click()
+  await expect(page.getByText("Gagal menyiapkan label.")).toBeVisible()
+  await expect(part("Cetak 1–50")).toBeDisabled()
+  await reason.fill("label tidak keluar")
+  await part("Cetak 1–50").click()
+  await expect(page.getByText("50 label disiapkan.")).toBeVisible()
+  await expect(reason).toHaveCount(0)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-cetak-bagian-${page.viewportSize()!.width}.png` })
+  await part("Cetak 51–60").click()
+  await expect(page.getByText("10 label disiapkan.")).toBeVisible()
+  // All of them printed: it starts over, with a reason.
+  await expect(part("Cetak 1–50")).toBeDisabled()
+  expect(asked).toEqual([
+    { first: slugs[0], n: 50, reason: undefined },
+    { first: slugs[0], n: 50, reason: "label tidak keluar" },
+    { first: slugs[50], n: 10, reason: undefined },
+  ])
+  // Every INV of the last part cancelled since: its refusal does not keep the page on that part.
+  cancelled = true
+  await reason.fill("label sobek")
+  await part("Cetak 1–50").click()
+  await part("Cetak 51–60").click()
+  await expect(page.getByText("Kiriman sudah dibatalkan, resi tidak bisa dicetak.")).toBeVisible()
+  await expect(part("Cetak 1–50")).toBeEnabled()
+})
+
 test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP", async ({ page, context, request }) => {
   await seedMassal(context, request)
   await page.goto(`${APP}/kasir/multi`)
   await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()
   const group = page.getByRole("radiogroup", { name: "Ekspedisi untuk semua baris" })
   await group.getByRole("radio", { name: "J&T Express" }).click()
-  await page.getByRole("button", { name: "COD, biaya ditanggung pembeli" }).click()
-  await expect(page.getByRole("button", { name: "COD, biaya ditanggung pembeli" })).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "COD · dibayar penerima" }).click()
+  await expect(page.getByRole("button", { name: "COD · dibayar penerima" })).toHaveAttribute("aria-pressed", "true")
 
-  // Cargo card → COD locked to Tanpa COD with the reason shown.
+  // Cargo card → COD locked to Non-COD with the reason shown.
   await page.getByRole("button", { name: "Kargo ≥ 5 kg (Non-COD)" }).click()
   const cargo = group.getByRole("radio").first()
   await expect(cargo).toContainText("Cargo")
   await cargo.click()
   await expect(cargo).toHaveAttribute("aria-checked", "true")
-  await expect(page.getByRole("button", { name: "Tanpa COD" })).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: "COD, biaya ditanggung pembeli" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Non-COD", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: "COD · dibayar penerima" })).toBeDisabled()
   await expect(page.getByText("Kargo hanya Non-COD.")).toBeVisible()
 
   await page.getByRole("button", { name: "Reguler", exact: true }).click()
   await group.getByRole("radio", { name: "J&T Express" }).click()
-  await expect(page.getByRole("button", { name: "COD, biaya ditanggung pembeli" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: "COD · dibayar penerima" })).toBeEnabled()
   await page.locator('input[type="file"]').setInputFiles({ name: "kiriman.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: XLSX })
   await expect(page.getByText("kiriman.xlsx")).toBeVisible()
   const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/app/bulk")
@@ -303,27 +404,28 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   await page.getByRole("tab", { name: "Perlu Diperbaiki (1)" }).click()
   await expect(page.getByText("Kecamatan lebih dari satu, pilih yang benar")).toBeVisible({ timeout: 20_000 })
   await expect(page.getByLabel("No HP")).toHaveValue("085712348821")
-  // The list holds the matches of the typed name only: a district outside it can be searched in the same row.
-  const first = page.getByRole("radio").first()
-  await first.click()
-  await expect(first).toBeChecked()
-  const other = page.getByLabel("Atau cari kecamatan lain")
-  await expect(other).toHaveValue("")
-  await other.fill("Tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
-  await expect(other).toHaveValue(/Tebet Barat/)
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
-  // The card of the match that was chosen first no longer looks chosen.
-  await expect(page.getByRole("radiogroup", { name: /^Kecamatan baris/ }).locator("[data-checked]")).toHaveCount(0)
+  // The kecamatan that match the text of the file are offered; another one can be searched in the same field.
+  await expect(page.getByText("Tertulis: Jawa")).toBeVisible()
+  const near = page.getByRole("group", { name: "Kecamatan yang mirip" })
+  const kec = page.getByLabel("Kecamatan tujuan")
+  const kel = page.getByLabel("Kelurahan / desa")
+  await expect(near.getByRole("button", { name: /^Kec\. Coblong/ })).toBeVisible()
+  await pickTebet(page, kec)
+  await expect(kec).toHaveValue(/^Kec\. Tebet, /)
+  await expect(kel).toHaveValue("Tebet Barat")
+  await expect(page.getByText("Kode pos 12810")).toBeVisible()
+  await expect(near).toHaveCount(0)
   if (process.env.GX_SHOTS) {
     await page.waitForTimeout(400) // the card's colour transition
     await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-kecamatan-lain-${page.viewportSize()!.width}.png`, fullPage: true })
   }
-  // Back to a match of the list: the searched district leaves the row whole, its postal code included, and the match
-  // brings its own. The save is cut off here, so the same row can still be saved with the searched district below.
-  await first.click()
-  await expect(first).toBeChecked()
-  await expect(other).toHaveValue("")
+  // Back to a match of the file: the searched area leaves the row whole, its postal code included, and the match brings
+  // its own. The save is cut off here, so the same row can still be saved with the searched area below.
+  await page.getByRole("button", { name: "Ganti kecamatan" }).click()
+  await expect(kel).toHaveCount(0)
+  await near.getByRole("button", { name: /^Kec\. Coblong/ }).click()
+  await expect(kel).toBeFocused()
+  await page.getByRole("option", { name: /Dago/ }).click()
   let listed: { cells: Record<string, string>; areaLabel: string } | undefined
   await page.route("**/api/app/bulk/*/rows/*", async (route) => {
     listed = route.request().postDataJSON() as typeof listed
@@ -338,9 +440,7 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   expect(own).toMatch(/^\d{5}$/)
   expect(own).not.toBe("12810")
   expect(listed?.cells.postalCode).toBe(own)
-  await other.fill("Tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
+  await pickTebet(page, kec)
   await page.getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText(/Tebet Barat/).first()).toBeVisible()
@@ -369,11 +469,11 @@ test("Paket Massal: berkas pengganti selalu menang; tab Cargo kosong tanpa pilih
   await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()
   const group = page.getByRole("radiogroup", { name: "Ekspedisi untuk semua baris" })
   await group.getByRole("radio", { name: "J&T Express" }).click()
-  await page.getByRole("button", { name: "COD, biaya ditanggung pembeli" }).click()
+  await page.getByRole("button", { name: "COD · dibayar penerima" }).click()
   await page.getByRole("button", { name: "Kargo ≥ 5 kg (Non-COD)" }).click()
   await expect(group.getByRole("radio")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Tanpa COD" })).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByRole("button", { name: "COD, biaya ditanggung pembeli" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Non-COD", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: "COD · dibayar penerima" })).toBeDisabled()
   await expect(page.getByText("Kargo hanya Non-COD.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Periksa Baris" })).toBeDisabled()
   await page.getByRole("button", { name: "Reguler", exact: true }).click()
@@ -399,6 +499,26 @@ test("Paket Massal: berkas pengganti selalu menang; tab Cargo kosong tanpa pilih
   expect(((await sent).postDataJSON() as { csv?: string }).csv).toBeUndefined()
 })
 
+// Hosted CI 2026-12-28: the pickup address arrived between aim and click, the description took a third line and the
+// form moved 16 px, so a tap on the Cargo tab landed beside it.
+test("Paket Massal: alamat titik jemput yang datang belakangan tidak menggeser formulir", async ({ page, context, request }, info) => {
+  test.skip(info.project.name === "phone-390", "a phone wraps the whole address on purpose")
+  await seedMassal(context, request)
+  let release!: () => void
+  const held = new Promise<void>((r) => (release = r))
+  await page.route("**/api/app/pos-config", async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`${APP}/kasir/multi`)
+  const tab = page.getByRole("button", { name: "Kargo ≥ 5 kg (Non-COD)" })
+  await expect(page.locator("[data-pickup-chip][data-loading]")).toBeVisible()
+  const before = (await tab.boundingBox())!.y
+  release()
+  await expect(page.locator("[data-pickup-chip]:not([data-loading])")).toBeVisible()
+  expect((await tab.boundingBox())!.y).toBe(before)
+})
+
 // Sol R2-3 / R2-4: a rejected file picked while another is still being read ends `Membaca berkas…`; services that
 // load after the Cargo tab was opened default to a cargo service (never a hidden Reguler one).
 test("Paket Massal: berkas ditolak saat yang lain masih dibaca; layanan terlambat mengikuti tab Cargo", async ({ page, context, request }) => {
@@ -421,7 +541,7 @@ test("Paket Massal: berkas ditolak saat yang lain masih dibaca; layanan terlamba
   release()
   const group = page.getByRole("radiogroup", { name: "Ekspedisi untuk semua baris" })
   await expect(group.locator('[role=radio][aria-checked="true"]')).toContainText("Cargo")
-  await expect(page.getByRole("button", { name: "Tanpa COD" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: "Non-COD", exact: true })).toHaveAttribute("aria-pressed", "true")
 
   await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()
   const input = page.locator('input[type="file"]')

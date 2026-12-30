@@ -80,10 +80,13 @@ describe("Ringkasan and Pengawasan name what is wrong", () => {
         env.DB.prepare("INSERT INTO shipment_index (tenant_id, slug, status, created_at, updated_at, version) VALUES (?, ?, 'provider_unpaid_hold', ?, ?, 1)").bind(g.tenantId, slug, at, at + i),
       ),
     )
-    const o = ((await (await ownerGet("/overview", g.admin)).json()) as { data: { kpi: Record<string, unknown>; signals: Array<{ id: string }>; icon: { tone: string; count: number } } }).data
-    const h = ((await (await ownerGet("/sistem/kesehatan", g.admin)).json()) as { data: { icon: { count: number } } }).data
+    const o = ((await (await ownerGet("/overview", g.admin)).json()) as { data: { kpi: Record<string, unknown>; signals: Array<{ id: string }>; unknown_signals: number; icon: { tone: string; count: number } } }).data
+    const h = ((await (await ownerGet("/sistem/kesehatan", g.admin)).json()) as { data: { icon: { count: number }; signals: Array<{ state: string }> } }).data
     expect(o.kpi).toMatchObject({ health: "attention", stuck_shipments: 2 })
-    expect(o.signals.map((s) => s.id)).toEqual(["antrean"])
+    // No receiver for alerts is set here either: named, though it is no fault; what was never read is counted.
+    expect(o.signals.map((s) => s.id)).toEqual(["antrean", "peringatan"])
+    expect(o.unknown_signals).toBeGreaterThan(0)
+    expect(o.unknown_signals).toBe(h.signals.filter((s) => s.state === "unknown").length)
     expect(o.icon.count).toBe(h.icon.count)
     const q = ((await (await ownerGet("/pengawasan/antrean", g.admin)).json()) as { data: { queues: unknown[]; tenants: unknown[] } }).data
     expect(q.queues).toContainEqual({ status: "provider_unpaid_hold", n: 2 })

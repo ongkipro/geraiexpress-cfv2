@@ -7,6 +7,7 @@ import type { Courier } from "@gx/mengantar-sdk"
 import type { publicClient } from "../../../mengantar/factory"
 import type { NotificationKind } from "../../../notifications"
 import type { BackupSummary } from "../backup"
+import type { ApiSpend } from "../api-spend"
 import type { DispatchError, PickupRef } from "../dispatch"
 import type { Platform } from "../masking"
 import type { BalanceView, IssueResult, ObservedRate, ShipmentDetail, UnresolvedInv, VaultRefusal, VaultResult } from "../types"
@@ -74,7 +75,7 @@ export interface VaultHost {
   payUnpaid(tenantId: string, slug: string, actorId: string, now: number): Promise<IssueResult>
   /** Does the Mengantar balance cover each debit? It may read the balance. */
   coverage(tenantId: string, debits: Array<number | null>): Promise<BalanceView & { sufficient: Array<boolean | null> }>
-  dispatchShipment(tenantId: string, slug: string, actorId: string, now: number, platform: Platform): Promise<IssueResult>
+  dispatchShipment(tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend?: ApiSpend | null, perMinute?: number): Promise<IssueResult>
   cancelShipment(tenantId: string, slug: string, actorId: string, reason: string): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }>
   /** The newest known balance and when it was read (null = it proves nothing any more). */
   knownBalance(): { idr: number | null; at: number | null }

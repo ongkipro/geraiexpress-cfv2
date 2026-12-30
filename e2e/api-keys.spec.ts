@@ -20,7 +20,7 @@ test("API & MCP: kunci sekali tampil, dipakai, lalu dicabut", async ({ page, con
   await expect(page.getByRole("button", { name: "Buat Kunci" })).toBeDisabled()
   await page.getByLabel("Kata sandi GeraiExpress Anda").fill("bukan-sandinya-1")
   await page.getByRole("button", { name: "Buat Kunci" }).click()
-  await expect(page.getByText(/Batas harian Rp10\.000/)).toBeVisible()
+  await expect(page.getByText(/Batas harian Rp 10\.000/)).toBeVisible()
   await page.getByLabel(/Batas nilai kiriman per hari/).fill("500000")
   await page.getByRole("button", { name: "Buat Kunci" }).click()
   await expect(page.getByText("Kata sandi saat ini salah.")).toBeVisible()

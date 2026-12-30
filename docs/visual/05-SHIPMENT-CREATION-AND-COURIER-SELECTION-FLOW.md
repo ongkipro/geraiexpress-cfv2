@@ -8,7 +8,8 @@ This document details the end-to-end UX of creating a shipment and choosing a co
 
 DEC-237: every stage runs on **one** screen, `Buat Kiriman › Kiriman Satuan` (`/kasir`). At ≥ 1024 px the left
 60 % holds stages 1–4 as three `SectionCard`s and the right 40 % is the sticky `Ringkasan & Pembayaran` card (stage 5);
-below 1024 px it is one column with a sticky bottom checkout bar. The INV is allocated only when the primary is
+below 1024 px it is one column with a sticky bottom checkout bar. The split also needs 43 rem of content, so with
+large `Ukuran Teks` at 1024 px the summary stacks under the inputs. The INV is allocated only when the primary is
 pressed (freeze → parties → payment → issue, one tap); `/kiriman/:slug` remains the page for existing drafts, QR
 pre-bookings and issued shipments.
 
@@ -46,7 +47,7 @@ pre-bookings and issued shipments.
           • Computes integer `billable_weight_gram` & streams active courier quotes in parallel
                                 ▼
  STAGE 2: Smart Courier Selector (`Reguler` vs `Cargo` — Cargo offered on `Non-COD` only at launch)
-          • Medal highlights (`🥇 Termurah`, `⚡ Tercepat`, `💰 Cair COD Terbesar`)
+          • Medal highlights: `Termurah`, `Tercepat`, `Cair terbesar` in green; every price on the yellow marker (DEC-372)
           • Local outlet/network RTS % badge (`⚪ Riwayat Baru` when 0 prior parcels) + purple `Drop-off saja` warning (only from `tenant_courier_prefs.pickup_mode`; a courier without pickup at the gerai's area is unavailable with its reason, spec 04 §1)
           • Courier-rule hints from Mengantar v2.0.0 (DEC-238): COD caps (Rp2.000.000 Sap/Anteraja/Pos,
             Rp5.000.000 others), Lion COD min Rp10.000, 50 kg Anteraja/Pos/SPX/J&T, Pos COD ≥ 82 % delivered rate,
@@ -88,7 +89,8 @@ pre-bookings and issued shipments.
 - **Pilihan Ekspedisi:** the list is a table only when its own panel is ≥ 48 rem (container query `@3xl`), else
   stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row shows `✓ Dipilih`). `Cek Ongkir` /
   `Hitung Ulang` exist only when the request is complete (`ready`); until then the panel says
-  `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`).
+  `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`), and the `Tujuan` chip appears once an area is
+  chosen. When the counter settings cannot be read nothing is quoted: `Biaya loket gagal dimuat.` with `Coba lagi`.
 - **Volumetric math (PR-05):** when the quoted request has dimensions, each available row adds one line,
   `30 × 20 × 15 / 6000 = 1,5 kg volumetrik`, with the divisor of that service; without dimensions there is no line.
 - **Ringkasan:** when nothing is chosen it is one line of text; the 1-2-3 checklist shows at ≥ 1024 px only.
@@ -195,8 +197,9 @@ Pos and SPX).
           └─ default = 58 mm roll ─► label + Struk Jujur on one roll (§2 of visual 04)
 
  After printing: print_count = 1. Any later print of the same INV shows the amber
- `Cetak Ulang Label (sudah dicetak 1x · 14:22)` and asks for a reason.
- Bluetooth failure → [Buka PDF / Cetak Sistem] in the same drawer; the AWB is never lost.
+ `Cetak Ulang Label (sudah dicetak 1× · 22 Des, 14.22)` (phones: `Cetak Ulang (1× · 22 Des, 14.22)`, one line) and
+ asks for a reason.
+ Bluetooth failure → [Cetak lewat Sistem] (58 mm roll) in the same drawer; the AWB is never lost.
  Unpaid INV (`Bayar nanti`) prints with the stub/receipt line `BELUM DIBAYAR`; marking it paid later offers
  `Cetak Ulang Bukti` (stub or 58 mm receipt only, never a second parcel label) in the INV page's payment row.
 ```

@@ -65,7 +65,9 @@ describe("Tiket list and the 5-minute sync gate", () => {
     for (let i = 0; i < 650; i++) mockSeedTicket(t.key, { ticketId: `TW${String(i).padStart(5, "0")}`, trackingId: `JX${i}`, status: "Closed", updatedAt: iso(base + i * 1000) })
     mockSeedTicket(t.key, { ticketId: "TWOLD", trackingId: "JXOLD", status: "Closed", updatedAt: iso(Date.now() - 100 * 86_400_000) })
     const before = Date.now()
-    await appGet("/tickets", t.cookie)
+    // Still walking: the newest tickets are not here yet, so the list must not claim to be up to date.
+    const first = (await json<ListBody & { data: { partial: boolean } }>(await appGet("/tickets", t.cookie))).data
+    expect(first).toMatchObject({ syncState: "ok", syncedAt: null, partial: true })
     expect(mockTicketCalls.list).toBe(5)
     const q0 = lastTicketListQuery[0]!
     expect(q0).toMatchObject({ sort: "updatedAt", asc: "1", size: "100" })
@@ -78,7 +80,9 @@ describe("Tiket list and the 5-minute sync gate", () => {
     expect(paused).toMatchObject({ mark: from, first_walk_done: 0 })
     expect(paused.cursor).toBeTruthy()
     await rewind(t)
-    await appGet("/tickets", t.cookie)
+    const second = (await json<ListBody & { data: { partial: boolean } }>(await appGet("/tickets", t.cookie))).data
+    expect(second).toMatchObject({ syncState: "ok", partial: false })
+    expect(second.syncedAt).toBeGreaterThanOrEqual(before)
     expect(mockTicketCalls.list).toBe(7)
     // Same filters with the kept cursor.
     expect(lastTicketListQuery[5]).toMatchObject({ updatedFrom: q0.updatedFrom, cursor: paused.cursor })

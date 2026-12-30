@@ -11,8 +11,9 @@ import { type Detail, newKey, type Act } from "./types"
  * Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. While a
  * cancellation is unresolved it stays open: cancelling again reads the order back at Mengantar and finishes it.
  * The server lets a Kasir void only within their own shift: a payment taken without one is the owner's to void, and the
- * Kasir reads that instead of buttons that are always refused. `leftDesk`: the courier cancelled a parcel that was
- * already handed over, which is never cancelled here.
+ * Kasir reads that instead of buttons that are always refused. `leftDesk`: handed over or already moved by the courier
+ * (`pastCancel`). The server refuses to cancel such a parcel, and one whose issue is unknown: only the payment can be
+ * voided.
  */
 export function CancelSection({ s, owner, receipts, pending, act, leftDesk = false }: { s: Detail["shipment"]; owner: boolean; receipts: Detail["receipts"]; pending: boolean; act: Act; leftDesk?: boolean }) {
   const paid = s.counter_payment_status === "paid"
@@ -26,7 +27,8 @@ export function CancelSection({ s, owner, receipts, pending, act, leftDesk = fal
   const cancelOpen = asked || unknown
   const canVoid = paid && !ownerVoids
   // An unknown cancel is only read back, paid or not: a Kasir may always finish that.
-  const canCancel = !leftDesk && (!ownerVoids || unknown)
+  const voidOnly = leftDesk || s.dispatch_state === "reconciliation_needed"
+  const canCancel = !voidOnly && (!ownerVoids || unknown)
   // `Tutup` removes the focused button: focus goes back to the folded link (codex R1).
   const refocusCancel = useRef(false)
   const cancelLinkRef = useCallback((el: HTMLButtonElement | null) => {
@@ -40,14 +42,14 @@ export function CancelSection({ s, owner, receipts, pending, act, leftDesk = fal
     if (ok) setReason("")
     return ok
   }
-  if (leftDesk && !paid) return null
+  if (voidOnly && !paid) return null
   return (
     <>
       {!cancelOpen ? (
         // DEC-260 §1.7: the risky action stays folded behind a text link until asked for.
         <div className="border-t pt-3">
           <button ref={cancelLinkRef} type="button" onClick={() => setCancelOpen(true)} className="min-h-11 text-sm font-medium text-danger underline underline-offset-2 md:min-h-0">
-            {!paid ? "Batalkan kiriman…" : leftDesk ? "Batalkan pembayaran…" : "Batalkan kiriman atau pembayaran…"}
+            {!paid ? "Batalkan kiriman…" : voidOnly ? "Batalkan pembayaran…" : "Batalkan kiriman atau pembayaran…"}
           </button>
         </div>
       ) : null}
@@ -58,7 +60,7 @@ export function CancelSection({ s, owner, receipts, pending, act, leftDesk = fal
             <Field>
               <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
               <Input id="alasan-batal" autoFocus={asked} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
-              <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
+              <FieldDescription>Minimal 3 karakter.</FieldDescription>
             </Field>
           ) : null}
           <div className="flex flex-wrap gap-2">

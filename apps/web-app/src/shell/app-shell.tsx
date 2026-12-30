@@ -9,7 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet"
 import { useSidebar } from "../components/ui/sidebar"
+import { normalizeSlug } from "@gx/domain/slug"
 import { api } from "../lib/api"
+import { courierLabel, statusLabel } from "../lib/status"
+import { isBooking, type ListResp } from "../routes/kiriman/index/types"
 import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspace"
 import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
@@ -240,6 +243,9 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
     if (n.children) for (const c of n.children) out.push({ label: c.label, description: n.label, group, to: c.to, icon: n.icon })
     else out.push({ label: n.label, group, to: n.to, icon: n.icon })
   }
+  if (menus.includes("kiriman")) for (const [tab, label] of [["belum-dibayar", "Belum Dibayar"], ["draf-qr", "Draf QR"], ["menunggu-saldo", "Menunggu Saldo"]]) out.push({ label: label!, description: "Kiriman", group: "Operasional", to: `/kiriman?tab=${tab}`, icon: TruckIcon })
+  // The `+ Buat` entries that are no menu of their own: Buat Tiket, Tambah Kontak.
+  for (const e of createEntriesFor(menus)) if (!out.some((c) => c.to === e.to)) out.push({ label: e.label, group: "Tugas", to: e.to, icon: e.icon })
   const settingsItems: Array<[string, string, boolean]> = [
     ["profil", "Profil Gerai", true],
     ["mini-site", "Situs Gerai & Domain", true],
@@ -266,6 +272,22 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
     ...(owner ? [{ label: "Status Operasional", description: "Kesehatan & kesiapan gerai", group: "Tugas", to: "/status", keywords: "status kesehatan health periksa ulang webhook sinkron", icon: ActivityIcon }] : []),
   )
   return out
+}
+
+/** Shipments for the ⌘K search: INV, resi, name or phone, newest first. */
+async function findShipments(q: string): Promise<ShellCommand[]> {
+  const inv = normalizeSlug(q)
+  const r = await api<ListResp>(`/shipments?tab=semua&periode=90d&limit=6&q=${encodeURIComponent(inv ?? q)}`)
+  // A booking not saved at the counter yet has no page of its own.
+  return r.items.filter((s) => !isBooking(s)).map((s) => ({
+    label: s.recipient ?? `INV ${s.slug.toUpperCase()}`,
+    description: [`INV ${s.slug.toUpperCase()}`, courierLabel(s.courier_code), s.awb_number].filter(Boolean).join(" · "),
+    group: "Kiriman",
+    to: `/kiriman/${s.slug}`,
+    icon: PackageIcon,
+    tone: "violet",
+    note: statusLabel(s.status),
+  }))
 }
 
 /** Sidebar foot: the counter's own state — label format and the Mengantar connection (DEC-241: no shift row). */
@@ -387,6 +409,7 @@ export function AppShell() {
       navLabel="Menu utama"
       groups={groups}
       commands={commands}
+      find={w.menus.includes("kiriman") ? findShipments : undefined}
       user={{
         name: w.user.name,
         email: w.user.email,
@@ -400,6 +423,7 @@ export function AppShell() {
         ],
         attention: Boolean(unread) || opsNeedsAttention(ops),
         profileTo: "/akun",
+        profileLabel: "Akun Saya",
         helpTo: "/bantuan",
         // DEC-244: the gerai's customer-facing mini-site, on every screen size (the topbar pill is gone).
         externalLinks: [{ label: "Halaman Publik Gerai", sublabel: w.tenant.miniSiteHost, href: `https://${w.tenant.miniSiteHost}`, icon: GlobeIcon }],
@@ -409,11 +433,12 @@ export function AppShell() {
       bottomBar={commitFlow ? undefined : <BottomBar path={path} menus={w.menus} creates={creates} kiriman={w.badges.kiriman} tiket={w.badges.tiket ?? 0} />}
     >
       {w.demo ? (
-        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-brand-tint px-3.5 py-2.5 text-sm text-slate-800">
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-brand-tint px-3.5 py-2.5 text-sm text-slate-800 max-sm:py-1.5 max-sm:pr-1.5">
           <div className="min-w-0">
             <span className="font-semibold text-slate-950">Mode Demo (Hanya Baca)</span>
-            <span className="mx-1.5 text-slate-400">·</span>
-            <span className="text-xs text-slate-700 sm:text-sm">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
+            {/* Phones: one line, so every screen starts 80 px higher (DEC-373). */}
+            <span className="mx-1.5 text-slate-400 max-sm:hidden">·</span>
+            <span className="text-slate-700 max-sm:hidden">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
           </div>
           {/* A page load, not a route change: Daftar ends the demo session, and nothing read as the demo stays in memory. */}
           <AnchorButton variant="outline" size="sm" href="/daftar" className="shrink-0 bg-white">
@@ -514,7 +539,7 @@ function CreateMenu({ entries, primary, path }: { entries: CreateEntry[]; primar
         Buat
         <ChevronDownIcon aria-hidden data-icon="inline-end" className="size-3.5 opacity-70" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className="w-56 duration-150 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none">
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56">
         <DropdownMenuGroup>
           {entries.map((e) => (
             <DropdownMenuItem key={e.to} render={<Link {...(linkTo(e.to) as { to: string })} />} onClick={() => onCreatePick(e, path)} className="min-h-11 md:min-h-9">
@@ -555,13 +580,13 @@ function BottomBar({ path, menus, creates, kiriman, tiket }: { path: string; men
   ].filter(Boolean)
   return (
     <>
-      <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur in-data-kb:hidden md:hidden">
+      <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white pb-[env(safe-area-inset-bottom)] in-data-kb:hidden md:hidden">
         <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
           {cells}
         </div>
       </nav>
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)] motion-reduce:transition-none">
+        <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
           <SheetHeader className="pr-14 pb-2">
             <SheetTitle>Buat baru</SheetTitle>
             <SheetDescription className="sr-only">Pilih yang ingin dibuat.</SheetDescription>

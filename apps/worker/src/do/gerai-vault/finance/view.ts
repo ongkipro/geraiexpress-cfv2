@@ -25,6 +25,8 @@ export interface FinanceView {
    * an unknown net cost counted as 0. The app route removes it; Keuangan shows no amount while a cost is unknown.
    */
   unpaidHoldPartialIdr: number
+  /** INV of the period that Laba Kas still waits for, as on Beranda (`CASH_PENDING_SQL`); unpaid ones are not in it. */
+  cashProfitPending: number
   discrepancies: Array<{ id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }>
   /** Every open Selisih; `discrepancies` holds the newest 100 of them. */
   discrepancyCount: number
@@ -41,22 +43,30 @@ const n = (v: unknown) => (typeof v === "number" ? v : 0)
  */
 export const known = (rows: number, v: unknown) => (rows === 0 ? 0 : typeof v === "number" ? v : null)
 
-/** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. */
-export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost')"
-/** A returned or lost COD INV of which Mengantar neither paid nor took anything: its Laba Kas is not waiting for a reconciliation. */
-export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.reconciled_extra_adjustment_idr IS NULL AND ${ADJUSTMENT_DEBIT_SQL} IS 0 AND ${COD_LOST_STATUS_SQL})`
+/** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. `cancelled` = by the courier. */
+export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost','cancelled')"
+/**
+ * A returned, lost or cancelled COD INV of which Mengantar neither paid nor took anything, and whose sender got no COD
+ * early: its Laba Kas is not waiting for a reconciliation.
+ */
+export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.reconciled_extra_adjustment_idr IS NULL AND ${ADJUSTMENT_DEBIT_SQL} IS 0
+    AND COALESCE(s.sender_cod_paid_idr, 0) = 0 AND ${COD_LOST_STATUS_SQL})`
 
 const COUNTER_FEES = "s.packing_addon_idr + COALESCE(s.counter_service_fee_idr, 0) - COALESCE(s.promo_discount_idr, 0)"
 /**
  * Laba Kas per INV (spec 02 §3.5): counter settled AND provider side reconciled, minus the return shipping and the
- * adjustments Mengantar has already taken; otherwise NULL (pending). A returned or lost COD with a return or adjustment
- * debit and no COD credit is known too: what the counter kept, less a COD payout made before the money came.
+ * adjustments Mengantar has already taken; otherwise NULL (pending). A returned or lost COD without a COD credit is
+ * known too once it cost something: a return or adjustment debit, or COD paid to the sender early. It is what the
+ * counter kept, less those.
  */
 export const CASH_PROFIT_SQL = `CASE WHEN s.counter_payment_status IN ('paid','not_required') THEN
     CASE WHEN s.cod_fee_mode = 'none' AND s.provider_reconciled_cost_idr IS NOT NULL THEN s.counter_due_idr - s.provider_reconciled_cost_idr
          WHEN s.cod_fee_mode != 'none' AND s.reconciled_provider_cod_credit_idr IS NOT NULL THEN s.reconciled_provider_cod_credit_idr - s.sender_cod_payable_idr + ${COUNTER_FEES}
-         WHEN s.cod_fee_mode != 'none' AND (s.reconciled_extra_adjustment_idr IS NOT NULL OR ${ADJUSTMENT_DEBIT_SQL} > 0) AND ${COD_LOST_STATUS_SQL} THEN ${COUNTER_FEES} - COALESCE(s.sender_cod_paid_idr, 0)
+         WHEN s.cod_fee_mode != 'none' AND (s.reconciled_extra_adjustment_idr IS NOT NULL OR ${ADJUSTMENT_DEBIT_SQL} > 0 OR COALESCE(s.sender_cod_paid_idr, 0) > 0) AND ${COD_LOST_STATUS_SQL} THEN ${COUNTER_FEES} - COALESCE(s.sender_cod_paid_idr, 0)
     END - COALESCE(s.reconciled_extra_adjustment_idr, 0) - ${ADJUSTMENT_DEBIT_SQL} END`
+
+/** Paid (or nothing to pay) at the counter and not settled with Mengantar yet: what Laba Kas still waits for. */
+export const CASH_PENDING_SQL = `(s.counter_payment_status IN ('paid','not_required') AND (${CASH_PROFIT_SQL}) IS NULL AND NOT ${COD_LOST_SQL})`
 
 /** `Utang COD ke pengirim`: one rule for the figure and its list (`payableRows`). */
 export const PAYABLE_WHERE = `s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.status != 'cancelled'
@@ -71,7 +81,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
   const st = sql.exec<{ last_error: string | null }>("SELECT last_error FROM finance_sync_state WHERE id = 1").toArray()[0]
   const res = reserveOf(sql, now)
   const reserve = res.total
-  const codWaiting = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(s.expected_provider_cod_credit_idr) AS s FROM shipments s WHERE s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.status != 'cancelled' AND NOT ${COD_LOST_STATUS_SQL}`).one()
+  const codWaiting = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(s.expected_provider_cod_credit_idr) AS s FROM shipments s WHERE s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.reconciled_provider_cod_credit_idr IS NULL AND NOT ${COD_LOST_STATUS_SQL}`).one()
   const today = resolvePreset("today", now)
   const counter = { tunai: 0, qris: 0, transfer: 0 }
   for (const r of sql.exec<{ method: string; total: number }>("SELECT method, SUM(CASE WHEN event = 'mark_paid' THEN amount_idr WHEN event = 'void_payment' THEN -amount_idr ELSE 0 END) AS total FROM counter_receipts WHERE created_at >= ? AND created_at < ? GROUP BY method", today.fromMs, today.toMs)) {
@@ -89,8 +99,8 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
   const hold = sql.exec<{ c: number; k: number; s: number | null; p: number | null }>("SELECT COUNT(*) AS c, COUNT(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr)) AS k, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr) + COALESCE(s.insurance_fee_idr, 0)) AS s, SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr, 0) + COALESCE(s.insurance_fee_idr, 0)) AS p FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.dispatch_state = 'provider_unpaid_hold'").one()
   const payable = n(sql.exec<{ s: number }>(`SELECT SUM(s.sender_cod_payable_idr - COALESCE(s.sender_cod_paid_idr, 0)) AS s FROM shipments s WHERE ${PAYABLE_WHERE}`).one().s)
   const profit = sql
-    .exec<{ c: number; est: number | null; cash: number | null }>(
-      `SELECT COUNT(*) AS c, SUM(q.estimated_margin_idr) AS est, SUM(${CASH_PROFIT_SQL}) AS cash FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
+    .exec<{ c: number; est: number | null; cash: number | null; pending: number | null }>(
+      `SELECT COUNT(*) AS c, SUM(q.estimated_margin_idr) AS est, SUM(${CASH_PROFIT_SQL}) AS cash, SUM(${CASH_PENDING_SQL}) AS pending FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
        WHERE ${ISSUED_WHERE} AND s.issued_at >= ? AND s.issued_at < ?`,
       period.fromMs,
       period.toMs,
@@ -111,6 +121,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
       lastSync: { at: conn?.last_invoice_synced_at ?? null, status: conn?.last_sync_status ?? null, error: st?.last_error ?? null },
     },
     unpaidHoldPartialIdr: n(hold.p),
+    cashProfitPending: n(profit.pending),
     discrepancies: sql
       .exec<FinanceView["discrepancies"][number]>("SELECT id, kind, invoice_id, NULLIF(shipment_slug, '') AS shipment_slug, expected_idr, actual_idr, detail, created_at FROM finance_discrepancies WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 100")
       .toArray(),

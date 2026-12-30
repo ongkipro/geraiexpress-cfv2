@@ -11,6 +11,7 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { readSettingsCache, SaveBar, saveOk, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
 import { ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { LabelPreview } from "./preview"
 
 // Pengaturan › Printer & Struk (visual 08 §2.3, DEC-224/225): outlet label format + live thermal preview + receipt
@@ -26,7 +27,7 @@ export function PrinterPage() {
     setDeviceDensity(d)
   }
   return (
-    <SettingsLayout title="Printer & Struk" description="Atur format label, lihat pratinjau cetak langsung, dan atur printer di perangkat ini.">
+    <SettingsLayout title="Printer & Struk">
       {isOwner(w) ? <ReceiptForm density={density} /> : <KasirFormatInfo density={density} />}
       <DeviceCard density={density} onChange={changeDensity} />
       <QrisCard owner={isOwner(w)} />
@@ -38,7 +39,7 @@ function DeviceCard({ density, onChange }: { density: "normal" | "tebal"; onChan
   return (
     <SectionCard icon={PrinterIcon} title="Printer di perangkat ini" description="Langsung tersimpan di perangkat ini saja.">
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 @sm:flex-row @sm:items-center @sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <span id="density-t" className="text-sm font-medium">Ketebalan cetak</span>
             <span className="text-xs text-muted-foreground">Pilih Tebal bila barcode di kertas thermal tipis tampak pudar.</span>
@@ -120,7 +121,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
   const set = s.patchForm
   return (
     <>
-      <SectionCard icon={PrinterIcon} title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau berubah langsung sesuai pilihan Anda.">
+      <SectionCard icon={PrinterIcon} title="Format label & isi struk">
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_308px]">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
@@ -141,11 +142,11 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
                   <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>{f.unboxingRemark.length}/50</span>
                 </div>
                 <Input id="remark" aria-invalid={s.fields.unboxingRemark ? true : undefined} value={f.unboxingRemark} maxLength={50} onChange={(e) => set({ unboxingRemark: e.target.value })} />
-                {s.fields.unboxingRemark ? <FieldError>{s.fields.unboxingRemark}</FieldError> : <FieldDescription>Maksimal 50 karakter. Kosongkan untuk menyembunyikan baris ini di label paket.</FieldDescription>}
+                {s.fields.unboxingRemark ? <FieldError>{s.fields.unboxingRemark}</FieldError> : <FieldDescription>Kosongkan bila tidak perlu dicetak.</FieldDescription>}
               </Field>
             </div>
           </div>
-          <div className="xl:sticky xl:top-24">
+          <div className="xl:sticky xl:top-6">
             <LabelPreview
               format={activeFormat}
               remark={f.unboxingRemark}
@@ -157,11 +158,11 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
           </div>
         </div>
       </SectionCard>
-      <SectionCard icon={MonitorIcon} title="Tampilan layar kasir" description="Hanya tampil di layar pemilik; tidak pernah dicetak di struk pelanggan maupun terlihat oleh kasir.">
+      <SectionCard icon={MonitorIcon} title="Modal & laba">
         <ToggleRow
           id="show-commission"
           title="Tampilkan Modal & Laba saat cek ongkir"
-          description="Menampilkan harga modal Mengantar dan estimasi laba gerai secara otomatis di layar Kiriman Satuan & Cek Ongkir. Tidak dicetak di struk; khusus pemilik."
+          description="Hanya terlihat oleh pemilik. Tidak dicetak di struk."
           checked={f.showCommission}
           onCheckedChange={(v) => set({ showCommission: v })}
         />
@@ -247,7 +248,7 @@ function QrisCard({ owner }: { owner: boolean }) {
           <Button type="button" variant="outline" size="sm" onClick={load}>Coba Lagi</Button>
         </div>
       ) : (
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+      <div className="flex flex-col gap-4 @sm:flex-row @sm:items-start">
         <div className="grid size-40 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
           {q?.url ? <img src={q.url} alt="QRIS gerai" className="size-full object-contain p-1.5" /> : <span className="px-3 text-center text-xs text-muted-foreground">{q ? "Belum ada QRIS" : "Memuat…"}</span>}
         </div>
@@ -262,14 +263,14 @@ function QrisCard({ owner }: { owner: boolean }) {
                   <ImageUpIcon aria-hidden /> {pending ? "Mengunggah…" : q?.hasQris ? "Ganti Gambar" : "Unggah QRIS"}
                 </Button>
                 {q?.hasQris ? (
-                  <Button type="button" variant="outline" className="text-danger" onClick={() => setConfirm(true)} disabled={pending}>
+                  <Button type="button" variant="outline" className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger" onClick={() => setConfirm(true)} disabled={pending}>
                     <Trash2Icon aria-hidden /> Hapus
                   </Button>
                 ) : null}
               </div>
             </>
           ) : null}
-          {msg ? <p role="alert" className="text-sm font-medium text-danger">{msg}</p> : null}
+          {msg ? <FormAlert>{msg}</FormAlert> : null}
         </div>
       </div>
       )}
@@ -279,7 +280,7 @@ function QrisCard({ owner }: { owner: boolean }) {
             <AlertDialogTitle>Hapus QRIS gerai?</AlertDialogTitle>
             <AlertDialogDescription>Layar pelanggan tidak lagi menampilkan QRIS; pelanggan diminta memindai QRIS di meja kasir.</AlertDialogDescription>
           </AlertDialogHeader>
-          {delErr ? <p role="alert" className="text-sm font-medium text-danger">{delErr}</p> : null}
+          {delErr ? <FormAlert>{delErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove} disabled={pending}>{pending ? "Menghapus…" : "Ya, Hapus"}</AlertDialogAction>

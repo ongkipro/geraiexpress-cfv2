@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, pickTebet } from "./helpers"
 
 // TASK-701 (PR-22, spec 03 §5): the owner uploads the outlet QRIS, pairs a Layar Pelanggan from /kasir, and a second
 // browser context with NO cookies (a phone that never signed in) follows the counter live: checkout with the 40 px
@@ -98,8 +98,7 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   // Counter selects a courier (QRIS is the default method): the display shows lines, the 40 px total and the QRIS.
   // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   // Sol R1 F6: the first state write after choosing the courier fails at the network; the counter retries by itself
   // (1.5 s) and the display reaches checkout with no further input.
   let stateCalls = 0

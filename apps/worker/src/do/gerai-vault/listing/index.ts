@@ -1,9 +1,8 @@
 // `Kiriman` list (TASK-311, DEC-213/220, spec 06 menu 3, visual 06 §1 / 07 `/kiriman`): tab filters with live counts,
 // search by INV/AWB/name/phone, period (created time, WIB bounds from the caller), courier and print filters, keyset
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
-import { kendalaWhere, PAID_DRAFT } from "../exceptions"
-import { payableWhere } from "../payment"
-import { cancelOnlyWhere } from "../dispatch"
+import { kendalaWhere, LAST_MOVED_SQL, PAID_DRAFT } from "../exceptions"
+import { courierRefusedWhere, payableWhere } from "../payment"
 import { RECIPIENT_AREA_SQL, RECIPIENT_NAME_SQL, SENDER_BRAND_SQL, SENDER_NAME_SQL } from "../contacts"
 import { PICKUP_FAILED_AT } from "../pickup"
 import { openDraftWhere } from "../minisite"
@@ -13,9 +12,6 @@ import { COD_MODE_LABEL, codeLabel, PAYMENT_LABEL, PAYMENT_METHOD_LABEL, STATUS_
 
 export const TABS = ["semua", "belum-dibayar", "draf-qr", "menunggu-saldo", "pickup", "kendala", "retur"] as const
 export type Tab = (typeof TABS)[number]
-
-/** The INV can only be cancelled (`cancelOnly`: refused by the courier, deleted, or released), so nothing is due at the counter. */
-const COURIER_REFUSED = cancelOnlyWhere("s")
 
 /**
  * Each tab is one SQL predicate over `shipments s`. Abandoned counter drafts never show (they have no AWB yet); a draft
@@ -98,7 +94,7 @@ export type ListRow = {
   counter_payment_method: string | null
   status: string
   dispatch_state: string
-  /** 1 = refused by the courier: no counter payment is taken for it. */
+  /** 1 = refused or cancelled by the courier: no counter payment is taken for it. */
   courier_refused: number
   bulk_batch_id: string | null
   /** When the courier reported a failed pickup, while that is its newest news; null otherwise. */
@@ -130,7 +126,7 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
   }
   if (q.printed !== "semua") parts.push(q.printed === "sudah" ? "s.print_count > 0" : "s.print_count = 0")
   if (q.stuckDays) {
-    parts.push(`${MOVING} AND COALESCE(s.last_provider_event_at, s.issued_at, s.created_at) <= ?`)
+    parts.push(`${MOVING} AND COALESCE(${LAST_MOVED_SQL}, s.issued_at, s.created_at) <= ?`)
     params.push(now - q.stuckDays * 86_400_000)
   }
   if (q.awb) {
@@ -196,7 +192,7 @@ export function tabCounts(sql: SqlStorage, q: ListQuery, now: number = Date.now(
 
 const ROW = `s.slug AS slug, s.created_at AS created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, ${SENDER_COLUMNS},
               ${RECIPIENT_NAME_SQL} AS recipient, ${RECIPIENT_AREA_SQL} AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
-              s.counter_payment_method, s.status, s.dispatch_state, ${COURIER_REFUSED} AS courier_refused, s.bulk_batch_id, ${PICKUP_FAILED_AT} AS pickup_failed_at, (${ISSUED_WHERE}) AS is_issued,
+              s.counter_payment_method, s.status, s.dispatch_state, ${courierRefusedWhere("s")} AS courier_refused, s.bulk_batch_id, ${PICKUP_FAILED_AT} AS pickup_failed_at, (${ISSUED_WHERE}) AS is_issued,
               NULL AS booking_expires_at, NULL AS booking_claimed_at, NULL AS booking_weight_gram, q.effective_gerai_cost_idr, q.estimated_margin_idr`
 /** The same columns, in the same order, for a pre-booking without an INV row. */
 const BOOKING_ROW = `d.slug AS slug, d.created_at AS created_at, NULL, '', '', NULL, 0, d.sender_name, d.sender_store,
@@ -257,7 +253,7 @@ const CSV_COLUMNS: Array<[string, (r: ListRow) => string | number | null]> = [
   ["Kecamatan", (r) => r.recipient_area],
   ["Mode COD", (r) => codeLabel(COD_MODE_LABEL, r.cod_fee_mode)],
   ["Tagihan Loket", (r) => (r.dispatch_state === "cancelled" ? null : r.counter_due_idr)],
-  ["Total COD", (r) => r.cod_collection_total_idr],
+  ["Total COD", (r) => (r.dispatch_state === "cancelled" ? null : r.cod_collection_total_idr)],
   ["Pembayaran", (r) => codeLabel(PAYMENT_LABEL, r.counter_payment_status)],
   ["Cara Bayar", (r) => codeLabel(PAYMENT_METHOD_LABEL, r.counter_payment_method)],
   ["Status", (r) => codeLabel(STATUS_LABEL, r.dispatch_state === "issued" ? r.status : r.dispatch_state)],

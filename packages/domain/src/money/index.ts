@@ -241,14 +241,14 @@ export function computeFlow(mode: CodFeeMode, input: FlowInput): Flow {
   assertIdr("G", G)
 
   if (isCodGoodsMode(mode) && (G < COD_GOODS_MIN_IDR || G > COD_GOODS_MAX_IDR)) {
-    throw new MoneyRuleError("COD_GOODS_OUT_OF_RANGE", "Harga barang COD harus antara Rp10.000 dan Rp5.000.000.")
+    throw new MoneyRuleError("COD_GOODS_OUT_OF_RANGE", "Harga barang COD harus antara Rp 10.000 dan Rp 5.000.000.")
   }
   if (S !== 0) {
     if (isCodGoodsMode(mode)) {
       throw new MoneyRuleError("SERVICE_FEE_NOT_ALLOWED", "Biaya Layanan Loket hanya untuk kiriman Non-COD atau COD Ongkir.")
     }
     if (S < SERVICE_FEE_MIN_IDR || S > SERVICE_FEE_MAX_IDR) {
-      throw new MoneyRuleError("SERVICE_FEE_OUT_OF_RANGE", "Biaya Layanan Loket harus antara Rp1.000 dan Rp200.000.")
+      throw new MoneyRuleError("SERVICE_FEE_OUT_OF_RANGE", "Biaya Layanan Loket harus antara Rp 1.000 dan Rp 200.000.")
     }
   }
   const promoCap = mode === "none" ? P + I0 + K + S : K + S
@@ -302,9 +302,11 @@ export function codAmountBase(mode: Exclude<CodFeeMode, "none">, P: number, I: n
   }
 }
 
+const MAX_COD_ESTIMATES = 6
+
 /**
  * Quote passes for `codFee` (spec 02 §3.3): fixed modes take one estimate at `C`; fee-inclusive modes iterate to a
- * fixed point (at most 3 estimates) or fail with `COD_FEE_UNSTABLE`. Returns the frozen `F` and `C` of the final
+ * fixed point (at most 6 estimates, two or three with a proportional fee) or fail with `COD_FEE_UNSTABLE`. Returns the frozen `F` and `C` of the final
  * estimate, which create-order must send unchanged.
  */
 export async function resolveCodFee(
@@ -320,12 +322,14 @@ export async function resolveCodFee(
   }
   const F0 = await estimateCodFee(B)
   assertIdr("codFee", F0)
-  const F1 = await estimateCodFee(B + F0)
-  assertIdr("codFee", F1)
-  if (F1 === F0) return { F: F0, C: B + F0, estimates: 2 }
-  const F2 = await estimateCodFee(B + F1)
-  assertIdr("codFee", F2)
-  if (F2 === F1) return { F: F1, C: B + F1, estimates: 3 }
+  // The fee is a share of `C`, which contains the fee: start from the solved share, then let Mengantar confirm it.
+  let F = F0 > 0 && F0 < B ? Math.round((F0 * B) / (B - F0)) : F0
+  for (let estimates = 2; estimates <= MAX_COD_ESTIMATES; estimates++) {
+    const next = await estimateCodFee(B + F)
+    assertIdr("codFee", next)
+    if (next === F) return { F, C: B + F, estimates }
+    F = next
+  }
   throw new MoneyRuleError("COD_FEE_UNSTABLE", "Biaya COD berubah, ulangi cek ongkir.")
 }
 

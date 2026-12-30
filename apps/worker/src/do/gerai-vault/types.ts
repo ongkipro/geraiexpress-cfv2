@@ -1,12 +1,12 @@
 // What the RPC methods of `GeraiVaultDO` take and answer. Types only; `index.ts` re-exports them all.
 import type { DeliveryProof, TicketType } from "@gx/mengantar-sdk"
 import type { ContactError, ContactHistorySummary, ContactShipmentRow, RecipientInput, RecipientRow, SenderInput, SenderRow } from "./contacts"
-import type { BatchRow, BulkRow, totalsOf } from "./bulk"
+import type { BulkRow, ShownBatch, ShownSender, totalsOf } from "./bulk"
 import type { DispatchError } from "./dispatch"
 import type { AccessCode, CauseFields } from "./dispatch/cause"
 import type { Receipt } from "./payment"
 import type { ShiftRow, ShiftTotals } from "./shift"
-import type { listBatches as listPickupBatches, BatchView, QueueGroup, ScanResult } from "./pickup"
+import type { listBatches as listPickupBatches, BatchView, BookedPickup, QueueGroup, ScanResult } from "./pickup"
 import type { desk as returnDesk, Condition, ReturnRecord } from "./returns"
 import type { Bucket, ExceptionRow, StuckAge } from "./exceptions"
 import type { VerifyFailure } from "../../webhooks/verify"
@@ -146,6 +146,10 @@ export interface ShipmentDetail {
   cancel_only: boolean
   /** An unknown issue: from when the owner may settle it by hand (epoch ms; 0 = now). Null for every other INV. */
   release_opens_at: number | null
+  /** The courier reports that return as finished, also while `status` stays `rts_in_transit` (`Meja Retur` shows the same). */
+  return_finished: boolean
+  /** While it waits for the courier: the booked slot, or that the gerai brings it to an agent (spec 04 §1.1). */
+  pickup: BookedPickup | null
 }
 
 /** One proof-of-delivery link of the courier; `date` in epoch ms, null when Mengantar sent none. */
@@ -154,7 +158,7 @@ export type ProofLink = Omit<DeliveryProof, "date"> & { date: number | null }
 /** The Mengantar balance as last read, for the owner: `balance_note` says why the newest read brought nothing. */
 export type BalanceView = { synced_balance_idr: number | null; balance_at: number | null; balance_note: string | null }
 /** Result of issuing, reading back or paying one INV. */
-export type IssueResult = { ok: true; value: { state: string; awb: string | null } & Partial<CauseFields> } | { ok: false; refused?: VaultRefusal; error?: DispatchError }
+export type IssueResult = { ok: true; value: { state: string; awb: string | null; pickup?: BookedPickup | null } & Partial<CauseFields> } | { ok: false; refused?: VaultRefusal; error?: DispatchError }
 
 export type ShiftView = {
   shift: ShiftRow | null
@@ -193,7 +197,7 @@ export type BulkRun = { issued: number; held: number; failed: number; more: bool
 /** Every created INV of a Paket Massal in exactly one group. */
 export type BulkSummary = { issued: number; waiting_balance: number; rejected: number; unknown: number; not_sent: number; cancelled: number }
 export type BulkBalance = BalanceView & { non_cod_count: number; estimated_debit_idr: number | null; balance_sufficient: boolean | null }
-export type BulkView = { batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null }
+export type BulkView = { batch: ShownBatch; sender: ShownSender | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null }
 
 export type PickupValue =
   | { kind: "queue"; groups: QueueGroup[] }
@@ -211,7 +215,7 @@ export type ReturnsValue =
   | { kind: "closed_elsewhere"; slug: string }
 
 export type ExceptionsValue =
-  | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[] }
+  | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[]; ticketsState: SyncState; ticketsSyncedAt: number | null }
   | { kind: "claim"; id: string; deadline_at: number | null }
   | { kind: "moved" }
 export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
@@ -237,7 +241,7 @@ export type PickupOp =
   | { op: "view"; batchId: string }
   | { op: "scan"; batchId: string; code: string }
   | { op: "unscan"; batchId: string; slug: string }
-  | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
+  | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch"; shown?: string[] | null }
   | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
   | { op: "history"; page: number }
 
@@ -246,7 +250,7 @@ export type ShiftOp = { op: "current" } | { op: "open"; floatIdr: unknown; idemp
 export type PayoutOp = { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string }
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
-export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
+export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState; /** A long walk paused: newer tickets are still to be read. */ partial: boolean }
 /** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */
 export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null; authorId: string | null }
 export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; packageReceived: boolean | null; environment: "sandbox" | "production"; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }

@@ -18,8 +18,8 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
     label: "Gerai",
     icon: StoreIcon,
     children: [
-      { to: "/gerai", label: "Perlu Ditinjau" },
-      { to: "/gerai?tab=direktori", label: "Direktori Gerai" },
+      { to: "/gerai", label: "Direktori Gerai" },
+      { to: "/gerai?tab=pengajuan", label: "Perlu Ditinjau" },
       { to: "/gerai?tab=domain", label: "Domain Mitra" },
     ],
   },
@@ -57,7 +57,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
 ]
 
 const DETAIL: Array<[RegExp, Crumb[]]> = [
-  [/^\/gerai\/pengajuan\//, [{ label: "Gerai", to: "/gerai" }, { label: "Perlu Ditinjau", to: "/gerai" }, { label: "Detail Pengajuan" }]],
+  [/^\/gerai\/pengajuan\//, [{ label: "Gerai", to: "/gerai" }, { label: "Perlu Ditinjau", to: "/gerai?tab=pengajuan" }, { label: "Detail Pengajuan" }]],
   [/^\/gerai\/[^/]+$/, [{ label: "Gerai", to: "/gerai" }, { label: "Direktori Gerai", to: "/gerai?tab=direktori" }, { label: "Detail Gerai" }]],
   [/^\/tarif\/[^/]+$/, [{ label: "Diskon Ongkir", to: "/tarif" }, { label: "Diskon per Gerai", to: "/tarif" }, { label: "Atur Diskon" }]],
 ]
@@ -92,8 +92,8 @@ const GROUPS: Array<{ label: string; to: string[] }> = [
 ]
 
 const KEYWORDS: Record<string, string> = {
-  "/gerai": "approve daftar setujui",
-  "/gerai?tab=direktori": "cari gerai tenant",
+  "/gerai?tab=pengajuan": "approve daftar setujui",
+  "/gerai": "cari gerai tenant",
   "/gerai?tab=domain": "custom domain ssl",
   "/tarif": "tarif kurir ekspedisi cashback ongkir",
   "/tarif?tab=permintaan": "tarif selisih kirim mengantar",

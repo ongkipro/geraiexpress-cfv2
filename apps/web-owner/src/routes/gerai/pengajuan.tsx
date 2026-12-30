@@ -3,7 +3,7 @@ import { geraiHost } from "../../lib/gerai-host"
 import { ArrowLeftIcon, ExternalLinkIcon, FileTextIcon, ShieldCheckIcon } from "lucide-react"
 import { LinkButton } from "@shared/components/admin/link-button"
 import { ErrorState, KeyValueList, KeyValueRow, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
-import { formatDate } from "../../components/page"
+import { formatDate, ReloadFailed } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -34,7 +34,7 @@ export function PengajuanPage() {
     void router.invalidate()
   }
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Detail Pengajuan" /><LoadingState /></div>
-  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title="Detail Pengajuan" /><ErrorState message={error ?? "Pengajuan tidak ditemukan."} onRetry={reload} /></div>
+  if (!data) return <div className="flex flex-col gap-4"><PageHeader title="Detail Pengajuan" /><ErrorState message={error ?? "Pengajuan tidak ditemukan."} onRetry={reload} /></div>
   const decided = data.state !== "submitted"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -44,6 +44,7 @@ export function PengajuanPage() {
         </LinkButton>
         {decided ? <StatusBadge tone={data.state === "approved" ? "safe" : "danger"}>{data.state === "approved" ? "Disetujui" : "Ditolak"}</StatusBadge> : <StatusBadge tone="warn">Menunggu ditinjau</StatusBadge>}
       </PageHeader>
+      <ReloadFailed error={error} onRetry={reload} />
       <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
         <SectionCard icon={FileTextIcon} title="Data pengajuan">
           <KeyValueList className="divide-y divide-slate-100">
@@ -82,10 +83,7 @@ export function PengajuanPage() {
             <li><StatusBadge tone="primary">Jalur Partner: {data.partnerTransport === "relay" ? "relay IPv4 statis" : "langsung (sandbox)"}</StatusBadge></li>
             <li className="text-sm text-muted-foreground">Menyetujui akan membuka akun seller Mengantar atas nama gerai, mengaktifkan {geraiHost(data.slug)}, dan mengirim email keputusan.</li>
           </ul>
-          {!decided ? (
-            <p className="mt-5 text-xs text-muted-foreground md:hidden">Disarankan memeriksa data di layar ≥ 768 px (tablet atau komputer) sebelum menyetujui.</p>
-          ) : null}
-          {/* DEC-244: the decision is available on every viewport (the note above only advises a larger screen). */}
+          {/* DEC-244: the decision is available on every viewport. */}
           {!decided ? (
             <div className="mt-4 flex flex-col gap-2.5 md:mt-5">
               <ReasonAction label="Setujui & Buka Akun Seller Mengantar" confirmLabel="Setujui sekarang" path={`/gerai/applications/${data.id}/approve`} extra={{ submittedAt: data.submitted_at }} onDone={onDecided} target={data.business_name} hint="Memerlukan TOTP dalam 15 menit terakhir." />

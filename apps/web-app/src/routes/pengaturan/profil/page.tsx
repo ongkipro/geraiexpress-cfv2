@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react"
-import { GlobeIcon, ImageIcon, ImageUpIcon, MapPinIcon, StoreIcon, Trash2Icon } from "lucide-react"
-import { PreciseAreaPicker, type Area } from "../../../components/area-picker"
+import { ImageIcon, ImageUpIcon, MapPinIcon, StoreIcon, Trash2Icon } from "lucide-react"
+import { AreaPicker, type Area } from "../../../components/area-picker"
 import { LocationPinPicker } from "../../../components/location-pin-picker"
 import { SectionCard } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -136,7 +137,7 @@ function LogoCard({ outletName }: { outletName: string }) {
       writeSettingsCache(cacheKey, next)
       setLogo(next)
       refreshTenantLogo(next.url)
-      setMsg({ tone: "safe", text: "Logo 1:1 tersimpan dan otomatis aktif di situs gerai, favicon, aplikasi, serta label cetak." })
+      setMsg({ tone: "safe", text: "Logo tersimpan." })
     } catch (err) {
       setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : LOGO_UPLOAD_FAILED })
     } finally {
@@ -155,7 +156,7 @@ function LogoCard({ outletName }: { outletName: string }) {
       setLogo(next)
       refreshTenantLogo(null)
       setConfirm(false)
-      setMsg({ tone: "safe", text: "Logo dihapus. Situs gerai dan aplikasi kembali memakai inisial nama gerai." })
+      setMsg({ tone: "safe", text: "Logo dihapus. Inisial nama gerai dipakai." })
     } catch (err) {
       setDelErr(err instanceof ApiError ? err.body.message : "Gagal menghapus logo. Coba lagi.")
     } finally {
@@ -167,14 +168,14 @@ function LogoCard({ outletName }: { outletName: string }) {
   const initial = shownName.slice(0, 1).toUpperCase() || "G"
 
   return (
-    <SectionCard icon={ImageIcon} title="Logo & Ikon Gerai (1:1)" description="Otomatis dipakai sebagai logo gerai, favicon tab browser situs gerai, layar pelanggan, dan header label thermal.">
+    <SectionCard icon={ImageIcon} title="Logo gerai" description="Tampil di situs gerai, layar pelanggan, dan label.">
       {loadErr ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
           <span>{loadErr}</span>
           <Button type="button" variant="outline" size="sm" onClick={load}>Coba Lagi</Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-5 @sm:flex-row @sm:items-start">
           {/* Live multi-context preview: 1:1 logo tile + mini-site browser favicon tab */}
           <div className="flex shrink-0 flex-col items-start gap-3">
             <div className="grid size-28 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -186,7 +187,7 @@ function LogoCard({ outletName }: { outletName: string }) {
                 </span>
               )}
             </div>
-            <div className="flex max-w-44 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700" title="Pratinjau favicon tab browser situs gerai">
+            <div className="flex max-w-44 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700" title="Tampilan di tab browser">
               {logo?.url ? (
                 <img src={logo.url} alt="" aria-hidden className="size-5 shrink-0 rounded-[4px] border border-slate-200/80 bg-white object-cover" />
               ) : (
@@ -199,34 +200,34 @@ function LogoCard({ outletName }: { outletName: string }) {
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium text-slate-900">
-                {logo ? (logo.hasLogo ? "Logo 1:1 sudah terpasang." : "Belum ada logo — memakai inisial nama gerai.") : "Memuat status logo…"}
+                {logo ? (logo.hasLogo ? "Logo terpasang." : "Belum ada logo. Inisial nama gerai dipakai.") : "Memuat status logo…"}
               </p>
               <p className="text-xs text-muted-foreground">
-                Unggah gambar <strong>rasio 1:1 (persegi)</strong> format PNG, JPG, atau WEBP, <strong>maksimal 2 MB</strong>. Gambar otomatis dikonversi ke 512×512 px untuk favicon situs gerai (<span className="inline-flex items-center gap-0.5 align-middle text-xs font-medium"><GlobeIcon aria-hidden className="size-3" />{w.tenant.miniSiteHost}</span>) dan logo gerai.
+                PNG, JPG, atau WEBP, maksimal 2 MB. Paling baik gambar persegi.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-slate-700">Penyesuaian gambar non-persegi:</span>
-              <ToggleGroup value={[fitMode]} onValueChange={(v) => v[0] && setFitMode(v[0] as "contain" | "cover")} variant="outline" spacing={0} aria-label="Mode penyesuaian 1:1" size="sm">
-                <ToggleGroupItem value="contain">Pas utuh (1:1)</ToggleGroupItem>
-                <ToggleGroupItem value="cover">Potong penuh (1:1)</ToggleGroupItem>
+              <span className="text-xs font-medium text-slate-700">Bila gambar tidak persegi</span>
+              <ToggleGroup value={[fitMode]} onValueChange={(v) => v[0] && setFitMode(v[0] as "contain" | "cover")} variant="outline" spacing={0} aria-label="Bila gambar tidak persegi" size="sm">
+                <ToggleGroupItem value="contain">Tampil utuh</ToggleGroupItem>
+                <ToggleGroupItem value="cover">Potong</ToggleGroupItem>
               </ToggleGroup>
             </div>
 
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onPick} aria-label="Pilih logo gerai 1:1" tabIndex={-1} />
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onPick} aria-label="Pilih logo gerai" tabIndex={-1} />
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => file.current?.click()} disabled={pending}>
-                <ImageUpIcon aria-hidden /> {pending ? "Mengunggah…" : logo?.hasLogo ? "Ganti Logo" : "Unggah Logo 1:1"}
+                <ImageUpIcon aria-hidden /> {pending ? "Mengunggah…" : logo?.hasLogo ? "Ganti Logo" : "Unggah Logo"}
               </Button>
               {logo?.hasLogo ? (
-                <Button type="button" variant="outline" className="text-danger" onClick={() => setConfirm(true)} disabled={pending}>
+                <Button type="button" variant="outline" className="text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger" onClick={() => setConfirm(true)} disabled={pending}>
                   <Trash2Icon aria-hidden /> Hapus
                 </Button>
               ) : null}
             </div>
 
-            {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={msg.tone === "danger" ? "text-sm font-medium text-danger" : "text-sm font-medium text-safe"}>{msg.text}</p> : null}
+            {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
           </div>
         </div>
       )}
@@ -234,9 +235,9 @@ function LogoCard({ outletName }: { outletName: string }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Hapus logo gerai?</AlertDialogTitle>
-            <AlertDialogDescription>Situs gerai, favicon browser, layar pelanggan, dan label cetak akan kembali menampilkan inisial nama gerai.</AlertDialogDescription>
+            <AlertDialogDescription>Situs gerai, layar pelanggan, dan label kembali memakai inisial nama gerai.</AlertDialogDescription>
           </AlertDialogHeader>
-          {delErr ? <p role="alert" className="text-sm font-medium text-danger">{delErr}</p> : null}
+          {delErr ? <FormAlert>{delErr}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove} disabled={pending}>{pending ? "Menghapus…" : "Ya, Hapus"}</AlertDialogAction>
@@ -267,20 +268,19 @@ export function ProfilGeraiPage() {
     </Field>
   )
   return (
-    <SettingsLayout title="Profil Gerai" description="Logo, nama, dan alamat ini dipakai untuk situs gerai, penjemputan kurir, dan struk pelanggan.">
+    <SettingsLayout title="Profil Gerai">
       <LogoCard outletName={f.name} />
       <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan situs gerai.">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @sm:grid-cols-2">
           {field("name", "Nama gerai", "Huruf, angka, spasi, dan tanda ' - _ . @ &. Contoh: Gerai Express 88.", { maxLength: 80 })}
-          {field("whatsapp", "WhatsApp gerai", "Tampil di struk bila pelanggan perlu menghubungi gerai.", { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}
+          {field("whatsapp", "WhatsApp gerai", undefined, { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}
           {field("openingHours", "Jam buka", "Contoh: Senin–Sabtu 08.00–21.00", { maxLength: 80 })}
         </div>
       </SectionCard>
       <SectionCard icon={MapPinIcon} title="Alamat jemput" description="Alamat ini dipakai kurir saat menjemput paket di gerai.">
         <div className="flex flex-col gap-4">
-          <PreciseAreaPicker
+          <AreaPicker
             label="Kecamatan"
-            split
             value={f.area}
             postalCode={f.postalCode}
             onChange={(a) => set({ area: a, postalCode: a?.postalCode ?? f.postalCode })}
@@ -300,7 +300,7 @@ export function ProfilGeraiPage() {
               placeholder="Nama jalan, nomor ruko/rumah, RT/RW, patokan sekitar gerai"
               aria-invalid={s.fields.street ? true : undefined}
             />
-            {s.fields.street ? <FieldError>{s.fields.street}</FieldError> : <FieldDescription>Tulis lengkap agar kurir mudah menemukan titik jemput gerai.</FieldDescription>}
+            {s.fields.street ? <FieldError>{s.fields.street}</FieldError> : null}
           </Field>
           <LocationPinPicker
             latitude={f.latitude}

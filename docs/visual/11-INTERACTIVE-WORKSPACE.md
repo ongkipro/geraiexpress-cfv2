@@ -75,13 +75,14 @@ are always shown under the icons.
 Owner, desktop:
 
 ```
-Beranda                                                Hari ini · WIB · Diperbarui 14.05   [Hari ini ▾]
+Beranda
+Diperbarui 14.05 WIB                                                              [Hari ini · 14 Nov 2026 ▾]
 ┌ Perlu dikerjakan ───────────────────────────────────────────────────────────────────────────────┐
 │ Mendesak                         │ Hari ini                          │ Menunggu orang lain           │
-│ ● Kiriman perlu tindakan    2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
-│ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
+│ ● Kiriman perlu tindakan    2 ›  │ ● INV belum dibayar          5 ›  │ ● Klaim sedang diproses   2 › │
+│ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │                               │
 │ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
-│ ● Klaim belum diajukan      1 ›  │                                   │                               │
+│ ● Klaim belum diajukan      1 ›  │ ● Tiket perlu dibalas        3 ›  │                               │
 │ ● Gagal diantar             1 ›  │                                   │                               │
 │ ● Selisih rekonsiliasi      1 ›  │                                   │                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -95,9 +96,10 @@ Beranda                                                Hari ini · WIB · Diperb
   Shift Loket ships (DEC-241).
 - `Klaim belum diajukan` opens `bucket=bisa_klaim&perlu=ajukan` and `Gagal diantar` opens `bucket=gagal_antar`; both are
   counts without money, for owner and Kasir, and equal the rows they open (spec 04 §3).
-- Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
-  lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
-  card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`
+- Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today, and tickets
+  Mengantar has answered), **Menunggu orang lain** (claims with Mengantar; owner only, so Kasir has two columns). They
+  stand side by side only when the card is at least 53rem wide; a narrow window or enlarged text stacks them. An empty
+  column says `Tidak ada` in one muted line. When every column is empty the card shows one line, `Semua beres.`, and the button `Buat Kiriman`.
 - **New gerai (owner only)**: until the first resi is ever issued (any period; a later cancel does not bring it back),
   `Persiapan kiriman pertama` sits under `Perlu dikerjakan`, or takes its place while no queue is open, so an unprepared
   gerai never reads `Semua beres`. Five rows: Mengantar connected · pickup address · Mengantar balance (Non-COD) · test
@@ -105,7 +107,9 @@ Beranda                                                Hari ini · WIB · Diperb
   `Saldo belum diketahui`, never Rp 0, and the test print is a link that is never ticked. An unverified KYC outcome is
   one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
   stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
-- Figures: one row, not tiles. Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
+- Figures: one row, not tiles, in exact rupiah. The dates shown are those of the answer (the server resolves `Hari ini`).
+  When a refresh fails the last answer stays, with its time and `Coba lagi`.
+- Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
 - Phone: the three columns stack in that order, each row 44 px; the phone and tablet layout is in §8.
 - Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, perlu tindakan, claims to file, failed delivery, tiket) and the 3 day figures.
 
@@ -124,15 +128,19 @@ Kiriman                                                                        [
                  └──────────────────────────────────────────────┘
 ```
 
-- **Side panel** (≥ 1024 px, 480 px wide, right): header (INV, status pill, `Buka halaman penuh ↗`, ✕), tabs
-  `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it can be shared and Back closes it; Esc
-  closes it and returns focus to the row. The panel reads the existing detail endpoint. Payment, cancel and re-issue
-  stay on the full page (a button there, not in the panel).
+- **Width**: from 768 px the card decides, not the screen, because the sidebar and `Ukuran Teks` take their share of it:
+  a table from 38 rem, its secondary columns from 56 rem, below that the stacked list phones always show. What the row
+  needs from a hidden column stands as a small line in another cell, never in both places.
+- **Side panel** (≥ 1024 px, 480 px wide, right; a row of the stacked list opens the full page): header (INV, status
+  pill, `Buka halaman penuh ↗`, ✕), tabs `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it
+  can be shared and Back closes it; Esc closes it and returns focus to the row. The panel reads the existing detail
+  endpoint. Payment, cancel and re-issue stay on the full page (a button there, not in the panel).
 - **Bulk bar**: appears on first selection, shows the count, and offers only the non-money bulk action that already
   exists: `Cetak Resi` opens Cetak Massal with the selection preselected (`?pilih=<slug>,…`, at most 50). ✕ clears.
   Shift-click selects a range. Rows without a resi cannot be selected.
-- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` opens `Arti status` (a short Indonesian list of every
-  status this list can show). No hover-only information on touch.
+- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` (over a list: the link `Arti status` beside
+  `Diperbarui`) opens `Arti status` (a short Indonesian list of every status this list can show). No hover-only
+  information on touch.
 - **Back**: a detail page opened from a list goes back to the same tab, search, filters and page (Kiriman, Kontak); the
   Kontak search, filter and page are in the URL.
 - **Row actions**: visible `⋯` button on every row (touch-safe), status-dependent items.
@@ -143,9 +151,10 @@ Kiriman                                                                        [
 |---|---|
 | Undo toast | ~10 s, only for reversible local actions (mark read, hide). Never for money or provider calls. |
 | Inline edit | Local metadata only (contact name/phone, internal note). Enter saves, Esc cancels, failure rolls back with a message. |
-| Freshness | `Diperbarui HH.mm` on Beranda and list headers; re-read on tab return when older than 5 min. |
+| Freshness | `Diperbarui HH.mm` on Beranda and list headers, only for the data on screen; re-read on tab return when older than 5 min. When that fails on Beranda, Kontak, Pickup, Kendala, Meja Retur, a Paket Massal batch or in Keuangan the data stays, with its time and `Coba lagi`; another period, search, filter or page that fails shows its error alone. |
 | Keyboard | ⌘K, Esc, Enter, ↑↓ everywhere; `?` cheat sheet. No single letters. |
-| Motion | 150–200 ms opacity/translate for panel, pop-over and bulk bar; none under `prefers-reduced-motion`. |
+| Motion | Opacity, translate and a small scale only, with the tokens of `styles/theme.css`. Dialogs and sheets 200 ms in, 140 ms out; menus and pop-overs 150 and 120 ms; sidebar groups open by height in 200 ms. A closing overlay never takes a click. On pages: `gx-appear` (a message that just arrived, 150 ms), `gx-mark` (a row whose value just changed, a tint that fades in 1.2 s), `gx-swap` (what a tab shows, 120 ms). The marker is drawn once when it appears (420 ms). Nothing for typing, paging, ⌘K, money or charts. Under `prefers-reduced-motion` only colour and opacity change. |
+| Messages | One look for what an action answered (`FormAlert`): icon and words in the tone's colour, beside the button that caused it. `filled`, dark words on the tint, for a notice that stands on its own. No coloured bar. |
 | Targets | Phones ≥ 44 px; desktop 36 px controls (DEC-239). |
 
 ## 6. Rejected (research §6)
@@ -154,18 +163,28 @@ Kanban drag to change status (status comes from Mengantar), calendar/Gantt/timel
 builders, user-customised navigation or home, real-time sync, spreadsheet cell editing of money, a second notification
 surface, English UI labels.
 
-## 7. Brand-blue colour layer (DEC-278, on the DEC-277 neutral surfaces)
+## 7. Colour layer (DEC-278, widened by DEC-365)
 
 Owner 2026-12-19: "Warna visual isi interaktif … pewarnaan dengan warna brand, biru." Surfaces stay neutral
 (volum-admin); everything the operator acts on carries colour, led by Mengantar blue `#2E47BA` (monday.com and ClickUp
 colour the work, Mekari/Stripe/Shopify keep one brand action colour).
 
+Owner 2026-12-30 (DEC-365): not plain white, colour that answers, always clear. "Surfaces stay neutral" no longer holds: the
+page area is `canvas`, the greys lean blue, and a card head or figure card has a pale tint. One meaning per colour, in
+`Tone` (`components/admin/page.tsx`): blue work, green money in hand or done, amber waiting, red urgent, violet returns or
+another party's turn.
+
 | Element | Colour |
 |---|---|
 | Primary buttons, links, focus ring | Blue `#2E47BA` (hover `#24399A`) |
-| Active sidebar entry, active tab, selected chip | Blue tint `#EEF1FB` fill + blue text and icon |
+| Active sidebar entry | Solid blue, white words |
+| Active tab, selected chip | White tab with blue words on a grey track; chip in blue tint `#EEF1FB` |
 | Tab counts | Blue tint badge; warn/danger tint when the tab needs action (Belum Dibayar, Menunggu Saldo, Kendala) |
-| Figure icons (stat strip) | Blue-tint tile with a blue icon; a figure that needs action is amber |
+| Figure cards | Pale tint of their tone (`TINT`), solid tile with a white icon (`TILE`); a figure that needs action is amber, an unknown one grey |
+| Marker (`gx-stabilo`) | Behind the one figure a view is about, at most one per view; never a status or warning. The thin form (`gx-stabilo-thin`) marks `Pengirim Baru` and `Penerima Baru` while that step is empty and turns full under the pointer |
+| Contact lists | A dot starts every row; for a sender green or amber as the WhatsApp status its line also says |
+| `SplitBar` | One amount in coloured parts (courier results, safe balance, scanned parcels); every part is also written, with the same dot |
+| Hover | Blue tint on rows, buttons and chips |
 | `Perlu dikerjakan` columns | Mendesak red tile, Hari ini blue tile, Menunggu orang lain violet tile; the count takes the column colour |
 | Status chips | Tinted fill + coloured text + dot: delivered/paid green, in transit / ready blue, unpaid / waiting amber, failed / problem red, return violet, draft/cancelled grey |
 | Charts | Blue series first (Non-COD), orange second (COD) |
@@ -180,7 +199,7 @@ Every pair meets 4.5:1 for text (3:1 for icons); status is never colour alone.
 │ Beranda                              │
 │ [7 hari terakhir ▾]                  │  (Kasir: three counts, no money)
 │ ┌ Perlu dikerjakan ───── 4 antrean ┐ │
-│ │ [● Mendesak 3][Hari ini 2][Menu…]│ │  chips switch one list in place
+│ │ [● Mendesak 3][Hari ini 1][Menu…]│ │  chips switch one list in place and count queues
 │ │ ⚠ Klaim belum diajukan  1 [Buka›]│ │  56 px tappable rows
 │ └──────────────────────────────────┘ │
 │ Ringkasan periode                    │

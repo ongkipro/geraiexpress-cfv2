@@ -1,7 +1,7 @@
 import { lazy, useSyncExternalStore } from "react"
 
 // `Kiriman` (visual 06 §1, visual 07 `/kiriman`, DEC-213/220): tabs with counts → search + period + courier + print
-// filters → table (cards under 768 px) with `Pembayaran` and the `Tandai Lunas` row action. Specialist tabs
+// filters → table (a list on phones and in a narrow card) with `Pembayaran` and the `Tandai Lunas` row action. Specialist tabs
 // (Pickup, Kendala, Retur, Draf QR) list their INVs here; their own screens arrive with their tasks.
 export interface Row {
   slug: string
@@ -49,10 +49,10 @@ export const TABS: Array<{ id: Tab; label: string }> = [
   { id: "draf-qr", label: "Draf QR" },
   { id: "menunggu-saldo", label: "Menunggu Saldo" },
 ]
-export const STATION: Partial<Record<Tab, { title: string; description: string }>> = {
-  pickup: { title: "Pickup & Surat Jalan", description: "Kelompokkan paket per ekspedisi, cetak surat jalan, dan serahkan ke kurir." },
-  retur: { title: "Meja Retur", description: "Paket retur yang kembali ke gerai: terima, kirim kode ambil, lalu serahkan ke pengirim." },
-  kendala: { title: "Kendala & Klaim", description: "Paket hilang, rusak, atau tertahan — pantau batas waktu klaim per ekspedisi." },
+export const STATION: Partial<Record<Tab, string>> = {
+  pickup: "Pickup & Surat Jalan",
+  retur: "Meja Retur",
+  kendala: "Kendala & Klaim",
 }
 /** One CSV stops here (`CSV_MAX_ROWS` in the listing module); the page says so before the download. */
 export const CSV_MAX_ROWS = 5000
@@ -77,9 +77,9 @@ export const isBooking = (r: Row) => r.booking_expires_at != null
 export const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
 /** Paid at the counter while the INV is still a draft (spec 04 §3.1). */
 export const unissued = (r: Row) => r.dispatch_state === "draft" && r.counter_payment_status === "paid"
-// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled, whose cancel or issue is not settled,
-// or that the courier refused.
-export const payable = (r: Row) => !isBooking(r) && r.counter_payment_status === "unpaid" && !["cancelled", "cancel_in_flight", "cancel_unknown", "issuing_in_flight", "reconciliation_needed"].includes(r.dispatch_state) && !r.courier_refused
+// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled (here or by the courier), whose
+// cancel or issue is not settled, or that the courier refused.
+export const payable = (r: Row) => !isBooking(r) && r.counter_payment_status === "unpaid" && r.status !== "cancelled" && !["cancelled", "cancel_in_flight", "cancel_unknown", "issuing_in_flight", "reconciliation_needed"].includes(r.dispatch_state) && !r.courier_refused
 // `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
 // in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
 export const ARTI_STATUS: Array<[string, string]> = [

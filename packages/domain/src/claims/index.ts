@@ -69,9 +69,9 @@ export interface Anchors {
 export interface ClaimLimit {
   /** Shown filing deadline (epoch ms); null = no published window or an unknown anchor. */
   at: number | null
-  /** From here the app refuses a new claim; null = it never does. */
+  /** From here the app refuses a new claim (the end of the last WIB day); null = it never does. */
   refuseAt: number | null
-  /** Where the app never refuses: from here the owner may give the claim up. Default `at`. */
+  /** Where the app never refuses: from here the owner may give the claim up. */
   closeAt?: number
   /** The parcel is on its way back and the window starts when it is returned. */
   waiting?: boolean
@@ -81,17 +81,21 @@ export interface ClaimLimit {
 }
 
 export const HOLIDAY_NOTE = "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar."
+const LAST_DAY_NOTE = "Hari ini hari terakhir. Ajukan sekarang."
 const RETURN_NOTE = "Batas dihitung sejak retur dimulai, jadi bisa lebih panjang. Tanyakan ke Live Chat Mengantar."
 /** Without a published window nothing is ever late; the owner may give the claim up after this long without news. */
 const NO_WINDOW_DAYS = 30
 const NO_LIMIT: ClaimLimit = { at: null, refuseAt: null }
+
+/** Mengantar gives every claim deadline as a WIB date that is still on time until midnight (`isPastDeadline`, get-ticket-detail). */
+const endOfDay = (t: number): number => (Math.floor((t + WIB) / DAY) + 1) * DAY - WIB
 
 /** `start` plus `hours`, where WIB days in `off` do not count. */
 export function addHours(start: number, hours: number, off: readonly number[] = []): number {
   let t = start
   let left = hours * HOUR
   for (;;) {
-    const nextDay = (Math.floor((t + WIB) / DAY) + 1) * DAY - WIB
+    const nextDay = endOfDay(t)
     if (!off.includes(new Date(t + WIB).getUTCDay())) {
       if (left <= nextDay - t) return t + left
       left -= nextDay - t
@@ -136,8 +140,8 @@ export function claimLimit(courier: string, kind: ClaimKind, a: Anchors): ClaimL
   if (start === null) return unknown
   const at = addHours(start, hours, w.off)
   const last = w.refuseHours ? addHours(start, w.refuseHours) : at
-  if (w.off || early) return { at, refuseAt: null, ...(last === at ? {} : { closeAt: last }), lateNote: early ? RETURN_NOTE : HOLIDAY_NOTE, ...note }
-  return { at, refuseAt: last, ...note }
+  if (w.off || early) return { at, refuseAt: null, closeAt: endOfDay(last), lateNote: early ? RETURN_NOTE : HOLIDAY_NOTE, ...note }
+  return { at, refuseAt: endOfDay(last), ...(last === at ? { lateNote: LAST_DAY_NOTE } : {}), ...note }
 }
 
 export const isRefused = (l: ClaimLimit, now: number): boolean => l.refuseAt !== null && l.refuseAt <= now
@@ -156,8 +160,7 @@ export interface Countdown {
 export function countdown(l: ClaimLimit, now: number): Countdown {
   const note = l.note ?? null
   if (isRefused(l, now)) return { label: "Kedaluwarsa", tone: "danger", expired: true, closable: true, note }
-  const closeAt = l.closeAt ?? l.at
-  const open = { expired: false, closable: l.refuseAt === null && closeAt !== null && closeAt <= now, note }
+  const open = { expired: false, closable: l.refuseAt === null && l.closeAt !== undefined && l.closeAt <= now, note }
   if (l.at === null) return { label: l.waiting ? "Batas dihitung setelah paket berstatus kembali." : "Batas tidak diketahui", tone: "muted", ...open }
   const left = l.at - now
   if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", ...open, note: note ?? l.lateNote ?? null }

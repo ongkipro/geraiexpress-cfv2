@@ -1,10 +1,15 @@
 // TASK-740: a working Mengantar key is replaced only with the code sent to the owner's login email; a key Mengantar
-// already refuses is replaced without one; a pasted key Mengantar refuses is never kept.
+// already refuses is replaced without one; a pasted key Mengantar refuses is never kept, nor one of another account
+// while parcels still run on the current one.
 import { env } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { runInDurableObject } from "cloudflare:test"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { localMailbox } from "../../src/email/mailer"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { decryptString } from "../../src/crypto/aead"
-import { mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockForeignKeys, mockRejectedKeys, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { checkoutGerai, readyInv } from "../dispatch/helpers"
+import { configureWebhook, deliver } from "../webhooks/helpers"
 import { adminSession, appPost, ownerPost, submit } from "./helpers"
 
 beforeEach(() => resetMock())
@@ -16,12 +21,36 @@ async function byokGerai(slug: string) {
   return g
 }
 
+/** The newest code as its mail carries it. The request sends that mail itself: no cron runs in these tests. */
 async function lastCode(): Promise<string> {
-  const row = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'mengantar_key_otp' ORDER BY created_at DESC LIMIT 1").first<{ payload_encrypted: string }>()
-  return (JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { code: string }).code
+  const to = await vi.waitFor(async () => {
+    const row = await env.DB.prepare("SELECT to_email_hash, attempts FROM email_outbox WHERE template_id = 'mengantar_key_otp' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ to_email_hash: string; attempts: number }>()
+    expect(row!.attempts).toBe(1)
+    return row!.to_email_hash
+  }, { timeout: 5_000 })
+  return (localMailbox.get(`${to}:mengantar_key_otp`) as { code: string }).code
 }
 
 const errCode = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code
+
+const OLD = "KUNCI-LAMA-1234"
+/** A gerai that ships with its own key: one parcel issued on that Mengantar account. */
+async function shippingGerai(slug: string) {
+  const t = await checkoutGerai(slug)
+  await run(t, "UPDATE mengantar_connections SET onboarding_state = 'existing_account_required', seller_id = NULL, external_user_id = NULL")
+  expect((await appPost("/onboarding/byok", t.cookie, { apiKey: OLD })).status).toBe(200)
+  const inv = await readyInv(t)
+  expect((await appPost(`/shipments/${inv}/dispatch`, t.cookie, {})).status).toBe(200)
+  return { ...t, order: [...mockCreated.values()].find((o) => o.destinationMark === inv.toUpperCase())! }
+}
+const run = <R extends Record<string, SqlStorageValue>>(t: Pick<Awaited<ReturnType<typeof checkoutGerai>>, "vault">, sql: string, ...params: SqlStorageValue[]) =>
+  runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<R>(sql, ...params).toArray())
+/** `Ubah API Key` up to the code in the mail: the body that saves `apiKey` with it. */
+async function withCode(cookie: string, apiKey: string) {
+  const { otpId } = ((await (await appPost("/settings/mengantar/key-change", cookie, {})).json()) as { data: { otpId: string } }).data
+  return { apiKey, otpId, code: await lastCode() }
+}
+const answer = async (r: Response) => [r.status, r.ok ? "ok" : await errCode(r)]
 
 describe("Mengantar API key change", () => {
   it("first connection needs no code, but a pasted key Mengantar refuses is not kept", async () => {
@@ -87,5 +116,107 @@ describe("Mengantar API key change", () => {
     expect((await ws()).mengantarSetup).toBe("byok")
     expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BENAR-1234" })).status).toBe(200)
     expect((await ws()).mengantarSetup).toBeNull()
+  })
+})
+
+describe("a new key while parcels are running", () => {
+  const save = async (t: { cookie: string }, body: object) => answer(await appPost("/onboarding/byok", t.cookie, body))
+  const keyVersion = async (t: Awaited<ReturnType<typeof shippingGerai>>) => {
+    const c = await t.vault.connectionView(t.tenantId)
+    return c.ok ? c.value!.keyVersion : null
+  }
+
+  it("of another Mengantar account is refused; key and code stay, and once the parcels are finished the same code saves it", async () => {
+    const t = await shippingGerai("kunciakunlain")
+    const before = await keyVersion(t)
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    mockFaults.readBack = "timeout" // one failed read proves nothing about the account
+    expect(await save(t, body)).toEqual([503, "MENGANTAR_UNAVAILABLE"])
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect(await keyVersion(t)).toBe(before)
+    await run(t, "UPDATE shipments SET status = 'delivered'")
+    expect(await save(t, body)).toEqual([200, "ok"])
+    expect(await keyVersion(t)).toBe(before! + 1)
+  })
+
+  it("does not wait for a return the owner closed as received elsewhere: nothing about it is left to finish", async () => {
+    const t = await shippingGerai("kunciretur")
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    await run(t, "UPDATE shipments SET status = 'provider_returned'")
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect((await appPost(`/returns/${t.order.destinationMark.toLowerCase()}/elsewhere`, t.cookie, { reason: "diterima di alamat retur lama" })).status).toBe(200)
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
+  it("waits for a parcel the courier cancelled until our own cancel brought its shipping cost back, unless Mengantar refused that cancel", async () => {
+    const t = await shippingGerai("kuncikurirbatal")
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    const cancel = async (order: typeof t.order) => (await appPost(`/shipments/${order.destinationMark.toLowerCase()}/cancel`, t.cookie, { reason: "dibatalkan kurir" })).status
+    const before = mockSeller.balanceIdr
+    Object.assign(t.order, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect(await cancel(t.order)).toBe(200)
+    expect(mockSeller.balanceIdr).toBe(before + t.order.cost)
+    // The tracking of this one does not show it was cancelled before pickup: Mengantar skips the delete, for good.
+    const inv = await readyInv(t)
+    expect((await appPost(`/shipments/${inv}/dispatch`, t.cookie, {})).status).toBe(200)
+    const kept = [...mockCreated.values()].find((o) => o.destinationMark === inv.toUpperCase())!
+    Object.assign(kept, { status: "CANCELED", statusCategory: "CANCELED" })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await save(t, body)).toEqual([409, "KEY_OTHER_ACCOUNT"])
+    expect(await cancel(kept)).toBe(409)
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
+  it("of the same account is saved, whatever else is open: one order it can read is enough, also one deleted in Seller Web", async () => {
+    const t = await shippingGerai("kunciakunsama")
+    t.order.isDeleted = true
+    await run(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown' WHERE slug = ?", await readyInv(t))
+    expect(await save(t, await withCode(t.cookie, "KUNCI-BARU-5678"))).toEqual([200, "ok"])
+  })
+
+  it("waits for a parcel whose outcome is unknown, but only as long as the stored key works", async () => {
+    const t = await shippingGerai("kuncibelumpasti")
+    await run(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown'")
+    const body = await withCode(t.cookie, "KUNCI-BARU-5678")
+    expect(await save(t, body)).toEqual([409, "SHIPMENT_UNRESOLVED"])
+    mockRejectedKeys.add(OLD)
+    expect(await save(t, body)).toEqual([200, "ok"])
+  })
+
+  it("never leaves the gerai without a working key: with the stored one refused, any key Mengantar accepts is saved", async () => {
+    const t = await shippingGerai("kuncimati")
+    mockForeignKeys.add("KUNCI-AKUN-LAIN-1")
+    const body = await withCode(t.cookie, "KUNCI-AKUN-LAIN-1")
+    mockRejectedKeys.add(OLD) // after the code was sent
+    expect(await save(t, body)).toEqual([200, "ok"])
+    // The usual way: a key regenerated in Seller Web ends the stored one at once, so the new one needs no code.
+    mockRejectedKeys.add("KUNCI-AKUN-LAIN-1")
+    expect(await save(t, { apiKey: "KUNCI-BARU-5678" })).toEqual([200, "ok"])
+  })
+
+  it("replaces the Webhook Secret too: an active webhook asks for it and the hourly check takes over; the same key changes nothing", async () => {
+    const t = await shippingGerai("kuncihook")
+    const { url } = await configureWebhook(t.cookie)
+    expect((await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })).status).toBe(200)
+    const daily = Date.now() + 24 * 3600_000
+    await run(t, "INSERT INTO vault_timers (name, due_at) VALUES ('status_poll', ?1) ON CONFLICT (name) DO UPDATE SET due_at = ?1", daily)
+    const state = async () => ({
+      hook: (await run<{ v: string }>(t, "SELECT webhook_state AS v FROM mengantar_connections"))[0]!.v,
+      poll: (await run<{ v: number }>(t, "SELECT due_at AS v FROM vault_timers WHERE name = 'status_poll'"))[0]!.v,
+    })
+    expect(await save(t, await withCode(t.cookie, OLD))).toEqual([200, "ok"])
+    expect(await state()).toEqual({ hook: "active", poll: daily })
+    expect(await save(t, await withCode(t.cookie, "KUNCI-BARU-5678"))).toEqual([200, "ok"])
+    const after = await state()
+    expect(after.hook).toBe("secret_mismatch")
+    expect(after.poll).toBeLessThanOrEqual(Date.now() + 3600_000)
+    // Should the old secret still fit after all, the next delivery says so.
+    expect((await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })).status).toBe(200)
+    expect((await state()).hook).toBe("active")
   })
 })

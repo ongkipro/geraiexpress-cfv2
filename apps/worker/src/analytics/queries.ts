@@ -2,7 +2,7 @@
 // tables; the caller passes WIB-resolved bounds `[fromMs, toMs)`. A shipment counts on its issue time; drafts and
 // cancelled INVs never count. `Estimasi Laba` and `Laba Kas` are separate numbers, never summed.
 import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
-import { CASH_PROFIT_SQL, COD_LOST_SQL, known } from "../do/gerai-vault/finance/view"
+import { CASH_PENDING_SQL, CASH_PROFIT_SQL, COD_LOST_SQL, known } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
 import { TICKET_CLAIM_OPEN_SQL, TICKET_NEEDS_REPLY_SQL } from "../do/gerai-vault/tickets"
@@ -26,7 +26,7 @@ export interface OwnerDashboard {
     estimated_margin_idr: number | null
     cash_profit_idr: number | null
     cashProfitPending: number
-    /** COD parcels returned or lost without a COD credit or a return debit: not in `cashProfitPending`. */
+    /** COD parcels returned, lost or cancelled by the courier without a COD credit, a return debit or an early payout: not in `cashProfitPending`. */
     cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }
@@ -61,14 +61,14 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   const paid = paidIn(sql, p.fromMs, p.toMs)
   const byMethod = { qris: 0, tunai: 0, transfer: 0, deposit: 0 }
   for (const r of paid) if (r.method in byMethod) byMethod[r.method as keyof typeof byMethod] = n(r.total)
-  const unpaid = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(counter_due_idr) AS s FROM shipments s WHERE ${ISSUED} AND counter_payment_status = 'unpaid' AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs).one()
+  const unpaid = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(counter_due_idr) AS s FROM shipments s WHERE ${ISSUED} AND ${UNPAID_WHERE} AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs).one()
   const est = sql
     .exec<{ s: number }>(`SELECT SUM(q.estimated_margin_idr) AS s FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ?`, p.fromMs, p.toMs)
     .one()
   // Laba Kas (spec 02 §3.5): counter paid/not required AND provider side reconciled (`/invoices`, TASK-401), minus return shipping and adjustments already taken.
   const cash = sql
     .exec<{ s: number; pending: number; returned: number }>(
-      `SELECT SUM(${CASH_PROFIT_SQL}) AS s, SUM(s.counter_payment_status IN ('paid','not_required') AND (${CASH_PROFIT_SQL}) IS NULL AND NOT ${COD_LOST_SQL}) AS pending, SUM(${COD_LOST_SQL}) AS returned
+      `SELECT SUM(${CASH_PROFIT_SQL}) AS s, SUM(${CASH_PENDING_SQL}) AS pending, SUM(${COD_LOST_SQL}) AS returned
        FROM shipments s WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ?`,
       p.fromMs,
       p.toMs,
@@ -188,7 +188,7 @@ export interface CounterHome {
 /** Kasir home (`Tugas Loket Hari Ini`): counts and tasks only — no money, profit, cost or balance (DEC-213). */
 export function counterHome(sql: SqlStorage, userId: string, today: Period, now: number): CounterHome {
   const shift = sql.exec<{ id: string; opened_at: number }>("SELECT id, opened_at FROM cashier_shifts WHERE cashier_user_id = ? AND state = 'open' LIMIT 1", userId).toArray()[0] ?? null
-  const t = sql.exec<{ c: number; u: number }>(`SELECT COUNT(*) AS c, SUM(counter_payment_status = 'unpaid') AS u FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, today.fromMs, today.toMs).one()
+  const t = sql.exec<{ c: number; u: number }>(`SELECT COUNT(*) AS c, SUM(${UNPAID_WHERE}) AS u FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, today.fromMs, today.toMs).one()
   const a = actionsOf(sql, now)
   const drafts = sql
     .exec<{ slug: string; recipient_contact_id: string | null; created_at: number }>("SELECT slug, recipient_contact_id, created_at FROM shipments WHERE dispatch_state = 'draft' AND created_at >= ? ORDER BY created_at DESC LIMIT 5", now - 2 * 86_400_000)

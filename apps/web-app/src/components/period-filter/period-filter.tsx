@@ -10,10 +10,10 @@ import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { sanitizeDateDmy } from "../../lib/input"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 
 // `PeriodFilter` (DEC-221, visual 08 §1): WIB presets apply at once; a custom range needs `Terapkan`. Desktop =
-// popover with preset list + two-month calendar. Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
+// popover with preset list + two-month calendar (one month on tablets, where enlarged text left no room for two). Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
 // (each with its dates) plus `Tanggal tertentu…`, which unfolds a one-month range `Calendar` in place with `Terapkan`
 // (no second layer, no platform date input). No future days, max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
 const toDate = (day: string) => new Date(`${day}T00:00:00`)
@@ -34,12 +34,16 @@ export function triggerLabel(p: Period): string {
   return preset ? `${preset.label} · ${rangeLabel(p)}` : rangeLabel(p)
 }
 
+// A press on a finished range starts a new one (the library would move the nearer end instead, which reads as a jump).
+const nextRange = (r: DateRange | undefined, d: Date): DateRange => (!r?.from || r.to ? { from: d, to: undefined } : d < r.from ? { from: d, to: r.from } : { from: r.from, to: d })
+
 /** `Semua waktu` for lists that can run without a period; while active, `value` only seeds the calendar. */
 type AllTime = { active: boolean; onPick: () => void }
 const ALL_TIME = "Semua waktu"
 
 export function PeriodFilter({ value, onChange, allTime }: { value: Period; onChange: (p: Period) => void; allTime?: AllTime }) {
   const mobile = useIsMobile()
+  const tablet = useIsTablet()
   const [open, setOpen] = useState(false)
   const preset = PRESETS.find((x) => x.id === value.preset)
   const aria = allTime?.active ? `Periode: ${ALL_TIME}` : `Periode: ${preset ? `${preset.label}, ` : ""}${rangeLabel(value, true)}`
@@ -56,15 +60,16 @@ export function PeriodFilter({ value, onChange, allTime }: { value: Period; onCh
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger()} />
-      <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] p-0">
-        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} onCancel={() => setOpen(false)} months={2} />
+      <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl p-0">
+        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} onCancel={() => setOpen(false)} months={tablet ? 1 : 2} />
       </PopoverContent>
     </Popover>
   )
 }
 
 function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onChange: (p: Period) => void; label: string; allTime?: AllTime }) {
-  const [now] = useState(() => Date.now())
+  // Read again when the list opens: the page may have been open since yesterday.
+  const [now, setNow] = useState(() => Date.now())
   const today = wibDay(now)
   const rangeOf = (p: Period): DateRange => ({ from: toDate(p.from), to: toDate(p.to) })
   // The calendar is a draft: open only while dates are being chosen, closed again by `Terapkan` (owner 2026-12-09:
@@ -88,10 +93,9 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
     setMonth(toDate(value.to))
     setError(null)
   }
-  // A tap on a finished range starts a new one (the library would move the nearer end instead, which reads as a jump).
   const pickDay = (d: Date) => {
     setError(null)
-    setRange((r) => (!r?.from || r.to ? { from: d, to: undefined } : d < r.from ? { from: d, to: r.from } : { from: r.from, to: d }))
+    setRange((r) => nextRange(r, d))
   }
   const from = range?.from ? toDay(range.from) : null
   const to = range?.to ? toDay(range.to) : from
@@ -116,6 +120,7 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
         // The list and the calendar are never open together: opening the list closes the draft.
         onOpenChange={(o) => {
           if (!o) return
+          setNow(Date.now())
           setCustom(false)
           setRange(rangeOf(value))
           setMonth(toDate(value.to))
@@ -137,12 +142,12 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
         }}
       >
         {/* While a draft is open over a preset the field shows `Tanggal tertentu…`: its name says the same. */}
-        <SelectTrigger ref={fieldRef} aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
+        <SelectTrigger ref={fieldRef} aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium whitespace-normal tabular-nums data-[size=default]:h-auto data-[size=default]:min-h-11 *:data-[slot=select-value]:line-clamp-none">
           <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <SelectValue className="block min-w-0 truncate">
+          <SelectValue className="min-w-0 text-left">
             {(v: string) => {
               const p = PRESETS.find((x) => x.id === v)
-              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : v === "all" ? ALL_TIME : rangeLabel(value)
+              return p ? `${p.label} · ${rangeLabel(p.id === value.preset ? value : resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : v === "all" ? ALL_TIME : rangeLabel(value)
             }}
           </SelectValue>
         </SelectTrigger>
@@ -189,11 +194,20 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
   const [sampai, setSampai] = useState(toInput(value.to))
   const [error, setError] = useState<string | null>(null)
   const choosePreset = (id: Preset) => onPick(resolvePreset(id, now))
-  const onSelect = (r: DateRange | undefined) => {
+  const pickDay = (d: Date) => {
+    const r = nextRange(range, d)
     setRange(r)
     setError(null)
-    if (r?.from) setDari(toInput(toDay(r.from)))
-    setSampai(r?.to ? toInput(toDay(r.to)) : r?.from ? toInput(toDay(r.from)) : "")
+    setDari(toInput(toDay(r.from!)))
+    setSampai(toInput(toDay(r.to ?? r.from!)))
+  }
+  /** Typed dates move the marked range with them. */
+  const typed = (a: string, b: string) => {
+    setDari(a)
+    setSampai(b)
+    setError(null)
+    const [x, y] = [fromInput(a), fromInput(b)]
+    if (x && y && x <= y) setRange({ from: toDate(x), to: toDate(y) })
   }
   const apply = () => {
     const a = fromInput(dari)
@@ -204,45 +218,41 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
     onPick(r.period)
   }
   const presetRow = (key: string, label: string, active: boolean, onClick: () => void) => (
-    <button key={key} type="button" aria-pressed={active} onClick={onClick} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "bg-brand-tint text-primary" : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70"}`}>
+    <button key={key} type="button" aria-pressed={active} onClick={onClick} className={`flex h-9 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "bg-primary font-medium text-white" : "text-slate-700 hover:bg-brand-tint hover:text-primary active:bg-brand-tint-strong"}`}>
       {label}
-      {active ? <CheckIcon aria-hidden className="size-3.5" /> : null}
+      {active ? <CheckIcon aria-hidden className="size-4" /> : null}
     </button>
   )
   const presetList = (
-    // DEC-243 (AdsBookCMS AdminDateRangeFilter proportions): slim 160 px preset column, compact rows, check on the active one.
-    <div className="flex w-40 shrink-0 flex-col gap-0.5 border-r border-slate-100 p-1.5">
-      <p className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Periode (WIB)</p>
+    <div className="flex w-44 shrink-0 flex-col gap-0.5 bg-slate-50 p-2">
+      <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Periode (WIB)</p>
       {allTime ? presetRow("all", ALL_TIME, allTime.active, allTime.onPick) : null}
       {PRESETS.map((p) => presetRow(p.id, p.label, !allTime?.active && value.preset === p.id, () => choosePreset(p.id)))}
     </div>
   )
-  const fields = (
-    <>
-      <Field className="w-32 gap-1">
-        <FieldLabel htmlFor="periode-dari" className="text-xs text-muted-foreground">Dari</FieldLabel>
-        <Input id="periode-dari" value={dari} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="tabular-nums" onChange={(e) => { setDari(sanitizeDateDmy(e.target.value)); setError(null) }} />
-      </Field>
-      <span aria-hidden className="pb-2 text-xs text-muted-foreground">–</span>
-      <Field className="w-32 gap-1">
-        <FieldLabel htmlFor="periode-sampai" className="text-xs text-muted-foreground">Sampai</FieldLabel>
-        <Input id="periode-sampai" value={sampai} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="tabular-nums" onChange={(e) => { setSampai(sanitizeDateDmy(e.target.value)); setError(null) }} />
-      </Field>
-    </>
+  const field = (id: string, label: string, v: string, set: (v: string) => void) => (
+    <Field className="w-30 gap-1">
+      <FieldLabel htmlFor={id} className="text-xs text-muted-foreground">{label}</FieldLabel>
+      <Input id={id} value={v} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="tabular-nums" onChange={(e) => set(sanitizeDateDmy(e.target.value))} />
+    </Field>
   )
   const custom = (
-    // ~31 px day cells (fixed: the shared Calendar stretches `w-full` cells to the column), 12 px numbers, 11 px weekday
-    // heads; one footer row: Dari – Sampai · Batal Terapkan.
-    <div className="flex flex-col gap-2.5 p-2.5">
-      <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={prevMonthStart(value.to)} disabled={{ after: toDate(today) }} className="p-1.5 [--cell-size:1.95rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-xs [&_.rdp-month]:w-auto [&_.rdp-months]:gap-3 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
-      <div className="flex flex-wrap items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
-        <div className="flex items-end gap-1.5">{fields}</div>
-        <div className="flex items-center gap-1.5">
+    // 36 px days (fixed: the shared Calendar stretches `w-full` cells to the column), only the days of each month, and
+    // room for six weeks, so the footer stands still while months change.
+    <div className="flex min-w-0 flex-col">
+      <Calendar mode="range" numberOfMonths={months} showOutsideDays={false} locale={idLocale} weekStartsOn={1} selected={range} onSelect={(_r, d, m) => { if (!m.disabled) pickDay(d) }} defaultMonth={months === 1 ? toDate(value.to) : prevMonthStart(value.to)} today={toDate(today)} disabled={{ after: toDate(today) }} className="min-h-[21rem] p-4 [--cell-size:2.25rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-sm [&_.rdp-month]:w-auto [&_.rdp-months]:gap-6 [&_.rdp-week]:mt-1 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
+      <div className="flex flex-wrap items-end justify-between gap-3 border-t border-slate-200/70 px-4 py-3">
+        <div className="flex items-end gap-2">
+          {field("periode-dari", "Dari", dari, (v) => typed(v, sampai))}
+          {field("periode-sampai", "Sampai", sampai, (v) => typed(dari, v))}
+          <p aria-live="polite" className="flex h-9 items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums">{range?.from && !range.to ? "Pilih tanggal akhir" : null}</p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" onClick={onCancel}>Batal</Button>
           <Button onClick={apply}>Terapkan</Button>
         </div>
       </div>
-      {error ? <FieldError>{error}</FieldError> : null}
+      {error ? <div className="px-4 pb-3"><FieldError>{error}</FieldError></div> : null}
     </div>
   )
   return (

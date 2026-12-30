@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways, scrolledBy } from "./helpers"
 import type { APIRequestContext, Page } from "@playwright/test"
 
 // TASK-745 (DEC-275, spec 04 §4, visual 06 §5): Tiket against the in-memory Mengantar mock — the owner opens Tiket from
@@ -37,12 +37,26 @@ async function fillShipmentTicket(page: Page) {
   const sheet = page.getByRole("dialog", { name: "Buat Tiket" })
   await expect(sheet).toBeVisible()
   await expect(sheet.getByRole("radio", { name: /Masalah Pengiriman/ })).toBeChecked()
+  // As high as a phone with its keyboard open: a forgotten Kategori is above the message, and pressing Kirim shows it.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 440 })
+  await sheet.getByLabel("Pesan *").fill(MESSAGE)
+  await sheet.getByLabel("Pesan *").evaluate((el) => { const area = el.closest(".overflow-y-auto")!; area.scrollTop = area.scrollHeight })
+  await expect(sheet.getByRole("combobox", { name: "Kategori" })).not.toBeInViewport()
+  await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
+  await expect(sheet.getByText("Pilih kategori kendala.")).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize(size)
   await sheet.getByRole("combobox", { name: "Kategori" }).click()
   await page.getByRole("option", { name: "Pengiriman tidak ada update" }).click()
   // The message counts trimmed characters and asks for 30.
   await sheet.getByLabel("Pesan *").fill("Terlalu pendek")
   await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
   await expect(sheet.getByText("Pesan minimal 30 karakter.")).toBeVisible()
+  // A click on the page behind (wide screens only) keeps the sheet and its text.
+  if (page.viewportSize()!.width >= 1024) {
+    await page.mouse.click(20, 400)
+    await expect(sheet.getByLabel("Pesan *")).toHaveValue("Terlalu pendek")
+  }
   await sheet.getByLabel("Pesan *").fill(MESSAGE)
   await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
   await expect(sheet).toHaveCount(0)
@@ -55,11 +69,12 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
 
   await page.goto(`${APP}/`)
   await openTiketFromSidebar(page, phone)
-  await expect(page.getByText("Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah.")).toBeVisible()
+  await expect(page.getByText("Belum ada tiket", { exact: true })).toBeVisible()
+  await expect(page.getByText("Paket bermasalah? Buat tiket di sini.")).toBeVisible()
 
   await page.goto(`${APP}/kiriman/${slug}`)
   const section = page.getByRole("region", { name: "Tiket", exact: true })
-  await expect(section.getByText(/Belum ada tiket untuk kiriman ini/)).toBeVisible()
+  await expect(section.getByText("Belum ada tiket.")).toBeVisible()
   await section.getByRole("button", { name: "Buat Tiket" }).click()
   // The owner may also raise claims; a type that does not apply to this INV is disabled with its reason.
   await expect(page.getByRole("dialog", { name: "Buat Tiket" }).getByRole("radio", { name: /Klaim Rusak\/Hilang/ })).toHaveCount(1)
@@ -122,7 +137,7 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
 
   // TIKET-12: an answer that asks for nothing is put away here only, and can be brought back.
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png` })
   }
   await page.getByRole("list", { name: "Tiket" }).getByRole("link", { name: new RegExp(ticketId) }).click()
@@ -136,14 +151,14 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
     expect(b.y + b.height).toBeLessThanOrEqual((await composer.boundingBox())!.y)
   }
   await shot("tiket-perlu")
-  const scrolled = await page.evaluate(() => window.scrollY)
+  const scrolled = await scrolledBy(page)
   const reread = page.waitForResponse("**/api/app/workspace")
   await away.click()
   await expect(thread.getByRole("button", { name: "Kembalikan ke Perlu Dibalas" })).toBeVisible()
   // The badge is read again without moving the page away from the undo.
   await reread
   await page.waitForTimeout(500)
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+  expect(await scrolledBy(page)).toBe(scrolled)
   await shot("tiket-tidak-perlu")
   if (info.project.name === "desktop-1280") await expect(page.locator('[aria-label="1 tiket perlu dibalas"]')).toHaveCount(0)
   await page.goto(`${APP}/tiket?tab=selesai`)
@@ -212,7 +227,7 @@ const smallJpeg = (page: Page) => page.evaluate(async () => {
   return new Promise<string>((r) => r(c.toDataURL("image/jpeg").split(",")[1]!))
 }).then((b) => Buffer.from(b, "base64"))
 
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBe(0)
 const shot = async (page: Page, name: string, project: string) => { if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${project}.png` }) }
 
 /** A lost parcel with a claim draft and two evidence photos. */
@@ -300,7 +315,7 @@ test("Klaim: a draft opens as a filled-in ticket with its photos; closing sends 
   await expect(thread.getByRole("link", { name: "Foto 1" })).toBeVisible()
   await expect(thread.getByRole("link", { name: "Foto 2" })).toHaveCount(0)
   await expect(page.getByText("Paket: belum diterima")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Buka Mengantar" })).toHaveAttribute("href", "https://sandbox.mengantar.com")
+  await expect(page.getByRole("link", { name: "Tutup atau prioritaskan di Mengantar" })).toHaveAttribute("href", "https://sandbox.mengantar.com")
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await page.getByRole("button", { name: "Salin nomor tiket" }).click()
   await expect(page.getByText("Tersalin", { exact: true })).toBeVisible()

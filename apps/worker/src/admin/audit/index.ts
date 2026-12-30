@@ -111,7 +111,10 @@ export async function platformHealth(env: Env, now: number) {
   ]
   const faults = signals.filter((x) => x.state === "degraded").length
   const attention = signals.filter((x) => x.state === "attention").length
+  const unknown = signals.filter((x) => x.state === "unknown").length
   const tone = faults > 0 ? "problem" : "healthy"
+  const todo = attention ? `${attention} hal perlu ditindaklanjuti` : null
+  const title = faults ? [`${faults} sinyal perlu ditangani`, todo].filter(Boolean).join(" · ") : (todo ?? (unknown ? `Tidak ada gangguan · ${unknown} belum ada data` : "Semua sinyal sehat"))
   return {
     relay,
     partnerQuota: quota,
@@ -124,8 +127,8 @@ export async function platformHealth(env: Env, now: number) {
     emailLost: mail.lost,
     recentRotations: rotations.results,
     signals,
-    overall: { tone, title: `${faults ? `${faults} sinyal perlu ditangani` : "Semua sinyal sehat"}${attention ? ` · ${attention} hal perlu ditindaklanjuti` : ""}`, checkedAt: now },
-    icon: { tone, label: faults ? `Status operasional: ${faults} sinyal perlu ditangani` : "Status operasional: Semua sinyal sehat", count: faults },
+    overall: { tone, title, checkedAt: now },
+    icon: { tone, label: faults ? `Status operasional: ${faults} sinyal perlu ditangani` : "Status operasional: Tidak ada gangguan", count: faults },
   }
 }
 

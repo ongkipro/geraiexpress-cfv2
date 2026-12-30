@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { FROM_LIST } from "../../lib/use-back-to-list"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { Link } from "@tanstack/react-router"
-import { HistoryIcon, MapPinIcon, PlusIcon, SearchXIcon } from "lucide-react"
+import { MapPinIcon, PlusIcon, SearchXIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
-import { LinkButton } from "../../components/admin/link-button"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
-import { PreciseAreaPicker, type Area } from "../../components/area-picker"
+import { AreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
@@ -18,8 +16,10 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
+import { RefreshFailed } from "../index/work-cards"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactList, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
 import { SectionCard, TabStrip } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
 interface Recipient {
@@ -44,40 +44,17 @@ export function PenerimaPage() {
   const { search, q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/penerima")
   // Archived contacts: the way to `Hapus Data Pribadi`, which only the owner has.
   const archived = owner && search.jenis === "arsip"
-  const [data, setData] = useState<RecipientsResp | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { data, load, loading, error, refreshFailed, loadedAt } = useContactList<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}${archived ? "&jenis=arsip" : ""}`, "Daftar penerima tidak dapat dimuat.")
   const [editing, setEditing] = useState<Recipient | "new" | null>(null)
-  const gen = useRef(0)
-  const { loadedAt, mark } = useLoadedAt()
-  const load = useCallback(() => {
-    const mine = ++gen.current
-    setLoading(true)
-    api<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}${archived ? "&jenis=arsip" : ""}`)
-      .then((d) => {
-        if (mine !== gen.current) return
-        setError(null)
-        setData(d)
-        mark()
-      })
-      .catch((e) => mine === gen.current && setError(e instanceof ApiError ? e.body.message : "Daftar penerima tidak dapat dimuat."))
-      .finally(() => {
-        if (mine === gen.current) setLoading(false)
-      })
-  }, [urlQ, page, archived, mark])
-  useTabReturnReload(load, loadedAt)
-  useEffect(() => {
-    const t = setTimeout(load, 0)
-    return () => clearTimeout(t)
-  }, [load])
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Penerima" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB.` : undefined}>
+      <PageTitle title="Penerima" description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Penerima
         </Button>
       </PageTitle>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="@container">
+      <div className="flex flex-col gap-3 @[44rem]:flex-row @[44rem]:items-center @[44rem]:justify-between">
         {owner ? (
           <TabStrip
             ariaLabel="Status penerima"
@@ -93,11 +70,13 @@ export function PenerimaPage() {
           placeholder="Cari nama, nomor HP atau kecamatan"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="lg:w-96"
+          className="@[44rem]:w-96"
           type="search"
         />
       </div>
-      <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" description="Buku alamat tujuan dan ringkasan riwayat COD." flush>
+      </div>
+      {refreshFailed ? <RefreshFailed at={loadedAt} retrying={loading} onRetry={load} /> : null}
+      <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" flush>
         {error ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
         ) : !data ? (
@@ -114,7 +93,7 @@ export function PenerimaPage() {
               ) : archived ? (
                 <EmptyState icon={MapPinIcon} title="Arsip kosong" body="Penerima yang diarsipkan muncul di sini." />
               ) : (
-                <EmptyState icon={MapPinIcon} title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
+                <EmptyState who="i-point" title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
               )
             }
             footer={
@@ -133,7 +112,7 @@ export function PenerimaPage() {
                 key: "nama",
                 header: "Nama & nomor HP",
                 wrap: true,
-                className: "min-w-0 lg:min-w-36",
+                className: "min-w-0 @[56rem]:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline">
@@ -147,7 +126,7 @@ export function PenerimaPage() {
                 key: "alamat",
                 header: "Kecamatan & alamat",
                 wrap: true,
-                className: "min-w-0 lg:min-w-36",
+                className: "min-w-0 @[56rem]:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <span>{r.subdistrict_name ?? "—"}{r.postal_code ? ` ${r.postal_code}` : ""}</span>
@@ -159,7 +138,6 @@ export function PenerimaPage() {
                 key: "kiriman",
                 header: "Kiriman",
                 align: "right",
-                wide: true,
                 cell: (r) => (
                   <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
                     {r.shipments_count ?? 0}
@@ -177,10 +155,6 @@ export function PenerimaPage() {
                 align: "right",
                 cell: (r) => (
                   <div className="flex justify-end gap-1.5">
-                    {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
-                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/penerima/$id" params={{ id: r.id } as never} state={FROM_LIST}>
-                      <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
-                    </LinkButton>
                     {archived ? null : <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>}
                   </div>
                 ),
@@ -189,19 +163,20 @@ export function PenerimaPage() {
             mobile={(r) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
-                    {r.name}
+                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="-my-3 inline-flex items-center gap-2 py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                    <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />
+                    <span>{r.name}</span>
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{r.shipments_count ?? 0} kiriman</span>
                 </div>
-                <span className="text-muted-foreground tabular-nums">{r.phone}</span>
-                <span className="break-words text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
-                <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
-                {archived ? null : (
-                  <div className="mt-1 flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <span className="text-muted-foreground tabular-nums">{r.phone}</span>
+                    <span className="break-words text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
                   </div>
-                )}
+                  {archived ? null : <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(r)}>Ubah</Button>}
+                </div>
+                <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
               </div>
             )}
           />
@@ -231,7 +206,7 @@ export function PenerimaPage() {
 }
 
 /** Server field errors this form shows under a field. */
-const FIELD_KEYS = ["name", "phone", "areaId", "postalCode", "street"]
+const FIELD_KEYS = ["name", "phone", "areaId", "postalCode", "street", "note"]
 
 export function RecipientForm({
   initialArea,
@@ -299,8 +274,8 @@ export function RecipientForm({
           <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama penerima" required maxLength={80} />
           <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
         </div>
-        <PreciseAreaPicker
-          label="Wilayah tujuan"
+        <AreaPicker
+          label="Kecamatan"
           value={area}
           postalCode={postalCode}
           onChange={setArea}
@@ -324,8 +299,8 @@ export function RecipientForm({
           />
           {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang.</FieldDescription>}
         </Field>
-        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
-        {msg ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
+        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} error={errors.note} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
+        {msg ? <FormAlert ref={bannerRef} filled>{msg}</FormAlert> : null}
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">

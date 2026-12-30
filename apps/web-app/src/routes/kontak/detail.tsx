@@ -91,12 +91,12 @@ export function PengirimDetailPage() {
       </div>
       <PageTitle
         title={sender.display_brand_name ?? sender.true_name}
-        description={sender.sender_kind === "reseller_dropship" ? `Dropship · Pengirim asli: ${sender.true_name}` : "Pengirim Umum"}
+        description={sender.display_brand_name && sender.display_brand_name !== sender.true_name ? `Pengirim asli: ${sender.true_name}` : undefined}
       >
         {erased ? null : (
           <>
             <Button variant="outline" onClick={() => setEditing(true)}>
-              <PencilIcon aria-hidden /> Ubah Data
+              <PencilIcon aria-hidden /> Ubah
             </Button>
             <LinkButton to="/kasir" search={{ pengirim: sender.id } as never}>
               <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
@@ -108,7 +108,6 @@ export function PengirimDetailPage() {
       <Panel className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="flex flex-col gap-1.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-950">{sender.true_name}</span>
             {sender.sender_kind === "reseller_dropship" ? <StatusBadge tone="primary">Dropship</StatusBadge> : <StatusBadge tone="muted">Umum</StatusBadge>}
             {sender.is_archived === 1 ? <StatusBadge tone="muted">Diarsipkan</StatusBadge> : null}
             {erased ? null : sender.wa_verified_at ? (
@@ -254,7 +253,7 @@ export function PenerimaDetailPage() {
         {erased ? null : (
           <>
             <Button variant="outline" onClick={() => setEditing(true)}>
-              <PencilIcon aria-hidden /> Ubah Data
+              <PencilIcon aria-hidden /> Ubah
             </Button>
             <LinkButton to="/kasir" search={{ penerima: recipient.id } as never}>
               <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
@@ -266,7 +265,6 @@ export function PenerimaDetailPage() {
       <Panel className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="flex flex-col gap-1.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-950">{recipient.name}</span>
             <RiskChip badge={recipient.risk.badge} delivered={recipient.cod_delivered_count} rts={recipient.cod_rts_count} rtsBps={recipient.risk.rtsBps} />
             {recipient.is_archived === 1 ? <StatusBadge tone="muted">Diarsipkan</StatusBadge> : null}
           </div>

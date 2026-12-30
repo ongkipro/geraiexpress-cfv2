@@ -223,13 +223,117 @@ describe("58 mm roll — exactly 32 columns", () => {
     const b = escposBytes(rollLines(codDropship))
     expect([...b.slice(0, 2)]).toEqual([0x1b, 0x40])
     const s = new TextDecoder("latin1").decode(b)
-    expect(s).toContain(`\x1dk\x49${String.fromCharCode(codDropship.awb.length + 2)}{B${codDropship.awb}`)
+    expect(s).toContain("\x1dk\x49\x0b{BJX{C\x58\x1d\x0a\x2c\x0c") // JX + 88 29 10 44 12
     expect(s).toContain("\x1d(k")
     expect([...b.slice(-4)]).toEqual([0x1d, 0x56, 66, 0])
   })
 })
 
+describe("ESC/POS barcode width", () => {
+  /** Reads the `GS k 73` data back as a printer does: the text, and the width in dots at `GS w 2`. */
+  const read = (awb: string) => {
+    const b = [...escposBytes([{ barcode: awb }])]
+    const at = b.findIndex((x, i) => x === 0x1d && b[i + 1] === 0x6b && b[i + 2] === 73)
+    const data = b.slice(at + 4, at + 4 + b[at + 3]!)
+    let text = ""
+    let symbols = 1 // checksum
+    let c = false
+    for (let i = 0; i < data.length; i++) {
+      symbols++
+      if (data[i] === 0x7b && data[i + 1] !== 0x7b) c = data[++i] === 0x43
+      else if (c) text += String(data[i]).padStart(2, "0")
+      else {
+        text += String.fromCharCode(data[i]!)
+        if (data[i] === 0x7b) i++
+      }
+    }
+    return { text, dots: (symbols * 11 + 13) * 2 }
+  }
+  it("a long resi fits the 384 dots of a 58 mm head and reads back whole", () => {
+    for (const awb of ["SPXID0123456789012", "JX8829104412", "CGK25008194210", "0012345678901", "J1", "A{B12345C"]) expect(read(awb).text).toBe(awb)
+    expect(read("SPXID0123456789012").dots).toBeLessThanOrEqual(384)
+  })
+})
+
+describe("COD receipt adds up (visual 04 §2.2, spec 02 §3.4)", () => {
+  const cod = (feeMode: "buyer_bears_fee" | "sender_bears_fee" | "cod_all_in", collectIdr: number, senderPayableIdr: number) => ({ ...codDropship, cod: { collectIdr }, stub: { ...codDropship.stub, feeMode, senderPayableIdr } })
+  const amounts = (d: typeof codDropship) => rollText(d, receiptLines(d)).filter((l) => /Harga Barang|Ongk|Fee COD|Ditagih|Hak COD/.test(l)).map((l) => l.replace(/\s+/g, " "))
+  it("names the amount between goods price, collected total and the sender's share in every mode", () => {
+    expect(amounts(cod("buyer_bears_fee", 167_560, 150_000))).toEqual(["Harga Barang Rp 150.000", "Ongkir + Fee COD Rp 17.560", "Ditagih ke Penerima Rp 167.560", "Hak COD Pengirim Rp 150.000"])
+    expect(amounts(cod("sender_bears_fee", 162_000, 144_440))).toEqual(["Harga Barang Rp 150.000", "Ongkos Kirim Rp 12.000", "Ditagih ke Penerima Rp 162.000", "Potongan Fee COD -Rp 5.560", "Hak COD Pengirim Rp 144.440"])
+    expect(amounts(cod("cod_all_in", 150_000, 132_440))).toEqual(["Harga Barang Rp 150.000", "Ditagih ke Penerima Rp 150.000", "Ongkir + Fee COD -Rp 17.560", "Hak COD Pengirim Rp 132.440"])
+    expect(texts0(proofPage(codDropship)).join()).toContain("COD · Tagih penerima Rp 167.560 · Barang Rp 150.000")
+  })
+})
+
+describe("100 mm label with long fields", () => {
+  const street = "Perumahan Griya Asri Permai Blok C7 No. 21 RT 004 RW 012 Jalan Kenanga Raya sebelah masjid, pagar hijau, gang kedua di kiri setelah pos ronda, rumah cat putih"
+  const area = "Sukamaju, Kecamatan Contoh, Kabupaten Contoh Barat, Jawa Barat 40999"
+  const d = { ...codDropship, deliveryInstruction: "Titip pos satpam dekat gerbang utama, jangan dilempar, telepon dahulu", recipient: { ...codDropship.recipient, name: "Muhammad Contoh Panjang Sekali Namanya Bin Contoh Panjang Sekali", street, area } }
+  type Text = Extract<PdfPage["ops"][number], { kind: "text" }>
+  const texts = (f: "label_10x10" | "label_10x15") => labelPage(d, f).ops.filter((o): o is Text => o.kind === "text")
+  it("compact COD: three street lines and one area line with the postcode, above the divider", () => {
+    const block = texts("label_10x10").filter((t) => t.x === 41.5 && t.size <= 7.3 && t.text !== "Kepada:")
+    expect(block).toHaveLength(4)
+    expect(block[3]!.text).toMatch(/^Sukamaju.*… 40999$/)
+    expect(block[3]!.y).toBeLessThan(80)
+    // A short street keeps both area lines.
+    const short = labelPage({ ...d, recipient: { ...d.recipient, street: "Jl. Dago Asri No. 14" } }, "label_10x10").ops.filter((o): o is Text => o.kind === "text" && o.x === 41.5 && o.size === 7 && o.font === "B")
+    expect(short).toHaveLength(2)
+  })
+  it("10×15 parcel only: no line crosses the INV barcode", () => {
+    const rects = labelPage({ ...d, outlet: nonCodStandard.outlet }, "label_10x15").ops.filter((o): o is Extract<PdfPage["ops"][number], { kind: "rect" }> => o.kind === "rect")
+    const bars = rects.filter((o) => o.h === 9.5)
+    const [top, bottom] = [bars[0]!.y, bars[0]!.y + 9.5]
+    expect(bars.length).toBeGreaterThan(10)
+    expect(rects.filter((o) => o.w === 94 && o.h === 0.3 && o.y + o.h > top && o.y < bottom)).toEqual([])
+  })
+  it("10×15 parcel only: the tracking strip names the gerai, so a label without its branding has none", () => {
+    const strip = (outlet: typeof d.outlet) => labelPage({ ...d, outlet }, "label_10x15").ops.filter((o) => o.y > 129)
+    expect(strip(null)).toEqual([])
+    const branded = strip(nonCodStandard.outlet)
+    expect(branded.flatMap((o) => (o.kind === "text" ? [o.text] : []))).toEqual(["LACAK & BUKTI DIGITAL", "berkahjaya.geraimitra.com/lacak/8k4m2p7", "WA gerai: 0812-1111-2222"])
+    expect(branded.filter((o) => o.kind === "rect" && o.w < 1).length).toBeGreaterThan(100)
+  })
+  it("the stub keeps area and billed weight beside a long recipient name", () => {
+    const t = proofPage(d).ops.find((o): o is Text => o.kind === "text" && o.text.startsWith("Tujuan:"))!
+    expect(t.text).toMatch(/… \(COBLONG 40132\) · Tagih 2 kg$/)
+    expect(textWidthMm(t.text, t.size)).toBeLessThanOrEqual(94)
+  })
+})
+
+describe("receipt date and destination", () => {
+  const long = { ...nonCodStandard, destinationFallback: "TANJUNG PRIOK 14310", recipient: { ...nonCodStandard.recipient, name: "Muhammad Contoh" } }
+  it("receipt, stub and proof carry the issue date; the print date stays on the parcel part", () => {
+    expect(rollText(nonCodStandard)).toContain("Tanggal  : 14/11/2026 14:22 WIB ")
+    const big = { ...codDropship, trackingUrl: "tokosembakoberkahjayamakmurabcd.geraimitra.com/lacak/8k4m2p7", stub: { ...codDropship.stub, packingIdr: 5000, serviceFeeIdr: 200000, promoIdr: 2000 } }
+    for (const d of [nonCodStandard, codDropship, big]) {
+      const line = proofPage(d).ops.find((o) => o.kind === "text" && o.text === "Diterima 14/11/2026 14:22 WIB · simpan untuk klaim")
+      expect(line && "y" in line && line.y).toBeLessThanOrEqual(49)
+    }
+    expect(texts0(proofPage(nonCodStandard))).toContain("WA gerai: 0812-1111-2222")
+    expect(texts0(labelPage(nonCodStandard, "label_10x10"))).toContain("Cetak 20/11 09:10")
+  })
+  it("58 mm `Tujuan` never cuts the postcode: a long area takes its own row", () => {
+    const t = rollText(long).map((l) => l.trimEnd())
+    const at = t.indexOf("Tujuan   : Muhammad Contoh")
+    expect(t[at + 1]).toBe("           (TANJUNG PRIOK 14310)")
+  })
+  it("100 mm: an area too long for its lines keeps the postcode", () => {
+    const area = "Sukamaju Permai Selatan, Kecamatan Contoh Panjang Sekali, Kabupaten Contoh Barat Daya, Jawa Barat 40999"
+    for (const f of ["label_10x10", "label_10x15"] as const) expect(texts0(labelPage({ ...long, recipient: { ...long.recipient, area } }, f)).some((x) => x.endsWith("… 40999")), f).toBe(true)
+  })
+})
+
 describe("58 mm word wrap", () => {
+  it("the longest allowed name, street, area and courier note print whole; longer text ends in `...`", () => {
+    const words = (n: number, w: string) => Array.from({ length: Math.floor(n / (w.length + 3)) }, (_, i) => `${w}${String(i).padStart(2, "0")}`).join(" ")
+    const recipient = { ...nonCodStandard.recipient, name: words(80, "nama"), street: words(400, "jalan"), area: "Sukamaju, Kecamatan Contoh Panjang, Kabupaten Contoh Barat, Jawa Barat 40999" }
+    const d = { ...nonCodStandard, recipient, deliveryInstruction: words(120, "titip") }
+    const text = (x: typeof d) => rollText(x).map((l) => l.trim()).join(" ")
+    for (const v of [recipient.name.toUpperCase(), recipient.street, recipient.area.toUpperCase(), `Catatan: ${d.deliveryInstruction}`]) expect(text(d)).toContain(v)
+    expect(rollText({ ...d, recipient: { ...recipient, name: words(200, "nama") } }).some((l) => l.trimEnd().endsWith("..."))).toBe(true)
+  })
   it("splits a word longer than a row instead of cutting it, and marks text past the last row", () => {
     expect(wrapWords("Sparepart-motor-Honda-Vario-125", 24, 6)).toEqual(["Sparepart-motor-Honda-Va", "rio-125"])
     const seven = Array.from({ length: 7 }, (_, i) => `Kosmetikabcd${i}`).join(" ") // 7 words of 13 letters, 97 chars

@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures"
 import { createHmac } from "node:crypto"
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
-import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail, sideways } from "./helpers"
 
 // Sistem & Audit, Pengawasan and Gerai: what the Super Admin reads and does about alerts, Mengantar, email, the audit log,
 // one gerai's condition and its owner. Answers are stubbed; what they contain is proven in apps/worker/test/admin.
@@ -39,7 +39,7 @@ async function signIn(page: Page, request: APIRequestContext): Promise<string> {
   return secret
 }
 
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBeLessThanOrEqual(0)
 /** Phone targets are at least 44 px high. */
 const tall = async (...targets: Locator[]) => {
   for (const t of targets) expect((await t.boundingBox())!.height, String(t)).toBeGreaterThanOrEqual(44)
@@ -105,7 +105,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await expect(list.getByText("Gerai sudah tidak ada")).toHaveCount(1)
   await expect(list.getByText("paket.contoh-b.test")).toBeVisible()
   await expect(list.getByRole("link", { name: "Gerai Contoh A", exact: true })).toHaveAttribute("href", "/gerai/contoh-a")
-  await expect(page.getByText("Pemantau luar berjalan terpisah tiap 10 menit")).toBeVisible()
+  await expect(page.getByText("Pemantau luar mengirim peringatannya sendiri")).toBeVisible()
 
   // The test message says what happened to it.
   const answers = ["sent", "suppressed", "failed", "not_configured"]
@@ -145,7 +145,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await expect(check).toBeDisabled()
   await mail.getByLabel(/Alasan/).fill("tidak menerima kode")
   await check.click()
-  await expect(mail.getByText(/^Diterima layanan email pukul \d{2}\.\d{2}\. Minta cek folder spam\.$/)).toBeVisible()
+  await expect(mail.getByText(/^Diterima layanan email pukul \d{2}\.\d{2} WIB\. Minta cek folder spam\.$/)).toBeVisible()
   await expect(mail.getByText("Kedaluwarsa sebelum terkirim")).toBeVisible()
   await expect(mail.getByText("Alamat ini pernah terpental dan diblokir")).toBeVisible()
   await expect(mail.getByText(/Setelah dibuka, email berikutnya akan dicoba lagi\. Bila terpental, alamat ini diblokir kembali\./)).toBeVisible()
@@ -273,7 +273,7 @@ test("Pengawasan and Gerai: condition per gerai on request, owner contact, refus
   })
   await page.goto(`${OWNER}/pengawasan`)
   const card = page.getByRole("region", { name: "Kondisi per Gerai" })
-  await expect(card.getByText("Balasan tiket dilakukan oleh gerai.")).toBeVisible()
+  await expect(card.getByText("Belum diperiksa", { exact: true })).toBeVisible()
   expect(reads).toBe(0)
   await card.getByRole("button", { name: "Periksa Kondisi Gerai" }).click()
   const seen = (text: string) => card.getByText(text, { exact: true }).filter({ visible: true })
@@ -330,7 +330,7 @@ test("Pengawasan and Gerai: condition per gerai on request, owner contact, refus
     const state = new URL(r.request().url()).searchParams.get("state")
     return r.fulfill(ok({ items: state === "rejected" ? rejected : state === "all" ? [...rejected, { ...app, id: "p2", state: "approved", business_name: "Gerai Disetujui", slug: "disetujui", decision_reason: null }] : [] }))
   })
-  await page.goto(`${OWNER}/gerai`)
+  await page.goto(`${OWNER}/gerai?tab=pengajuan`)
   await expect(page.getByText("Tidak ada pengajuan yang perlu ditinjau")).toBeVisible()
   const filters = page.getByRole("group", { name: "Saring pengajuan" })
   await filters.getByRole("button", { name: "Semua" }).click()
@@ -406,5 +406,38 @@ test("Profil and Integrasi: the deed date is chosen in the shared Calendar, and 
   await page.reload()
   await expect(hook.getByText("Secret terpasang")).toBeVisible()
   await page.screenshot({ path: info.outputPath("integrasi.png"), fullPage: true })
+  expect(errors).toEqual([])
+})
+
+test("Tambah Admin: a wrong email is marked on its own field, not on Alasan", async ({ page, request }, info) => {
+  const errors = collect(page)
+  await signIn(page, request)
+  await page.goto(`${OWNER}/sistem?tab=admin`)
+  const opener = page.getByRole("button", { name: "Tambah Admin" })
+  await opener.click()
+  const dialog = page.getByRole("dialog", { name: "Tambah Admin" })
+  const email = dialog.getByLabel("Email akun")
+  const reason = dialog.getByLabel(/Alasan/)
+  const wrong = dialog.getByText("Isi email yang valid.")
+  const send = dialog.getByRole("button", { name: "Beri akses" })
+  await reason.fill("admin kedua untuk cadangan")
+  await email.fill("admin.baru")
+  await send.click()
+  await expect(wrong).toBeVisible()
+  await expect(email).toHaveAttribute("aria-invalid", "true")
+  await expect(email).toBeFocused()
+  await expect(reason).not.toHaveAttribute("aria-invalid", "true")
+  if (isPhone(info)) await tall(email, send)
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("tambah-admin.png") })
+  // An edit clears the mark, and so does closing the dialog.
+  await email.fill("admin.baru@")
+  await expect(wrong).toHaveCount(0)
+  await send.click()
+  await expect(wrong).toBeVisible()
+  await dialog.getByRole("button", { name: "Batal" }).click()
+  await opener.click()
+  await expect(email).toBeVisible()
+  await expect(wrong).toHaveCount(0)
   expect(errors).toEqual([])
 })

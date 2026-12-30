@@ -509,3 +509,29 @@ save that wrote has an audit row. No P1 or P2, three P3:
 - **Not taken:** a rule deleted during the save answers 409 and not 404. No code deletes a rule.
 
 The two taken points were not read again by the reviewer; the test fails without the first.
+
+## 20. The full review of 2026-12-29 read by the second family (`33a148d4..97424aa0`, TASK-845) and its answers (TASK-846)
+
+First round, 2026-12-30: the diff in 19 parts, read only. Five parts APPROVE (A3, C1, C2, F2, F3), fourteen CHANGES REQUIRED. Every claim was checked against the code by an agent that had not written it:
+about 20 held and were fixed, the others described code outside the part that already handled the case.
+
+A second pass of the first family read what TASK-845 had not covered: 73 findings, 69 confirmed (37 P2, 32 P3). Nothing was
+found in tenant and role isolation, backup, restore and the scheduled work.
+
+The answers are DEC-354 to DEC-364, made in eleven branches; each diff was read and repaired by an agent that had not written
+it, three risky ones (money, order, key) twice; the second reading of the status part stopped on a usage limit.
+
+### 20.1 Verification of the answers (up to `40e369e4`): two APPROVE, six CHANGES REQUIRED, answered
+
+Same second family, 2026-12-30, read only, eight parts. A3 (status rules, claims) and B2 APPROVE; A1, A2, B1 and C1 to C3 CHANGES
+REQUIRED, all P2 or P3. Each claim was checked in the code.
+
+- **Fixed:** a key change is refused when the running parcels cannot be read; a booking filed as `ON PROCESS` counts as no
+  scan; an appeal date starts from no delivery or return the courier took back; a cleared Kode Pos does not come back and a
+  picked district brings its own; the public page shows a repeated step as one line; the lists of Keuangan say when a refresh
+  failed; four small display points.
+- **Not taken, with reason:** API v1 answers an unknown profit as 0 (published contract); the refusal of an old tab exempts
+  cashiers, who get no profit figures; the first order of a gerai is read from the journal, which every order writes and
+  nothing deletes; a new key is accepted when Mengantar cannot be reached.
+- **Not read by the second family:** these last fixes (`f17704cc`, `37ea2db1`), the colour and motion branch and `36460d20`.
+- Not run by the reviewer: tests, typecheck, build, the browser. They were run by the implementer (`BUILD-LOG.md`).

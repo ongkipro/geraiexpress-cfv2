@@ -14,6 +14,8 @@ export class ApiError extends Error {
   }
 }
 
+/** Tells the server that this tab runs a client that reads unknown figures (`refuseOldTab`). */
+const CLIENT = { "x-gx-client": "2" }
 const NETWORK_MESSAGE = "Koneksi terputus. Periksa internet lalu coba lagi."
 
 export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
@@ -21,7 +23,7 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST"; body
   try {
     res = await fetch(`/api/app${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-      headers: { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(init.idempotencyKey ? { "idempotency-key": init.idempotencyKey } : {}) },
+      headers: { ...CLIENT, ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(init.idempotencyKey ? { "idempotency-key": init.idempotencyKey } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: "same-origin",
     })

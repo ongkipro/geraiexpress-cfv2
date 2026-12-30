@@ -1,6 +1,6 @@
 # Tasks — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 Open and in-progress tasks only, newest milestone first. Finished contracts move to `docs/archive/TASKS-*.md` and
 leave one index line. Hard limit 50 KB (`~/.config/ai/policies/planning-artifacts.md`).
@@ -139,7 +139,7 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
   the outlet moves to another pickup area, R3):** `2987d56a`.
 
-## Done 2026-12-25 (second wave, TASK-816 to TASK-824; on staging, not in production)
+## Done 2026-12-25 (second wave, TASK-816 to TASK-824; in production since 2026-12-30)
 
 From three audits of the day (features, worker structure, supporting systems).
 
@@ -218,18 +218,21 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
   `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
   failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.
-- **TASK-807 (staging proof of this wave, R4) — OPEN, right after the staging deploy:** (1) sign-in on `app.` and
+- **TASK-807 (staging proof of this wave, R4) — DONE 2026-12-29:** (1) sign-in on `app.` and
   `owner.`, one mini-site form and one custom-domain form with the real Turnstile key; (2) one export run until
   `complete` is true and `failed` is empty; (3) one restore drill per snapshot format
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Done 2026-12-26: (2) and (3) for format 2 (the 02:00 WIB run wrote both
-  staging gerai in format 2 and both restored with equal checksums). Open: (1), needs a person.
-- **Next wave, built, not on `main`:** the branch `task-1227-recheck-r3` (on `origin`, it contains the local `next-1226`) holds TASK-825 to TASK-828
+  staging gerai in format 2 and both restored with equal checksums). Done 2026-12-29: (1), as stated by the owner ("Sudah kucoba, lanjut"). All four are done.
+- **Next wave, on `main` for staging, not in production:** the branch `task-1227-recheck-r3` (on `origin`, it contains the local `next-1226`) holds TASK-825 to TASK-828
   (console pages, red fixtures in CI, the vault split, one discount rule per courier with cashback retired, DEC-325)
   and **TASK-835** (one rule for the gerai name at registration and in Profil, DEC-332). Do not build these again.
   Full gate green there on 2026-12-26; second-family review with one verification round each for TASK-828 and
-  TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
-  production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
+  TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joined `main` on
+  2026-12-30 for staging (owner: "comit push dan deploy staging"); TASK-852 to TASK-855 can still go to production alone from
+  `c01cf5c2`. Merged with `main` at `c01cf5c2` on 2026-12-30: every rule of both sides
+  kept, the vault changes of `main` moved into the split files, no migration. The combination has not been read by the
+  second family (REVIEW_REQUIRED, R3/R4). Before its release: count the gerai names in production that DEC-332 refuses
   (read only, owner approval).
   Since 2026-12-27 the branch `task-1227-recheck-r3` continues `next-1226`: it also holds TASK-836 and TASK-837
   below and has `main` merged into it (`git merge --no-ff main`), so it is the one branch that joins `main`.
@@ -283,13 +286,57 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-855 (phone review of all workspace screens at 390 and 360 px, R1; DEC-373) — DONE 2026-12-30.** 28 screens
+  measured: no sideways scroll, no target under 44 px, no text under 12 px, no input under 16 px.
+- **TASK-854 (the same marker behind every courier price, green labels again, R1; DEC-372) — DONE 2026-12-30.**
+- **TASK-853 (marker colours and larger prices in the courier list, R1; DEC-372) — DONE 2026-12-30.** Also: the table
+  head of Cek Ongkir stands exactly above its columns.
+- **TASK-852 (level columns in Cek Ongkir, R1; owner 2026-12-30: "field kecamatan dan cod nonc cod tab di presisikan") —
+  DONE 2026-12-30, on staging (`aec18f32`), not in production.** The shipment kind has a visible label (`Jenis kiriman`) like every field, so its tabs stand level
+  with Kecamatan and Berat paket with Kelurahan; the gram/kg switch is as high as the weight field. `e2e/quote.spec.ts`
+  measures both rows.
+- **TASK-851 (soft fields with one clear bottom edge, R1; DEC-371) — DONE 2026-12-30, on staging (`6deba2ba`).**
+- **TASK-850 (one area input: Kecamatan, Kelurahan, kode pos by itself; Paket Massal rows and file, R1; DEC-369, DEC-370) — DONE
+  2026-12-30, on staging (`2c5244a4`).**
+- **TASK-849 (still frame, search, date panel, area search, softer fields, R1; DEC-368) — DONE 2026-12-30, on staging
+  (`5f81a80f`).** Not part of the production release of `5539749b` that waits for the owner.
+- **TASK-848 (search, answer engines, link previews, codemap, R1; DEC-367) — DONE 2026-12-30, on staging.** Open for the owner: Google Search Console and Bing
+  Webmaster Tools are not set up for `geraiexpress.com` as far as DNS and the page show; without them nobody can measure the result.
+- **TASK-847 (marker on the homepage, R1; DEC-366) — DONE 2026-12-30, on staging:** also: the tab strips of the console fade where
+  they go on, and a resi in the history of a contact no longer breaks in the middle when a line is free. Not part of the production release of `be8ac2bc`.
+- **TASK-846 (second review of the whole, colour, light motion, R3; DEC-354 to DEC-365) — DONE 2026-12-30, on staging:** the second family read the
+  full diff of TASK-845 for the first time and a fresh pass read the parts no one had read: 73 findings, 69 confirmed (no P1), and
+  about 20 of the second family's points held; all fixed or listed under `Owner decisions`. Kendala, Meja Retur, Pickup and both
+  consoles were looked at in pictures this time. Not proven: COD on a real Mengantar order, a real pickup slot, a real 58 mm
+  print, a real iPhone. The demo gerai needs a new seed before it shows a pickup time.
+- **TASK-845 (full review of the workspace, the console and the Mengantar sync, R3; DEC-346 to DEC-353) — DONE 2026-12-30, on staging:** 228 findings,
+  220 confirmed, 212 fixed. Left out on purpose or not decided: `Owner decisions`. CI green on five jobs, `97424aa0` on
+  staging. The main screens were seen on a local server with the demo gerai, not signed in on staging. Not proven: a real pickup slot, a real courier
+  scan, a real 58 mm print from the system dialog.
+- **TASK-844 (COD fee paid by the recipient is refused at almost every amount, R3; DEC-345) — BUILT 2026-12-29, in production since 2026-12-30.**
+  Done when: one real COD quote with `Dibayar penerima` shows couriers on production.
+- **TASK-843 (home hero: one strip, one sentence with one button, one field, R1; DEC-344) — DONE 2026-12-29, on staging.**
+- **TASK-842 (home: header in the sky of the hero, hero one visible screen high on phones, in-app browsers and iOS, R1; DEC-343) —
+  DONE 2026-12-29, on staging:** seven screen sizes in `e2e/brand.spec.ts`; Safari's engine runs in hosted CI only. Not seen on a real iPhone yet.
+- **TASK-841 (all public pages of `geraiexpress.com`: fewer words and lines, pictures that answer, one family of people, R2; DEC-342) —
+  DONE 2026-12-29, on staging:** home 262 visible words (889 before); full wording under `Rincian`; shared step block on `/`, `/fitur`,
+  `/cara-kerja`; two older shopkeepers, one courier, 20 counter objects and six shops as SVG, also on Masuk, Daftar and the
+  empty states of the workspace. The browser run now covers the public pages in Safari's engine too.
+- **TASK-840 (`geraiexpress.com`: hero and rate check that answer the visitor, R2; DEC-341) — DONE 2026-12-28, on staging:** built by the
+  second family, read and corrected here (focus after a weight, one destination in both places, 360 px card). Open:
+  Safari is not covered by `e2e/brand.spec.ts`; a look on a real phone. Follow-up on staging the same day: below 960 px
+  the steps sit under the picture and the name card follows.
+- **TASK-839 (the DEC-340 layouts at `Ukuran Teks` 112.5% and 125%, R2) — DONE 2026-12-28, on staging:** measured at 360, 390, 768,
+  820 and 1280 px for Pemilik, Kasir and Super Admin. No page scrolled sideways; cut were a rupiah amount in `Ringkasan
+  periode`, the period, the third queue chip, the Kasir counts, console card titles and one COD choice of Paket Massal,
+  and a Kasir step landed 5 px under its bar. All wrap or clear now (`e2e/beranda.spec.ts`, 125% at 390 and 360 px).
 - **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
   names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
   outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
   their next change of the name. Staging: 0 of 2 gerai (2026-12-26).
 - **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — BUILT 2026-12-28:** branch `task-1227-admin-uiux`;
   the review of 2026-12-28 found three P1 and five P2, all answered
-  (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). Done when: CI green with WebKit, staging probes pass.
+  (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). CI green with WebKit, staging probes 5 of 5.
 - **Structure backlog, no user effect:** tenant-side retention.
 
 ### Owner decisions (do not build before an answer)
@@ -302,6 +349,9 @@ From three audits of the day (features, worker structure, supporting systems).
 - A TXT proof is asked only for a contested domain. Asking everybody closes the last gap and costs each owner one step.
 - A claim of a courier without a published window can be closed 30 days after the last news (DEC-322): confirm the 30 days.
 - How long media stays in the backup bucket (DEC-295).
+- SPX gives part of the shipping cost back on a returned Non-COD parcel: count it in Laba Kas (TASK-845, `laba-kas-5`)?
+- A transit scan that arrives before the pickup scan: move the parcel out of `Siap dijemput` at once (`sync-status-4`)?
+- Paket Massal and API drafts charge no counter fee; the page says so (DEC-349): charge it there too?
 
 ### Owner actions (an agent cannot do these)
 
@@ -309,7 +359,7 @@ From three audits of the day (features, worker structure, supporting systems).
 - `ALERT_WEBHOOK_URL` (TASK-602) and the repository secret `PROBES_ALERT_WEBHOOK_URL`.
 - With Mengantar: the partner webhook secrets; why one gerai's first order was refused five times; access to the
   regular-discount and courier-performance figures.
-- Production needs the private bucket `geraiexpress-media-backup-production` with its locks before the deploy, and
+- The private bucket `geraiexpress-media-backup-production` exists with its locks (2026-12-29);
   `TENANT_RESTORE` stays `off` until a staging drill passes.
 
 ## Open

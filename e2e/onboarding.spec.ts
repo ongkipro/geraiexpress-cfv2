@@ -218,7 +218,7 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   const hookUrl = (await page.locator("code").filter({ hasText: "/webhooks/mengantar/" }).textContent())!.trim()
   expect(hookUrl).toMatch(/\/webhooks\/mengantar\/[A-Za-z0-9_-]{43}$/)
   await page.getByLabel("Webhook Secret").fill("contoh-webhook-e2e")
-  await page.getByRole("button", { name: "Simpan secret" }).click()
+  await page.getByRole("button", { name: "Simpan", exact: true }).click()
   await expect(page.getByText("Webhook Secret tersimpan.", { exact: false })).toBeVisible()
   const body = JSON.stringify({ cnote_no: "BELUM-ADA", order_id: "ORD-0", courier: "JNE", status_category: "ON DELIVERY" })
   const ts = String(Date.now())

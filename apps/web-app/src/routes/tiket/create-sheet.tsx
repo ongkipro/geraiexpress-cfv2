@@ -5,6 +5,7 @@ import { SearchIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 import { CalloutAlert, ChoiceGroup, type Choice } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -12,6 +13,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../../components/ui/sheet"
 import { Textarea } from "../../components/ui/textarea"
 import { api, ApiError } from "../../lib/api"
+import { useFocusInvalid } from "../../lib/focus-invalid"
 import { courierLabel } from "../../lib/status"
 import { useWorkspace } from "../../shell/workspace"
 import { withPhotos } from "../kiriman/kendala/packet"
@@ -56,7 +58,15 @@ export function CreateTicketSheet({
   prefill?: TicketPrefill
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    // Like ContactDialog: a tap on the page behind never throws away the message and its attachments.
+    <Sheet
+      open={open}
+      disablePointerDismissal
+      onOpenChange={(next, details) => {
+        if (!next && (details.reason === "outside-press" || details.reason === "focus-out")) details.cancel()
+        else onOpenChange(next)
+      }}
+    >
       <SheetContent side="right" className="w-full gap-0 data-[side=right]:w-full sm:max-w-[480px] data-[side=right]:sm:max-w-[480px]">
         <SheetHeader className="border-b border-slate-100 pr-14">
           <SheetTitle>Buat Tiket</SheetTitle>
@@ -125,6 +135,8 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
   /** What the operator wrote; null while the prepared text is untouched. */
   const [written, setWritten] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // The button stands outside the scroll area: without this an error above the message stays out of sight.
+  const [formRef, focusInvalid] = useFocusInvalid()
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
@@ -160,7 +172,10 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
     else if (a.failed) e.attachments = "Coba lagi atau hapus lampiran yang gagal diunggah dulu."
     setErrors(e)
     setFormError(null)
-    if (Object.keys(e).length || !ship || !effectiveType) return
+    if (Object.keys(e).length || !ship || !effectiveType) {
+      focusInvalid()
+      return
+    }
     inFlight.current = true
     setPending(true)
     try {
@@ -197,7 +212,10 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
         void navigate({ to: "/tiket/$ticketId", params: { ticketId: b.ticketId } })
         return
       }
-      if (b?.field_errors && Object.keys(b.field_errors).length) setErrors(b.field_errors)
+      if (b?.field_errors && Object.keys(b.field_errors).length) {
+        setErrors(b.field_errors)
+        focusInvalid()
+      }
       setFormError(errorMessage(err, "Tiket belum terkirim. Periksa koneksi lalu coba lagi."))
     } finally {
       inFlight.current = false
@@ -208,6 +226,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
   const count = message.trim().length
   return (
     <form
+      ref={formRef}
       className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(ev) => {
@@ -226,7 +245,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
             <ShipmentPicker value={ship} onChange={(s) => { setShip(s); setType(null); setErrors({}) }} />
           )}
           {errors.slug ? <FieldError>{errors.slug}</FieldError> : null}
-          {ship && elig.isError ? <FieldError>{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</FieldError> : null}
+          {ship && elig.isError ? <p role="alert" className="text-sm text-danger">{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</p> : null}
         </Field>
 
         {/* The rest of the form appears once the INV is known (its eligibility decides the types). */}
@@ -242,7 +261,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
                   <Link to="/tiket/$ticketId" params={{ ticketId: t.ticketId }} onClick={onDone} aria-label={`Buka tiket ${t.ticketId}`} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-8">Buka tiket</Link>
                 </p>
               ))}
-              {hint ? <p className="border-l-4 border-warn py-0.5 pl-3 text-sm">{hint}</p> : null}
+              {hint ? <FormAlert tone="warn" role="status">{hint}</FormAlert> : null}
               {errors.type ? <FieldError>{errors.type}</FieldError> : null}
             </Field>
 
@@ -329,7 +348,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
             </Field>
           </>
         ) : null}
-        {formError ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-sm font-medium text-danger">{formError}</p> : null}
+        {formError ? <FormAlert>{formError}</FormAlert> : null}
       </div>
       <SheetFooter className="flex-row justify-end border-t border-slate-100 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" disabled={pending} onClick={onDone}>Batal</Button>
@@ -384,7 +403,7 @@ function ShipmentPicker({ value, onChange }: { value: TicketShipment | null; onC
                   type="button"
                   disabled={!h.awb_number}
                   onClick={() => onChange({ slug: h.slug, courier: h.courier_code, trackingId: h.awb_number })}
-                  className="flex min-h-11 w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex min-h-11 w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-row-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()} · {courierLabel(h.courier_code)}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">{h.awb_number ?? "Belum ada resi"}{h.recipient ? ` · ${h.recipient}` : ""}</span>

@@ -25,6 +25,8 @@ export function mockScan(courier: string, category: string, date: string): MockS
 export const mockDiscountBps = new Map<string, number>()
 /** Seller keys Mengantar answers with a bare `403 "Not allowed"` (replaced or invalid key, TASK-740). */
 export const mockRejectedKeys = new Set<string>()
+/** Seller keys of another Mengantar account: accepted, but none of the orders made here is theirs to read. */
+export const mockForeignKeys = new Set<string>()
 /** Verification outcome `sellers/list` reports per externalUserId (Partner docs 2.1.0); default unverified, nothing verified. */
 export const mockSellerVerification = new Map<string, { kycStatus: "unverified" | "pending" | "verified" | "rejected"; emailVerified: boolean; phoneVerified: boolean; active?: boolean }>()
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
@@ -233,6 +235,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       delete mockFaults.readBack
       throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     }
+    if (mockForeignKeys.has(decodeURIComponent(p.split("/")[3] ?? ""))) return json(200, { success: true, data: [], nextCursor: "" })
     const kw = url.searchParams.get("keyword")
     if (kw !== null) {
       // As documented: the order number, the AWB and the receiver name, plain text, not case sensitive.
@@ -416,7 +419,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       customerName: String(o.customerName ?? ""),
       DESTINATION_CODE: "BDO-CBL02",
       WEIGHT: String(o.weight),
-      COD_FEE: o.COD === undefined ? "0" : String(Math.ceil((Number(o.COD) * 0.028) / 1000) * 1000),
+      COD_FEE: o.COD === undefined ? "0" : String(Number(o.COD) * 0.0333),
       courier,
       cost,
       history: paid ? [mockScan(courier, "PENDING PICKUP", jakartaNow())] : [],
@@ -559,8 +562,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
   }
   const publicEstimate = p === "/api/order/allEstimatePublic"
   if (publicEstimate || /^\/api\/public\/[^/]+\/order\/estimate$/.test(p)) {
-    // Deterministic offline tariffs: price grows with weight; codFee = 2.8 % of COD_AMOUNT rounded up to Rp1.000
-    // (a step function, so fee-inclusive modes reach a fixed point in two or three passes, as on Mengantar);
+    // Deterministic offline tariffs: price grows with weight; codFee = 3.33 % of COD_AMOUNT cut to whole
+    // rupiah, as recorded from Mengantar (TASK-604; the order carries the uncut float);
     // `mockCodFeeUnstable` makes every call return a different fee.
     if (!publicEstimate && mockFaults.estimateGate) {
       const gate = mockFaults.estimateGate
@@ -584,7 +587,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       if (only !== "all" && !(forCourier[only] ?? [only, `${only}Cargo`]).includes(k)) continue
       if (k === "JTEco" && (dg || mockUnsupported.has("JTEco"))) continue
       const bps = (publicEstimate ? mockPublicBps.get(k) : undefined) ?? mockDiscountBps.get(k) ?? 2000
-      const fee = codAmount === null ? 0 : mockCodFeeUnstable.on ? ++mockCodFeeUnstable.n * 37 : Math.ceil((codAmount * 0.028) / 1000) * 1000
+      const fee = codAmount === null ? 0 : mockCodFeeUnstable.on ? ++mockCodFeeUnstable.n * 37 : Math.floor(codAmount * 0.0333)
       if (k.endsWith("Cargo")) {
         const cargoPrice = 60000 + Math.max(0, weight - 5) * 6000
         const cargoDiscount = Math.floor((cargoPrice * bps) / 10000)
@@ -664,6 +667,7 @@ export function resetMock() {
   mockOrders.clear()
   mockDiscountBps.clear()
   mockRejectedKeys.clear()
+  mockForeignKeys.clear()
   mockSellerVerification.clear()
   mockPublicBps.clear()
   mockUnsupported.clear()

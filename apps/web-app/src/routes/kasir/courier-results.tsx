@@ -4,6 +4,7 @@ import { EyeIcon, EyeOffIcon, RefreshCwIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { Panel } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import type { Area } from "../../components/area-picker"
 import { Button } from "../../components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
@@ -13,8 +14,9 @@ import { type QuoteCard, type QuoteRequest, rp, pickupNote, courierRule, service
 
 const COLS = "@3xl:grid-cols-[minmax(0,10.5rem)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,7.5rem)_5.5rem]"
 const COLS_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,7.25rem)_minmax(0,8.25rem)_5.25rem]"
-const COLS_CHOOSE = "@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,12.5rem)_auto]"
-const COLS_CHOOSE_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,7.5rem)_minmax(0,8.5rem)_auto]"
+// The button column is fixed: header and rows are separate grids, so `auto` would shift the header off its columns.
+const COLS_CHOOSE = "@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,12.5rem)_6.5rem]"
+const COLS_CHOOSE_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,7.5rem)_minmax(0,8.5rem)_6.5rem]"
 
 /**
  * `4. Pilihan Ekspedisi`: a compact horizontal control bar (title, destination, Reguler/Cargo tabs, `Cek Ongkir` /
@@ -30,7 +32,6 @@ export function CourierResults({
   onChoose,
   chooseLabel,
   footer,
-  empty,
 }: {
   f: QuoteForm
   n: number
@@ -38,7 +39,6 @@ export function CourierResults({
   onChoose?: (req: QuoteRequest, card: QuoteCard, form: { area: Area | null; packingName: string; serviceFee: boolean }) => Promise<void> | void
   chooseLabel?: string
   footer?: ReactNode
-  empty: string
 }) {
   const [choosing, setChoosing] = useState<string | null>(null)
   const { data, req, stale, cards, counts, owner } = f
@@ -50,15 +50,17 @@ export function CourierResults({
   const margin = owner && f.showMargin
   const cols = onChoose ? (margin ? COLS_CHOOSE_MARGIN : COLS_CHOOSE) : margin ? COLS_MARGIN : COLS
   return (
-    <Panel className="@container flex flex-col gap-4" aria-labelledby="pilih-ekspedisi">
+    <Panel className="@container flex flex-col gap-4 transition-colors focus-within:border-primary/50" aria-labelledby="pilih-ekspedisi">
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <StepTitle n={n} title="Pilihan Ekspedisi" id="pilih-ekspedisi" done={!!select?.selected} />
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
-              <span className="shrink-0 text-muted-foreground">Tujuan:</span>
-              <span className="truncate font-medium text-slate-900">{f.area?.label || "Belum dipilih"}</span>
-            </span>
+            {f.area?.label ? (
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
+                <span className="shrink-0 text-muted-foreground">Tujuan:</span>
+                <span className="truncate font-medium text-slate-900">{f.area.label}</span>
+              </span>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {owner && data ? (
@@ -85,17 +87,18 @@ export function CourierResults({
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
-          {f.loading && !data && f.ready ? <LoadingState label="Menghitung ongkir semua ekspedisi" rows={4} /> : f.error && f.ready ? <ErrorState message={f.error} onRetry={() => void f.submit()} /> : !data ? (
-            <div className="rounded-lg border border-dashed border-slate-200 px-4 py-5 text-sm text-muted-foreground">
-              <p>{empty}</p>
-              {f.missing.length ? <p data-quote-missing className="mt-1 font-medium text-slate-700">Perlu dilengkapi: {f.missing.join(", ")}.</p> : null}
-            </div>
+          {f.posFailed ? <ErrorState message="Biaya loket gagal dimuat." onRetry={f.retryPos} /> : f.error && f.ready ? <ErrorState message={f.error} onRetry={() => void f.submit()} /> : !data ? (
+            f.missing.length || Object.keys(f.errors).length ? (
+              <div className="rounded-lg border border-dashed border-slate-200 px-4 py-5 text-sm text-muted-foreground">
+                {f.missing.length ? <p data-quote-missing className="font-medium text-slate-700">Perlu dilengkapi: {f.missing.join(", ")}.</p> : <p>{Object.values(f.errors)[0]}</p>}
+              </div>
+            ) : <LoadingState label="Menghitung ongkir semua ekspedisi" rows={4} />
           ) : (
             <>
               {stale ? (
-                <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn">
+                <FormAlert tone="warn" role="status" filled>
                   {f.ready ? "Data paket berubah — ongkir dihitung ulang otomatis. Pilih ekspedisi lagi setelah tarif baru tampil." : `Data paket berubah. Lengkapi ${f.missing.join(", ")} — ongkir dihitung ulang otomatis.`}
-                </p>
+                </FormAlert>
               ) : null}
               {extras && cards.some((c) => c.available) ? (
                 <p data-quote-extras className="text-xs text-muted-foreground">{mode === "none" ? `Harga sudah termasuk ${extras}.` : `Pengirim membayar ${extras} di loket.`}</p>
@@ -135,7 +138,10 @@ export function CourierResults({
                       const checked = select?.selected === c.serviceCode
                       // One tab stop per group: the selected row when it is in THIS category, else the first available.
                       const tabStop = cards.find((x) => x.available && x.serviceCode === select?.selected)?.serviceCode ?? cards.find((x) => x.available)?.serviceCode
-                      const medal = data.medals.termurah === c.serviceCode ? "Termurah" : data.medals.tercepat === c.serviceCode ? "Tercepat" : data.medals.cairTerbesar === c.serviceCode ? "Cair terbesar" : null
+                      const { termurah, tercepat, cairTerbesar } = data.medals
+                      const medals = [termurah === c.serviceCode && "Termurah", tercepat === c.serviceCode && "Tercepat", cairTerbesar === c.serviceCode && "Cair terbesar"].filter((x): x is string => !!x)
+                      // DEC-372: every price stands on the marker; once a courier is chosen the other prices step back.
+                      const price = cn("gx-stabilo text-base font-bold text-slate-950", select?.selected && !checked && "gx-stabilo-thin")
                       const rule = courierRule(c.serviceCode, mode !== "none")
                       const advisory = cardWeightAdvisory(c)
                       return (
@@ -144,7 +150,7 @@ export function CourierResults({
                           id={`kurir-${c.serviceCode}`}
                           role={select ? "radio" : "listitem"}
                           aria-checked={select ? checked : undefined}
-                          aria-label={select ? `${c.name}${c.available ? `, ${rp(mode === "none" ? c.counterDueIdr : c.codCollectionTotalIdr)}, ${c.eta ?? ""}` : ", tidak tersedia"}` : undefined}
+                          aria-label={select ? `${c.name}${c.available ? `, ${rp(mode === "none" ? c.counterDueIdr : c.codCollectionTotalIdr)}, ${c.eta ?? ""}${c.dropOffOnly ? ", antar ke agen" : ""}` : ", tidak tersedia"}` : undefined}
                           aria-describedby={select ? [`kurir-${c.serviceCode}-info`, advisory ? `kurir-${c.serviceCode}-advisory` : null].filter(Boolean).join(" ") : undefined}
                           aria-disabled={select && !selectable ? true : undefined}
                           tabIndex={selectable ? (tabStop === c.serviceCode ? 0 : -1) : undefined}
@@ -154,8 +160,8 @@ export function CourierResults({
                             // Stacked rows are tighter (TASK-730): ten couriers are one short scroll on a phone.
                             "grid grid-cols-[minmax(min(11rem,58%),1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14 @3xl:gap-y-1.5 @3xl:py-2.5",
                             cols,
-                            selectable && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/70",
-                            checked ? "border-primary bg-brand-tint/70 hover:border-primary hover:bg-brand-tint/70" : "border-slate-200 bg-white",
+                            selectable && "cursor-pointer hover:border-primary/40 hover:bg-row-hover",
+                            checked ? "border-primary bg-brand-tint shadow-[inset_0_0_0_1px_var(--color-primary)] hover:border-primary hover:bg-brand-tint" : "border-slate-200 bg-white",
                             !c.available && "bg-slate-50/60",
                           )}
                         >
@@ -172,8 +178,8 @@ export function CourierResults({
                           <span className="col-span-2 flex min-w-0 flex-col gap-1 @3xl:col-span-1">
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-800">
                               <span className="hidden min-w-0 break-words @3xl:inline">{serviceOf(c)}</span>
-                              {c.available && medal ? <span className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-semibold text-safe">{medal}</span> : null}
-                              {c.available && c.dropOffOnly ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Antar sendiri</span> : null}
+                              {c.available ? medals.map((x) => <span key={x} className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-semibold text-safe">{x}</span>) : null}
+                              {c.available && c.dropOffOnly ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Antar ke agen</span> : null}
                               {c.available && c.minipack ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Minipack</span> : null}
                             </span>
                             {c.available && rule ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">{rule}</span> : null}
@@ -185,7 +191,7 @@ export function CourierResults({
                               (and squeezes the courier name); in the table both are cells again (`contents`, button last). */}
                           <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
                             <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
-                              {c.available ? [c.eta ?? "—", `tagih ${(c.billedWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : pickupNote(c.nextPickupAt)].filter(Boolean).join(" · ") : c.unavailableReason}
+                              {c.available ? [c.eta ?? "—", `tagih ${(c.billedWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? null : pickupNote(c.nextPickupAt, c.courierCode ?? c.serviceCode)].filter(Boolean).join(" · ") : c.unavailableReason}
                               {/* PR-05: how the size becomes weight for this service, from the quoted request (never the edited fields). */}
                               {c.available && req?.lengthCm && req.widthCm && req.heightCm ? <span className="block">{volumetricMathText({ lengthCm: req.lengthCm, widthCm: req.widthCm, heightCm: req.heightCm }, c.volumetricDivisor)}</span> : null}
                             </span>
@@ -199,10 +205,10 @@ export function CourierResults({
                           {c.available ? (
                             <span className="col-start-2 row-start-1 flex flex-col items-end text-right tabular-nums @max-[18rem]:col-span-2 @max-[18rem]:col-start-1 @max-[18rem]:row-start-auto @max-[18rem]:items-start @max-[18rem]:text-left @3xl:col-start-auto @3xl:row-start-auto">
                               {mode === "none" ? (
-                                <span className="text-sm font-semibold text-slate-950">{rp(c.counterDueIdr)}</span>
+                                <span data-price className={price}>{rp(c.counterDueIdr)}</span>
                               ) : (
                                 <>
-                                  <span className="text-sm font-semibold text-slate-950">{rp(c.codCollectionTotalIdr)}</span>
+                                  <span data-price className={price}>{rp(c.codCollectionTotalIdr)}</span>
                                   {/* Two unbreakable halves: on a phone the price column yields to the courier name instead of crushing it. */}
                                   <span className="flex flex-wrap justify-end gap-x-1 text-xs text-muted-foreground"><span className="whitespace-nowrap">ongkir {rp(c.publishShippingIdr)}</span><span className="whitespace-nowrap">+ COD {rp(c.codFeeIdr)}</span></span>
                                   {mode !== "dfod" ? <span className="text-xs text-muted-foreground">cair {rp(c.senderCodPayableIdr)}</span> : null}
@@ -215,7 +221,8 @@ export function CourierResults({
                               {c.providerNetShippingIdr !== undefined ? (
                                 <>
                                   Modal {rp(c.providerNetShippingIdr)}{typeof c.observedBps === "number" ? ` · ${(c.observedBps / 100).toLocaleString("id-ID")}%` : ""}
-                                  <span className="block font-medium text-safe">Laba {rp(c.estimatedProfitIdr ?? 0)}</span>
+                                  <span className="@3xl:hidden"> · </span>
+                                  <span className="font-medium whitespace-nowrap text-safe @3xl:block">Laba {rp(c.estimatedProfitIdr ?? 0)}</span>
                                 </>
                               ) : null}
                             </span>

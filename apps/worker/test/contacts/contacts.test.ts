@@ -81,6 +81,16 @@ describe("Kontak › Penerima and the COD risk badge", () => {
     expect(((await bad.json()) as { error: { field_errors: Record<string, string> } }).error.field_errors).toMatchObject({ phone: expect.any(String), street: "Alamat minimal dua kata dan tanpa tautan.", areaId: "Pilih kecamatan tujuan dari daftar." })
     const r = ((await (await appPost("/contacts/recipients", o.cookie, { name: "Rina Kartika", phone: "0857-1234-8821", street: "Jl. Dago Asri No. 14", areaId: AREA, areaLabel: "Dago, Coblong", postalCode: "40135" })).json()) as { data: { item: { id: string; risk: { badge: string } } } }).data.item
     expect(r.risk.badge).toBe("baru")
+    // A `Patokan` with a link is refused with a reason, never dropped; the stored one stays. Blank stays allowed.
+    const save = async (note: string) => {
+      const res = await appPost(`/contacts/recipients/${r.id}`, o.cookie, { note })
+      const body = (await res.json()) as { data?: { item: { address_note: string | null } }; error?: { field_errors: Record<string, string> } }
+      return { status: res.status, note: body.data?.item.address_note, error: body.error?.field_errors.note }
+    }
+    expect(await save("Rumah pagar hijau")).toMatchObject({ status: 200, note: "Rumah pagar hijau" })
+    expect(await save("Rumah pagar hijau https://maps.contoh.test/x")).toMatchObject({ status: 422, error: "Patokan maksimal 200 huruf, tanpa tautan." })
+    expect(((await (await appGet(`/contacts/recipients/${r.id}`, o.cookie)).json()) as { data: { item: { address_note: string | null } } }).data.item.address_note).toBe("Rumah pagar hijau")
+    expect(await save("  ")).toMatchObject({ status: 200, note: null })
     // Two delivered and one RTS → 33 % → kuning.
     for (const o2 of ["delivered", "delivered", "rts"] as const) await o.vault.recordRecipientCodOutcome(o.tenantId, r.id, o2)
     const badge = ((await (await appGet("/contacts/risk-badge?phone=%2B6285712348821", o.cookie)).json()) as { data: { badge: { badge: string; delivered: number; rts: number; rtsBps: number } } }).data.badge
@@ -172,6 +182,19 @@ describe("Contact shipment history, live counts, pagination & INV Mengantar sync
   })
 })
 
+describe("contact history summary", () => {
+  it("every parcel is in exactly one group: held, unresolved, lost and failed ones are not left out", async () => {
+    const t = await checkoutGerai("kontakringkas")
+    const states = [["issued", "delivered"], ["issued", "in_transit"], ["provider_unpaid_hold", "provider_unpaid_hold"], ["reconciliation_needed", "reconciliation_needed"], ["issued", "lost"], ["issued", "rts_in_transit"], ["failed", "draft"], ["cancelled", "cancelled"]]
+    for (const [dispatch, status] of states) {
+      const slug = await readyInv(t)
+      await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE shipments SET dispatch_state = ?, status = ? WHERE slug = ?", dispatch!, status!, slug))
+    }
+    const { summary } = ((await (await appGet(`/contacts/senders/${t.sender}/shipments`, t.cookie)).json()) as { data: { summary: Record<string, number> } }).data
+    expect(summary).toMatchObject({ total: 8, in_progress: 3, delivered: 1, rts: 1, cancelled: 1, lost: 1, failed: 1 })
+  })
+})
+
 describe("sync notes (WORDS-08)", () => {
   it("nothing new and a key being replaced are said without developer words", async () => {
     const t = await checkoutGerai("catatansinkron")
@@ -181,6 +204,13 @@ describe("sync notes (WORDS-08)", () => {
     for (const o of mockCreated.values()) o.history.length = 0
     await sync()
     expect(await sync()).toMatchObject({ synced: true, note: "Belum ada kabar baru dari ekspedisi di Mengantar." })
+    // The order is not listed any more: never good news, and no status changes from one empty read.
+    const gone = [...mockCreated]
+    mockCreated.clear()
+    expect(await sync()).toMatchObject({ synced: false, changed: false, status: "ready_for_pickup", note: expect.stringContaining("Jangan serahkan paketnya dulu") as string })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE shipments SET status = 'in_transit' WHERE slug = ?", slug))
+    expect(await sync()).toMatchObject({ synced: false, status: "in_transit", note: "Kiriman ini tidak ditemukan di Mengantar. Periksa di Mengantar." })
+    for (const [k, o] of gone) mockCreated.set(k, o)
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = 'in_flight'"))
     expect(await sync()).toMatchObject({ synced: false, note: "Koneksi Mengantar belum aktif atau kunci Mengantar sedang diganti." })
   })

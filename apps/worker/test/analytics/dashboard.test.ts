@@ -57,6 +57,21 @@ describe("dashboard", () => {
     expect(afterDisc.data.actions.variance).toBe(1)
   })
 
+  it("an owner tab from before the release is told to reload; the Kasir home, the new client and a tool are answered", async () => {
+    const t = await checkoutGerai("tablama")
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.tablama@contoh.test")
+    const get = (path: string, cookie: string, headers: Record<string, string>) => exports.default.fetch(`${APP}/api/app${path}`, { headers: { cookie, ...headers } })
+    const browser = { "sec-fetch-site": "same-origin" }
+    for (const path of ["/dashboard", "/finance"]) {
+      const old = await get(path, t.cookie, browser)
+      expect(old.status, path).toBe(409)
+      expect(await old.json()).toMatchObject({ error: { code: "CLIENT_OUTDATED", message: "Aplikasi baru saja diperbarui. Muat ulang halaman ini." } })
+      expect((await get(path, t.cookie, { ...browser, "x-gx-client": "2" })).status, path).toBe(200)
+      expect((await get(path, t.cookie, {})).status, path).toBe(200)
+    }
+    expect((await get("/dashboard", kasir.cookie, browser)).status).toBe(200)
+  })
+
   it("Perlu tindakan: stuck split by age equals the Kendala list it opens; replied tickets and open claims are counted", async () => {
     const t = await checkoutGerai("dasborumur")
     const a = await readyInv(t)
@@ -65,8 +80,8 @@ describe("dashboard", () => {
     await post(`/shipments/${b}/dispatch`, t.cookie, {})
     const now = Date.now()
     await runInDurableObject(t.vault, (_i, st) => {
-      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
-      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', provider_status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', provider_status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
       const ins = "INSERT INTO mengantar_tickets (ticket_id, type, courier, tracking_id, status, created_at, updated_at, mirrored_at) VALUES (?, ?, 'JT', 'JX1', ?, ?, ?, ?)"
       st.storage.sql.exec(ins, "TK1", "order", "Replied", now, now, now)
       st.storage.sql.exec(ins, "TK2", "damaged", "Pending", now, now, now)
@@ -79,6 +94,24 @@ describe("dashboard", () => {
     const old = (await (await appGet("/exceptions?bucket=tidak_bergerak&umur=5%2B", t.cookie)).json()) as List
     expect(young.data.rows.map((r) => r.slug)).toEqual([a])
     expect(old.data.rows.map((r) => r.slug)).toEqual([b])
+  })
+
+  it("the Kiriman menu badge counts what `Kiriman perlu tindakan` counts, for owner and Kasir, per gerai", async () => {
+    const t = await checkoutGerai("dasborlencana")
+    const other = await checkoutGerai("dasborlencanalain")
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.dasborlencana@contoh.test")
+    const [failed, paidDraft] = [await readyInv(t), await readyInv(t), await readyInv(t)]
+    const badge = async (cookie: string) => ((await (await appGet("/workspace", cookie)).json()) as { data: { badges: { kiriman: number } } }).data.badges.kiriman
+    expect(await badge(t.cookie)).toBe(0)
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed)
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'draft', counter_payment_status = 'paid' WHERE slug = ?", paidDraft)
+    })
+    for (const cookie of [t.cookie, kasir.cookie]) {
+      expect(await badge(cookie)).toBe(2)
+      expect(((await (await dash(cookie)).json()) as { data: { data: { actions: { failed: number } } } }).data.data.actions.failed).toBe(2)
+    }
+    expect(await badge(other.cookie)).toBe(0)
   })
 
   it("PRD-01: failed deliveries and unfiled claims are counted for owner and Kasir, equal to the rows their links open", async () => {
@@ -128,12 +161,12 @@ describe("dashboard", () => {
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
     const before = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
     expect(before.cash_profit_idr).toBeNull()
-    await settleCod(t.vault, s, 147500)
+    await settleCod(t.vault, s, 147089)
     // Reconciled, but the counter still owes packing (K = 3.000): still not realised.
     expect(((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi.cash_profit_idr).toBeNull()
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
     const after = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
-    // credit 147.500 − sender payable 145.000 + packing 3.000 = 5.500; Estimasi Laba is a separate figure.
+    // credit 147.089 − sender payable 144.589 + packing 3.000 = 5.500; Estimasi Laba is a separate figure.
     expect(after.cash_profit_idr).toBe(5500)
     expect(after.estimated_margin_idr).toBeGreaterThan(0)
   })
@@ -158,14 +191,14 @@ describe("dashboard", () => {
     expect(v1).toMatchObject({ shipments: 1, estimated_margin_idr: 0, cash_profit_idr: 0 })
     // Nothing issued in the period: nothing to wait for, both are an exact 0.
     expect(await kpi("?periode=kemarin")).toMatchObject({ shipments: 0, estimated_margin_idr: 0, cash_profit_idr: 0 })
-    // Known: quote back, COD credit reconciled and the counter paid. 147.500 − 145.000 + 3.000 = 5.500.
+    // Known: quote back, COD credit reconciled and the counter paid. 147.089 − 144.589 + 3.000 = 5.500.
     await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET quote_snapshot_id = ? WHERE slug = ?", quote, s))
-    await settleCod(t.vault, s, 147500)
+    await settleCod(t.vault, s, 147089)
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
     expect(await kpi()).toMatchObject({ estimated_margin_idr: first.estimated_margin_idr, cash_profit_idr: 5500 })
   })
 
-  it("MONEY-06: a returned or lost COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
+  it("MONEY-06: a returned, lost or cancelled COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
     const t = await checkoutGerai("dasborretur")
     const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
@@ -175,9 +208,9 @@ describe("dashboard", () => {
       const k = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
       return [k.cashProfitPending, k.cashProfitReturned, k.cash_profit_idr]
     }
-    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, null])
+    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost", "cancelled"]) expect(await at(status), status).toEqual([0, 1, null])
     expect(await at("delivered")).toEqual([1, 0, null])
-    await settleCod(t.vault, s, 147500)
+    await settleCod(t.vault, s, 147089)
     expect(await at("rts_in_transit")).toEqual([0, 0, 5500])
     // A returned Non-COD parcel still waits for its shipping debit.
     const n = await readyInv(t)

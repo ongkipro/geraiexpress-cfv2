@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { discountBadge, gapText, groupRows, inFilter, keyOf, leftOutText, recheckAllText, recheckText, requestRows, requestText, searchRows, stillAskable, type ReqRow } from "./discount"
+import { applyText, discountBadge, gapText, groupRows, inFilter, keyOf, leftOutText, recheckAllText, recheckText, requestRows, requestText, searchRows, stillAskable, syncText, type ReqRow } from "./discount"
 
 const row = (o: Partial<ReqRow> = {}): ReqRow => ({
   tenant_id: "a", tenant_name: "Gerai Contoh A", slug: "contoh-a", seller_id: "S-1", service_code: "JNE", service_class: "regular", display_name: "JNE Reguler", courier_code: "JNE",
@@ -70,6 +70,8 @@ describe("recheck answers", () => {
     expect(recheckText({ tenants: 1, observed: 0, unread: [{ reason: "Kunci belum ada" }, { reason: "Kunci belum ada" }] })).toEqual({ text: "2 layanan belum terbaca: Kunci belum ada.", warn: true })
     expect(recheckText({ tenants: 0, observed: 0, unread: [] })).toEqual({ text: "Pemeriksaan diskon belum selesai. Coba lagi sebentar lagi.", warn: true })
     expect(recheckAllText({ tenants: 20, observed: 9, remaining: 7 })).toBe("20 gerai diperiksa, 7 lainnya dilanjutkan otomatis tiap 5 menit.")
+    expect(syncText({ synced: 3, unchanged: 9, skipped: 2 })).toBe("3 layanan disamakan, 9 tetap, 2 dilewati.")
+    expect(applyText({ updated: 4, unchanged: 10 })).toBe("4 layanan diubah, 10 tetap.")
     expect(recheckAllText({ tenants: 2, observed: 9, remaining: 0 })).toBe("2 gerai diperiksa, 9 layanan terbaca dari Mengantar.")
   })
 })

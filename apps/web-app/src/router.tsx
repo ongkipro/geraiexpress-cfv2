@@ -359,6 +359,8 @@ export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 30_000,
+  // The page scrolls inside the shell from 768 px (DEC-368); a new page starts at its top there too.
+  scrollToTopSelectors: ["[data-shell-scroll]"],
   defaultErrorComponent: PageError,
 })
 

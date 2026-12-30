@@ -108,3 +108,22 @@ export async function assertKeyAccepted(env: Env, tenantId: string, key: string,
     .catch((e: unknown) => e)
   if (isKeyRejected(err)) throw new AppError(422, "KEY_REJECTED", "API key ini ditolak Mengantar. Salin ulang dari Mengantar › Pengaturan › Integrasi, tab API Key.", { apiKey: "Ditolak Mengantar. Salin ulang key terbaru." })
 }
+
+/**
+ * A key of another Mengantar account is refused while parcels run on the current one: their status, cancel and read-back
+ * would ask an account that does not know them. An order the new key can read, a deleted one too, proves the account.
+ * A refusal never leaves the gerai without a working key: once Mengantar refuses the stored one, nothing can finish those
+ * parcels any more, so the new key is taken.
+ */
+export async function assertSameAccount(env: Env, tenantId: string, key: string, now: number): Promise<void> {
+  const open = await vaultFor(env, tenantId).openOrders(tenantId)
+  if (!open.ok) throw new AppError(503, "VAULT_UNAVAILABLE", "Kiriman yang berjalan belum bisa diperiksa. Coba lagi.")
+  if (open.value.orderIds.length === 0 && !open.value.unresolved) return
+  const client = publicClient(env, key, tenantId)
+  const reads = await Promise.all(open.value.orderIds.map((orderId) => client.readOrder({ orderId }).catch(() => undefined)))
+  if (reads.some((order) => order)) return
+  if (await currentKeyRejected(env, tenantId, now)) return
+  if (reads.includes(undefined)) throw new AppError(503, "MENGANTAR_UNAVAILABLE", "Mengantar belum menjawab. Coba lagi.")
+  if (reads.length > 0) throw new AppError(409, "KEY_OTHER_ACCOUNT", "API key ini milik akun Mengantar lain. Selesaikan dulu kiriman yang belum selesai.")
+  throw new AppError(409, "SHIPMENT_UNRESOLVED", "Selesaikan dulu kiriman yang statusnya belum pasti di Kendala & Klaim › Perlu Tindakan.")
+}

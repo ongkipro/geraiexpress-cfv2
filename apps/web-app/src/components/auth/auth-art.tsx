@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from "react"
+import { TOKOH } from "../admin/tokoh"
 import { WORDMARK_PATHS, WORDMARK_VIEWBOX } from "@gx/domain/brand"
 
 /**
@@ -66,8 +67,8 @@ function Parcel({ x, y, w, h }: { x: number; y: number; w: number; h: number }) 
   )
 }
 
-/** Shelves, the owner, the counter with printer and scale. */
-function Interior() {
+/** Shelves, the shopkeeper (DEC-342), the counter with printer and scale. */
+function Interior({ pose = "rest" }: { pose?: "rest" | "point" | "refuse" }) {
   return (
     <>
       <rect x="72" y="140" width="496" height="420" fill="#fff0d4" />
@@ -78,7 +79,7 @@ function Interior() {
       <Parcel x={448} y={300} w={44} h={52} />
       <Parcel x={498} y={300} w={58} h={36} />
       <Parcel x={476} y={420} w={70} h={62} />
-      <image href="/pemilik-gerai.webp" x="168" y="180" width="304" height="396" />
+      <image href={TOKOH[`p-${pose}`]} x="125" y="196" width="391" height="374" />
       <g>
         <rect x="88" y="502" width="74" height="46" rx="8" fill={NAVY} />
         <path d="M100 484h50v26h-50z" fill="#fff" />
@@ -182,7 +183,7 @@ export function MasukArt({ open, refused = false }: MasukScene) {
         <Ground fill={d.ground} />
         <rect x="40" y="96" width="560" height="532" fill="#fff" />
         <rect x="40" y="96" width="560" height="532" fill={NAVY} fillOpacity={part === "malam" ? 0.18 : 0} />
-        <Interior />
+        <Interior pose={refused ? "refuse" : open >= 2 ? "point" : "rest"} />
         <Shutter open={lift} clip={id} />
         <OpenPlate open={open === 3} />
         <Awning />
@@ -241,7 +242,7 @@ export function DaftarArt({ step, name = "", slug = "", contact = false, email =
         )}
         <Part part="gerai" on={contact} from="translateY(18px)">
           <rect x="40" y="96" width="560" height="532" fill="#fff" />
-          <Interior />
+          <Interior pose={account ? "point" : "rest"} />
           <Shutter open={lift} clip={id} />
           <OpenPlate open={account} />
         </Part>
@@ -305,7 +306,7 @@ export function DoorStrip({ open, refused = false }: MasukScene) {
     <svg data-auth-strip data-open={open} aria-hidden viewBox="-70 166 780 236" preserveAspectRatio="xMidYMid slice" className="-mt-4 hidden h-[88px] w-full shrink-0 sm:h-[180px] sm:max-[959px]:[@media(min-height:730px)]:block" style={{ background: DAY[part].sky }}>
       <clipPath id={id}><path d="M72 136h496v410H72z" /></clipPath>
       <path d="M40 96h560v532H40z" fill="#fff" />
-      <Interior />
+      <Interior pose={refused ? "refuse" : "rest"} />
       <Shutter open={lift} clip={id} />
     </svg>
   )

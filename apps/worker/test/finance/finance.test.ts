@@ -17,6 +17,8 @@ beforeEach(() => {
 })
 
 const iso = (minute: number) => new Date(Date.UTC(2026, 10, 14, 1, minute)).toISOString()
+/** The fixtures' dates are fixed; an order is never younger than its own money (`firstOrderAt`). */
+const sentAt = (t: Awaited<ReturnType<typeof checkoutGerai>>, at: number) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE dispatch_journal SET created_at = ?", at))
 
 async function issuedPair(t: Awaited<ReturnType<typeof checkoutGerai>>) {
   const non = await readyInv(t)
@@ -25,6 +27,7 @@ async function issuedPair(t: Awaited<ReturnType<typeof checkoutGerai>>) {
   const cod = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
   await post(`/shipments/${cod}/payment`, t.cookie, { method: "qris" }, `f-${cod}`)
   await post(`/shipments/${cod}/dispatch`, t.cookie, {})
+  await sentAt(t, 1)
   const rows = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ slug: string; awb_number: string; mengantar_order_code: string }>("SELECT slug, awb_number, mengantar_order_code FROM shipments WHERE slug IN (?, ?)", non, cod).toArray())
   const by = Object.fromEntries(rows.map((r) => [r.slug, r]))
   return { non: by[non]!, cod: by[cod]! }
@@ -56,7 +59,7 @@ describe("finance sync", () => {
       return {
         ship: sql.exec<Record<string, number | null>>("SELECT slug, provider_reconciled_cost_idr, reconciled_provider_cod_credit_idr, reconciled_extra_adjustment_idr, quote_drift FROM shipments ORDER BY slug").toArray(),
         mirror: sql.exec<{ invoice_id: string; link_state: string; raw_json: string }>("SELECT invoice_id, link_state, raw_json FROM mengantar_invoice_mirror ORDER BY invoice_id").toArray(),
-        disc: sql.exec<{ kind: string; shipment_slug: string }>("SELECT kind, shipment_slug FROM finance_discrepancies ORDER BY kind").toArray(),
+        disc: sql.exec<{ kind: string; shipment_slug: string; detail: string }>("SELECT kind, shipment_slug, detail FROM finance_discrepancies ORDER BY kind").toArray(),
         bal: sql.exec<{ synced_balance_idr: number }>("SELECT synced_balance_idr FROM mengantar_connections").one().synced_balance_idr,
         feeText: sql.exec<{ cod_fee_raw_text: string }>("SELECT cod_fee_raw_text FROM mengantar_invoice_subitems WHERE invoice_id = 'inv03' AND idx = 0").one().cod_fee_raw_text,
       }
@@ -72,6 +75,8 @@ describe("finance sync", () => {
     const kinds = s.disc.map((d) => d.kind)
     expect(kinds).toContain("unknown_type")
     expect(kinds).toContain("unmatched")
+    // AGENTS.md §2: the owner reads no raw Mengantar type or description.
+    expect(s.disc.find((d) => d.kind === "unknown_type")!.detail).toBe("Jenis mutasi ini belum dikenali. Cek di aplikasi Mengantar.")
     // Re-sync is idempotent: same amounts, no new rows.
     const again = await t.vault.financeSync(t.tenantId, "cron")
     expect(again).toMatchObject({ ok: true, value: { newRows: 0, balance: 599000 } })
@@ -85,14 +90,20 @@ describe("finance sync", () => {
     expect(a[cod.slug]).toMatchObject({ credit: 140000 })
   })
 
-  it("a balance gap is flagged as Selisih, never smoothed", async () => {
+  it("a balance gap is flagged as Selisih, never smoothed; one from before the first order is none", async () => {
     const t = await checkoutGerai("financegap")
+    const open = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ id: string }>("SELECT invoice_id AS id FROM finance_discrepancies WHERE kind = 'balance_gap' AND resolved_at IS NULL").toArray().map((x) => x.id))
     mockInvoices.push(
       { _id: "g1", type: "typeAddBalance", status: "statusCleared", amount: 100000, balanceAmount: 100000, createdAt: iso(1) },
       { _id: "g2", type: "typeWithdraw", status: "statusCleared", amount: -30000, balanceAmount: 75000, createdAt: iso(2) },
     )
-    const r = await t.vault.financeSync(t.tenantId, "cron")
-    expect(r).toMatchObject({ ok: true, value: { gaps: 1, balance: 75000 } })
+    const sync = () => t.vault.financeSync(t.tenantId, "cron")
+    expect([await sync(), await open()]).toMatchObject([{ ok: true, value: { gaps: 0, balance: 75000 } }, []])
+    await issuedPair(t)
+    expect([await sync(), await open()]).toMatchObject([{ ok: true, value: { gaps: 1, balance: 75000 } }, ["g2"]])
+    // One that an earlier version left open is closed by the next sync.
+    await sentAt(t, Date.parse(iso(10)))
+    expect([await sync(), await open()]).toMatchObject([{ ok: true, value: { gaps: 0, balance: 75000 } }, []])
   })
 
   it("stores Mengantar's current balance even when the newest movement has no balanceAmount; no gap is claimed across it", async () => {
@@ -112,6 +123,7 @@ describe("finance sync", () => {
 
   it("a top-up that cleared after later invoices is no gap; a missing mutation still is", async () => {
     const t = await checkoutGerai("financetelat")
+    await issuedPair(t)
     mockInvoices.push(
       { _id: "l1", type: "typeAddBalance", status: "statusCleared", amount: 100000, balanceAmount: 100000, createdAt: iso(1), updatedAt: iso(1) },
       { _id: "l2", type: "typeAddBalance", status: "statusCleared", amount: 50000, balanceAmount: 140000, createdAt: iso(2), updatedAt: iso(5) },
@@ -182,8 +194,8 @@ describe("finance sync", () => {
     await t.vault.financeSync(t.tenantId, "manual")
     const after = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { kpi: { cash_profit_idr: number; cashProfitPending: number } } } }).data.data.kpi
     const due = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ d: number }>("SELECT counter_due_idr AS d FROM shipments WHERE slug = ?", non.slug).one().d)
-    // Non-COD: due − 10.000 debit; COD: 140.000 credit − 145.000 payable + 3.000 packing.
-    expect(after).toMatchObject({ cashProfitPending: 0, cash_profit_idr: due - 10000 + (140000 - 145000 + 3000) })
+    // Non-COD: due − 10.000 debit; COD: 140.000 credit − 144.589 payable + 3.000 packing.
+    expect(after).toMatchObject({ cashProfitPending: 0, cash_profit_idr: due - 10000 + (140000 - 144589 + 3000) })
   })
 
   it("bounded: at most 5 pages per run; stops at the first fully-known final page", async () => {
@@ -203,6 +215,52 @@ describe("finance sync", () => {
     expect(open).toBe(0)
     const r3 = await t.vault.financeSync(t.tenantId, "cron")
     expect(r3).toMatchObject({ ok: true, value: { pages: 1, newRows: 0 } })
+  })
+
+  it("money from before the first order sent opens no Selisih and drops an old one; later or undated money does", async () => {
+    const t = await checkoutGerai("financeakunlama")
+    const sql = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, s) => fn(s.storage.sql))
+    const open = () => sql((s) => s.exec<{ id: string; kind: string }>("SELECT invoice_id AS id, kind FROM finance_discrepancies WHERE resolved_at IS NULL ORDER BY invoice_id").toArray().map((x) => `${x.id} ${x.kind}`))
+    const row = (id: string, createdAt: string | undefined, o: object = {}) => ({ _id: id, type: "typePayment", status: "statusCleared", amount: 9000, createdAt, description: "Payment for Non-COD batch B-9", subItems: [{ cnote_no: "JX0000000001", amount: -9000 }], ...o })
+    const berat = { description: "Biaya penyesuaian berat", subItems: undefined }
+    const baru = { type: "typeMismatchP", subItems: undefined }
+    const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString()
+    // No order sent yet: everything is from before, also what is younger than a draft or an INV cancelled as a draft.
+    const draft = await readyInv(t)
+    expect((await post(`/shipments/${await readyInv(t)}/cancel`, t.cookie, { reason: "salah input" })).status).toBe(200)
+    await sql((s) => void s.exec("UPDATE shipments SET created_at = ?", Date.parse(day(-60))))
+    mockInvoices.push(row("lama", day(-90)), row("lamaberat", day(-50), berat), row("lamajenis", day(-40), baru), row("lamabayar", day(-1)))
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await open()).toEqual([])
+    // An earlier version left these open.
+    for (const [id, kind, slug] of [["lama", "unmatched", "#0"], ["lamaberat", "adjustment", ""], ["lamajenis", "unknown_type", ""]] as const)
+      await sql((s) => void s.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, created_at) VALUES (?1, ?1, ?2, ?3, 1)", id, kind, slug))
+    await post(`/shipments/${draft}/payment`, t.cookie, { method: "qris" }, `f-${draft}`)
+    expect((await post(`/shipments/${draft}/dispatch`, t.cookie, {})).status).toBe(200)
+    mockInvoices.length = 0
+    mockInvoices.push(row("baru", day(1)), row("barujenis", day(1), baru), row("lamabayar", day(-1)), row("tanpatanggal", undefined))
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await open()).toEqual(["baru unmatched", "barujenis unknown_type", "tanpatanggal unmatched"])
+    // The old rows stay in Mutasi as not matched.
+    expect(await sql((s) => s.exec<{ l: string }>("SELECT link_state AS l FROM mengantar_invoice_mirror WHERE invoice_id LIKE 'lama%' ORDER BY invoice_id").toArray().map((x) => x.l))).toEqual(["unlinked", "unlinked", "unlinked", "unknown_type"])
+  })
+
+  it("a payment read before its INV had an order number is matched later, without Mengantar sending it again; the Selisih names the order", async () => {
+    const t = await checkoutGerai("financesusulan")
+    const { non } = await issuedPair(t)
+    // The gerai's first order, by a clock 0.6 s ahead of Mengantar's.
+    await sentAt(t, Date.parse(iso(1)) + 600)
+    const sql = <R>(fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, s) => fn(s.storage.sql))
+    const cost = () => sql((s) => s.exec<{ v: number | null }>("SELECT provider_reconciled_cost_idr AS v FROM shipments WHERE slug = ?", non.slug).one().v)
+    const open = () => sql((s) => s.exec<{ detail: string }>("SELECT detail FROM finance_discrepancies WHERE invoice_id = 'susul' AND kind = 'unmatched' AND resolved_at IS NULL").toArray().map((x) => x.detail))
+    await sql((s) => void s.exec("UPDATE shipments SET awb_number = NULL, mengantar_order_code = NULL WHERE slug = ?", non.slug))
+    mockInvoices.push({ _id: "susul", type: "typePayment", status: "statusCleared", amount: 10000, createdAt: iso(1), description: "Payment for Non-COD batch B-1", subItems: [{ description: non.mengantar_order_code, amount: -10000 }] })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect([await cost(), await open()]).toEqual([null, [`Pembayaran untuk nomor order ${non.mengantar_order_code} tidak ditemukan di gerai ini`]])
+    await sql((s) => void s.exec("UPDATE shipments SET mengantar_order_code = ? WHERE slug = ?", non.mengantar_order_code, non.slug))
+    mockInvoices.length = 0
+    for (let i = 0; i < 2; i++) await t.vault.financeSync(t.tenantId, "cron")
+    expect([await cost(), await open()]).toEqual([10000, []])
   })
 
   it("pending/expired invoices never move money; only statusCleared does; unmatched refunds are flagged", async () => {

@@ -64,7 +64,8 @@ export function KirimanDetailPage() {
       >
         <StatusBadge tone={statusTone(s.dispatch_state, s.status)}>{headlineStatus}</StatusBadge>
       </PageTitle>
-      {done ? <IssuedView key={s.slug} d={d} owner={owner} reload={load} /> : <CheckoutView key={s.slug} d={d} owner={owner} reload={load} />}
+      {/* Two columns by the width that is left, not by the screen: both grow with Ukuran Teks. */}
+      <div className="lg:@container">{done ? <IssuedView key={s.slug} d={d} owner={owner} reload={load} /> : <CheckoutView key={s.slug} d={d} owner={owner} reload={load} />}</div>
     </div>
   )
 }

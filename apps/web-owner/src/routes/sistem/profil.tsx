@@ -7,7 +7,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/compone
 import { Input } from "@shared/components/ui/input"
 import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
-import { formatDate } from "../../components/page"
+import { formatDate, ReloadFailed } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { dayLong, isDay, wibDay } from "../../lib/period"
 import { stepUp } from "../../lib/step-up"
@@ -35,8 +35,13 @@ const PROFILE_LABEL: Record<string, string> = {
 export function Profile() {
   const { data, error, loading, reload } = useApi<{ fields: Record<string, string | null>; npwpMasked: string | null; updatedAt: number | null }>("/sistem/profil-perusahaan")
   if (loading) return <LoadingState label="Memuat profil perusahaan" />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
-  return <ProfileForm key={data.updatedAt ?? 0} data={data} onSaved={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
+  return (
+    <>
+      <ReloadFailed error={error} onRetry={reload} />
+      <ProfileForm key={data.updatedAt ?? 0} data={data} onSaved={reload} />
+    </>
+  )
 }
 
 function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string | null>; npwpMasked: string | null; updatedAt: number | null }; onSaved: () => void }) {
@@ -94,7 +99,7 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
         {/* Always present (disabled until something changed), so it is a plain footer row, not a sticky bar over the fields. */}
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
           <Field className="flex-1">
-            <FieldLabel htmlFor="lp-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
+            <FieldLabel htmlFor="lp-reason">Alasan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id="lp-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
           </Field>
           <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan"}</Button>

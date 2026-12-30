@@ -8,6 +8,9 @@ export { parseWeight }
 export const sanitizePhone = (raw: string) => raw.replace(/[^\d+\s\-().]/g, "").slice(0, 20)
 export const sanitizeDigits = (raw: string, max: number) => raw.replace(/\D/g, "").slice(0, max)
 export const sanitizeDecimal = (raw: string) => raw.replace(/[^\d.,]/g, "").slice(0, 12)
+export const sanitizeCm = (raw: string) => raw.replace(/[^\d.,]/g, "").slice(0, 5)
+/** A typed size as whole cm, rounded up (`12,5` is 13): the API takes integers. Unreadable text is NaN. */
+export const wholeCm = (raw: string) => Math.ceil(Number(raw.replace(",", ".")))
 export const sanitizeCoord = (raw: string) => raw.replace(/[^\d.,-]/g, "").slice(0, 20)
 export const sanitizeNpwp = (raw: string) => raw.replace(/[^\d.\-\s]/g, "").slice(0, 24)
 export const sanitizeDateDmy = (raw: string) => raw.replace(/[^\d/]/g, "").slice(0, 10)

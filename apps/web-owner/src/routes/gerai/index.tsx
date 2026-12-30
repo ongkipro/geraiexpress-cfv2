@@ -28,41 +28,41 @@ export function GeraiPage() {
   const { tab, status, sort, keputusan, halaman } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision; halaman?: number }
   const navigate = useNavigate()
   const router = useRouter()
-  const current: Tab = tab ?? "pengajuan"
+  const current: Tab = tab ?? "direktori"
   const [refreshTick, setRefreshTick] = useState(0)
   const summary = useApi<Summary>("/gerai/summary")
   const s = summary.data
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Gerai" inlineActions>
-        <ReloadButton loading={summary.loading} onClick={() => { summary.reload(); setRefreshTick((t) => t + 1); void router.invalidate() }} />
+        <ReloadButton loading={summary.loading || summary.refreshing} onClick={() => { summary.reload(); setRefreshTick((t) => t + 1); void router.invalidate() }} />
       </PageHeader>
       {/* DEC-244: platform-wide summary strip from /gerai/summary. */}
       {summary.error && !s ? <ErrorState message={summary.error} onRetry={summary.reload} /> : null}
       <MetricStrip
         items={[
-          { label: "Perlu ditinjau", value: s ? nf.format(s.pending) : "—", tone: s?.pending ? "warn" : undefined },
-          { label: "Gerai aktif", value: s ? nf.format(s.active) : "—" },
-          { label: "Tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined },
-          { label: "Dibekukan", value: s ? nf.format(s.suspended) : "—" },
+          { label: "Perlu ditinjau", value: s ? nf.format(s.pending) : "—", tone: s?.pending ? "warn" : undefined, to: "/gerai?tab=pengajuan" },
+          { label: "Gerai aktif", value: s ? nf.format(s.active) : "—", to: "/gerai?tab=direktori&status=aktif" },
+          { label: "Tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined, to: "/gerai?tab=direktori&status=tertunda" },
+          { label: "Dibekukan", value: s ? nf.format(s.suspended) : "—", to: "/gerai?tab=direktori&status=dibekukan" },
         ]}
       />
       <div className="@container hidden md:block">
         <MetricGrid>
-          <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Situs gerai dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
+          <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} tone={s?.pending ? "warn" : undefined} to="/gerai?tab=pengajuan" />
+          <MetricCard icon={StoreIcon} tone="safe" label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Situs gerai dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
           <MetricCard icon={HourglassIcon} label="Pendaftaran tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
-          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Situs gerai menjawab 403" to="/gerai?tab=direktori&status=dibekukan" />
+          <MetricCard icon={PauseCircleIcon} tone={s?.suspended ? "danger" : undefined} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Situs gerai ditutup" to="/gerai?tab=direktori&status=dibekukan" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
-        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+        <div className="-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian gerai" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
+            <TabsTrigger value="direktori">Direktori Gerai</TabsTrigger>
             <TabsTrigger value="pengajuan" className="gap-1.5">
               Perlu Ditinjau
               {s && s.pending > 0 ? <span className="rounded-full bg-warn-bg px-1.5 py-0.5 text-xs font-semibold text-warn tabular-nums">{nf.format(s.pending)}</span> : null}
             </TabsTrigger>
-            <TabsTrigger value="direktori">Direktori Gerai</TabsTrigger>
             <TabsTrigger value="domain">Domain Mitra</TabsTrigger>
           </TabsList>
         </div>
@@ -101,7 +101,7 @@ function Applications({ refreshTick, decision, page = 1 }: { refreshTick: number
   const { data, error, loading, refreshing, reload } = useApi<Paged<AppItem>>(`/gerai/applications?page=${page}${decision ? `&state=${decision === "ditolak" ? "rejected" : "all"}` : ""}`)
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
-    <SectionCard icon={HourglassIcon} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar."} flush>
+    <SectionCard icon={HourglassIcon} tone={decision === "ditolak" ? "danger" : !decision ? "warn" : "primary"} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Pengajuan ulang dan aktivasi yang gagal."} flush>
       <div role="group" aria-label="Saring pengajuan" className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3 md:px-5">
         {DECISIONS.map((d) => {
           const on = d.value === decision
@@ -130,7 +130,7 @@ function Applications({ refreshTick, decision, page = 1 }: { refreshTick: number
           }
           columns={[
             { key: "name", header: "Gerai", wrap: true, cell: (a) => <ApplicationName a={a} className="font-medium text-primary underline-offset-4 hover:underline" /> },
-            { key: "slug", header: "Alamat gerai", wrap: true, cell: (a) => <span className="font-mono text-xs break-all">{geraiHost(a.slug)}</span> },
+            { key: "slug", header: "Alamat gerai", wrap: true, cell: (a) => <><span className="font-mono text-xs break-all">{geraiHost(a.slug)}</span>{decision && a.area ? <span className="block text-xs text-muted-foreground @[56rem]:hidden">{a.area}</span> : null}</> },
             ...(decision ? [{ key: "keputusan", header: "Keputusan", wrap: true, cell: (a: AppItem) => <DecisionText a={a} /> }] : []),
             { key: "area", header: "Wilayah titik jemput", wrap: true, wide: Boolean(decision), cell: (a) => a.area ?? "—" },
             { key: "submitted", header: "Diajukan", cell: (a) => <span className="text-muted-foreground tabular-nums">{formatDate(a.submitted_at)}</span> },
@@ -195,7 +195,7 @@ function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTic
       <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
         <div className="relative w-full lg:max-w-xs">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Cari gerai" placeholder="Cari nama atau slug gerai…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Cari gerai" placeholder="Cari nama atau alamat gerai…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status gerai">
           {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => {
@@ -258,6 +258,7 @@ function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTic
                     </span>
                     <span className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</span>
                     {g.demo ? <span className="text-xs text-muted-foreground">{DEMO_NOTE}</span> : null}
+                    <span className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">Terakhir kirim: {dayText(g.terakhir_kirim)} · Retur 30 hari: {returnRateText(g.returns)}</span>
                   </div>
                 ),
               },
@@ -270,7 +271,7 @@ function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTic
                   const ob = ONBOARDING_LABEL[g.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
                   return (
                     <div className="flex max-w-56 flex-col items-start gap-1">
-                      <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
+                      <StatusBadge tone={ob.tone} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">{ob.label}</StatusBadge>
                       <SellerLine g={g} now={now} />
                     </div>
                   )
@@ -280,7 +281,7 @@ function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTic
                 key: "volume",
                 header: "Paket 7 hari",
                 align: "right",
-                wrap: true,
+                className: "whitespace-normal",
                 cell: (g) => <span className="block max-w-28 text-right tabular-nums">{volumeText(g)}</span>,
               },
               { key: "last", header: "Terakhir kirim", align: "right", wide: true, cell: (g) => dayText(g.terakhir_kirim) },
@@ -377,6 +378,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
                 <div className="max-w-52">
                   <span className="font-mono text-xs break-all text-slate-950">{d.hostname}</span>
                   {d.role === "redirect" ? <div className="text-xs text-muted-foreground">www → domain utama</div> : null}
+                  <div className="text-xs text-muted-foreground @[56rem]:hidden">Domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}{d.probe_ok_at ? ` · dicek ${formatDate(d.probe_ok_at)}` : ""}{d.probe_failures ? <> · <span className="font-medium text-danger">gagal {d.probe_failures}×</span></> : null}</div>
                 </div>
               ),
             },

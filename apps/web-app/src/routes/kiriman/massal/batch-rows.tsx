@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router"
 import { AlertTriangleIcon, CheckCircle2Icon } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { ConfirmButton } from "../../../components/admin/confirm-button"
-import { ChoiceGroup, EmptyState, ItemList, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
+import { EmptyState, ItemList, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { AreaPicker, type Area } from "../../../components/area-picker"
 import { Button } from "../../../components/ui/button"
@@ -10,11 +10,11 @@ import { Field, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
 import { api, ApiError } from "../../../lib/api"
-import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
+import { sanitizeCm, sanitizeDigits, sanitizePhone, wholeCm } from "../../../lib/input"
 import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { DISPATCH_LABEL } from "./batch-actions"
-import { matchPostalCode, type BulkRow, type BulkView } from "./shared"
+import { type BulkRow, type BulkView } from "./shared"
 
 export const isMarked = (r: BulkRow) => r.recent_slug != null || r.same_as_row != null
 export const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row != null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
@@ -43,7 +43,7 @@ export function ReadyList({ batch, rows, owner, editing, onEdit, onChange }: { b
       {rows.map((r) => (
         <li key={r.row_no} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm ${open === r.row_no ? "bg-brand-tint/35" : ""}`}>
           <span><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name}</span> · {r.area_label}</span>
-          <span className="tabular-nums lg:ml-auto">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)}` : ""} · <span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
+          <span className="tabular-nums lg:ml-auto">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)} · bayar di loket ` : " · "}<span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
           <div className="flex flex-wrap gap-2 max-lg:basis-full">
             <Button variant="outline" size="sm" className="max-md:min-h-11" aria-expanded={open === r.row_no} disabled={open !== null && open !== r.row_no} onClick={() => onEdit(open === r.row_no ? null : r.row_no)}>{open === r.row_no ? "Batal ubah" : "Ubah"}<span className="sr-only"> baris {r.row_no}</span></Button>
             <ConfirmButton variant="ghost" size="sm" className="text-muted-foreground hover:text-danger max-md:min-h-11" disabled={removing !== null} confirmLabel={`Ya, hapus baris ${r.row_no}`} onConfirm={() => void remove(r.row_no)}>{removing === r.row_no ? "Menghapus…" : "Hapus"}<span className="sr-only"> baris {r.row_no}</span></ConfirmButton>
@@ -71,21 +71,27 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
   const [cells, setCells] = useState<Record<string, string>>(r.raw)
   // A known area stays with the row: matched again from its text it could turn ambiguous.
   const [area, setArea] = useState<Area | null>(r.area_id ? { id: r.area_id, label: r.area_label ?? r.area_text ?? "", postalCode: r.raw.postalCode || null } : null)
+  // A row refused before its area was read (a wrong phone number): the text of the file is matched on the next save.
+  const unread = r.candidates.length === 0 && !r.errors.some((e) => /^(?:Kecamatan|Kelurahan|Kode pos)/.test(e))
+  const suggest = useMemo<Area[]>(() => r.candidates.map((c) => ({ ...c, postalCode: c.postalCode ?? null })), [r.candidates])
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const set = (k: string, val: string) => setCells((c) => ({ ...c, [k]: val }))
   // The chosen area is also the row's `Kecamatan/Kota` text; without it a row whose cell was empty stays invalid.
   const pickArea = (a: Area | null) => {
     setArea(a)
-    setCells((c) => ({ ...c, areaText: a?.label.slice(0, 120) ?? "", postalCode: a?.postalCode ?? "" }))
+    // Cleared again on a row whose text nobody read yet: that text is what the next save checks.
+    const kept = unread ? r.raw : null
+    setCells((c) => ({ ...c, areaText: a?.label.slice(0, 120) ?? kept?.areaText ?? "", postalCode: (a ? a.postalCode : kept?.postalCode) ?? "" }))
   }
-  const listed = area !== null && r.candidates.some((c) => c.id === area.id)
   async function save(remove = false) {
     if (pending) return
     setPending(true)
     setMsg(null)
+    // Whole cm like the counter; a size that cannot be read goes as typed and the row check names it.
+    const sizes = Object.fromEntries(["lengthCm", "widthCm", "heightCm"].flatMap((k) => (cells[k]?.trim() && Number.isFinite(wholeCm(cells[k])) ? [[k, String(wholeCm(cells[k]))]] : [])))
     try {
-      onChange(await api<BulkView>(`/bulk/${batch}/rows/${r.row_no}`, { body: remove ? { remove: true } : { cells, areaId: area?.id, areaLabel: area?.label } }))
+      onChange(await api<BulkView>(`/bulk/${batch}/rows/${r.row_no}`, { body: remove ? { remove: true } : { cells: { ...cells, ...sizes }, areaId: area?.id, areaLabel: area?.label } }))
     } catch (e) {
       setMsg(e instanceof ApiError ? e.body.message : "Gagal menyimpan baris.")
     } finally {
@@ -99,37 +105,11 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
       {inline ? null : <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>}
       {inline ? null : <RowNote r={r} />}
       <ul className="flex flex-col gap-1">
-        {r.errors.map((e) => <li key={e} className="border-l-4 border-danger pl-3 text-base md:text-sm font-medium text-danger">{e}</li>)}
+        {r.errors.map((e) => <li key={e} className="text-base font-medium text-danger md:text-sm">{e}</li>)}
       </ul>
-      {r.candidates.length ? (
-        <>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-base md:text-sm font-medium">Pilih kecamatan yang benar</legend>
-            <ChoiceGroup
-              label={`Kecamatan baris ${r.row_no}`}
-              layout="column"
-              value={area?.id ?? null}
-              onValueChange={(id) => {
-                const c = r.candidates.find((x) => x.id === id)
-                if (c) {
-                  // A match brings its own postal code, as a searched district does: neither the code of a district
-                  // searched before it nor a code of the file that fits no match stays behind.
-                  const postalCode = matchPostalCode(c, r.raw.postalCode)
-                  setArea({ id: c.id, label: c.label, postalCode: postalCode || null })
-                  setCells((cur) => ({ ...cur, areaText: c.label.slice(0, 120), postalCode }))
-                }
-              }}
-              choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}
-            />
-          </fieldset>
-          {/* The list holds at most eight matches of the typed name: the right district may not be among them. The
-              search shows only an area from outside the list, and clearing its text leaves a chosen match alone. */}
-          <AreaPicker label="Atau cari kecamatan lain" value={listed ? null : area} onChange={(a) => (a || !listed ? pickArea(a) : undefined)} />
-        </>
-      ) : (
-        // Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`).
-        <AreaPicker label="Cari kecamatan tujuan" value={area} onChange={pickArea} />
-      )}
+      {!area && r.area_text ? <p className="text-base text-muted-foreground md:text-sm">Tertulis: <span className="font-medium text-slate-950">{r.area_text}</span>{unread ? " · dicek saat disimpan" : null}</p> : null}
+      {/* Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`). */}
+      <AreaPicker label="Kecamatan tujuan" value={area} onChange={pickArea} suggest={suggest} suggestText={r.area_text ?? ""} />
       <div className="grid gap-3 md:grid-cols-3">
         <Field><FieldLabel htmlFor={`fn${r.row_no}`}>Nama penerima</FieldLabel><Input id={`fn${r.row_no}`} maxLength={80} value={cells.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
         <Field><FieldLabel htmlFor={`fp${r.row_no}`}>No HP</FieldLabel><Input id={`fp${r.row_no}`} type="tel" inputMode="tel" maxLength={20} value={cells.phone ?? ""} onChange={(e) => set("phone", sanitizePhone(e.target.value))} /></Field>
@@ -140,7 +120,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
         <Field><FieldLabel htmlFor={`fv${r.row_no}`}>Nilai barang (Rp)</FieldLabel><Input id={`fv${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.declaredIdr ?? ""} onChange={(e) => set("declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>
         <div role="group" aria-label="Ukuran paket" className="grid grid-cols-3 gap-3 md:col-span-3">
           {([["lengthCm", "Panjang (cm)"], ["widthCm", "Lebar (cm)"], ["heightCm", "Tinggi (cm)"]] as const).map(([k, label]) => (
-            <Field key={k}><FieldLabel htmlFor={`${k}${r.row_no}`}>{label}</FieldLabel><Input id={`${k}${r.row_no}`} inputMode="numeric" maxLength={3} className="tabular-nums" value={cells[k] ?? ""} onChange={(e) => set(k, sanitizeDigits(e.target.value, 3))} /></Field>
+            <Field key={k}><FieldLabel htmlFor={`${k}${r.row_no}`}>{label}</FieldLabel><Input id={`${k}${r.row_no}`} inputMode="decimal" maxLength={5} className="tabular-nums" value={cells[k] ?? ""} onChange={(e) => set(k, sanitizeCm(e.target.value))} /></Field>
           ))}
         </div>
         <Field className="md:col-span-3"><FieldLabel htmlFor={`ft${r.row_no}`}>Catatan untuk kurir (opsional)</FieldLabel><Input id={`ft${r.row_no}`} maxLength={200} value={cells.note ?? ""} onChange={(e) => set("note", e.target.value)} placeholder="Maksimal 120 huruf, tanpa tautan" /></Field>
@@ -148,7 +128,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
       {msg ? <FormAlert>{msg}</FormAlert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={pending} onClick={() => save(false)}>{pending ? "Memeriksa…" : "Simpan & Periksa"}</Button>
-        {inline ? null : <Button variant="ghost" disabled={pending} onClick={() => save(true)}>Hapus baris</Button>}
+        {inline ? null : <ConfirmButton variant="ghost" disabled={pending} confirmLabel={`Ya, hapus baris ${r.row_no}`} onConfirm={() => void save(true)}>Hapus baris</ConfirmButton>}
       </div>
     </Box>
   )
@@ -175,9 +155,9 @@ export function CreatedList({ rows, running }: { rows: BulkRow[]; running: boole
   return (
     <ItemList className="mt-5">
       {rows.map((r) => (
-        <li key={r.row_no} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
-          <span>
-            <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
+        <li key={r.row_no} className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
+          <span className="min-w-0 leading-snug">
+            <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
           </span>
           <span className="tabular-nums">
             {r.awb_number ? (

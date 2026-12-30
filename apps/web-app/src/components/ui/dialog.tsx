@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 touch-pinch-zoom bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 touch-pinch-zoom bg-black/20 transition-opacity duration-(--t-arrive) ease-(--ease-out) data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--t-exit) data-ending-style:pointer-events-none data-closed:pointer-events-none",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ function DialogContent({
         data-slot="dialog-content"
         style={typeof style === "function" || !fit ? style : { ...fit, ...style }}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[88dvh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg bg-popover p-6 pb-8 text-base md:text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm sm:pb-6 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[88dvh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg bg-popover p-6 pb-8 text-base md:text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none transition-[opacity,scale] duration-(--t-arrive) ease-(--ease-out) sm:max-w-sm sm:pb-6 data-starting-style:opacity-0 data-starting-style:scale-[0.96] data-ending-style:opacity-0 data-ending-style:duration-(--t-exit) data-ending-style:pointer-events-none data-closed:pointer-events-none",
           className
         )}
         {...props}
