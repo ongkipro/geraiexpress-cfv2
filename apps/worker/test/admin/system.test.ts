@@ -344,7 +344,7 @@ describe("Log Audit: rincian dan periode", () => {
     expect(by("d1")).toEqual({ changes: [{ key: "assignedBps", name: expect.stringContaining("JNE") as string, from: 2500, to: 2200, unit: "bps" }], more: 0, fields: [], facts: [] })
     expect(by("d2")).toEqual({ changes: [], more: 0, fields: ["relay_url"], facts: [] })
     expect(by("d3")).toBeNull()
-    expect(JSON.stringify(p)).not.toMatch(/rahasia|bocor|teks bebas|metadata_json|0812/)
+    expect(JSON.stringify(p)).not.toMatch(/rahasia|bocor|teks bebas|metadata_json|(?<![0-9a-f-])0812/)
   })
 
   it("a discount that was never set is not 0, and a bulk change shows ten", () => {

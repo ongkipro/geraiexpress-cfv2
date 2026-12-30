@@ -428,7 +428,7 @@ describe("mini-site", () => {
     const row = (await tab()).items[0]!
     expect(row).toMatchObject({ slug, sender: "Ibu Siti Nisa", sender_brand: "Toko Hijab Nisa", recipient: "Rina Kartika", recipient_area: DRAFT.recipientLabel, booking_weight_gram: 1000, booking_claimed_at: null, counter_due_idr: null, counter_payment_status: null, is_issued: 0 })
     expect(row.booking_expires_at).toBeGreaterThan(Date.now())
-    expect(JSON.stringify(row)).not.toMatch(/0812|0857/)
+    expect(JSON.stringify(row)).not.toMatch(/(?<![0-9a-f-])0(812|857)/)
     for (const q of [slug, `INV ${slug.toUpperCase()}`, "siti nisa", "hijab", "KARTIKA", "0857-9999-8821", "081234567890"]) expect(await seen(`&q=${encodeURIComponent(q)}`), q).toEqual([slug])
     expect(await seen("&q=tidakada")).toEqual([])
     // Filters only an INV row can match, and the issued-only list, leave it out; so do `Semua`, the CSV and another gerai.
