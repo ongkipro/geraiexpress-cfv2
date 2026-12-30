@@ -28,7 +28,7 @@ export function PengawasanPage() {
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Pengawasan" description="Semua gerai" />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
-        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+        <div className="-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian pengawasan" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
             <TabsTrigger value="kiriman">Kiriman & Sinkronisasi</TabsTrigger>
             <TabsTrigger value="risiko">Radar Risiko COD</TabsTrigger>

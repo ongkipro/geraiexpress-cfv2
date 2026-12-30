@@ -117,7 +117,7 @@ export const renderHero = (app: string) => `<section class="hero" data-day="pagi
 <div class="wrap h-grid">
 <div class="h-copy">
 <h1 id="h-title">Buka agen kirim paket di toko Anda</h1>
-<p>Satu meja kasir, sembilan ekspedisi. Untung dari diskon ongkir sampai 25%.</p>
+<p>Satu meja kasir, sembilan ekspedisi. Untung dari diskon ongkir <span class="mk">sampai 25%.</span></p>
 </div>
 <div class="h-scene">${SCENE}</div>
 <form class="h-form" action="${e(app)}/daftar" method="get">

@@ -392,3 +392,7 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 - Di bawah 960 px gambar gerai mengisi sisa tinggi (minimum 148 px). Judul berjarak 24 px dari header (8 px di layar sangat pendek); sisa tinggi dibagi dua, di atas judul dan di atas gerai. Angka `432px` di `street.ts` adalah tinggi isi lainnya pada 390 px; ubah bila isi hero berubah.
 - HP miring (lebar 641–959 px, tinggi ≤ 500 px): kata dan isian di kiri, gerai di kanan, langkah di bawah.
 - Tepi halaman memakai `env(safe-area-inset-*)`.
+
+### 9.7 Goresan stabilo (DEC-366)
+
+- `.mk`, `.ep-win b`, `.price h2 strong` di `styles.ts`: kuning `#FFE66B`, paling banyak satu per seksi, hanya di belakang yang didapat pemilik toko (`sampai 25%`, untung, `Rp 0`). Tulisan di atasnya selalu gelap, juga malam hari. Tidak untuk judul utuh, tombol atau status.

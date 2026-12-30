@@ -218,6 +218,8 @@ From three audits of the day (features, worker structure, supporting systems).
   `framedSheet` gate on `AuthCard` for `/masuk` and `/masuk/kode` below 640 px (`≥ 700 px / 43.75em`, default text, no
   open keyboard), closing the white sheet snugly under its last button over `gx-tile` with `[data-auth-foot]` anchored at
   the bottom and falling back to the flush DEC-335 sheet when space tightens; covered in `e2e/auth-stage.spec.ts`.
+- **TASK-847 (marker on the homepage, R1; DEC-366) — BUILT 2026-12-30, going to staging:** also: the tab strips of the console fade where
+  they go on, and a resi in the history of a contact no longer breaks in the middle when a line is free. Not part of the production release of `be8ac2bc`.
 - **TASK-846 (second review of the whole, colour, light motion, R3; DEC-354 to DEC-365) — DONE 2026-12-30, on staging:** the second family read the
   full diff of TASK-845 for the first time and a fresh pass read the parts no one had read: 73 findings, 69 confirmed (no P1), and
   about 20 of the second family's points held; all fixed or listed under `Owner decisions`. Kendala, Meja Retur, Pickup and both
