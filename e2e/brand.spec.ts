@@ -802,6 +802,12 @@ test("Brand: blok langkah dan tab tidak menggeser halaman; tanpa skripnya semua 
   const apex = APP.replace("app.", "")
   // The script arrives well after the first paint, as on a slow phone.
   await page.route("**/tokoh.js", async (r) => { await new Promise((ok) => setTimeout(ok, 600)); await r.continue() })
+  // A slow line paints a page before all of it has arrived.
+  if (info.project.name !== "iphone-webkit") {
+    const net = await page.context().newCDPSession(page)
+    await net.send("Network.enable")
+    await net.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 40_000, uploadThroughput: 40_000 })
+  }
   for (const path of ["/", "/fitur", "/cara-kerja", "/tentang-kami", "/jenis-usaha"]) {
     await page.goto(`${apex}${path}`)
     if (await page.locator("[data-flow]").count()) await expect(page.locator("[data-flow][data-at]").first()).toBeAttached()

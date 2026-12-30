@@ -33,6 +33,8 @@ export interface BrandPageMeta {
   type?: "AboutPage" | "ContactPage"
 }
 
+/** The hero is pinned to the foot of the screen, so on a slow line it is painted once, whole (`#h-live` is its last element). */
+const HERO_WHOLE = '<link rel="expect" href="#h-live" blocking="render">'
 /** Link preview of a page. WebP is not in Meta's published list of formats, so the same picture follows as JPEG (DEC-367). */
 export const OG_TYPES = ["webp", "jpg"] as const
 const ogPath = (meta: BrandPageMeta, type: (typeof OG_TYPES)[number] = "webp") => `/og/${meta.og ?? "beranda"}.${type}`
@@ -361,7 +363,7 @@ export function renderShell(o: {
       : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
 
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>
+${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>${o.path === "/" ? HERO_WHOLE : ""}
 <title>${e(title)}</title>
 <meta name="description" content="${e(o.meta.description)}">
 <meta name="author" content="${e(brand)}">

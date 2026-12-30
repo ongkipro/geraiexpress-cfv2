@@ -223,8 +223,8 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-856 (public pages do not move while they load; two rows of buttons on phones, R1) — BUILT 2026-12-30:** Lighthouse
   13.9.1 on production, 13 public pages on a phone profile: performance 94 to 100, except `/tentang-kami` 86 (CLS 0.258; `/fitur`
   0.133, `/cara-kerja` 0.083); accessibility and SEO 100, best practices 92. A step block was folded by `/tokoh.js` after
-  the first paint. A small inline script now folds it while the page is read, every step unfolds again when `/tokoh.js`
-  does not arrive, and the page head keeps the height of its figure (`e2e/brand.spec.ts`, CLS under 0.02 on five pages).
+  the first paint. A small inline script now folds it from its first line, every step unfolds again when `/tokoh.js`
+  does not arrive, the hero is painted once and whole (`rel="expect"`), and the page head keeps the height of its figure (`e2e/brand.spec.ts`, CLS under 0.02 on five pages over a slow line).
   Meja Retur: the buttons fill their row on phones; Paket Massal: `Pengirim Baru` stands beside the title. The unused
   `loket-mitra-3d.webp` is removed. **Open, owner:** best practices stays at 92 while Cloudflare Web Analytics adds a
   script the CSP blocks; switch it off in the zone (recommended) or allow the script.
