@@ -224,6 +224,7 @@ export function PaketMassalPage() {
         <SectionCard
           id="pengirim"
           title={<StepTitle n={1} done={!!sender} title="Pengirim" />}
+          inlineAction
           action={
             !sender ? (
               <Button
