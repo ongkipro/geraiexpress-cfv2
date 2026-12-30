@@ -58,7 +58,7 @@ infra/partner-relay/*
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
 | `apps/worker/src/do/gerai-vault/*` | 31 |
-| `apps/web-app/src/*` | 11 |
+| `apps/web-app/src/*` | 12 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 18 |
 | `apps/web-app/src/routes/kiriman/*` | 12 |
@@ -257,6 +257,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ### Printing — `src/print`
 
+- [apps/web-app/src/brand](apps/web-app/src/brand): `/cetak.js` for the public `/simulasi-kasir`: the real label and 58 mm renderer, built by `vite.brand.config.ts` (DEC-377).
 - [apps/web-app/src/print](apps/web-app/src/print): print client (DEC-224); what is printed is decided by the server.
 - [apps/web-app/src/print/print.ts](apps/web-app/src/print/print.ts): exact-size PDF in the browser print dialog, ESC/POS over Web Bluetooth for 58 mm when available, `printSvgHtml` for posters.
 - [apps/web-app/src/print/drawer.tsx](apps/web-app/src/print/drawer.tsx): print drawer: paper format, live preview, and `Cetak Ulang` of a label, which needs a reason (alasan).

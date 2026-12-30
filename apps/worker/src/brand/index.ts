@@ -28,6 +28,7 @@ import { BRAND_PAGES, OG_TYPES, renderShell, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 
 const BRAND_ASSETS = new Set([
+  "/cetak.js",
   "/logo.svg",
   "/favicon.svg",
   "/favicon.ico",
@@ -52,7 +53,7 @@ const PAGES: Record<string, (app: string, legal: Legal | null) => { body: string
   "/ekspedisi": (app) => ({ body: renderEkspedisi(app), script: EKSPEDISI_SCRIPT }),
   "/cara-kerja": (app) => ({ body: renderCaraKerja(app) }),
   "/biaya-dan-paket": (app) => ({ body: renderBiaya(app), script: BIAYA_SCRIPT }),
-  "/simulasi-kasir": (app) => ({ body: renderSimulasi(app), script: SIM_SCRIPT + SEL_SCRIPT }),
+  "/simulasi-kasir": (app) => ({ body: renderSimulasi(app), script: `<script src="/cetak.js"></script>${SIM_SCRIPT}${SEL_SCRIPT}` }),
   "/jenis-usaha": (app) => ({ body: renderJenisUsaha(app) }),
   "/panduan": (app) => ({ body: renderPanduan(app), script: PANDUAN_SCRIPT }),
   "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),

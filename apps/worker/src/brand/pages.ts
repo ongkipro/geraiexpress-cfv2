@@ -2,7 +2,6 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
-import { code128Modules } from "@gx/thermal-print"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
@@ -547,24 +546,20 @@ ${detail("Dibanding cara lain membuka loket", compareTable())}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 
-/**
- * `awb`: the prefix and length each courier uses (public tracking pages, read 2026-12-31, DEC-376) with counting digits,
- * so nobody mistakes it for a parcel. `bars`: the Code 128 widths our own labels print.
- */
-const withBars = <T extends { awb: string }>(r: T) => ({ ...r, bars: code128Modules(r.awb).join("") })
+/** `awb`: invented numbers in each courier's own prefix and length (public tracking pages, read 2026-12-31, DEC-376/377). */
 const SIM_RATES = [
-  { id: "jt", name: "J&T Express · EZ", eta: "2–3 hari", base: 12500, w: 93, awb: "JP1234567890" },
-  { id: "sicepat", name: "SiCepat · REG", eta: "1–2 hari", base: 13000, w: 71, awb: "001234567890" },
-  { id: "jne", name: "JNE · REG", eta: "2–3 hari", base: 12000, w: 47, awb: "010012345678901" },
-  { id: "lion", name: "Lion Parcel · REGPACK", eta: "2–3 hari", base: 11200, w: 106, awb: "11LP1234567890123" },
-].map(withBars)
+  { id: "jt", name: "J&T Express · EZ", eta: "2–3 hari", base: 12500, w: 93, awb: "JP9841205531" },
+  { id: "sicepat", name: "SiCepat · REG", eta: "1–2 hari", base: 13000, w: 71, awb: "004871530926" },
+  { id: "jne", name: "JNE · REG", eta: "2–3 hari", base: 12000, w: 47, awb: "CGK25008194210" },
+  { id: "lion", name: "Lion Parcel · REGPACK", eta: "2–3 hari", base: 11200, w: 106, awb: "11LP7308415260947" },
+]
 /** Cargo exists at these four couriers only (`/ekspedisi`), from 5 kg and Non-COD. Synthetic per-kg rates, 10 kg minimum. */
 const SIM_CARGO = [
-  { id: "jne", name: "JNE Cargo", eta: "3–5 hari", base: 4400, w: 47, awb: "110010012345678" },
-  { id: "sicepat", name: "SiCepat Cargo", eta: "3–5 hari", base: 4500, w: 71, awb: "004123456789" },
-  { id: "sap", name: "SAP Cargo", eta: "3–6 hari", base: 4300, w: 29, awb: "CGK00123456789" },
-  { id: "idexpress", name: "iDexpress Cargo", eta: "3–5 hari", base: 4600, w: 24, awb: "IDE701234567890" },
-].map(withBars)
+  { id: "jne", name: "JNE Cargo", eta: "3–5 hari", base: 4400, w: 47, awb: "110250048193726" },
+  { id: "sicepat", name: "SiCepat Cargo", eta: "3–5 hari", base: 4500, w: 71, awb: "004195830274" },
+  { id: "sap", name: "SAP Cargo", eta: "3–6 hari", base: 4300, w: 29, awb: "ZLR00741836250" },
+  { id: "idexpress", name: "iDexpress Cargo", eta: "3–5 hari", base: 4600, w: 24, awb: "IDE704918360275" },
+]
 const SIM_CITIES: Array<[string, number]> = [
   ["Tebet, Jakarta Selatan", 1],
   ["Coblong, Kota Bandung", 0.9],
@@ -590,10 +585,6 @@ export const SIM_SCRIPT = `<script>
   var R=${JSON.stringify(SIM_RATES)},K=${JSON.stringify(SIM_CARGO)},C=${JSON.stringify(SIM_CITIES)},T=${JSON.stringify(SIM_TO)},X=${JSON.stringify(SIM_SAMPLES.map((x) => x.set))},chosen=null;
   var rp=function(n){return"Rp "+n.toLocaleString("id-ID")};
   var el=function(id){return document.getElementById(id)};
-  var EMPTY=[el("struk").textContent,el("lbl-meta").textContent];
-  function put(id,t){el(id).textContent=t}
-  function none(){chosen=null;put("struk",EMPTY[0]);put("lbl-meta",EMPTY[1]);el("lbl").hidden=true}
-  function bars(w){for(var d="",x=0,i=0;i<w.length;i++){if(i%2===0)d+="M"+x+" 0h"+w[i]+"v40h-"+w[i]+"z";x+=+w[i]}el("lbl-bar").setAttribute("viewBox","0 0 "+x+" 40");el("lbl-path").setAttribute("d",d)}
   function gram(){return Math.max(1,parseInt((el("berat").value||"").replace(/\\D/g,""),10)||1000)}
   function offered(){return gram()>=5000&&!(+el("cod").value)?K:R}
   function calc(r){
@@ -604,54 +595,37 @@ export const SIM_SCRIPT = `<script>
   function receipt(r,quiet){
     chosen=r;
     var tk=document.querySelector(".sim-tk [data-tk]");if(tk&&!quiet){tk.setAttribute("data-pose","label");tk.nextElementSibling.textContent="Labelnya sudah jadi. Tinggal tempel."}
-    var p=calc(r),pack=+el("pack").value||0,cod=+el("cod").value||0,collect=cod>0?cod+p:0;
-    var tot=(cod>0?0:p)+pack,inv="INV DEMO"+String(Math.floor(Date.now()/1000)%1000).padStart(3,"0");
-    var to=T[+el("kota").value],city=C[+el("kota").value][0],toko=(el("toko").value||"").trim()||"Toko Anda",kg=Math.max(1,Math.ceil(gram()/1000));
-    if(K.indexOf(r)>=0)kg=Math.max(10,kg);
-    var isi=K.indexOf(r)>=0?"Sparepart motor":cod>0?"Kerudung (3 pcs)":"Baju (2 pcs)",d=new Date(),z=function(n){return String(n).padStart(2,"0")};
-    var lines=[
-      toko.toUpperCase(),
-      "WA: 08xx-xxxx-1234",
-      "--------------------------------",
-      "No Nota   : "+inv,
-      "Tanggal   : "+z(d.getDate())+"/"+z(d.getMonth()+1)+"/"+d.getFullYear()+" "+z(d.getHours())+":"+z(d.getMinutes()),
-      "Ekspedisi : "+r.name,
-      "No. Resi  : "+r.awb,
-      "Penerima  : "+to[0],
-      "Tujuan    : "+city,
-      "Berat     : "+(el("berat").value||"1000")+" g",
-      "--------------------------------"
-    ];
-    if(cod>0)lines.push("Harga Barang  "+rp(cod),"Ongkir (ditagih ke penerima)  "+rp(p).replace(" ","\\u00a0"),"Ditagih ke Penerima  "+rp(collect),"Belum termasuk biaya COD (contoh)");
-    else lines.push("Ongkir            "+rp(p));
-    if(pack>0)lines.push("Packing Tambahan  "+rp(pack));
-    lines.push("Dibayar di Loket  "+rp(tot));
-    lines.push("Cara Bayar: "+el("bayar").value);
-    lines.push("--------------------------------");
-    lines.push("Lacak: namagerai.geraimitra.com/lacak");
-    lines.push("(simulasi — bukan resi sungguhan)");
-    el("struk").textContent=lines.join("\\n");
-    put("lbl-meta",cod>0?"COD "+rp(collect):"NON-COD");
-    put("lbl-toko",toko);put("lbl-dari",toko);
-    var im=el("lbl-logo");im.setAttribute("src","/couriers/"+r.id+".svg");im.setAttribute("alt",r.name.split(" · ")[0]);
-    bars(r.bars);put("lbl-awb",r.awb.replace(/(.{4})(?=.)/g,"$1 "));
-    put("lbl-svc",r.name.split(" · ").pop());put("lbl-kg","Berat: "+kg+" kg");put("lbl-inv",inv);
-    put("lbl-dest","DESTINASI: "+city.toUpperCase()+" "+to[3]);
-    put("lbl-nama",to[0]);put("lbl-hp",to[1]);put("lbl-jalan",to[2]);put("lbl-area",city+" "+to[3]);put("lbl-isi",isi);
-    el("lbl").hidden=false;
+    var p=calc(r),pack=+el("pack").value||0,cod=+el("cod").value||0,collect=cod>0?cod+p:0,cargo=K.indexOf(r)>=0;
+    var tot=(cod>0?0:p)+pack,k=+el("kota").value,to=T[k],city=C[k][0].split(", "),toko=(el("toko").value||"").trim()||"Toko Anda";
+    var kg=Math.max(cargo?10:1,Math.ceil(gram()/1000)),wib=new Date(Date.now()+252e5).toISOString(),day=wib.slice(8,10)+"/"+wib.slice(5,7),hour=wib.slice(11,16);
+    var name=r.name.split(" · "),host=toko.toLowerCase().replace(/[^a-z0-9]/g,"")||"namatoko";
+    var paid={status:"paid",method:el("bayar").value.toLowerCase().split(" ")[0],cashIdr:null,changeIdr:null};
+    // The same data the product prints from (LabelData).
+    var d={inv:"8k4m2p7",courierCode:r.id,courierName:cargo?name[0].replace(" Cargo",""):name[0],serviceName:cargo?"Cargo":name[1],awb:r.awb,isCargo:cargo,
+      printedAt:day+" "+hour,issuedAt:day+"/"+wib.slice(0,4)+" "+hour,sortingCode:null,
+      destinationFallback:city[0].toUpperCase()+" "+to[3],destinationLine:"KEC. "+city[0].toUpperCase()+" · "+city[1].toUpperCase()+" "+to[3],
+      cod:cod>0?{collectIdr:collect}:null,recipient:{name:to[0],phone:to[1],street:to[2],area:city.join(", ")+" "+to[3]},
+      sender:{name:"Toko Contoh Maju",phone:"08xx-xxxx-5678",area:"Sukodono, Sidoarjo"},outlet:{name:toko,whatsapp:"08xx-xxxx-1234"},
+      content:cargo?"Sparepart motor":cod>0?"Kerudung":"Baju",quantity:cargo?1:cod>0?3:2,actualWeightGram:gram(),billableWeightGram:kg*1000,dims:null,insuranceIdr:null,remark:"",
+      trackingUrl:host+".geraimitra.com/lacak/8k4m2p7",showShippingFee:true,
+      stub:{shippingIdr:p,packingIdr:pack,serviceFeeIdr:0,promoIdr:0,totalIdr:tot,payment:tot>0?paid:{status:"not_required"},codGoodsIdr:cod>0?cod:null,senderPayableIdr:cod>0?cod:null,feeMode:cod>0?"buyer_bears_fee":"none",reprint:false}};
+    if(typeof gxCetak==="function")gxCetak(d,el("lbl"),el("struk"));
+    var say="Label "+r.name+", resi "+r.awb+", "+(cod>0?"COD "+rp(collect):"Non-COD "+rp(p));
+    el("lbl").setAttribute("alt",say+", untuk "+to[0]+" di "+city.join(", "));el("sim-live").textContent=say;
+    el("sim-cod").hidden=!(cod>0);
+    mark();
   }
+  // The chosen price stays marked; the list itself is rebuilt only when prices change.
+  function mark(){var li=el("rates").children;for(var i=0;i<li.length;i++){var b=li[i].lastChild;b.setAttribute("aria-pressed",b.gxRate===chosen?"true":"false")}}
   var lastKey="";
   function draw(){
     var ul=el("rates");
-    // A chosen service that is no longer offered (cargo <-> regular) clears the receipt.
     var now=offered();
-    if(chosen){
-      if(now.indexOf(chosen)>=0)receipt(chosen,true);
-      else none();
-    }
     var list=now.map(function(r){return{r:r,id:r.id,name:r.name,eta:r.eta,w:r.w,p:calc(r)}}).sort(function(a,b){return a.p-b.p});
     // Rebuild only when prices change: a blur-triggered redraw must never replace the button being clicked.
     var key=list.map(function(r){return r.name+":"+r.p}).join("|");
+    // A service that is no longer offered (cargo <-> regular) gives way to the cheapest one, so the paper is never empty.
+    receipt(now.indexOf(chosen)>=0?chosen:chosen?list[0].r:now[0],true);
     if(key===lastKey)return;
     lastKey=key;ul.innerHTML="";
     for(var i=0;i<list.length;i++){
@@ -662,10 +636,11 @@ export const SIM_SCRIPT = `<script>
         var b=document.createElement("button");
         b.type="button";b.textContent=rp(r.p);
         b.setAttribute("aria-label","Pilih "+r.name+" "+rp(r.p));
-        b.onclick=function(){receipt(r.r)};
+        b.gxRate=r.r;b.onclick=function(){receipt(r.r)};
         li.appendChild(b);ul.appendChild(li);
       })(list[i],i);
     }
+    mark();
   }
   var qBtns=document.querySelectorAll("[data-w]");
   for(var j=0;j<qBtns.length;j++){
@@ -686,8 +661,11 @@ export const SIM_SCRIPT = `<script>
   ["kota","bayar","pack"].forEach(function(id){el(id).addEventListener("change",draw)});
   el("cod").addEventListener("change",draw);
   el("sim").addEventListener("submit",function(ev){ev.preventDefault()});
+  var pp=document.querySelectorAll("[data-paper]");
+  for(var m=0;m<pp.length;m++)pp[m].addEventListener("click",function(){
+    for(var i=0;i<pp.length;i++){var on=pp[i]===this;pp[i].setAttribute("aria-pressed",on?"true":"false");el(pp[i].getAttribute("data-paper")).hidden=!on}
+  });
   // The page opens with a finished example instead of an empty receipt.
-  receipt(offered()[0],true);
   draw();
 })();
 </script>`
@@ -768,16 +746,11 @@ ${selBox("bayar", "Cara bayar di loket", [["Tunai", "Tunai"], ["QRIS gerai", "QR
 <div class="sim-stage">
 <h2>3. Hasil cetak di meja kasir</h2>
 <div class="sim-tk" data-look>${tokoh("p", "point")}<p class="sim-p">Tekan satu harga. Struk dan label langsung jadi.</p></div>
-<div class="lbl-preview" id="lbl" role="group" aria-label="Contoh label tempel paket" hidden>
-<div class="lbl-top"><b id="lbl-toko"></b><b id="lbl-meta"></b></div>
-<div class="lbl-awb"><img id="lbl-logo" src="/couriers/jt.svg" alt="" width="93" height="20" decoding="async"><div><svg id="lbl-bar" viewBox="0 0 1 40" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><path id="lbl-path" d=""/></svg><span id="lbl-awb"></span></div></div>
-<div class="lbl-row"><b id="lbl-svc" class="lbl-svc"></b><span id="lbl-kg"></span><b id="lbl-inv"></b></div>
-<p id="lbl-dest" class="lbl-dest"></p>
-<div class="lbl-who"><div>Dari:<b id="lbl-dari"></b>08xx-xxxx-1234</div><div>Kepada:<b id="lbl-nama"></b><span id="lbl-hp"></span><span id="lbl-jalan"></span><span id="lbl-area"></span></div></div>
-<div class="lbl-isi">Isi paket: <b id="lbl-isi"></b></div>
-</div>
-<div class="receipt" id="struk" aria-live="polite">Pilih ekspedisi untuk melihat struk.</div>
-<p class="sim-note">Nomor resi contoh, tidak bisa dilacak.</p>
+<div class="seg sim-seg" role="group" aria-label="Jenis printer"><button type="button" data-paper="lbl" aria-pressed="true">Label 100 mm</button><button type="button" data-paper="struk" aria-pressed="false">Struk 58 mm</button></div>
+<img class="paper" id="lbl" src="data:," alt="Contoh label pengiriman 100 mm" width="100" height="150">
+<div class="paper roll" id="struk" role="img" aria-label="Contoh label dan struk 58 mm" hidden></div>
+<p class="sr" id="sim-live" aria-live="polite"></p>
+<p class="sim-note">Nomor resi contoh, tidak bisa dilacak.<span id="sim-cod" hidden> Belum termasuk biaya COD.</span></p>
 </div>
 </div>
 </div></section>

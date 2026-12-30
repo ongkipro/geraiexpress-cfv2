@@ -124,6 +124,7 @@ describe("brand site", () => {
       ["/og/panduan.jpg", "image/jpeg"],
       ["/logo-192.png", "image/png"],
       ["/tokoh.js", "text/javascript"],
+      ["/cetak.js", "text/javascript"],
       ["/tokoh/p.svg", "image/svg+xml"],
       ["/tokoh/poses.json", "application/json"],
       ["/tokoh/k-full.svg", "image/svg+xml"],
@@ -150,10 +151,10 @@ describe("brand site", () => {
     expect((await exports.default.fetch(`${APEX}/couriers/jne.svg`, { method: "POST" })).status).toBe(404)
   })
 
-  it("DEC-342: `/tokoh.js` is the only script file; the demos call no API; the home stays under 40 KB compressed", async () => {
+  it("DEC-342: `/tokoh.js` is the only script file (plus the label renderer on the simulation); the demos call no API; the home stays under 40 KB compressed", async () => {
     for (const p of PAGES) {
       const h = await (await get(p)).text()
-      expect([...h.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/tokoh.js"])
+      expect([...h.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]).sort(), p).toEqual(p === "/simulasi-kasir" ? ["/cetak.js", "/tokoh.js"] : ["/tokoh.js"])
       expect(h, p).not.toMatch(/<canvas|three\.min/)
       // Every figure names a drawing that is served.
       for (const m of h.matchAll(/(?:src|href)="(\/(?:tokoh|benda|toko)\/[^"]+)"/g)) expect((await get(m[1]!)).status, `${p} ${m[1]}`).toBe(200)
@@ -252,7 +253,7 @@ describe("brand site states facts (SITE-06, SITE-07, SITE-09, WORDS-05, FACTS-10
     const h = await (await get("/simulasi-kasir")).text()
     for (const cargo of ["JNE Cargo", "SiCepat Cargo", "SAP Cargo", "iDexpress Cargo"]) expect(h).toContain(`"name":"${cargo}"`)
     expect(h).not.toContain("cargoBase")
-    expect(h).toContain("Belum termasuk biaya COD (contoh)")
+    expect(h).toContain("Belum termasuk biaya COD.")
   })
 
   it("SITE-06: no public marketing page advertises sender or label masking; freed slots show proven features; /panduan notes opt-in", async () => {
