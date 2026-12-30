@@ -18,6 +18,7 @@ describe("sellerLine", () => {
     expect(errorHint("SELLER_DEACTIVATED")).toContain("Akun seller dinonaktifkan")
     expect(errorHint("PARTNER_DEACTIVATED")).toContain("Akses Partner API GeraiExpress dinonaktifkan")
     expect(errorHint("HTTP_308")).toContain("dialihkan")
+    expect(errorHint("EMAIL_NOT_ALLOWED")).toContain("email lain")
     expect(errorHint("TIDAK_DIKENAL")).toBeNull()
   })
   it("dates an old read, and says that a restricted gerai is no longer read", () => {

@@ -2,7 +2,7 @@
 
 - **Related Decisions:** `DEC-203`, `DEC-216`
 - **Primary Evidence:** Verified Mengantar Public API `GET /api/public/{API_KEY}/invoices` read-only capture (150 invoices / 554 `subItems` verified, 5 observed top-level types), Mengantar client bundle invoice mapper (`411606a4_5a5ed2d.js` for additional subtype awareness), and the `POST /order/pay-unpaid` operations contract. The app reads `GET /invoices` and `GET /order`; it does not call `GET /batch`.
-- **Docs read:** Mengantar Public API docs **v2.3.2** and Partner docs **v2.2.0**, re-read in full on 2026-12-27 (unchanged since 2026-12-25). What the product calls, what it leaves out and what the docs leave open: §5.
+- **Docs read:** Mengantar Public API docs **v2.3.2** and Partner docs **v2.2.0**, re-read in full on 2026-12-27 (unchanged since 2026-12-25); compared again on 2026-12-30 at Public **v2.3.3** and Partner **v2.2.1** (TASK-857). What the product calls, what it leaves out and what the docs leave open: §5.
 
 ---
 
@@ -152,6 +152,12 @@ Checked against Public API docs v2.3.2 and Partner docs v2.2.0 (re-read 2026-12-
 (`packages/mengantar-sdk`, `apps/worker/src`). The partner docs are private: this section cites them by section name
 only. Every call that carries a seller key goes through the redacting transport; the raw upstream URL is never logged
 or returned. The one call without a key (`allEstimatePublic`, §5.1) is a plain fetch that follows no redirect either.
+
+Changes in the docs of 2026-12-30 (TASK-857): Partner 2.2.1 adds `400 EMAIL_NOT_ALLOWED`, which the owner corrects like
+`INVALID_EMAIL` (spec 10). Public 2.3.3 describes a partial failure of a SiCepat batch (`errors[]` with `order`); we send
+one order per request, so only a full failure can reach us, and that is documented as HTTP 400. Public 2.3.3 also allows
+SiCepat batches side by side; ours still take turns, which is slower and safe. Public 2.4.0 (sandbox docs only) adds
+`POST /label-generation-multiple` and deprecates `POST /label-generation`; we call neither, we print our own labels.
 
 Evidence marked **sandbox** below was read on the Mengantar sandbox on 2026-12-27 (four orders, two couriers, through
 `scripts/mengantar-sandbox/resi-check.mjs`). It says how the sandbox answered that day and nothing certain about

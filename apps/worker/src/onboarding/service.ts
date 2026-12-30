@@ -755,8 +755,8 @@ async function doRetry(env: Env, tenantId: string, now: number, opts: { budget?:
   return doProvision(env, { tenantId: t.id, name: t.name, email: t.seller_email, contactWhatsapp: t.contact_whatsapp, outlet: JSON.parse(t.outlet_json) as OutletInput, now })
 }
 
-/** Partner refusals the owner can fix (Partner docs v2.0.0 "Errors"), by the field Mengantar refused. */
-const REFUSED_FIELD: Record<string, "phone" | "email"> = { INVALID_PHONE: "phone", PHONE_NOT_ALLOWED: "phone", INVALID_EMAIL: "email" }
+/** Partner refusals the owner can fix (Partner docs v2.2.1 "Errors"), by the field Mengantar refused. */
+const REFUSED_FIELD: Record<string, "phone" | "email"> = { INVALID_PHONE: "phone", PHONE_NOT_ALLOWED: "phone", INVALID_EMAIL: "email", EMAIL_NOT_ALLOWED: "email" }
 /** The seller field the owner has to correct before a retry can succeed; null when no correction applies. */
 export const refusedField = (state: string | null, code: string | null): "phone" | "email" | null => (state === "registration_pending" && code ? (REFUSED_FIELD[code] ?? null) : null)
 

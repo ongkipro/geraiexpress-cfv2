@@ -40,7 +40,7 @@ export const mockCodFeeUnstable = { on: false, n: 0 }
 /** Fault injection for tests: the next call to a route throws a timeout (after or before Mengantar applied it). */
 export const mockFaults: {
   /** `POST /sellers` refuses new registrations with this data code while set. */
-  registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL" | "INVALID_NAME"
+  registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL" | "EMAIL_NOT_ALLOWED" | "INVALID_NAME"
   /** Every Partner call is refused with this platform code while set. */
   partnerRefused?: "UNAUTHORIZED" | "INVALID_TIMESTAMP" | "IP_NOT_ALLOWED" | "PARTNER_DEACTIVATED"
   /** The next `sellers/list` call: refused by the minute limit, or no answer. */
