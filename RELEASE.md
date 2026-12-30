@@ -1,24 +1,24 @@
-Release-ID: REL-2026-12-31-picture-texts
-Base: b8d28ea1
-Head: a59021ac
+Release-ID: REL-2026-12-31-register-wait
+Base: a59021ac
+Head: 1fa76f1a
 Environment: production
-Declared-Risk: R1
-Staging-Worker: a6508410-5ede-46f0-9036-da1951bbed9e
-Production-Worker: a18f1902-43ac-4c06-9f5f-856ab11345fe
-Rollback-Ref: b0fc1139-a68d-4754-88bc-2093d62812e4 (`b8d28ea1`, same tenant schema 29)
-Rollback-Command: wrangler rollback b0fc1139-a68d-4754-88bc-2093d62812e4 --env production (code-only release, DEC-255; owner approval)
+Declared-Risk: R3
+Staging-Worker: ea5352fa-e302-47ba-94e7-274b0e77500c
+Production-Worker: 93d3fe79-1715-4104-893d-e92776b48a85
+Rollback-Ref: a18f1902-43ac-4c06-9f5f-856ab11345fe (`a59021ac`, same tenant schema 29)
+Rollback-Command: wrangler rollback a18f1902-43ac-4c06-9f5f-856ab11345fe --env production (code-only release, DEC-255; owner approval)
 Backup-Proof: not needed; no D1 or tenant migration in this range.
-Status: DEPLOYED (2026-12-31 WIB, run finished 2026-12-30T17:50:32Z)
+Status: DEPLOYED (2026-12-31 WIB, run finished 2026-12-30T18:44:29Z)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-TASK-861, public pages only: picture texts, two agency answers in Tanya Jawab, the WhatsApp mark in the icon colour. The
-owner approved the GitHub `production` environment.
+TASK-862 with DEC-375: the Worker waits 35 s for a Mengantar registration and tries again after 2 minutes right after an
+approval. The relay part (30 s) was installed on Coolify before it. The GitHub `production` environment was approved.
 
-- Released by `deploy-production.yml`, run 52806136094: `verify`, then `deploy`; D1 without new migrations, 13 of 13
-  tenant objects already current, probes 6/6. After it: the 13 public pages answer 200 with the new mark, the picture
-  texts and the new answer are served, the source map of `app.` answers 404.
+- Released by `deploy-production.yml`, run 52815656056: `verify`, then `deploy`; D1 without new migrations, 13 of 13
+  tenant objects already current, probes 6/6, repeated after the release; the source map of `app.` answers 404.
 - **Independent review:** none for this range; the owner did not ask for one.
-- **Not tried:** a real iPhone, a call or chat to the published number.
-- **Rollback rule:** back to `be8ac2bc` at the oldest; a Worker from before tenant schema 29 refuses every gerai.
+- **Not tried:** a real registration of a new gerai with this version.
+- **Rollback rule:** back to `be8ac2bc` at the oldest; a Worker from before tenant schema 29 refuses every gerai. The
+  relay rolls back on its own (runbook `partner-relay-production.md` §2 step 5); either side works with the other's old version.
