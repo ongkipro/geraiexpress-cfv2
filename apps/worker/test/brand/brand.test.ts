@@ -69,12 +69,12 @@ describe("brand site", () => {
     expect((await get("/fitur")).headers.get("x-robots-tag")).toBe("noindex")
   })
 
-  it("DEC-367: every page has a WebP preview that is served, then the PNG for readers that do not take WebP", async () => {
+  it("DEC-367: every page has a WebP preview that is served, then the same as JPEG for readers that do not take WebP", async () => {
     const own = new Set<string>()
     for (const p of PAGES) {
       const h = await (await get(p)).text()
       const shown = [...h.matchAll(/<meta property="og:image" content="https:\/\/geraiexpress\.localhost([^"]+)">\n<meta property="og:image:type" content="([^"]+)">/g)].map((m) => [m[1]!, m[2]!])
-      expect(shown.map((s) => s[1]), p).toEqual(["image/webp", "image/png"])
+      expect(shown.map((s) => s[1]), p).toEqual(["image/webp", "image/jpeg"])
       for (const [src, type] of shown) {
         const r = await get(src!)
         expect([r.status, r.headers.get("content-type")], `${p} ${src}`).toEqual([200, type])
@@ -120,7 +120,7 @@ describe("brand site", () => {
       ["/couriers/spx.svg", "image/svg+xml"],
       ["/og-geraiexpress.png", "image/png"],
       ["/og/beranda.webp", "image/webp"],
-      ["/og/panduan.webp", "image/webp"],
+      ["/og/panduan.jpg", "image/jpeg"],
       ["/logo-192.png", "image/png"],
       ["/tokoh.js", "text/javascript"],
       ["/tokoh/p.svg", "image/svg+xml"],

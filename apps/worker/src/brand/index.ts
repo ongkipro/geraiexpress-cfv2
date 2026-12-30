@@ -24,7 +24,7 @@ import {
   SIM_SCRIPT,
 } from "./pages"
 import { PANDUAN_ASSETS, PANDUAN_SCRIPT } from "./panduan"
-import { BRAND_PAGES, OG_FALLBACK, renderShell, type Legal } from "./seo"
+import { BRAND_PAGES, OG_TYPES, renderShell, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 
 const BRAND_ASSETS = new Set([
@@ -35,8 +35,9 @@ const BRAND_ASSETS = new Set([
   "/logo-192.png",
   // The GeraiExpress wordmark on a white rounded pill, exported from `@gx/domain/brand` for `email/templates.ts`.
   "/logo-email.png",
-  OG_FALLBACK,
-  ...["beranda", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? [])].map((n) => `/og/${n}.webp`),
+  // The preview of links shared before DEC-367.
+  "/og-geraiexpress.png",
+  ...["beranda", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? [])].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),
   PRODUCT_SHOT.src,
   ...STAGE_ASSETS,
   ...["jne", "jt", "sicepat", "sap", "lion", "anteraja", "idexpress", "pos", "spx"].map((c) => `/couriers/${c}.svg`),
