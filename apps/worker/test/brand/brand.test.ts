@@ -160,7 +160,7 @@ describe("brand site", () => {
     expect(home.toLowerCase()).toContain("sampai 25%")
     // DEC-366: the marker of the hero stands on the discount, once, and adds no word.
     expect(home.match(/class="mk"/g)).toHaveLength(1)
-    expect(home).toContain('Untung dari diskon ongkir <span class="mk">sampai 25%</span>.')
+    expect(home).toContain('Untung dari diskon ongkir <span class="mk">sampai 25%.</span>')
     expect(biaya.toLowerCase()).toContain("sampai 25%")
     expect(biaya).toContain('data-profit')
     const courierRe = /\b(jne|j&t|j&amp;t|sicepat|sap express|sap cargo|lion parcel|anteraja|idexpress|pos indonesia|spx)\b/i

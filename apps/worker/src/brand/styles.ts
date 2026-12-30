@@ -344,7 +344,7 @@ html:not(.js) .gtools,html:not(.js) .gfab,html:not(.js) .glight{display:none!imp
 .gsteps li{counter-increment:gstep;display:grid;grid-template-columns:36px minmax(0,1fr);gap:14px;align-items:start;font-size:1.0625rem;color:var(--ink);line-height:1.6}
 .gsteps li::before{content:counter(gstep);width:36px;height:36px;border-radius:999px;background:#C2410C;color:#fff;font-weight:700;font-size:1.0625rem;line-height:36px;text-align:center;font-variant-numeric:tabular-nums}
 .gsteps strong{font-weight:700}
-.mk,.ep-win b,.price h2 strong{position:relative;isolation:isolate;display:inline-block;width:fit-content;white-space:nowrap}.mk{color:var(--navy);font-weight:650}
+.mk,.ep-win b,.price h2 strong{position:relative;isolation:isolate;display:inline-block;width:fit-content;white-space:nowrap}.mk{color:var(--navy);font-weight:650}.mk,.price h2 strong{margin-left:.2em}
 .mk::before,.ep-win b::before,.price h2 strong::before{content:"";position:absolute;z-index:-1;inset:10% -.28em 0 -.24em;background:#FFE66B;clip-path:polygon(1.5% 20%,9% 11%,27% 13%,46% 6%,68% 9%,87% 2%,98.5% 7%,97.4% 21%,100% 33%,98% 47%,99.4% 61%,97% 76%,98.6% 90%,82% 94%,61% 91%,39% 98%,18% 94%,2.5% 99%,.6% 84%,2.2% 69%,0 55%,1.7% 38%)}
 @media(prefers-reduced-motion:no-preference){.mk::before{transform-origin:0 50%;animation:mk .5s cubic-bezier(.22,1,.36,1) .25s backwards}}@keyframes mk{from{transform:scaleX(0)}}
 .gshot{margin:0;display:grid;gap:10px;justify-items:start}
