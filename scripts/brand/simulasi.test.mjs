@@ -19,8 +19,8 @@ function page({ berat = "1000", cod = "0" } = {}) {
     addEventListener(k, f) { this.on[k] = f },
     appendChild(c) { this.children.push(c) },
   })
-  const els = { berat: node(berat), kota: node("0"), cod: node(cod), pack: node("0"), bayar: node("Tunai"), sim: node(), rates: node(), struk: node(), "lbl-meta": node(), "lbl-dest": node() }
-  const document = { getElementById: (id) => els[id], querySelector: () => null, querySelectorAll: () => [], createElement: () => node() }
+  const els = { toko: node("Berkah Jaya Cell"), berat: node(berat), kota: node("0"), cod: node(cod), pack: node("0"), bayar: node("Tunai"), sim: node(), rates: node(), struk: node(), "lbl-meta": node(), "lbl-dest": node() }
+  const document = { getElementById: (id) => (els[id] ??= node()), querySelector: () => null, querySelectorAll: () => [], createElement: () => node() }
   vm.runInNewContext(SIM_SCRIPT.replace(/<\/?script>/g, ""), { document })
   const buttons = () => els.rates.children.map((li) => li.children[0])
   return {
@@ -28,10 +28,13 @@ function page({ berat = "1000", cod = "0" } = {}) {
     pick: (name) => buttons().find((b) => b.attrs["aria-label"].startsWith(`Pilih ${name}`)).onclick(),
     set(id, value) {
       els[id].value = value
-      els[id].on[id === "berat" ? "input" : "change"]()
+      els[id].on[id === "berat" || id === "toko" ? "input" : "change"]()
     },
     struk: () => els.struk.textContent.replace(/\u00a0/g, " "),
     label: () => els["lbl-meta"].textContent,
+    text: (id) => els[id].textContent,
+    bars: () => els["lbl-path"].attrs.d,
+    shown: () => els.lbl.hidden === false,
   }
 }
 const REGULAR = ["J&T Express · EZ", "JNE · REG", "Lion Parcel · REGPACK", "SiCepat · REG"]
@@ -69,5 +72,26 @@ describe("/simulasi-kasir script (SITE-08)", () => {
     p.pick("J&T Express")
     expect(p.struk()).toContain("Ongkir (ditagih ke penerima)  Rp 150.000")
     expect(p.label()).toContain("COD Rp 300.000")
+  })
+  it("opens with a finished example: the shop, the resi of the courier and its barcode on receipt and label (TASK-863)", () => {
+    const p = page()
+    expect(p.shown()).toBe(true)
+    expect(p.struk()).toContain("BERKAH JAYA CELL")
+    expect(p.struk()).toContain("No. Resi  : JP1234567890")
+    expect(p.text("lbl-awb").replace(/ /g, "")).toBe("JP1234567890")
+    p.set("toko", "Warung Sari")
+    expect(p.struk()).toContain("WARUNG SARI")
+    expect(p.text("lbl-toko")).toBe("Warung Sari")
+  })
+  it("each courier prints a resi in its own format, with a different barcode", () => {
+    const FORMAT = { "J&T Express": /^J[PXOD]\d{10}$/, SiCepat: /^00\d{10}$/, "JNE · REG": /^\d{15,16}$/, "Lion Parcel": /^11LP\d{13}$/, "JNE Cargo": /^\d{15}$/, "SiCepat Cargo": /^00\d{10}$/, "SAP Cargo": /^[A-Z]{3}\d{11}$/, "iDexpress Cargo": /^ID[ES]\d{12}$/ }
+    const seen = new Set()
+    for (const [name, format] of Object.entries(FORMAT)) {
+      const p = page({ berat: name.endsWith("Cargo") ? "12000" : "1000" })
+      p.pick(name)
+      expect(p.text("lbl-awb").replace(/ /g, ""), name).toMatch(format)
+      seen.add(p.bars())
+    }
+    expect(seen.size).toBe(8)
   })
 })

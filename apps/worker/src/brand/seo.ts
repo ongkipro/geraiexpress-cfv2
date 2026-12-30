@@ -382,9 +382,9 @@ ${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>do
 <meta name="author" content="${e(brand)}">
 <meta name="publisher" content="${e(publisher)}">
 <link rel="canonical" href="${e(canonical)}">
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" content="max-image-preview:large">'}
 <meta property="og:title" content="${e(title)}">
 <meta property="og:description" content="${e(o.meta.description)}">

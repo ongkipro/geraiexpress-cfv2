@@ -2,6 +2,7 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
+import { code128Modules } from "@gx/thermal-print"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
@@ -546,32 +547,53 @@ ${detail("Dibanding cara lain membuka loket", compareTable())}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 
+/**
+ * `awb`: the prefix and length each courier uses (public tracking pages, read 2026-12-31, DEC-376) with counting digits,
+ * so nobody mistakes it for a parcel. `bars`: the Code 128 widths our own labels print.
+ */
+const withBars = <T extends { awb: string }>(r: T) => ({ ...r, bars: code128Modules(r.awb).join("") })
 const SIM_RATES = [
-  { id: "jt", name: "J&T Express · EZ", eta: "2–3 hari", base: 12500, w: 93 },
-  { id: "sicepat", name: "SiCepat · REG", eta: "1–2 hari", base: 13000, w: 71 },
-  { id: "jne", name: "JNE · REG", eta: "2–3 hari", base: 12000, w: 47 },
-  { id: "lion", name: "Lion Parcel · REGPACK", eta: "2–3 hari", base: 11200, w: 106 },
-]
+  { id: "jt", name: "J&T Express · EZ", eta: "2–3 hari", base: 12500, w: 93, awb: "JP1234567890" },
+  { id: "sicepat", name: "SiCepat · REG", eta: "1–2 hari", base: 13000, w: 71, awb: "001234567890" },
+  { id: "jne", name: "JNE · REG", eta: "2–3 hari", base: 12000, w: 47, awb: "010012345678901" },
+  { id: "lion", name: "Lion Parcel · REGPACK", eta: "2–3 hari", base: 11200, w: 106, awb: "11LP1234567890123" },
+].map(withBars)
 /** Cargo exists at these four couriers only (`/ekspedisi`), from 5 kg and Non-COD. Synthetic per-kg rates, 10 kg minimum. */
 const SIM_CARGO = [
-  { id: "jne", name: "JNE Cargo", eta: "3–5 hari", base: 4400, w: 47 },
-  { id: "sicepat", name: "SiCepat Cargo", eta: "3–5 hari", base: 4500, w: 71 },
-  { id: "sap", name: "SAP Cargo", eta: "3–6 hari", base: 4300, w: 29 },
-  { id: "idexpress", name: "iDexpress Cargo", eta: "3–5 hari", base: 4600, w: 24 },
-]
+  { id: "jne", name: "JNE Cargo", eta: "3–5 hari", base: 4400, w: 47, awb: "110010012345678" },
+  { id: "sicepat", name: "SiCepat Cargo", eta: "3–5 hari", base: 4500, w: 71, awb: "004123456789" },
+  { id: "sap", name: "SAP Cargo", eta: "3–6 hari", base: 4300, w: 29, awb: "CGK00123456789" },
+  { id: "idexpress", name: "iDexpress Cargo", eta: "3–5 hari", base: 4600, w: 24, awb: "IDE701234567890" },
+].map(withBars)
 const SIM_CITIES: Array<[string, number]> = [
   ["Tebet, Jakarta Selatan", 1],
   ["Coblong, Kota Bandung", 0.9],
   ["Gubeng, Kota Surabaya", 1.25],
   ["Medan Kota, Kota Medan", 1.6],
 ]
+/** Synthetic recipients, one per city above (AGENTS.md example data policy). */
+const SIM_TO: Array<[name: string, phone: string, street: string, zip: string]> = [
+  ["Rina Kartika", "08xx-xxxx-8821", "Jl. Tebet Contoh No. 14", "12810"],
+  ["Dewi Lestari", "08xx-xxxx-4417", "Jl. Dago Contoh No. 8", "40132"],
+  ["Agus Wibowo", "08xx-xxxx-3052", "Jl. Gubeng Contoh No. 21", "60281"],
+  ["Togar Siregar", "08xx-xxxx-7730", "Jl. Medan Contoh No. 5", "20211"],
+]
+/** One tap fills the whole form: city, grams, COD, packing, payment, courier. */
+const SIM_SAMPLES: Array<{ icon: IconName; name: string; set: [kota: number, gram: number, cod: number, pack: number, bayar: number, courier: string] }> = [
+  { icon: "box", name: "Baju 1 kg", set: [0, 1000, 0, 0, 0, "jt"] },
+  { icon: "cod", name: "Kerudung COD", set: [2, 800, 1, 1, 0, "sicepat"] },
+  { icon: "truck", name: "Sparepart 12 kg", set: [3, 12000, 0, 2, 1, "jne"] },
+]
 
 export const SIM_SCRIPT = `<script>
 (function(){
-  var R=${JSON.stringify(SIM_RATES)},K=${JSON.stringify(SIM_CARGO)},C=${JSON.stringify(SIM_CITIES)},chosen=null;
+  var R=${JSON.stringify(SIM_RATES)},K=${JSON.stringify(SIM_CARGO)},C=${JSON.stringify(SIM_CITIES)},T=${JSON.stringify(SIM_TO)},X=${JSON.stringify(SIM_SAMPLES.map((x) => x.set))},chosen=null;
   var rp=function(n){return"Rp "+n.toLocaleString("id-ID")};
   var el=function(id){return document.getElementById(id)};
-  var EMPTY=[el("struk").textContent,el("lbl-meta").textContent,el("lbl-dest").textContent];
+  var EMPTY=[el("struk").textContent,el("lbl-meta").textContent];
+  function put(id,t){el(id).textContent=t}
+  function none(){chosen=null;put("struk",EMPTY[0]);put("lbl-meta",EMPTY[1]);el("lbl").hidden=true}
+  function bars(w){for(var d="",x=0,i=0;i<w.length;i++){if(i%2===0)d+="M"+x+" 0h"+w[i]+"v40h-"+w[i]+"z";x+=+w[i]}el("lbl-bar").setAttribute("viewBox","0 0 "+x+" 40");el("lbl-path").setAttribute("d",d)}
   function gram(){return Math.max(1,parseInt((el("berat").value||"").replace(/\\D/g,""),10)||1000)}
   function offered(){return gram()>=5000&&!(+el("cod").value)?K:R}
   function calc(r){
@@ -579,19 +601,24 @@ export const SIM_SCRIPT = `<script>
     if(K.indexOf(r)>=0){return Math.round((r.base*10+r.base*0.85*Math.max(0,kg-10))*mul/500)*500}
     return Math.round(r.base*mul*kg/500)*500;
   }
-  function receipt(r){
+  function receipt(r,quiet){
     chosen=r;
-    var tk=document.querySelector(".sim-tk [data-tk]");if(tk){tk.setAttribute("data-pose","label");tk.nextElementSibling.textContent="Labelnya sudah jadi. Tinggal tempel."}
+    var tk=document.querySelector(".sim-tk [data-tk]");if(tk&&!quiet){tk.setAttribute("data-pose","label");tk.nextElementSibling.textContent="Labelnya sudah jadi. Tinggal tempel."}
     var p=calc(r),pack=+el("pack").value||0,cod=+el("cod").value||0,collect=cod>0?cod+p:0;
     var tot=(cod>0?0:p)+pack,inv="INV DEMO"+String(Math.floor(Date.now()/1000)%1000).padStart(3,"0");
-    var awb="JX"+String(88291000+(p%8999));
+    var to=T[+el("kota").value],city=C[+el("kota").value][0],toko=(el("toko").value||"").trim()||"Toko Anda",kg=Math.max(1,Math.ceil(gram()/1000));
+    if(K.indexOf(r)>=0)kg=Math.max(10,kg);
+    var isi=K.indexOf(r)>=0?"Sparepart motor":cod>0?"Kerudung (3 pcs)":"Baju (2 pcs)",d=new Date(),z=function(n){return String(n).padStart(2,"0")};
     var lines=[
-      "GERAI CONTOH NUSANTARA",
-      "Jl. Merdeka No. 45",
+      toko.toUpperCase(),
+      "WA: 08xx-xxxx-1234",
       "--------------------------------",
       "No Nota   : "+inv,
+      "Tanggal   : "+z(d.getDate())+"/"+z(d.getMonth()+1)+"/"+d.getFullYear()+" "+z(d.getHours())+":"+z(d.getMinutes()),
       "Ekspedisi : "+r.name,
-      "Tujuan    : "+C[+el("kota").value][0],
+      "No. Resi  : "+r.awb,
+      "Penerima  : "+to[0],
+      "Tujuan    : "+city,
       "Berat     : "+(el("berat").value||"1000")+" g",
       "--------------------------------"
     ];
@@ -604,8 +631,14 @@ export const SIM_SCRIPT = `<script>
     lines.push("Lacak: namagerai.geraimitra.com/lacak");
     lines.push("(simulasi — bukan resi sungguhan)");
     el("struk").textContent=lines.join("\\n");
-    el("lbl-meta").textContent=r.name+" · "+awb+" · "+(cod>0?"COD "+rp(collect):"NON-COD");
-    el("lbl-dest").textContent="Penerima: Pelanggan Contoh — "+C[+el("kota").value][0]+" ("+(el("berat").value||"1000")+" g)";
+    put("lbl-meta",cod>0?"COD "+rp(collect):"NON-COD");
+    put("lbl-toko",toko);put("lbl-dari",toko);
+    var im=el("lbl-logo");im.setAttribute("src","/couriers/"+r.id+".svg");im.setAttribute("alt",r.name.split(" · ")[0]);
+    bars(r.bars);put("lbl-awb",r.awb.replace(/(.{4})(?=.)/g,"$1 "));
+    put("lbl-svc",r.name.split(" · ").pop());put("lbl-kg","Berat: "+kg+" kg");put("lbl-inv",inv);
+    put("lbl-dest","DESTINASI: "+city.toUpperCase()+" "+to[3]);
+    put("lbl-nama",to[0]);put("lbl-hp",to[1]);put("lbl-jalan",to[2]);put("lbl-area",city+" "+to[3]);put("lbl-isi",isi);
+    el("lbl").hidden=false;
   }
   var lastKey="";
   function draw(){
@@ -613,8 +646,8 @@ export const SIM_SCRIPT = `<script>
     // A chosen service that is no longer offered (cargo <-> regular) clears the receipt.
     var now=offered();
     if(chosen){
-      if(now.indexOf(chosen)>=0)receipt(chosen);
-      else{chosen=null;el("struk").textContent=EMPTY[0];el("lbl-meta").textContent=EMPTY[1];el("lbl-dest").textContent=EMPTY[2]}
+      if(now.indexOf(chosen)>=0)receipt(chosen,true);
+      else none();
     }
     var list=now.map(function(r){return{r:r,id:r.id,name:r.name,eta:r.eta,w:r.w,p:calc(r)}}).sort(function(a,b){return a.p-b.p});
     // Rebuild only when prices change: a blur-triggered redraw must never replace the button being clicked.
@@ -639,9 +672,22 @@ export const SIM_SCRIPT = `<script>
     qBtns[j].addEventListener("click",function(){el("berat").value=this.getAttribute("data-w");draw()});
   }
   el("berat").addEventListener("input",draw);
+  el("toko").addEventListener("input",draw);
+  var ex=document.querySelectorAll("[data-ex]");
+  for(var q=0;q<ex.length;q++)ex[q].addEventListener("click",function(){
+    var x=X[+this.getAttribute("data-ex")],ids=["kota","","cod","pack","bayar"];
+    el("berat").value=String(x[1]);
+    for(var i=0;i<5;i++)if(ids[i])el(ids[i]+"-opt-"+x[i]).click();
+    draw();
+    var now=offered();for(var n=0;n<now.length;n++)if(now[n].id===x[5])receipt(now[n]);
+    // On one column the result is far below the button.
+    if(innerWidth<920)document.querySelector(".sim-sticky").scrollIntoView();
+  });
   ["kota","bayar","pack"].forEach(function(id){el(id).addEventListener("change",draw)});
   el("cod").addEventListener("change",draw);
   el("sim").addEventListener("submit",function(ev){ev.preventDefault()});
+  // The page opens with a finished example instead of an empty receipt.
+  receipt(offered()[0],true);
   draw();
 })();
 </script>`
@@ -700,6 +746,8 @@ export function renderSimulasi(app: string): string {
 <form class="sim-stage" id="sim" aria-labelledby="sim-1">
 <h2 id="sim-1">1. Rincian paket pelanggan</h2>
 <div class="sim-fields">
+<div class="fld"><span class="fld-lbl" id="ex-lbl">Transaksi contoh</span><div class="qw" role="group" aria-labelledby="ex-lbl">${SIM_SAMPLES.map((x, i) => `<button type="button" class="cta sm ghost" data-ex="${i}">${icon(x.icon, 18)}${x.name}</button>`).join("")}</div></div>
+<div class="fld"><label for="toko">Nama toko</label><input id="toko" value="Berkah Jaya Cell" maxlength="28" autocomplete="off"></div>
 ${selBox("kota", "Kota tujuan", SIM_CITIES.map(([c], i): SelOpt => { const [main, sub] = c.split(", "); return [String(i), main!, sub] }))}
 <div class="fld"><label for="berat">Berat (gram)</label><input id="berat" inputmode="numeric" value="1000">
 <div class="qw">
@@ -720,12 +768,16 @@ ${selBox("bayar", "Cara bayar di loket", [["Tunai", "Tunai"], ["QRIS gerai", "QR
 <div class="sim-stage">
 <h2>3. Hasil cetak di meja kasir</h2>
 <div class="sim-tk" data-look>${tokoh("p", "point")}<p class="sim-p">Tekan satu harga. Struk dan label langsung jadi.</p></div>
-<div class="receipt" id="struk" aria-live="polite">Pilih ekspedisi untuk melihat struk.</div>
-<div class="lbl-preview" aria-label="Contoh label tempel paket">
-<div class="lbl-top"><span id="lbl-meta">Label Thermal 100×150 mm</span><span class="chip">Contoh AWB</span></div>
-<div class="lbl-bar" aria-hidden="true"></div>
-<p id="lbl-dest" class="lbl-dest">Barcode resi kurir dan QR lacak tercetak siap tempel ke paket.</p>
+<div class="lbl-preview" id="lbl" role="group" aria-label="Contoh label tempel paket" hidden>
+<div class="lbl-top"><b id="lbl-toko"></b><b id="lbl-meta"></b></div>
+<div class="lbl-awb"><img id="lbl-logo" src="/couriers/jt.svg" alt="" width="93" height="20" decoding="async"><div><svg id="lbl-bar" viewBox="0 0 1 40" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><path id="lbl-path" d=""/></svg><span id="lbl-awb"></span></div></div>
+<div class="lbl-row"><b id="lbl-svc" class="lbl-svc"></b><span id="lbl-kg"></span><b id="lbl-inv"></b></div>
+<p id="lbl-dest" class="lbl-dest"></p>
+<div class="lbl-who"><div>Dari:<b id="lbl-dari"></b>08xx-xxxx-1234</div><div>Kepada:<b id="lbl-nama"></b><span id="lbl-hp"></span><span id="lbl-jalan"></span><span id="lbl-area"></span></div></div>
+<div class="lbl-isi">Isi paket: <b id="lbl-isi"></b></div>
 </div>
+<div class="receipt" id="struk" aria-live="polite">Pilih ekspedisi untuk melihat struk.</div>
+<p class="sim-note">Nomor resi contoh, tidak bisa dilacak.</p>
 </div>
 </div>
 </div></section>

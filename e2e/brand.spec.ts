@@ -20,6 +20,20 @@ test("Brand site: simulasi kasir tanpa login, Daftar Gerai ke app", async ({ pag
 })
 
 // SITE-08: one COD amount on receipt and label; cargo from 5 kg Non-COD only, at the four couriers that have it.
+test("Brand simulasi: contoh transaksi mengisi formulir, nama toko tampil di struk dan label (TASK-863)", async ({ page }) => {
+  await page.goto(`${APP.replace("app.", "")}/simulasi-kasir`)
+  await expect(page.locator("#lbl")).toBeVisible()
+  await expect(page.locator("#struk")).toContainText("No. Resi  : JP1234567890")
+  await page.locator("#toko").fill("Warung Sari")
+  await page.getByRole("button", { name: "Kerudung COD" }).click()
+  await expect(page.locator("#kota-val")).toContainText("Gubeng")
+  await expect(page.locator("#struk")).toContainText("WARUNG SARI")
+  await expect(page.locator("#lbl-toko")).toHaveText("Warung Sari")
+  await expect(page.locator("#lbl-meta")).toHaveText("COD Rp 166.500")
+  await expect(page.locator("#lbl-awb")).toHaveText("0012 3456 7890")
+  await expect(page.locator("#lbl")).toBeInViewport()
+})
+
 test("Brand simulasi: tagihan COD sama di struk dan label, kargo hanya Non-COD", async ({ page }) => {
   const requests: string[] = []
   page.on("request", (r) => requests.push(new URL(r.url()).pathname))

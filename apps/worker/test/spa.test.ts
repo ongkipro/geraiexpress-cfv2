@@ -72,7 +72,7 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
       expect((await exports.default.fetch(`${origin}/favicon.ico`)).status, origin).toBe(200)
     }
     const shell = await (await exports.default.fetch(`${APP}/`)).text()
-    expect(shell).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg"')
+    expect(shell).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2"')
     const brand = await (await exports.default.fetch("http://geraiexpress.localhost:8787/")).text()
     expect(brand).toContain('<use href="#gx-wm"') // DEC-328: the drawn wordmark replaces the mark in the header
     expect(brand).not.toContain("data:image/svg+xml")
