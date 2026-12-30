@@ -8,6 +8,8 @@ const BASE_HEADERS: Record<string, string> = {
   // Referer), and the Turnstile frame may need the origin.
   "referrer-policy": "strict-origin",
   "x-frame-options": "DENY",
+  // The workspaces are never search results: the same answer as the shell's robots meta, on every file (TASK-859).
+  "x-robots-tag": "noindex",
 }
 
 // `app` allows geolocation=(self) for the outlet map pin picker ("Lokasi Saya"); `owner` stays strictly disabled.

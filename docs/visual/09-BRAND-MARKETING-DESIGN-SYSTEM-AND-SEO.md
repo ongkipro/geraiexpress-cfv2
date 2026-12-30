@@ -79,23 +79,23 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 
 | URL Slug | Peran di Navigasi | Target Intensi Pencarian (SEO) | Judul `<title>` (55–70 karakter) |
 | --- | --- | --- | --- |
-| `/` | Logo / Beranda | Agen ekspedisi multi kurir, aplikasi kasir loket paket | `Aplikasi Kasir Agen Kirim Paket Multi-Ekspedisi - GeraiExpress` (62) |
-| `/fitur` | Menu Utama | Fitur software kasir agen pengiriman, manajemen retur & COD | `Fitur Kasir Loket, Cetak Resi & Keuangan Agen - GeraiExpress` (60) |
-| `/ekspedisi` | Menu Utama | Daftar kurir yang didukung, aturan COD, kargo ≥ 5 kg | `Daftar Ekspedisi Reguler, Kargo & Layanan COD - GeraiExpress` (60) |
-| `/cara-kerja` | Menu Utama | Cara daftar agen paket modal kecil, syarat alat loket | `Cara Daftar & Peralatan Buka Loket Kirim Paket - GeraiExpress` (61) |
-| `/biaya-dan-paket` | Menu Utama | Biaya buka agen ekspedisi, komisi ongkir, website nama toko | `Biaya Pendaftaran & Skema Komisi Mitra Loket - GeraiExpress` (59) |
-| `/simulasi-kasir` | Menu Utama (Aksen) | Coba aplikasi kasir pengiriman tanpa login, contoh struk | `Simulasi Meja Kasir & Struk Agen Kirim Paket - GeraiExpress` (59) |
-| `/jenis-usaha` | Lainnya & Footer | Buka agen paket di konter pulsa, fotokopi, warung, laundry, koperasi | `Buka Agen Paket di Konter, Fotokopi, atau Warung - GeraiExpress` |
-| `/tentang-kami` | Lainnya & Footer | Siapa GeraiExpress, siapa memegang uang, identitas penyelenggara | `Tentang Kami, Aplikasi Kasir Agen Kirim Paket - GeraiExpress` |
-| `/panduan` | Lainnya & Footer | Cara pakai aplikasi kasir agen paket, cara cetak resi, cara kirim COD (§7) | `Panduan Pakai Aplikasi Kasir Gerai Kirim Paket - GeraiExpress` (61) |
-| `/tanya-jawab` | Tautan Konteks & Footer | FAQ syarat ruko/rumah, pencairan COD, kirim massal, klaim | `Tanya Jawab Syarat & Operasional Agen Paket - GeraiExpress` (58) |
-| `/hubungi-kami` | Menu Bawah & CTA Konteks | Kontak resmi pendaftaran mitra & bantuan teknis | `Hubungi Tim Kemitraan & Bantuan Agen Paket - GeraiExpress` (57) |
+| `/` | Logo / Beranda | agen multi ekspedisi, buka agen ekspedisi | `GeraiExpress: Buka Agen Multi Ekspedisi, Diskon Ongkir Sampai 25%` (65) |
+| `/fitur` | Menu Utama | aplikasi agen ekspedisi, aplikasi cetak resi | `Aplikasi Agen Ekspedisi: Cek Ongkir, Cetak Resi, COD - GeraiExpress` (67) |
+| `/ekspedisi` | Menu Utama | daftar ekspedisi, ekspedisi kargo dan COD | `Daftar Ekspedisi untuk Agen: Reguler, Kargo & COD - GeraiExpress` (64) |
+| `/cara-kerja` | Menu Utama | cara daftar agen ekspedisi, cara jadi agen multi ekspedisi | `Cara Daftar Agen Multi Ekspedisi dan Alat Loketnya - GeraiExpress` (65) |
+| `/biaya-dan-paket` | Menu Utama | modal buka agen ekspedisi, keuntungan agen ekspedisi | `Modal & Keuntungan Agen Ekspedisi, Daftar Rp 0 - GeraiExpress` (61) |
+| `/simulasi-kasir` | Menu Utama (Aksen) | aplikasi agen ekspedisi, coba tanpa login | `Simulasi Aplikasi Agen Ekspedisi, Coba Tanpa Login - GeraiExpress` (65) |
+| `/jenis-usaha` | Lainnya & Footer | usaha agen paket, peluang usaha konter | `Usaha Agen Paket untuk Konter, Fotokopi & Warung - GeraiExpress` (63) |
+| `/tentang-kami` | Lainnya & Footer | siapa GeraiExpress, siapa memegang uang | `Tentang Kami, Aplikasi Agen Multi Ekspedisi - GeraiExpress` (58) |
+| `/panduan` | Lainnya & Footer | cara pakai aplikasi agen, cara cetak resi (§7) | `Panduan Aplikasi Agen Ekspedisi dan Cetak Resi - GeraiExpress` (61) |
+| `/tanya-jawab` | Tautan Konteks & Footer | syarat jadi agen ekspedisi | `Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra - GeraiExpress` (61) |
+| `/hubungi-kami` | Menu Bawah & CTA Konteks | kontak daftar mitra dan bantuan | `Hubungi Kami: Daftar Mitra Agen & Bantuan Gerai - GeraiExpress` (62) |
 | `/ketentuan` | Tautan Bawah (Legal) | Ketentuan layanan perangkat lunak gerai mitra | `Ketentuan Layanan Perangkat Lunak Gerai Mitra - GeraiExpress` (60) |
 | `/privasi` | Tautan Bawah (Legal) | Kebijakan privasi & kepatuhan UU PDP No. 27 Tahun 2022 | `Kebijakan Privasi & Pelindungan Data Kiriman - GeraiExpress` (59) |
 
 ### 3.2 Kontrak Teknis SEO per Halaman (`seo-website-builder` Compliant)
 
-1. **`<title>` & `<h1>` Selaras:** `<title>` wajib `55–70` karakter dengan pemisah ` - ` (tidak pernah `|` atau `—`). Kata kunci pembuka pada `<h1>` selaras dengan awal `<title>` agar Google mempertahankan judul halaman di SERP.
+1. **`<title>` & `<h1>` Selaras:** `<title>` wajib `55–70` karakter dengan pemisah ` - ` (tidak pernah `|` atau `—`); Beranda dibuka merek, `GeraiExpress: …` (DEC-374). Kata kunci pembuka pada `<h1>` selaras dengan awal `<title>` agar Google mempertahankan judul halaman di SERP.
 2. **`<meta name="description">`:** Wajib unik per halaman, `120–155` karakter termasuk spasi, diakhiri tanda titik (`.`), merangkum isi faktual halaman tanpa kalimat desakan iklan berlebihan.
 3. **Canonical & Host:** `www.geraiexpress.com/*` dialihkan permanen (`301`) ke `https://geraiexpress.com/*`. Setiap halaman memasang `<link rel="canonical" href="https://geraiexpress.com/...">` mandiri tanpa parameter atau fragmen `#`. Hanya `production` yang boleh diindeks: di luar itu (`staging`, `local`) setiap halaman memasang `<meta name="robots" content="noindex">` dan mengirim header `X-Robots-Tag: noindex`, termasuk `/sitemap.xml`. `production` tidak mengirim header robots, sehingga header dan meta tidak pernah berbeda (DEC-329). Jawaban `404` tidak membawa header itu: status 404 tidak pernah diindeks dan halamannya memasang meta `noindex` di semua lingkungan.
 4. **Open Graph, Author & Publisher:**
@@ -330,7 +330,7 @@ galat konsol, tanpa gambar rusak.
 
 ## 8. DEC-328 — Gerai milik pengunjung (menggantikan hero 3D, seksi Raka, header, menu dan footer di §4.1 dan §6.2)
 
-- **Tugas layar pertama:** dalam lima detik terjawab *ini apa* (`h1` "Buka agen kirim paket di toko Anda" + satu kalimat), *untuk siapa*, dan *lakukan apa* (satu isian nama toko + `Daftarkan gerai ini`). Urutan di bawah 960 px (DEC-341): judul, gerai, langkah Pagi–Malam, isian; tanpa JavaScript: judul, gerai, isian, langkah. Saat mengetik di ponsel papan nama bisa berada di luar layar; baris "Halaman gerai Anda" di bawah tombol yang menjawab.
+- **Tugas layar pertama:** dalam lima detik terjawab *ini apa* (`h1` "Buka agen multi ekspedisi di toko Anda" + satu kalimat), *untuk siapa*, dan *lakukan apa* (satu isian nama toko + `Daftarkan gerai ini`). Urutan di bawah 960 px (DEC-341): judul, gerai, langkah Pagi–Malam, isian; tanpa JavaScript: judul, gerai, isian, langkah. Saat mengetik di ponsel papan nama bisa berada di luar layar; baris "Halaman gerai Anda" di bawah tombol yang menjawab.
 - **Adegan:** SVG di `street.ts`, bentuk dan warna sama dengan Masuk/Daftar (`auth-art.tsx`). Nama yang diketik tampil di papan bersama alamat `*.geraimitra.com`, lampu papan menyala per huruf. Pagi, Siang, Sore, Malam mengganti langit, orang, dan pintu. Bergerak hanya sebagai jawaban atas tekanan; diam pada `prefers-reduced-motion`; lengkap tanpa JavaScript.
 - **Satu paket sepanjang hari (DEC-341, disederhanakan DEC-344):** satu bilah Pagi–Malam, satu kalimat, satu tombol. Tombol mengerjakan tugas waktu itu, hasilnya mengganti kalimatnya, lalu tombol yang sama menjadi `Lanjut` (terakhir `Ulangi`). Tanpa kartu; satu-satunya tombol biru adalah `Daftarkan gerai ini`. Baris COD tetap menunggu mutasi Mengantar.
 - **Tinjau Tarif Loket (DEC-341):** berat 1/2/3 kg (Reguler) atau 12/20 kg (Kargo); baris kurir bisa dipilih dan menampilkan total serta langkah kasir. Kurir dari adegan memakai tujuan dan berat yang sama (Tebet, 1 kg). Angka tetap `Data contoh`.
