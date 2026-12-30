@@ -34,9 +34,11 @@ const BRAND_ASSETS = new Set([
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/logo-192.png",
-  // The GeraiExpress wordmark on a white rounded pill, exported from `@gx/domain/brand` for `email/templates.ts`.
+  // The wordmark on a white pill: only mails sent before TASK-865 still ask for it.
   "/logo-email.png",
   // Spot illustrations for transactional emails (TASK-865, rendered @2x PNG < 25 KB).
+  "/email/logo.png",
+  "/email/logo-gelap.png",
   "/email/gerai-aktif.png",
   "/email/undangan-kasir.png",
   "/email/pengajuan.png",

@@ -1,6 +1,6 @@
 // Ten transactional templates in Bahasa Indonesia (spec 12 §1, §4). Plain text always; one shared HTML layout
-// (`layout`): a soft blue-grey backdrop with one rounded 520 px white column, a clean white top row for the wordmark,
-// a semantic tinted header band underneath (blue for codes/links/invites, green for active gerai, amber for
+// (`layout`): a soft blue-grey backdrop with one rounded 520 px white column, the transparent wordmark on
+// a tinted header band (blue for codes/links/invites, green for active gerai, amber for
 // review/revision, red only for security alerts), thin yellow marker highlight for the single key point, optional small
 // @2x spot PNGs served from BRAND_ASSETS (alt="" so blocked images leave no broken box), tables and inline styles as
 // the base with a small <style> block for phone width and dark mode. Links only to geraiexpress.com hosts; no pixels,
@@ -56,9 +56,10 @@ function assertLink(link: string): string {
 }
 
 const GUIDE_URL = "https://geraiexpress.com/panduan"
-// The GeraiExpress wordmark on a white rounded pill, registered in BRAND_ASSETS (apps/worker/src/brand/index.ts).
-// PNG: mail clients do not render SVG.
-const LOGO_URL = "https://geraiexpress.com/logo-email.png"
+// The transparent wordmark stands on the colour band. PNG, exported from the SVG by scripts/brand/sync-logo.mjs: Gmail and
+// Outlook do not draw SVG. Clients that report dark mode swap to the white letters; Outlook never sees the second picture.
+const LOGO_STYLE = "width:172px;height:28px;border:0;outline:none;font-size:18px;line-height:28px;font-weight:700"
+const LOGO = `<img class="em-logo" src="https://geraiexpress.com/email/logo.png" width="172" height="28" alt="GeraiExpress" style="display:block;${LOGO_STYLE};color:#012676"><!--[if !mso]><!--><img class="em-logo-dark" src="https://geraiexpress.com/email/logo-gelap.png" width="172" height="28" alt="GeraiExpress" style="display:none;${LOGO_STYLE};color:#F1F5F9"><!--<![endif]-->`
 
 // Small @2x spot PNGs exported from existing /tokoh and /toko SVGs, registered in BRAND_ASSETS (< 25 KB each).
 const SPOT = {
@@ -95,7 +96,6 @@ const WIDE = `${TABLE} width="100%"`
 const EMAIL_STYLE =
   "@media only screen and (max-width:480px){" +
   ".em-wrap{padding:12px 10px!important}" +
-  ".em-brand{padding:16px 18px 14px!important}" +
   ".em-head{padding:18px 18px!important}" +
   ".em-body{padding:20px 18px 20px!important}" +
   ".em-foot{padding:16px 8px 8px!important}" +
@@ -112,8 +112,8 @@ const EMAIL_STYLE =
   "}" +
   "@media (prefers-color-scheme:dark){" +
   "body,.em-bg{background-color:#0F172A!important}" +
-  ".em-card,.em-brand{background-color:#1E293B!important}" +
-  ".em-brand img{color:#F1F5F9!important}" +
+  ".em-card{background-color:#1E293B!important}" +
+  ".em-logo{display:none!important}.em-logo-dark{display:block!important}" +
   ".em-head-blue{background-color:#172554!important}" +
   ".em-head-green{background-color:#052E16!important}" +
   ".em-head-amber{background-color:#451A03!important}" +
@@ -211,7 +211,7 @@ function layout(l: Layout): string {
     ? `<table ${WIDE}><tr><td valign="bottom" style="padding:0">${titleBlock}</td><td class="em-ill-cell" width="${l.illustration.width + 12}" valign="bottom" align="right" style="width:${l.illustration.width + 12}px;padding-left:12px"><img class="em-ill" src="${l.illustration.url}" width="${l.illustration.width}" height="${l.illustration.height}" alt="" style="display:block;border:0;outline:none;max-width:${l.illustration.width}px;height:auto"></td></tr></table>`
     : titleBlock
   const help = `Butuh bantuan? ${l.legal.supportEmail ? `Tulis ke ${esc(l.legal.supportEmail)} atau baca` : "Baca"} <a class="em-link" href="${esc(assertLink(GUIDE_URL))}" style="color:#0B4FE3">Panduan GeraiExpress</a>.`
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(l.title)}</title><style>${EMAIL_STYLE}</style></head><body bgcolor="#F1F5FB" style="margin:0;padding:0;background-color:#F1F5FB"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F1F5FB">${esc(l.preheader)}</div><table class="em-bg" ${WIDE} bgcolor="#F1F5FB" style="background-color:#F1F5FB"><tr><td class="em-wrap" align="center" style="padding:28px 16px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table class="em-card" ${WIDE} bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border-radius:16px;overflow:hidden"><tr><td class="em-brand" bgcolor="#FFFFFF" style="background-color:#FFFFFF;padding:20px 28px 16px;text-align:left;${FONT}"><img src="${LOGO_URL}" width="172" height="32" alt="GeraiExpress" style="display:block;width:172px;height:32px;border:0;outline:none;font-size:18px;line-height:32px;font-weight:700;color:#012676"></td></tr><tr><td class="em-head em-head-${l.tone}" bgcolor="${t.bg}" style="background-color:${t.bg};padding:20px 28px;text-align:left;${FONT}">${headerMain}</td></tr><tr><td class="em-body em-ink" style="padding:24px 28px 24px;text-align:left;${FONT};font-size:16px;line-height:25px;color:#0F172A">${l.body}</td></tr></table><table ${WIDE} style="max-width:520px"><tr><td class="em-foot" style="padding:18px 8px 4px;text-align:left;${FONT};font-size:13px;line-height:20px;color:#475569">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(l.title)}</title><style>${EMAIL_STYLE}</style></head><body bgcolor="#F1F5FB" style="margin:0;padding:0;background-color:#F1F5FB"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F1F5FB">${esc(l.preheader)}</div><table class="em-bg" ${WIDE} bgcolor="#F1F5FB" style="background-color:#F1F5FB"><tr><td class="em-wrap" align="center" style="padding:28px 16px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table class="em-card" ${WIDE} bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border-radius:16px;overflow:hidden"><tr><td class="em-head em-head-${l.tone}" bgcolor="${t.bg}" style="background-color:${t.bg};padding:20px 28px;text-align:left;${FONT}">${LOGO}<div style="height:16px;line-height:16px;font-size:16px">&nbsp;</div>${headerMain}</td></tr><tr><td class="em-body em-ink" style="padding:24px 28px 24px;text-align:left;${FONT};font-size:16px;line-height:25px;color:#0F172A">${l.body}</td></tr></table><table ${WIDE} style="max-width:520px"><tr><td class="em-foot" style="padding:18px 8px 4px;text-align:left;${FONT};font-size:13px;line-height:20px;color:#475569">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
 }
 
 export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T], legal: LegalFooter): Rendered {

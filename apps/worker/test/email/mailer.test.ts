@@ -189,7 +189,7 @@ describe("Indonesian templates (snapshot)", () => {
     const r = renderTemplate("login_code", { code: "48291507", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }, legal)
     expect(r.subject).toBe("Kode masuk GeraiExpress")
     // The part a lock screen or an inbox list shows carries no code.
-    expect(/display:none[^>]*>([^<]*)</.exec(r.html)![1]).toMatch(/^Berlaku 10 menit\. Jangan berikan/)
+    expect(/<div style="display:none[^>]*>([^<]*)</.exec(r.html)![1]).toMatch(/^Berlaku 10 menit\. Jangan berikan/)
     expect(r.text.slice(0, 160)).not.toMatch(/\d{4}/)
     for (const part of [r.text, r.html]) {
       for (const line of [

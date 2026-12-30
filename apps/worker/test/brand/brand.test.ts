@@ -169,7 +169,7 @@ describe("brand site", () => {
   })
 
   it("TASK-865 email spot illustrations: served from BRAND_ASSETS as PNG under 25 KB with cache and no cookie", async () => {
-    for (const p of ["/email/gerai-aktif.png", "/email/undangan-kasir.png", "/email/pengajuan.png"]) {
+    for (const p of ["/email/logo.png", "/email/logo-gelap.png", "/email/gerai-aktif.png", "/email/undangan-kasir.png", "/email/pengajuan.png"]) {
       const r = await exports.default.fetch(`${APEX}${p}`, { headers: { cookie: "dev_ge_app=whatever" } })
       expect(r.status, p).toBe(200)
       expect(r.headers.get("content-type"), p).toContain("image/png")
