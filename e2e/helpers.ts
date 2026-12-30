@@ -27,6 +27,13 @@ export const uniqueEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-$
 /** Phone projects: Chromium at 390 px and WebKit with an iPhone profile (TASK-728, Safari engine on the phone specs). */
 export const isPhone = (info: { project: { name: string } }) => info.project.name === "phone-390" || info.project.name === "iphone-webkit"
 
+/** How far a page can be pushed sideways, px: the document, and the page inside the shell that scrolls by itself (DEC-368). */
+export const sideways = (page: Page) =>
+  page.evaluate(() => Math.max(...[document.documentElement, document.querySelector("[data-shell-scroll]")].map((e) => (e ? e.scrollWidth - e.clientWidth : 0))))
+
+/** How far the page is scrolled, px: phones scroll the document, wider screens the page inside the shell (DEC-368). */
+export const scrolledBy = (page: Page) => page.evaluate(() => window.scrollY + (document.querySelector("[data-shell-scroll]")?.scrollTop ?? 0))
+
 /**
  * A signed-in workspace with every app API answered in the page: for screens whose rows need states the mock server
  * cannot reach in one run. Routes added later win, so a spec adds its own answers after this. Synthetic data only.

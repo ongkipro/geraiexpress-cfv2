@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-401: Keuangan — issue an INV, Mengantar mutations appear after `Sinkronkan Sekarang`, the INV is linked, an
 // unknown type lands in `Selisih`, a second tap within 30 s is refused politely; the owner closes the Selisih by its tick.
@@ -131,7 +131,7 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   // The open tab is on screen in the phone strip (before the full-page screenshot, which resizes the page).
   await expect(main.getByRole("link", { name: "Aktivitas Anggota" })).toBeInViewport({ ratio: 1 })
   await shot("aktivitas")
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 })
 
 // PRD-04, MONEY-05, MONEY-06, IAM-05, FACTS-08: who is owed COD money, cash paid out beside the sales figures, returned COD
@@ -176,7 +176,7 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
 
   const main = page.getByRole("main")
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
-  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  const wide = () => sideways(page)
   await page.goto(`${APP}/keuangan`)
   await expect(main.getByText("COD dibayar ke pengirim hari ini: Tunai Rp 50.000 · Transfer Rp 0")).toBeVisible()
   const open = main.getByRole("link", { name: "Lihat daftar" })
@@ -241,7 +241,7 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
   const main = page.getByRole("main")
   const row = (slug: string) => main.locator(isPhone(info) ? "li" : "tbody tr").filter({ hasText: `INV ${slug.toUpperCase()}` })
   const done = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
   await page.goto(`${APP}/keuangan`)
@@ -286,7 +286,7 @@ test("Keuangan: saldo cukup, gagal memperbarui, dan beberapa Selisih dengan satu
   })
   const main = page.getByRole("main")
   const done = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
   await page.goto(`${APP}/keuangan`)

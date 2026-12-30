@@ -1,7 +1,7 @@
 import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ForwardedRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, useLinkProps, useLocation, useNavigate } from "@tanstack/react-router"
 import { normalizeSlug } from "@gx/domain/slug"
-import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, HelpCircleIcon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon } from "lucide-react"
+import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, HelpCircleIcon, Loader2Icon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon, XIcon } from "lucide-react"
 import { applyShellWide, applyTextSize, SHELL_WIDE_EVENT, storedShellWide, storedTextSize, syncShellWideDom, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "../../shell/workspace"
 import { BrandWordmark } from "../brand-wordmark"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "../ui/breadcrumb"
@@ -44,6 +44,7 @@ import { Toaster } from "../ui/sonner"
 import { cn } from "cn"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { useKeyboardFlag } from "../../hooks/use-visual-viewport"
+import { useShellScrollKeys } from "../../hooks/use-shell-scroll-keys"
 
 // Unified admin shell (DEC-236, DEC-239 — AdsBookCMS / TokoPhi / dashboard-01 surface model). White 256px sidebar
 // (48/56px icon rail; a Sheet below 768px) with the brand, an optional quick-action row, grouped menus and a compact
@@ -101,6 +102,10 @@ export interface ShellCommand {
   to: string
   keywords?: string
   icon?: typeof UserIcon
+  /** Colour of the icon tile: blue for menus, green for money, violet for records found by the search. */
+  tone?: "primary" | "safe" | "violet"
+  /** Short state at the right end of the row. */
+  note?: string
 }
 
 export function AdminShell({
@@ -113,6 +118,7 @@ export function AdminShell({
   crumbs,
   commands,
   searchPlaceholder = "Cari menu, INV, resi, atau HP…",
+  find,
   toolbar,
   children,
   bottomBar,
@@ -128,6 +134,8 @@ export function AdminShell({
   crumbs: Crumb[]
   commands: ShellCommand[]
   searchPlaceholder?: string
+  /** Records that match what is typed (Gerai: shipments), listed after the menus. */
+  find?: (q: string) => Promise<ShellCommand[]>
   toolbar?: ReactNode
   children: ReactNode
   /** Optional phone bottom bar (Gerai navigation, DEC-276); the main area reserves its height plus the safe area. */
@@ -135,6 +143,8 @@ export function AdminShell({
 }) {
   const phone = useIsMobile()
   useKeyboardFlag(phone)
+  const pane = useRef<HTMLDivElement>(null)
+  useShellScrollKeys(pane)
   const [searchOpen, setSearchOpen] = useState(false)
   // One search session (query and active row) shared by the desktop dialog and the phone page, so crossing 768 px keeps
   // it; one way to close. Phones: the page behind keeps its state (hidden, not unmounted) and its scroll position.
@@ -142,7 +152,7 @@ export function AdminShell({
   const searchButton = useRef<HTMLButtonElement>(null)
   const searchBar = useRef<HTMLButtonElement>(null)
   const phoneSearch = searchOpen && phone
-  const search = useCommandSearch(commands, () => closeSearch(false))
+  const search = useCommandSearch(commands, find, () => closeSearch(false))
   function openSearch() {
     pageScroll.current = window.scrollY
     setSearchOpen(true)
@@ -236,8 +246,10 @@ export function AdminShell({
         }}
       >
         {/* DEC-277 inset shell (volum-admin) in the colours of DEC-365: the sidebar on the blue rail, the page one rounded
-            panel in the paler canvas with its sticky topbar inside; page content keeps `--shell-max-w` (1440 px default, none in SSR wide mode). */}
-        <div data-admin-shell data-shell-frame className="flex w-full flex-1 bg-sidebar">
+            panel in the paler canvas; page content keeps `--shell-max-w` (1440 px default, none in SSR wide mode).
+            DEC-368: from 768 px the frame, sidebar and topbar never move; only `data-shell-scroll` scrolls. Phones keep
+            the document scroll (the browser bars fold away and iOS keeps its own scrolling) under the sticky topbar. */}
+        <div data-admin-shell data-shell-frame className="flex w-full flex-1 bg-sidebar md:h-dvh md:flex-none md:overflow-hidden">
           <Sidebar collapsible="icon" variant="inset" mobileDescription={navLabel}>
             <SidebarHeader className="gap-1.5 px-3 pt-2.5 pb-0.5">
               {brand}
@@ -248,10 +260,10 @@ export function AdminShell({
             </SidebarContent>
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
           </Sidebar>
-          <SidebarInset className="min-w-0 border-sidebar-border bg-canvas md:border md:shadow-none">
+          <SidebarInset className="min-w-0 border-sidebar-border bg-canvas md:overflow-hidden md:border md:shadow-none">
             {/* From 1024 px the search is a field where the header itself is 44rem or wider. Large text beside the open
                 sidebar leaves less: the header then stays as on a tablet, with the search as an icon button. */}
-            <header className="@container sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
+            <header className="@container sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:static md:rounded-t-xl md:bg-white">
               <div
                 data-shell-topbar-inner
                 className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:@[44rem]:grid lg:@[44rem]:grid-cols-[minmax(max-content,1fr)_minmax(0,340px)_max-content] lg:@[44rem]:gap-3 xl:px-4"
@@ -306,7 +318,9 @@ export function AdminShell({
               </div>
             </header>
             {phoneSearch ? <PhoneSearch search={search} placeholder={searchPlaceholder} onCancel={() => closeSearch(true)} /> : null}
-            <main hidden={phoneSearch} className={cn("mx-auto w-full max-w-(--shell-max-w) min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8")}>{children}</main>
+            <div ref={pane} data-shell-scroll className="relative flex min-w-0 flex-1 flex-col md:min-h-0 md:overflow-y-auto md:overscroll-contain" hidden={phoneSearch}>
+            <main className={cn("mx-auto w-full max-w-(--shell-max-w) min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8")}>{children}</main>
+            </div>
             {phoneSearch ? null : bottomBar}
           </SidebarInset>
         </div>
@@ -484,15 +498,53 @@ function SiteBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
   )
 }
 
+// The last menus opened from the search. Menu addresses only, never what was typed: counters share a computer.
+const RECENT_KEY = "gx_search_recent"
+function readRecent(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]")
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 3) : []
+  } catch {
+    return []
+  }
+}
+function saveRecent(to: string): string[] {
+  const next = [to, ...readRecent().filter((x) => x !== to)].slice(0, 3)
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+  } catch {
+    // Private mode: the list lasts until the page closes.
+  }
+  return next
+}
+
 /** Filter as you type; a tracking-looking query adds `Lacak … di Cek Resi`. Shared by the dialog and the phone page. */
-function useCommandSearch(commands: ShellCommand[], onDone: () => void) {
+function useCommandSearch(commands: ShellCommand[], find: ((q: string) => Promise<ShellCommand[]>) | undefined, onDone: () => void) {
   const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [cursor, setCursor] = useState(0)
+  const [recent, setRecent] = useState<string[]>(readRecent)
+  const term = q.trim()
+  const asks = Boolean(find) && term.length >= 3
+  const [found, setFound] = useState<{ q: string; items: ShellCommand[] }>({ q: "", items: [] })
+  const finding = asks && found.q !== term
+  useEffect(() => {
+    if (!asks || !find) return
+    let alive = true
+    const t = setTimeout(() => {
+      // A failed look-up leaves the menus and `Lacak … di Cek Resi`, which reports the error itself.
+      find(term).catch(() => []).then((items) => { if (alive) setFound({ q: term, items }) })
+    }, 250)
+    return () => {
+      clearTimeout(t)
+      alive = false
+    }
+  }, [asks, find, term])
   const results = useMemo(() => {
     const raw = q.trim()
     const t = raw.toLowerCase()
-    const matched = t ? commands.filter((c) => `${c.label} ${c.description ?? ""} ${c.keywords ?? ""} ${c.group}`.toLowerCase().includes(t)) : commands
+    const matched = t ? commands.filter((c) => `${c.label} ${c.description ?? ""} ${c.keywords ?? ""} ${c.group}`.toLowerCase().includes(t)) : [...recent.flatMap((to) => commands.find((c) => c.to === to) ?? []).map((c) => ({ ...c, group: "Terakhir dibuka" })), ...commands]
+    const records = asks && found.q === raw ? found.items : []
     const hasTrack = commands.some((c) => c.to === "/kasir/cek-resi")
     const looksLikeTracking = raw.length >= 4 && !/\s{2,}/.test(raw) && (/\d/.test(raw) || /^inv\s+\S+/i.test(raw))
     // An INV number opens its Detail Kiriman directly (Stripe-style ID jump); Cek Resi stays as the next choice.
@@ -502,17 +554,19 @@ function useCommandSearch(commands: ShellCommand[], onDone: () => void) {
       return [
         ...open,
         ...matched,
+        ...records.filter((r) => r.to !== open[0]?.to),
         { label: `Lacak “${raw}” di Cek Resi`, description: "Cari nomor INV, resi kurir, atau HP penerima", group: "Lacak Cepat", to: `/kasir/cek-resi?q=${encodeURIComponent(raw)}`, icon: SearchIcon },
       ]
     }
-    return matched
-  }, [q, commands])
+    return [...matched, ...records]
+  }, [q, commands, recent, asks, found])
   const reset = () => {
     setQ("")
     setCursor(0)
   }
   const go = (c: ShellCommand | undefined) => {
     if (!c) return
+    if (commands.some((x) => x.to === c.to)) setRecent(saveRecent(c.to))
     reset()
     onDone()
     void navigate(linkTo(c.to) as { to: string })
@@ -544,24 +598,26 @@ function useCommandSearch(commands: ShellCommand[], onDone: () => void) {
     "aria-label": "Cari menu atau tugas",
     "aria-autocomplete": "list" as const,
   }
-  return { results, cursor, setCursor, go, reset, inputProps }
+  return { results, finding, cursor, setCursor, go, reset, inputProps, clear: () => { reset(); document.querySelector<HTMLInputElement>("[data-search-input]")?.focus() }, typed: q !== "" }
 }
 
 type CommandSearch = ReturnType<typeof useCommandSearch>
+const SEARCH_TILE = { primary: "bg-brand-tint text-primary", safe: "bg-safe-bg text-safe", violet: "bg-violet-bg text-violet" }
+const SEARCH_TILE_ON = { primary: "bg-primary text-white", safe: "bg-safe text-white", violet: "bg-violet text-white" }
 
 function CommandResults({ search, className }: { search: CommandSearch; className?: string }) {
-  const { results, cursor, setCursor, go } = search
+  const { results, finding, cursor, setCursor, go } = search
   const groups = [...new Set(results.map((r) => r.group))]
   let index = -1
   return (
     <div className={className}>
       <p role="status" className={results.length === 0 ? "px-3 py-10 text-center text-sm text-muted-foreground" : "sr-only"}>
-        {results.length === 0 ? "Tidak ada menu yang cocok." : `${results.length} hasil`}
+        {finding ? "Mencari…" : results.length === 0 ? "Tidak ada yang cocok." : `${results.length} hasil`}
       </p>
       <div id="cmdk-list" role="listbox" aria-label="Hasil">
       {groups.map((g) => (
         <div key={g} role="group" aria-label={g} className="mb-1">
-          <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">{g}</p>
+          <p className="px-2.5 pt-3 pb-1 text-xs font-medium text-muted-foreground">{g}</p>
           {results
             .filter((r) => r.group === g)
             .map((c) => {
@@ -570,19 +626,20 @@ function CommandResults({ search, className }: { search: CommandSearch; classNam
               const Icon = c.icon
               return (
                 <div
-                  key={`${c.to}-${c.label}`}
+                  key={`${c.group}-${c.to}-${c.label}`}
                   id={`cmdk-${i}`}
                   role="option"
                   aria-selected={i === cursor}
                   onMouseMove={() => setCursor(i)}
                   onClick={() => go(c)}
-                  className={cn("flex min-h-11 scroll-mt-36 scroll-mb-4 md:scroll-m-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 active:bg-slate-100", i === cursor && "bg-slate-100")}
+                  className={cn("flex min-h-11 scroll-mt-36 scroll-mb-4 md:scroll-m-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5 active:bg-brand-tint-strong", i === cursor && "bg-brand-tint")}
                 >
-                  {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
+                  {Icon ? <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg transition-colors", i === cursor ? SEARCH_TILE_ON[c.tone ?? "primary"] : SEARCH_TILE[c.tone ?? "primary"])}><Icon className="size-4" /></span> : null}
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-medium break-words text-slate-900 md:truncate md:text-sm">{c.label}</span>
                     {c.description ? <span className="block text-sm break-words text-muted-foreground md:truncate md:text-xs">{c.description}</span> : null}
                   </span>
+                  {c.note ? <span className="shrink-0 text-xs text-muted-foreground">{c.note}</span> : null}
                   {i === cursor ? <CornerDownLeftIcon aria-hidden className="size-3.5 text-slate-400 max-md:hidden" /> : null}
                 </div>
               )
@@ -598,15 +655,20 @@ function CommandResults({ search, className }: { search: CommandSearch; classNam
 function CommandPalette({ open, onOpenChange, search, placeholder }: { open: boolean; onOpenChange: (o: boolean) => void; search: CommandSearch; placeholder: string }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[12vh] flex max-w-xl translate-y-0 flex-col gap-0 overflow-hidden p-0" showCloseButton={false}>
+      <DialogContent className="top-[10vh] flex h-[min(36rem,76dvh)] translate-y-0 flex-col gap-0 overflow-hidden rounded-xl p-0 shadow-2xl sm:max-w-2xl sm:pb-0" showCloseButton={false}>
         <DialogTitle className="sr-only">Cari menu</DialogTitle>
         <DialogDescription className="sr-only">Ketik nama menu atau tugas, lalu tekan Enter.</DialogDescription>
-        <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3">
-          <SearchIcon aria-hidden className="size-4 text-slate-400" />
-          <input autoFocus {...search.inputProps} placeholder={placeholder} className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+        <div className="flex shrink-0 items-center gap-3 border-b border-slate-200/70 px-4">
+          {search.finding ? <Loader2Icon aria-hidden className="size-5 shrink-0 animate-spin text-primary" /> : <SearchIcon aria-hidden className="size-5 shrink-0 text-primary" />}
+          <input autoFocus data-search-input {...search.inputProps} placeholder={placeholder} className="h-14 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground" />
+          {search.typed ? (
+            <button type="button" aria-label="Hapus pencarian" onClick={search.clear} className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-brand-tint hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+              <XIcon aria-hidden className="size-4" />
+            </button>
+          ) : null}
         </div>
-        <CommandResults search={search} className="max-h-[min(60vh,26rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2" />
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-muted-foreground">
+        <CommandResults search={search} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2" />
+        <div className="flex items-center justify-between border-t border-slate-200/70 bg-slate-50 px-4 py-2.5 text-xs text-muted-foreground">
           <span>↑↓ pilih · Enter buka</span>
           <span>Esc tutup</span>
         </div>
@@ -659,11 +721,12 @@ function PhoneSearch({ search, placeholder, onCancel }: { search: CommandSearch;
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <input
             ref={ref}
+            data-search-input
             type="search"
             enterKeyHint="go"
             {...search.inputProps}
             placeholder={placeholder}
-            className="h-11 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-11 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
           />
         </div>
         <Button type="button" variant="ghost" className="h-11 shrink-0 px-3 text-base" onClick={onCancel}>

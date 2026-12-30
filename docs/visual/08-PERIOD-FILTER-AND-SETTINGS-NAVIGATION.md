@@ -42,7 +42,8 @@ One component, one behaviour everywhere.
   DEC-243 (AdsBookCMS AdminDateRangeFilter proportions): preset column 160 px (`p-1.5`, 32 px rows, 12 px text,
   check on the active preset); day cells ~31 px (`--cell-size: 1.95rem`, pinned so the column cannot stretch them),
   12 px day numbers, 11 px weekday heads, 12 px between months; one footer row with 32 px date inputs and `Batal` /
-  `Terapkan` (32 px); no day-span pill (owner edit). Phones keep the bottom sheet with 44 px cells and month navigation.
+  `Terapkan` (32 px); no day-span pill (owner edit). DEC-368: preset rows, days, inputs and buttons are 36 px, the range is
+  one brand-tint band. Phones keep the bottom sheet with 44 px cells and month navigation.
 ```
 
 ### 1.3 Open — phone < 768 px (`Drawer`/bottom sheet, full width)
@@ -89,7 +90,7 @@ One component, one behaviour everywhere.
 `Popover` (desktop) / `Drawer` (phone) → left `RadioGroup`-style preset list (desktop) or `ToggleGroup` chips
 (phone) → `Calendar mode="range" numberOfMonths={2|1}` with `disabled={{ after: todayWib }}` and Indonesian
 locale → two `Input` in `Field` → footer `Button` outline `Batal` + `Button` `Terapkan`. Sizes from the desk
-contract (day cells about 31 px on desktop, 44 px on phones; 12 px day numbers). Phones until TASK-724 only; from
+contract (day cells 36 px on desktop with 14 px numbers and no days of other months, DEC-368; 44 px on phones). Phones until TASK-724 only; from
 TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<select>` of the seven presets (each option shows its dates; a preset applies at once) plus `Tanggal tertentu…`, which unfolds two native `<input type="date">` fields in place that apply as soon as both are valid.
 
 ### 1.6 Keuangan (TASK-1225)
@@ -155,7 +156,7 @@ Replaces the six horizontal tabs (`DEC-223`). Each item is its own route and its
    window: at 1024 px with large text the fields stack and a card's button goes under its title.
 ```
 
-**Rail scroll (DEC-242).** The rail is a secondary sidebar: `sticky` at `top: 84px` (64 px topbar + 20 px) with
+**Rail scroll (DEC-242).** The rail is a secondary sidebar: `sticky` 20 px under the topbar (`lg:top-5` of the scrolling page, DEC-368) with
 `max-height: calc(100dvh − 6.5rem)`, `overflow-y: auto`, `overscroll-behavior-y: contain` and the quiet
 `thin-scrollbar` utility. Scrolling the form never moves the rail. Since DEC-243 the single-card rail fits a 1366×768 laptop
 without scrolling; on an ultra-short window the bound still lets it scroll by itself without scrolling the page. The settings grid

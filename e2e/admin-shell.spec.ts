@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, isPhone, lastMail, uniqueEmail, opsToken } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, uniqueEmail, opsToken, sideways } from "./helpers"
 
 // DEC-239 shell + POS keyboard behaviour (GPT-6.1 Sol review R1 #1, #3, #7): the courier radio group always has a tab
 // stop in the visible category and arrows move from the focused row; the ⌘K palette keeps the active option in view;
@@ -423,7 +423,7 @@ test("Super Admin: kartu Cadangan Media & Ekspor", async ({ page }, info) => {
   const go = (to: string) => page.goto(`${OWNER}/internal/dev/preview?token=${ops}&as=${encodeURIComponent(admin)}&to=${encodeURIComponent(to)}`)
   const card = page.getByRole("article", { name: "Cadangan Media & Ekspor" })
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
   expect((await page.context().request.post(`${OWNER}/internal/ops/media-copy`, { headers: { authorization: `Bearer ${ops}` } })).status()).toBe(200)
@@ -493,9 +493,15 @@ test("DEC-277: inset shell — topbar inside the white panel, sticky full-height
   expect(r.wideAttr).toBeNull()
 
   // 2. The sticky sidebar stays at y = 0 while scrolling, and Ctrl+B collapses 256 -> 74 (56 px rail + inset gutter) -> 256.
-  await page.evaluate(() => window.scrollTo(0, 600))
+  // DEC-368: only the page inside the frame moves; topbar, sidebar and frame stand still.
+  const frame = () => page.evaluate(() => [document.querySelector("header")!, document.querySelector("[data-slot=sidebar-inset]")!].map((e) => e.getBoundingClientRect().top))
+  const still = await frame()
+  await page.locator("body").press("PageDown")
+  await expect.poll(() => page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  expect(await frame()).toEqual(still)
+  expect(await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0])
   expect(await page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0)
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTo(0, 0))
   await page.keyboard.press("Control+b")
   await expect.poll(() => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(74)
   await page.keyboard.press("Control+b")
@@ -517,9 +523,9 @@ test("DEC-277: inset shell — topbar inside the white panel, sticky full-height
   expect(await reloadRes!.text()).toContain('data-shell-wide="1"')
   const wideRects = await page.evaluate(() => {
     const inset = document.querySelector("[data-slot=sidebar-inset]")!
-    return { insetW: inset.getBoundingClientRect().width, mainW: inset.querySelector("main")!.getBoundingClientRect().width, sidebarX: document.querySelector("[data-slot=sidebar-container]")!.getBoundingClientRect().left }
+    return { insetW: inset.querySelector("[data-shell-scroll]")!.clientWidth, mainW: inset.querySelector("main")!.getBoundingClientRect().width, sidebarX: document.querySelector("[data-slot=sidebar-container]")!.getBoundingClientRect().left }
   })
-  // Wide mode: content fills the panel (only the panel's own border remains).
+  // Wide mode: content fills the panel (only the scrollbar's own strip remains).
   expect(wideRects.insetW - wideRects.mainW).toBeLessThan(3)
   expect(wideRects.sidebarX).toBe(0)
 
@@ -777,7 +783,8 @@ test("DEC-280: Kasir progress bar", async ({ page }, info) => {
       return still
     }).toBe(true)
     const under = (await bar.boundingBox())!
-    expect(under.y).toBeCloseTo(56, 0)
+    const topbar = (await page.locator("[data-slot=sidebar-inset] header").first().boundingBox())!
+    expect(Math.abs(under.y - topbar.y - topbar.height)).toBeLessThanOrEqual(1)
     expect(last).toBeGreaterThanOrEqual(under.y + under.height)
   }
   await steps.nth(3).click()
@@ -787,7 +794,7 @@ test("DEC-280: Kasir progress bar", async ({ page }, info) => {
     await expect.poll(async () => Math.round((await bar.boundingBox())!.y)).toBe(56)
     expect((await steps.nth(0).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await sideways(page)).toBeLessThanOrEqual(1)
 })
 
 // DEC-351: the counter and Detail Kiriman pick their columns by the width that is left, so 125 % text never pushes a page sideways.
@@ -807,7 +814,7 @@ test("Ukuran Teks 125%: Kasir dan Detail Kiriman tidak bergeser ke samping", asy
       await page.goto(APP + path)
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
       await page.waitForLoadState("networkidle")
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path} at ${width}px`).toBe(0)
+      expect(await sideways(page), `${path} at ${width}px`).toBe(0)
       if (path !== "/keuangan") continue
       // The marker keeps an amount on one line: the tile must be wide enough for it.
       const over = (el: Element) => el.getBoundingClientRect().right - el.closest("[data-metric]")!.getBoundingClientRect().right
@@ -849,4 +856,32 @@ test("Ukuran Teks 125%: kartu Pengaturan dan daftar Tiket utuh di 1024 px", asyn
   await create.scrollIntoViewIfNeeded()
   const [pane, button] = [(await list.boundingBox())!, (await create.boundingBox())!]
   expect(button.y + button.height).toBeLessThanOrEqual(pane.y + pane.height)
+})
+
+// DEC-368: ⌘K finds shipments by name as well as menus, remembers the last menus, and a table's head stays in view.
+test("Cari menemukan kiriman dan mengingat menu; kepala tabel tetap terlihat", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "desktop shell")
+  const password = "demo-e2e-kuat-1"
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: { password } })).status()).toBe(201)
+  expect((await context.request.post(`${APP}/api/app/auth/login`, { headers: { origin: APP, "content-type": "application/json" }, data: { email: "demo@geraiexpress.com", password, turnstileToken: "ok" } })).status()).toBe(200)
+  await page.goto(`${APP}/kiriman`)
+  const head = page.getByRole("columnheader", { name: "Kurir & resi" })
+  await expect(head).toBeVisible()
+  await page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTo(0, 700))
+  await expect(head).toBeInViewport()
+  const box = page.getByRole("combobox", { name: "Cari menu atau tugas" })
+  await page.keyboard.press("Control+k")
+  await box.fill("anisa")
+  const hit = page.getByRole("group", { name: "Kiriman" }).getByRole("option").first()
+  await expect(hit).toContainText(/Anisa Rahma.*INV/)
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/kiriman\/[a-z0-9]{7}$/)
+  // A new page starts at its top, also inside the frame.
+  await expect.poll(() => page.locator("[data-shell-scroll]").evaluate((e) => e.scrollTop)).toBe(0)
+  await page.keyboard.press("Control+k")
+  await box.fill("cek ongkir")
+  await page.getByRole("option", { name: /^Cek Ongkir/ }).first().click()
+  await expect(page).toHaveURL(/cek-cepat/)
+  await page.keyboard.press("Control+k")
+  await expect(page.getByRole("group", { name: "Terakhir dibuka" }).getByRole("option")).toHaveText([/^Cek Ongkir/])
 })

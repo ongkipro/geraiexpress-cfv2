@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways, scrolledBy } from "./helpers"
 import type { APIRequestContext, Page } from "@playwright/test"
 
 // TASK-745 (DEC-275, spec 04 §4, visual 06 §5): Tiket against the in-memory Mengantar mock — the owner opens Tiket from
@@ -137,7 +137,7 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
 
   // TIKET-12: an answer that asks for nothing is put away here only, and can be brought back.
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png` })
   }
   await page.getByRole("list", { name: "Tiket" }).getByRole("link", { name: new RegExp(ticketId) }).click()
@@ -151,14 +151,14 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
     expect(b.y + b.height).toBeLessThanOrEqual((await composer.boundingBox())!.y)
   }
   await shot("tiket-perlu")
-  const scrolled = await page.evaluate(() => window.scrollY)
+  const scrolled = await scrolledBy(page)
   const reread = page.waitForResponse("**/api/app/workspace")
   await away.click()
   await expect(thread.getByRole("button", { name: "Kembalikan ke Perlu Dibalas" })).toBeVisible()
   // The badge is read again without moving the page away from the undo.
   await reread
   await page.waitForTimeout(500)
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+  expect(await scrolledBy(page)).toBe(scrolled)
   await shot("tiket-tidak-perlu")
   if (info.project.name === "desktop-1280") await expect(page.locator('[aria-label="1 tiket perlu dibalas"]')).toHaveCount(0)
   await page.goto(`${APP}/tiket?tab=selesai`)
@@ -227,7 +227,7 @@ const smallJpeg = (page: Page) => page.evaluate(async () => {
   return new Promise<string>((r) => r(c.toDataURL("image/jpeg").split(",")[1]!))
 }).then((b) => Buffer.from(b, "base64"))
 
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBe(0)
 const shot = async (page: Page, name: string, project: string) => { if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${project}.png` }) }
 
 /** A lost parcel with a claim draft and two evidence photos. */

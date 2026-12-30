@@ -28,7 +28,7 @@ export function OwnerDashboard() {
   const w = useWorkspace()
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
-    <PageHeader title="Beranda" description={loading ? "Memperbarui…" : loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
+    <PageHeader pinned title="Beranda" description={loading ? "Memperbarui…" : loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
       {/* No `Buat Kiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
       <PeriodFilter value={period} onChange={setPeriod} />
     </PageHeader>

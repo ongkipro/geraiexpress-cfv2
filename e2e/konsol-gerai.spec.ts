@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures"
 import { createHmac } from "node:crypto"
 import type { APIRequestContext, Page } from "@playwright/test"
-import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail, sideways } from "./helpers"
 
 // Console figures the Super Admin acts on: Tarif › Permintaan (why a discount differs, one request, resend), Direktori
 // filters and volume, and Detail Gerai. Discount rows are stubbed (the local mock always serves the asked discount);
@@ -55,7 +55,7 @@ const ROWS = [
   row({ tenant_id: "t-b", tenant_name: "Gerai Contoh B", slug: "contoh-b", service_code: "SiCepat", display_name: "SiCepat Reguler", courier_code: "SiCepat", request_sent_at: AT }),
 ]
 const COUNTS = { lebih_rendah: 3, belum_terbaca: 1, lebih_tinggi: 1, belum_terhubung: 1, promo_ekstra: 1, akun_sendiri: 0, menunggu_cek: 0 }
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBeLessThanOrEqual(0)
 
 test("Permintaan: tiles open their list, one message, clipboard refused, TOTP step-up keeps the rows, resend", async ({ page, request }, info) => {
   const errors: string[] = []
@@ -181,7 +181,7 @@ test("Permintaan: the message follows the search, opens in view, and a kept one 
   await expect(list.getByRole("button", { name: /Gerai Uji/ })).toHaveCount(14)
 
   // The panel opens above the list: brought into view with the focus in it, also when pressed again from further down.
-  const down = () => opener.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 90))
+  const down = () => opener.evaluate((e) => { const by = e.getBoundingClientRect().top - 90; window.scrollBy(0, by); document.querySelector("[data-shell-scroll]")?.scrollBy(0, by) })
   for (let i = 0; i < 2; i++) {
     await down()
     await opener.click()

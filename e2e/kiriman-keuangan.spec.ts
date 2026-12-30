@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 import type { APIRequestContext, Page, TestInfo } from "@playwright/test"
 
 // ORDER-13 (a parcel the courier cancelled), ORDER-01 (`Lihat Bukti Terima`), ORDER-06 (failed pickup), ORDER-09
@@ -28,7 +28,7 @@ async function gerai(api: APIRequestContext, request: APIRequestContext, tag: st
 }
 const INV = (slug: string) => `INV ${slug.toUpperCase()}`
 const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBeLessThanOrEqual(0)
 const CANCEL = "Kurir membatalkan kiriman ini. Tekan Batalkan Kiriman untuk menyelesaikannya di Mengantar, lalu buat kiriman baru."
 const REFUND = "Ongkirnya kembali ke saldo Mengantar setelah pembatalan selesai."
 

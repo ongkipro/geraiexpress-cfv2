@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // Spec 09 §3: the operator can tell a low Mengantar balance from any other reason a resi is missing. Runs at 390 and
 // 1280: the advice before issuing (never for COD), the hold with `Cek Saldo`, the pickup scan and the Paket Massal summary.
@@ -35,7 +35,7 @@ test.afterEach(async ({ page }) => {
 })
 
 const advice = (page: Page) => page.getByRole("status").filter({ hasText: "Saldo Mengantar Rp 5.000 (dicek " }).filter({ visible: true })
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBeLessThanOrEqual(0)
 
 test("Kasir: saldo kurang diberi tahu sebelum resi dibuat, dan tidak untuk COD", async ({ page }, info) => {
   await lowBalance(page)

@@ -78,8 +78,8 @@ export function SummaryPanel({
   submit: () => void
 }) {
   return (
-    <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
-      <Panel className="flex flex-col gap-4 transition-colors focus-within:border-primary/50 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
+    <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
+      <Panel className="flex flex-col gap-4 transition-colors focus-within:border-primary/50 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
         <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" done={!!card && ack} action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
 
         {/* Compact live checklist so operator immediately sees what is filled */}

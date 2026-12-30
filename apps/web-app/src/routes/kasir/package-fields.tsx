@@ -13,7 +13,7 @@ import { type Mode, type Kind, money, rp, KINDS, COD_FEE_MODES, type QuoteForm }
 export function StepTitle({ n, title, id, action, done = false }: { n: number; title: string; id?: string; action?: ReactNode; done?: boolean }) {
   return (
     <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
-      <h2 id={id} className="flex items-center lg:scroll-mt-20 gap-2 text-sm font-semibold text-slate-950 md:text-base">
+      <h2 id={id} className="flex items-center lg:scroll-mt-4 gap-2 text-sm font-semibold text-slate-950 md:text-base">
         <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white transition-colors ${done ? "bg-safe" : "bg-primary"}`}>{done ? <CheckIcon className="size-3.5" strokeWidth={3} /> : n}</span>
         {title}
       </h2>

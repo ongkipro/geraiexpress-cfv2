@@ -97,7 +97,7 @@ function SettingsRail() {
   const owner = isOwner(w)
   const path = useRouterState({ select: (s) => s.location.pathname })
   return (
-    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:scroll-fade-y lg:pr-1">
+    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-5 lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:scroll-fade-y lg:pr-1">
       <Card className="gap-0 p-1.5 md:p-1.5">
         <nav aria-label="Menu pengaturan">
           {visibleGroups(owner).map((g) => (
@@ -134,7 +134,7 @@ export function SettingsShell() {
   return (
     <SettingsShellContext.Provider value={true}>
       <div className="grid items-start gap-6 pb-24 md:pb-0 lg:-mb-8 lg:grid-cols-[260px_minmax(0,1fr)]">
-        {/* DEC-242: a secondary sidebar — pinned 84 px down (64 px topbar + 20 px) and bounded to the viewport
+        {/* DEC-242: a secondary sidebar — pinned 20 px down in the scrolling page and bounded to the viewport
             (100dvh − 6.5rem), so scrolling the form never moves it, while the rail itself scrolls when it is taller than
             the screen. The grid row reaches over the main area's 32 px bottom padding (grid `lg:-mb-8`, content column `lg:pb-8`):
             sticky is bounded by its grid area, and without that the rail is pushed up 12 px at the end of the page. */}

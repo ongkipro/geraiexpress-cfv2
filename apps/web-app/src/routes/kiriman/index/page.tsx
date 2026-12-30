@@ -490,7 +490,7 @@ export function KirimanPage() {
               ) },
               { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-lg:pr-5", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
               // By the screen, as the side panel it opens; pinned to the card's right edge, so it stays in view when the table is wider than the card.
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white pl-2 lg:table-cell [tr:hover_&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white pl-2 lg:table-cell [thead_&]:bg-slate-50 [tr:hover_td&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
                 <Button
                   variant={lihat === r.slug ? "secondary" : "ghost"}

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, PORT, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, lastMail, PORT, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 import type { Page } from "@playwright/test"
 
 // DEC-265 (TASK-737): the movement filter is the shadcn Select on every width (inside the Filter panel that unfolds in place on < 768 px).
@@ -197,7 +197,7 @@ async function openDetail(page: Page, role: "gerai_admin" | "cashier", over: { s
 }
 const paidIn = (shift_id: string | null) => [{ id: "r1", event: "mark_paid", amount_idr: 15500, method: "cash", created_at: Date.UTC(2026, 11, 20, 4), shift_id, voids_receipt_id: null }]
 async function detailShot(page: Page, name: string) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}.png`, fullPage: true })
 }
 
@@ -383,7 +383,7 @@ test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", asyn
   await expect(list.getByRole("link", { name: inv, exact: true })).toHaveCount(0)
   const open = list.getByRole("link", { name: `Proses di Loket ${inv}` })
   expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.width < 768 ? 44 : 32)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
   await open.evaluate((e) => e.scrollIntoView({ block: "center" }))
   await page.screenshot({ path: info.outputPath("draf-qr.png") })
 

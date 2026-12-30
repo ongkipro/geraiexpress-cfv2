@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways } from "./helpers"
 import type { APIRequestContext, Page } from "@playwright/test"
 
 // TASK-750 (DEC-276, visual 11 §3): Beranda leads with `Perlu dikerjakan` in three columns (Mendesak · Hari ini ·
@@ -200,7 +200,7 @@ test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi meny
     await expect(card.getByRole("row").nth(1).getByRole("cell").nth(4)).toHaveText("33,3%")
   }
   await card.screenshot({ path: info.outputPath("kurir.png") })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 
   // The figure's list: the same three INVs, the chip names the filter and stays when the tab changes, and it can go.
   await figures.getByRole("link", { name: /^Kiriman/ }).click()
@@ -235,7 +235,7 @@ test("Beranda gerai baru: persiapan kiriman pertama hilang setelah resi pertama 
   await expect(first.getByRole("link", { name: /^Terbitkan resi pertama/ })).toHaveAttribute("href", "/kasir")
   for (const l of await first.getByRole("link").all()) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(page.getByText("Semua beres", { exact: false })).toHaveCount(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 
   // First resi issued: the card is gone for good; once that INV is paid and delivered the queue says all clear.
   const slug = await seedUnpaid(api)

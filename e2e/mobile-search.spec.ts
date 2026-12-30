@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // DEC-260 (TASK-724, replaces the TASK-719/720 full-screen search): on phones an area search opens no layer. The
 // results render in the page flow directly under the field, the field scrolls up under the header, nothing is fixed
@@ -386,7 +386,7 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   await page.getByRole("option", { name: /^Tanggal tertentu/ }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.locator("[data-period-range]")).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
 })
 
 // TASK-722: one Wilayah field replaces Kecamatan → Kelurahan → Kode pos. A kecamatan drills in place (chip + its

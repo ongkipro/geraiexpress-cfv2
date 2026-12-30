@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
-import { CheckCircle2, Loader2, MapPin, Search, X } from "lucide-react"
+import { CheckCircle2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react"
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from "./ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
@@ -86,6 +86,35 @@ function groupByDistrict(items: Area[]): DistrictGroup[] {
   return [...map.values()]
 }
 
+/** One line of the one-field search: a closed kecamatan, or one kelurahan (`head`: the first under its kecamatan). */
+export type AreaLine = { kind: "kec"; g: DistrictGroup } | { kind: "kel"; a: Area; head: DistrictGroup | null }
+
+/**
+ * The provider answers with loose kelurahan. Here they stand under their kecamatan: the kecamatan that carries the typed
+ * name first, then kecamatan of a typed city, then kelurahan that merely share the name. A single match is open; with
+ * namesakes (three Sukodono in three kabupaten) each is one closed line until it is chosen (`opened`).
+ */
+export function areaLines(items: Area[], query: string, opened: ReadonlySet<string>): AreaLine[] {
+  const q = norm(query)
+  const tokens = q.split(" ").filter(Boolean)
+  const rank = (g: DistrictGroup) => (norm(g.district) === q ? 0 : tokens.every((t) => norm(`${g.district} ${g.city} ${g.province}`).includes(t)) ? 1 : 2)
+  const groups = groupByDistrict(items).map((g) => ({ g, r: rank(g) })).sort((a, b) => a.r - b.r)
+  const onlyExact = groups.filter((x) => x.r === 0).length === 1
+  return groups.flatMap(({ g, r }): AreaLine[] => {
+    const open = groups.length === 1 || g.items.length === 1 || r === 2 || (r === 0 && onlyExact) || opened.has(g.key)
+    return open ? g.items.map((a, i) => ({ kind: "kel", a, head: i === 0 ? g : null })) : [{ kind: "kec", g }]
+  })
+}
+
+/** What the field shows once chosen; the kelurahan stands under it. */
+function kecamatanText(a: Area): string {
+  const p = partsOf(a)
+  return p.district ? [`Kec. ${p.district}`, p.city].filter(Boolean).join(", ") : formatPlace(a.label)
+}
+
+/** The search text without what the field itself adds (`Kec. `, commas), so editing a chosen area still finds it. */
+const areaQuery = (s: string) => s.replace(/^\s*kec(amatan|\.)\s*/i, "").replace(/,/g, " ").replace(/\s+/g, " ").trim()
+
 /**
  * One async search field on the shadcn Combobox (Base UI, TASK-716): role=combobox + listbox/option semantics,
  * ↑/↓ highlight, Enter picks, Esc closes, all from the primitive. The caller owns the query, the results and what a
@@ -116,6 +145,7 @@ function SearchCombo<T>({
   onEmptyBackspace,
   back,
   openOnFocus = false,
+  before,
   children,
 }: {
   id: string
@@ -141,6 +171,8 @@ function SearchCombo<T>({
   back?: { label: string; onClick: () => void }
   /** Desktop too: focusing the field shows its list (a short choice list such as the kelurahan of one kecamatan). */
   openOnFocus?: boolean
+  /** A heading above an item (its kecamatan); not an option, so arrows and Enter pass it by. */
+  before?: (item: T) => ReactNode
   children: (item: T) => ReactNode
 }) {
   // The popup lines up with the whole field (icons included), not only the bare <input>.
@@ -182,9 +214,12 @@ function SearchCombo<T>({
           query changes; without one that would be the page or the contact sheet, pulling the field out of view. */}
       <ComboboxList aria-label={listLabel} className={phone ? "max-h-[min(22rem,45dvh)]" : undefined}>
         {(item: T) => (
-          <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
-            {children(item)}
-          </ComboboxItem>
+          <Fragment key={itemKey(item)}>
+            {before?.(item)}
+            <ComboboxItem value={item} className="justify-between pr-2">
+              {children(item)}
+            </ComboboxItem>
+          </Fragment>
         )}
       </ComboboxList>
     </>
@@ -337,7 +372,7 @@ function AreaRow({ primary, secondary, trailing, pin = true }: { primary: string
 const postal = (code: string | null | undefined) => (code ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{code}</span> : null)
 
 export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" }: { label: string; value: Area | null; onChange: (a: Area | null) => void; error?: string; endpoint?: string }) {
-  const [query, setQuery] = useState(value ? formatPlace(value.label) : "")
+  const [query, setQuery] = useState(value ? kecamatanText(value) : "")
   const [prevValueId, setPrevValueId] = useState<string | null>(value?.id ?? null)
   const [res, setRes] = useState<{ q: string; items: Area[]; err: string | null }>({ q: "", items: [], err: null })
   const [open, setOpen] = useState(false)
@@ -348,13 +383,14 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
   const valueId = value?.id ?? null
   if (valueId !== prevValueId) {
     setPrevValueId(valueId)
-    setQuery(value ? formatPlace(value.label) : "")
+    setQuery(value ? kecamatanText(value) : "")
     setOpen(false)
   }
 
-  const trimmed = query.trim()
+  const trimmed = areaQuery(query)
   const activeSearch = !value && trimmed.length >= 3
-  const areas = activeSearch && res.q === trimmed ? res.items : []
+  const [opened, setOpened] = useState<{ q: string; keys: ReadonlySet<string> }>({ q: "", keys: new Set() })
+  const lines = useMemo(() => (activeSearch && res.q === trimmed ? areaLines(res.items, trimmed, opened.q === trimmed ? opened.keys : new Set()) : []), [activeSearch, res, trimmed, opened])
   const loading = activeSearch && res.q !== trimmed
   const searched = activeSearch && res.q === trimmed
   const fetchError = activeSearch && res.q === trimmed ? res.err : null
@@ -380,8 +416,15 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
   function choose(a: Area) {
     setPrevValueId(a.id)
     onChange(a)
-    setQuery(formatPlace(a.label))
+    setQuery(kecamatanText(a))
     setOpen(false)
+  }
+
+  /** A closed kecamatan opens in place and the search goes on in it (`true` keeps the list). */
+  function pick(l: AreaLine): boolean | void {
+    if (l.kind === "kel") return choose(l.a)
+    setOpened((o) => ({ q: trimmed, keys: new Set([...(o.q === trimmed ? o.keys : []), l.g.key]) }))
+    return true
   }
 
   function clear() {
@@ -398,7 +441,7 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
       <SearchCombo
         id={id}
         inputRef={inputRef}
-        items={value ? [] : areas}
+        items={value ? [] : lines}
         open={open}
         onOpenChange={setOpen}
         query={query}
@@ -410,30 +453,63 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
             onChange(null)
           }
         }}
-        onPick={choose}
-        itemKey={(a) => a.id}
-        itemText={(a) => formatPlace(a.label)}
+        onPick={pick}
+        itemKey={(l) => (l.kind === "kec" ? `kec:${l.g.key}` : l.a.id)}
+        itemText={(l) => (l.kind === "kec" ? `Kec. ${l.g.district}` : kecamatanText(l.a))}
         listLabel="Hasil pencarian wilayah"
         describedBy={`${id}-help`}
         invalid={!!(error || fetchError)}
+        placeholder="Kecamatan, kelurahan, atau kode pos"
+        start={<Search aria-hidden className="size-4" />}
+        before={(l) =>
+          l.kind === "kel" && l.head ? (
+            <div aria-hidden className="sticky -top-1 z-10 -mx-1 flex min-w-0 items-baseline gap-1.5 bg-brand-tint px-3 py-1.5 text-xs">
+              <span className="shrink-0 font-semibold text-slate-950">Kec. {l.head.district}</span>
+              <span className="min-w-0 truncate text-slate-600">{placeOf(l.head)}</span>
+            </div>
+          ) : null
+        }
         end={loading ? <Spinner /> : value || query ? <FieldIconButton label="Hapus pilihan wilayah" onClick={clear}><X className="size-4" /></FieldIconButton> : null}
       >
-        {(a) => {
-          const { primary, secondary } = splitLabel(a)
-          return <AreaRow primary={primary} secondary={secondary} trailing={postal(a.postalCode)} />
+        {(l) => {
+          if (l.kind === "kec") return <AreaRow primary={`Kec. ${l.g.district}`} secondary={placeOf(l.g)} trailing={<span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">{l.g.items.length} kelurahan <ChevronDown aria-hidden className="size-3.5" /></span>} />
+          const p = partsOf(l.a)
+          return (
+            <>
+              <span className="flex min-w-0 items-center gap-2.5 pl-1.5">
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary/40" />
+                <span className="truncate text-foreground">{p.subdistrict || p.district}</span>
+                <span className="sr-only">, Kec. {p.district}, {p.city}</span>
+              </span>
+              {postal(l.a.postalCode)}
+            </>
+          )
         }}
       </SearchCombo>
       {error ? (
         <FieldError>{error}</FieldError>
       ) : fetchError ? (
         <FieldError>{fetchError}</FieldError>
+      ) : value ? (
+        <p id={`${id}-help`} className="flex items-start gap-1.5 text-sm leading-5 text-safe">
+          <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0">{chosenHelp(value)}</span>
+        </p>
+      ) : loading || (searched && lines.length === 0) ? (
+        <FieldDescription id={`${id}-help`}>{loading ? "Mencari wilayah…" : "Wilayah tidak ditemukan. Coba ejaan lain atau kode pos."}</FieldDescription>
       ) : (
-        <FieldDescription id={`${id}-help`}>
-          {value ? `Dipilih: ${formatPlace(value.label)}` : loading ? "Mencari wilayah…" : searched && areas.length === 0 ? "Wilayah tidak ditemukan. Coba nama kecamatan atau kode pos lain." : "Ketik minimal 3 huruf, lalu pilih wilayah dari daftar."}
-        </FieldDescription>
+        <FieldDescription id={`${id}-help`}>{lines.length > 0 ? "Pilih kecamatan atau kelurahan." : "Ketik minimal 3 huruf."}</FieldDescription>
       )}
     </Field>
   )
+}
+
+const placeOf = (p: { city: string; province: string }) => [p.city, p.province].filter(Boolean).join(", ")
+
+/** "Kelurahan Tebet Barat · DKI Jakarta · 12810" */
+function chosenHelp(a: Area): string {
+  const p = partsOf(a)
+  return [p.subdistrict && p.subdistrict !== p.district ? `Kelurahan ${p.subdistrict}` : "", p.province, a.postalCode].filter(Boolean).join(" · ") || formatPlace(a.label)
 }
 
 /** A search result: a kecamatan with several kelurahan (drills in) or one exact area. */

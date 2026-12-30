@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // TASK-304 + DEC-237: walk-in checkout end to end on the single-screen POS (`/kasir`: quote → courier → sender /
 // recipient → Tunai → Tandai Lunas & Cetak → AWB without leaving the page), timed from opening /kasir to the issued
@@ -102,7 +102,7 @@ test("Kasir: Detail Paket tidak bergeser saat titik jemput dan daftar kontak sel
   const openPos = await gate("**/api/app/pos-config")
   const openContacts = await gate("**/api/app/contacts/*?q=")
   await page.reload()
-  const top = () => page.locator("#paket-judul").evaluate((e) => e.getBoundingClientRect().top + window.scrollY)
+  const top = () => page.locator("#paket-judul").evaluate((e) => e.getBoundingClientRect().top + window.scrollY + (document.querySelector("[data-shell-scroll]")?.scrollTop ?? 0))
   await expect(page.getByText("Memuat penerima…")).toBeVisible()
   await expect(page.locator("[data-pickup-chip][data-loading]")).toBeVisible()
   const t0 = await top()
@@ -181,7 +181,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   const leftBox = (await page.locator('[aria-labelledby="pihak-senders"]').boundingBox())!
   const rightBox = (await page.locator('[aria-labelledby="ringkasan-judul"]').boundingBox())!
   expect(rightBox.x).toBeGreaterThan(leftBox.x + leftBox.width - 1)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
 
   // Open Tambah Penerima popup, fill partial data, click outside backdrop → popup MUST stay open & preserve data.
   await page.getByRole("button", { name: "Penerima baru" }).click()
@@ -219,7 +219,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(page.locator('[aria-labelledby="pihak-recipients"]')).toContainText("61216")
   // Auto-quote runs for the newly added recipient's exact subdistrict.
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible({ timeout: 20_000 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
 
   // Zero-match search in Pengirim / Penerima offers 1-click create CTA that prefills name or phone into ContactDialog.
   await page.getByLabel("Cari pengirim").fill("Toko Baru Nusantara")
@@ -242,7 +242,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel("Nomor HP penerima")).toHaveValue("081999887766")
   await expect(page.locator("[data-inline-contact]")).toHaveCount(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await sideways(page)).toBeLessThanOrEqual(1)
   await dialog.getByRole("button", { name: "Batal" }).click()
   // Opened at phone width, the next one unfolds in the card.
   await page.getByRole("button", { name: "Penerima baru" }).click()

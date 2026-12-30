@@ -1,7 +1,7 @@
 import { deflateRawSync } from "node:zlib"
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // TASK-308: Paket Massal from a CSV with good and bad rows → fix the ambiguous area inline → Buat n Kiriman →
 // resi terbit → one payment for the batch; Cek Resi finds the INV and refuses a foreign AWB.
@@ -136,7 +136,7 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   const phone = page.viewportSize()!.width < 768
   const shot = async (name: string) => {
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${page.viewportSize()!.width}.png`, fullPage: true })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
   }
 
   await page.goto(`${APP}/kasir/multi`)
@@ -187,7 +187,8 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   const edit = row("Rina Kartika").getByRole("button", { name: "Ubah baris 1" })
   if (phone) for (const b of [edit, row("Rina Kartika").getByRole("button", { name: "Hapus baris 1" })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await edit.click()
-  await expect(row("Rina Kartika").getByLabel("Cari kecamatan tujuan")).toHaveValue(/Tebet Barat/)
+  await expect(row("Rina Kartika").getByLabel("Cari kecamatan tujuan")).toHaveValue(/^Kec\. Tebet, /)
+  await expect(row("Rina Kartika").getByText(/^Kelurahan Tebet Barat · /)).toBeVisible()
   await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
   await expect(page.getByText("Simpan atau batalkan dulu perubahan baris 1.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Buat 4 Kiriman" })).toBeDisabled()
@@ -409,7 +410,8 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   await expect(other).toHaveValue("")
   await other.fill("Tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
-  await expect(other).toHaveValue(/Tebet Barat/)
+  await expect(other).toHaveValue(/^Kec\. Tebet, /)
+  await expect(page.getByText(/^Kelurahan Tebet Barat · /)).toBeVisible()
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
   // The card of the match that was chosen first no longer looks chosen.
   await expect(page.getByRole("radiogroup", { name: /^Kecamatan baris/ }).locator("[data-checked]")).toHaveCount(0)

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-302: add a reseller sender, confirm WhatsApp at the counter, then a recipient with area search.
 test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async ({ page, context, request }, info) => {
@@ -107,7 +107,7 @@ test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lag
     await page.route(`**/api/app/contacts/${c.path}/${c.id}/unarchive`, (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "PHONE_IN_USE", message: "Nomor ini sudah dipakai pengirim lain yang aktif. Pakai kontak itu, atau arsipkan dulu.", field_errors: {} } }) }), { times: 1 })
     await back.click()
     await expect(main.getByRole("alert")).toHaveText("Nomor ini sudah dipakai pengirim lain yang aktif. Pakai kontak itu, atau arsipkan dulu.")
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     await page.screenshot({ path: info.outputPath(`arsip-${c.list}.png`), fullPage: true })
     await back.click()
     await expect(main.getByText("Diarsipkan", { exact: true })).toHaveCount(0)
@@ -137,7 +137,7 @@ test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lag
     await expect(main).not.toContainText(c.phone)
     for (const name of ["Ubah", "Hapus Data Pribadi"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0)
     await expect(main.getByRole("link", { name: "Buat Kiriman" })).toHaveCount(0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
 
     await page.goto(`${APP}/kontak/${c.list}?jenis=arsip`)
     await expect(main.getByText("Arsip kosong")).toBeVisible()

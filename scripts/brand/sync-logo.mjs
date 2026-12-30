@@ -15,6 +15,9 @@ const favLightSvg = renderFaviconSvg("light")
 const favNavySvg = renderFaviconSvg("navy")
 const emailSvg = renderEmailWordmarkSvg()
 
+// iOS cuts the corners itself and paints transparent ones black: its icon fills the whole square, without the hairline.
+const touchIcon = (svg) => svg.replace('rx="112"', 'rx="0"').replace(/<rect width="500"[^>]*\/>/, "")
+
 // 1. Standalone SVGs (zero <text>, pure outlined paths + accessible <title>)
 writeFileSync(join(ROOT, "docs/visual/logo-teks.svg"), wordmarkSvg)
 writeFileSync(join(ROOT, "apps/web-app/public/logo.svg"), wordmarkSvg)
@@ -38,7 +41,7 @@ try {
   }
 
   // App / brand apex square icons
-  await renderPng(favLightSvg, 180, 180, join(ROOT, "apps/web-app/public/apple-touch-icon.png"))
+  await renderPng(touchIcon(favLightSvg), 180, 180, join(ROOT, "apps/web-app/public/apple-touch-icon.png"))
   await renderPng(favLightSvg, 192, 192, join(ROOT, "apps/web-app/public/logo-192.png"))
   await renderPng(favLightSvg, 16, 16, join(tmp, "app-16.png"))
   await renderPng(favLightSvg, 32, 32, join(tmp, "app-32.png"))
@@ -48,7 +51,7 @@ try {
   await renderPng(emailSvg, 560, 104, join(ROOT, "apps/web-app/public/logo-email.png"))
 
   // Owner console square icons
-  await renderPng(favNavySvg, 180, 180, join(ROOT, "apps/web-owner/public/apple-touch-icon.png"))
+  await renderPng(touchIcon(favNavySvg), 180, 180, join(ROOT, "apps/web-owner/public/apple-touch-icon.png"))
   await renderPng(favNavySvg, 16, 16, join(tmp, "owner-16.png"))
   await renderPng(favNavySvg, 32, 32, join(tmp, "owner-32.png"))
   await renderPng(favNavySvg, 48, 48, join(tmp, "owner-48.png"))
