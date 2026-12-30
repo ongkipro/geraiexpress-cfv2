@@ -220,7 +220,9 @@ From three audits of the day (features, worker structure, supporting systems).
   `Profil Perusahaan` in Super Admin replaces them when filled. This is our own published number, not example data.
 - **TASK-859 (agency search words on the public pages, noindex header on the workspaces, DEC-374, R1) — BUILT 2026-12-31:**
   eleven titles, headings and descriptions; `app.` and `owner.` already said `noindex` in the page, now also in `X-Robots-Tag`
-  on every file. Open: Search Console and Bing verification (owner), then judge the words on real queries.
+  on every file. The
+  owner verified Search Console with a DNS TXT record (2026-12-31). Open, owner: submit the sitemap, Bing Webmaster Tools;
+  then judge the words on real queries.
 - **TASK-858 (the audit row of the platform policy names what it replaced, P3 of `DISPOSITION.md` §21, R2) — BUILT 2026-12-30:**
   `updatePlatformPolicy` reads `from` inside its batch, like `updatePartnerSchedule`. `docs/WORKFLOW.md` §1 names the codemap.
 - **TASK-857 (Mengantar docs of 2026-12-30: Public 2.3.3, Partner 2.2.1, R2) — BUILT 2026-12-30:** a registration refused with the
@@ -234,8 +236,9 @@ From three audits of the day (features, worker structure, supporting systems).
   the first paint. A small inline script now folds it from its first line, every step unfolds again when `/tokoh.js`
   does not arrive, the hero is painted once and whole (`rel="expect"`), and the page head keeps the height of its figure (`e2e/brand.spec.ts`, CLS under 0.02 on five pages over a slow line).
   Meja Retur: the buttons fill their row on phones; Paket Massal: `Pengirim Baru` stands beside the title. The unused
-  `loket-mitra-3d.webp` is removed. **Open, owner:** best practices stays at 92 while Cloudflare Web Analytics adds a
-  script the CSP blocks; switch it off in the zone (recommended) or allow the script.
+  `loket-mitra-3d.webp` is removed. **Closed 2026-12-31:** the owner switched
+  Cloudflare Web Analytics off (`rum` off on both zones, no beacon in the pages); Lighthouse phone on production then gave
+  100 in all four scores, CLS 0, on `/`, `/tentang-kami`, `/biaya-dan-paket` and `/cara-kerja`.
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
   `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
   failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.
