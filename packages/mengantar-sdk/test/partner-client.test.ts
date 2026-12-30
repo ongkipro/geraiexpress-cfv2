@@ -1,9 +1,14 @@
 import { createHash, createHmac } from "node:crypto"
 import { describe, expect, it } from "vitest"
-import { PartnerClient, partnerSignature, PARTNER_ROUTES } from "../src/partner"
+import { partnerTimeoutMs, PartnerClient, partnerSignature, PARTNER_ROUTES } from "../src/partner"
 import { createRelay } from "../../../infra/partner-relay/relay.mjs"
 
 const BODY = '{"name":"Toko Sinar Jaya","email":"owner@example.com","phone":"081234567890","externalUserId":"webstore-user-1"}'
+
+it("the Worker waits longer than the relay, so the relay's own answer arrives (TASK-862)", () => {
+  expect(partnerTimeoutMs("register")).toBe(35_000) // relay: 30 s
+  expect(partnerTimeoutMs("list")).toBe(15_000)
+})
 
 describe("Partner signature (spec 10 §4.2 item 3)", () => {
   it("equals sha256(METHOD:PATH::BODY:TIMESTAMP:SECRET) — parity with the documented openssl example", async () => {

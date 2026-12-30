@@ -4,6 +4,7 @@ export interface RelayResult {
   headers: Record<string, string>
 }
 export declare const ALLOWED_TARGETS: Set<string>
+export declare const upstreamTimeoutMs: (target: string) => number
 export declare function createRelay(opts: {
   secret: string
   previousSecret?: string

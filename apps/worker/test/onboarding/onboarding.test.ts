@@ -186,6 +186,23 @@ describe("DEC-264: registration activates the gerai without a review queue", () 
     expect((JSON.parse(stored!.outlet_json) as { areaLabel: string }).areaLabel).not.toContain("Karangan")
   })
 
+  it("a seller Mengantar had not finished creating is tried again after 2 minutes, only right after the approval (TASK-862)", async () => {
+    const u = await appUser("lambat@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("lambat", "timeout.lambat@contoh.test"))
+    const { tenantId, applicationId } = ((await r.json()) as { data: { tenantId: string; applicationId: string } }).data
+    const state = () => env.DB.prepare("SELECT onboarding_state AS s, updated_at AS t FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first<{ s: string; t: number }>()
+    const before = await state()
+    await retryStuckOnboarding(env, before!.t + 60_000)
+    expect(await state()).toEqual(before)
+    // Approved longer ago: the ten minutes hold, so an outage does not burn the day's six attempts.
+    await env.DB.prepare("UPDATE tenant_applications SET decided_at = ?, seller_email = 'lambat.jadi@contoh.test' WHERE id = ?").bind(before!.t - 20 * 60_000, applicationId).run()
+    await retryStuckOnboarding(env, before!.t + 3 * 60_000)
+    expect(await state()).toEqual(before)
+    await env.DB.prepare("UPDATE tenant_applications SET decided_at = ? WHERE id = ?").bind(before!.t, applicationId).run()
+    await retryStuckOnboarding(env, before!.t + 3 * 60_000)
+    expect(await state()).toMatchObject({ s: "connected" })
+  })
+
   it("a registration cut short is read back by the cron, never registered twice blindly", async () => {
     const u = await appUser("terputus@contoh.test")
     const r = await appPost("/onboarding/application", u.cookie, application("terputus", "timeout.owner@contoh.test"))

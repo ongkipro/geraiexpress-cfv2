@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto"
 import { describe, expect, it } from "vitest"
-import { createRelay } from "../relay.mjs"
+import { createRelay, upstreamTimeoutMs } from "../relay.mjs"
 
 const RELAY_TEST_VALUE = "relay-test-value" // synthetic, not a credential
 const T = 1_790_000_000
@@ -77,6 +77,10 @@ describe("partner relay (spec 10 §4.2)", () => {
     expect(code(await send(relay, req()))).toBe("relay_upstream_timeout")
     const h = await relay.handle("GET", "/healthz", {}, Buffer.alloc(0))
     expect(JSON.parse(String(h.body))).toEqual({ ok: true })
+  })
+  it("waits 30 s for a registration and 15 s for the other routes (TASK-862)", () => {
+    expect(upstreamTimeoutMs("/api/partner/v1/sellers")).toBe(30_000)
+    for (const t of ["/api/partner/v1/sellers/list", "/api/partner/v1/sellers/api-key", "/api/partner/v1/sellers/api-key/regenerate"]) expect(upstreamTimeoutMs(t)).toBe(15_000)
   })
   it("rejects oversize bodies and unknown paths", async () => {
     const { relay } = setup()

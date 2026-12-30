@@ -471,7 +471,7 @@ async function mirror(env: Env, tenantId: string, state: OnboardingState, seller
 
 /**
  * One seller-setup attempt per gerai at a time (the approval, Detail Gerai, the cron and the owner's own key can all
- * start one): a D1 lock that expires after 5 minutes — at most twelve Partner calls (ten are list pages) and the discount probe at 15 s each stay
+ * start one): a D1 lock that expires after 5 minutes — at most twelve Partner calls (ten are list pages) and the discount probe at 15 s each, 35 s for the registration, stay
  * well under it — and is released by its holder only (`locked_until` is the holder's token, so an attempt that
  * outlived its lock never frees the next one). A second caller changes nothing.
  */
@@ -813,21 +813,23 @@ export async function correctRegistration(env: Env, input: { tenantId: string; a
  * Cron (DEC-264): a gerai is active without a person watching its registration, so an attempt cut short (isolate
  * gone, quota, relay down) is picked up here. Eligible: `registration_unknown`, or `registration_pending` with no
  * error or one that says nothing reached Mengantar or nothing was found there; a refusal Mengantar gave on purpose
- * waits for a person, and a refusal of the platform waits for `releasePlatformRefusals`. Per run: three attempts, the gerai untouched longest first (10 minutes at least). Per gerai:
+ * waits for a person, and a refusal of the platform waits for `releasePlatformRefusals`. Per run: three attempts, the gerai untouched longest first (10 minutes at least;
+ * 2 when it was approved within 15 minutes and Mengantar had not finished creating its seller at the read-back, TASK-862). Per gerai:
  * six cron attempts a day, then it waits for a person in Detail Gerai. Every gerai looked at moves to the back of the
  * line, whatever happened to it, so one that keeps failing never holds the others.
  */
 export async function retryStuckOnboarding(env: Env, now: number): Promise<number> {
   const rows = await env.DB.prepare(
     `SELECT o.tenant_id FROM tenant_onboarding o JOIN tenants t ON t.id = o.tenant_id
-     WHERE t.status = 'active' AND o.updated_at < ?1 AND (COALESCE(o.last_error_code, '') <> 'DAILY_REGISTRATION_LIMIT' OR o.updated_at < ?2) AND (
+     WHERE t.status = 'active' AND (o.updated_at < ?1 OR (o.last_error_code = 'NOT_FOUND_ON_READBACK' AND o.updated_at < ?3
+       AND EXISTS (SELECT 1 FROM tenant_applications a WHERE a.tenant_id = o.tenant_id AND a.decided_at > ?4))) AND (COALESCE(o.last_error_code, '') <> 'DAILY_REGISTRATION_LIMIT' OR o.updated_at < ?2) AND (
        (o.onboarding_state = 'registration_unknown' AND NOT COALESCE(${PLATFORM_SQL}, 0))
        OR (o.onboarding_state = 'registration_pending' AND (o.last_error_code IS NULL OR o.last_error_code IN (${AUTO_RETRY_CODES.map((c) => `'${c}'`).join(", ")}) OR instr(o.last_error_code, 'relay_') = 1)))
      ORDER BY o.updated_at LIMIT 10`,
   )
     // Mengantar's daily registration quota opens again at 00.00 WIB: a gerai it stopped waits for that, instead of
     // spending its own attempts against a closed quota.
-    .bind(now - 10 * 60_000, Math.floor((now + 7 * 3600_000) / 86_400_000) * 86_400_000 - 7 * 3600_000)
+    .bind(now - 10 * 60_000, Math.floor((now + 7 * 3600_000) / 86_400_000) * 86_400_000 - 7 * 3600_000, now - 2 * 60_000, now - 15 * 60_000)
     .all<{ tenant_id: string }>()
   let tried = 0
   for (const r of rows.results) {
