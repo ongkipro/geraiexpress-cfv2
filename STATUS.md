@@ -57,8 +57,7 @@ of an export for a large gerai is still unmeasured.
 ## Next
 
 1. **After the release:** one real COD quote with `Dibayar penerima` in a signed-in gerai (TASK-844); nobody has looked at signed-in screens on production yet.
-   Afterwards check the site, Masuk, the gerai count and the probes, and one COD quote with `Dibayar penerima` (TASK-844).
-2. **Before that click:** the media backup bucket exists with its locks; keep `TENANT_RESTORE` at `off`. Expect one extra
+2. **In the first days:** keep `TENANT_RESTORE` at `off`. Expect one extra
    new-device email per person, and one round of announcements for discount gaps that were never announced.
 3. **After `main`:** `pnpm deploy:prober` (TASK-775).
 4. **Owner decisions** are listed in `TASKS.md`; nothing accepted is left unbuilt.
