@@ -215,6 +215,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-858 (the audit row of the platform policy names what it replaced, P3 of `DISPOSITION.md` §21, R2) — BUILT 2026-12-30:**
+  `updatePlatformPolicy` reads `from` inside its batch, like `updatePartnerSchedule`. `docs/WORKFLOW.md` §1 names the codemap.
 - **TASK-857 (Mengantar docs of 2026-12-30: Public 2.3.3, Partner 2.2.1, R2) — BUILT 2026-12-30:** a registration refused with the
   new `400 EMAIL_NOT_ALLOWED` left the gerai with `support` and no way to correct its email; it now gets `Perbaiki Data
   Akun Mengantar` like `INVALID_EMAIL`, and the console has a hint. The other changes need nothing (spec 09 §5). **Open, ask

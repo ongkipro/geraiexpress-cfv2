@@ -542,7 +542,7 @@ Same second family (Gemini 4 Neon High), 2026-12-30, read only, nine parts: issu
 finance sync, the conflict resolutions of payment and key change, pay and release and counter payment as one money read,
 discount rules, status poll. All nine APPROVE; no P1 or P2.
 
-- **P3, not taken:** `updatePlatformPolicy` reads the `from` of its audit row before the batch, so two Super Admins who save
+- **P3, taken afterwards (TASK-858, not read again by the reviewer):** `updatePlatformPolicy` read the `from` of its audit row before the batch, so two Super Admins who save
   the platform policy at the same moment can record an outdated `from`. The stored values stay right; only that audit field can be off.
 - **Points the reviewer could not see, checked in the code by the implementer:** `getOrder` answers null for a deleted
   order; `dispatchShipment` passes `perMinute`; `armOutbox` arms the alarm; `followClaimTickets` is synchronous.
