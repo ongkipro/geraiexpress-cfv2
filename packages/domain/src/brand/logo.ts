@@ -38,8 +38,13 @@ export function renderFaviconSvg(tone: "light" | "navy"): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 512 512"><title>GeraiExpress</title><rect width="512" height="512" fill="#fff" rx="112"/><g transform="translate(17.2 374.8) scale(0.3188)"><path fill="#012676" d="${WORDMARK_PATHS.gLetter}"/><path fill="#0B4FE3" transform="translate(-1775 0)" d="${WORDMARK_PATHS.eBars}"/></g></svg>\n`
 }
 
-/** Transactional email wordmark SVG: white rounded pill keeps dark navy ink readable in forced-dark-mode mail clients. */
-export function renderEmailWordmarkSvg(): string {
-  const c = WORDMARK_COLORS.light
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 104"><title>GeraiExpress</title><rect width="560" height="104" rx="14" fill="#ffffff"/><svg x="18" y="13" width="524" height="80" viewBox="${WORDMARK_VIEWBOX}"><path fill="${c.gerai}" d="${WORDMARK_PATHS.gerai}"/><path fill="${c.express}" d="${WORDMARK_PATHS.express}"/><path fill="${c.dot}" d="${WORDMARK_PATHS.dot}"/></svg></svg>\n`
+/**
+ * Email wordmark, transparent, exported to PNG at 3x (172x28 shown): Gmail and Outlook do not draw SVG. The thin white edge
+ * disappears on the light header tints and keeps the navy letters readable where a mail client darkens the background
+ * but leaves pictures alone. `dark`: white letters without the edge, for clients that report dark mode themselves.
+ */
+export function renderEmailWordmarkSvg(tone: "light" | "dark" = "light"): string {
+  const c = WORDMARK_COLORS[tone]
+  const letters = `<path fill="${c.gerai}" d="${WORDMARK_PATHS.gerai}"/><path fill="${c.express}" d="${WORDMARK_PATHS.express}"/><path fill="${c.dot}" d="${WORDMARK_PATHS.dot}"/>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="19 -797 6370 1037"><title>GeraiExpress</title>${tone === "light" ? `<g stroke="#fff" stroke-width="80" stroke-linejoin="round">${letters}</g>` : ""}${letters}</svg>\n`
 }
