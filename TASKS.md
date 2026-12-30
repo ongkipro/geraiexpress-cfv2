@@ -218,7 +218,7 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-861 (picture texts and answers for search and answer engines, owner 2026-12-31, R1) — BUILT 2026-12-31:** the shops
   of Jenis Usaha, the counter equipment, the app screen, the courier logos and the scene of the home say what they show;
   figures and icons beside the same words stay `aria-hidden` or `alt=""`. Tanya Jawab answers how to register as an
-  agency and shows the profit in rupiah. The WhatsApp links carry the WhatsApp mark (owner 2026-12-31).
+  agency and shows the profit in rupiah. The WhatsApp links carry the WhatsApp mark in the colour of the icons beside it (owner 2026-12-31).
 - **TASK-860 (call, WhatsApp and email in the footer and on Hubungi Kami, owner 2026-12-31, R1) — BUILT 2026-12-31:** the
   public number and `bantuan@geraiexpress.com` are the built-in contact of the brand site (`contactOf`, `brand/seo.ts`);
   `Profil Perusahaan` in Super Admin replaces them when filled. This is our own published number, not example data.
