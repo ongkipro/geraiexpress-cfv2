@@ -195,7 +195,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
             </Field>
             <Field>
               <FieldLabel htmlFor="mg-public-origin">Public API Origin</FieldLabel>
-              <Input id="mg-public-origin" value={data.publicOrigin === "mock" ? "Mock lokal" : data.publicOrigin} readOnly aria-readonly="true" className="bg-muted" />
+              <Input id="mg-public-origin" value={data.publicOrigin === "mock" ? "Mock lokal" : data.publicOrigin} readOnly aria-readonly="true" />
               <FieldDescription>Dipakai untuk cek ongkir & resi. Diatur lewat konfigurasi deploy, tidak dapat diubah di sini.</FieldDescription>
             </Field>
             <Field data-invalid={errors.relayUrl ? true : undefined}>
