@@ -168,6 +168,21 @@ describe("brand site", () => {
     expect(gz.byteLength).toBeLessThan(40_000)
   })
 
+  it("TASK-865 email spot illustrations: served from BRAND_ASSETS as PNG under 25 KB with cache and no cookie", async () => {
+    for (const p of ["/email/gerai-aktif.png", "/email/undangan-kasir.png", "/email/pengajuan.png"]) {
+      const r = await exports.default.fetch(`${APEX}${p}`, { headers: { cookie: "dev_ge_app=whatever" } })
+      expect(r.status, p).toBe(200)
+      expect(r.headers.get("content-type"), p).toContain("image/png")
+      expect(r.headers.get("cache-control"), p).toBe("public, max-age=86400")
+      expect(r.headers.get("x-content-type-options"), p).toBe("nosniff")
+      expect(r.headers.get("set-cookie"), p).toBeNull()
+      const bytes = new Uint8Array(await r.arrayBuffer())
+      expect(bytes.slice(0, 4), p).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
+      expect(bytes.byteLength, p).toBeLessThan(25 * 1024)
+    }
+    expect((await get("/email/tidak-ada.png")).status).toBe(404)
+  })
+
   it("DEC-245 / DEC-256 copy stays truthful: nine couriers, up-to-25% discount never tied to a courier name, no KYC, catalog services, real volumetric rule", async () => {
     const pages = await Promise.all(PAGES.map(async (p) => [p, await (await get(p)).text()] as const))
     const all = pages.map(([, h]) => h).join("\n")
