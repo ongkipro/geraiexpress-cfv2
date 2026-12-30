@@ -245,7 +245,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/main.tsx](apps/web-app/src/main.tsx), [apps/web-app/src/app.tsx](apps/web-app/src/app.tsx): boot: no English browser validation bubble reaches an operator (DEC-247); query client and router.
 - [apps/web-app/src/index.css](apps/web-app/src/index.css), [apps/web-app/src/styles](apps/web-app/src/styles): Tailwind entry and `theme.css` (light-only palette, DEC-222; colour by meaning, status tones and the `gx-stabilo` marker, DEC-365), shared with the owner SPA.
 - [apps/web-app/src/shell](apps/web-app/src/shell): `app-shell.tsx` (sidebar menus, breadcrumb, command palette entries), notification bell and `?` keyboard shortcuts, page states, `workspace.ts` (session already projected by role, `Ukuran Teks` font size). Six menu keys, eight entries (DEC-241/DEC-275).
-- [apps/web-app/src/hooks](apps/web-app/src/hooks): mobile and tablet breakpoints, visual viewport for the on-screen keyboard, and today's WIB day for a page left open past midnight.
+- [apps/web-app/src/hooks](apps/web-app/src/hooks): mobile and tablet breakpoints, visual viewport for the on-screen keyboard, today's WIB day for a page left open past midnight, and the scroll keys of the page inside the still frame.
 
 ### Helpers — `src/lib`
 

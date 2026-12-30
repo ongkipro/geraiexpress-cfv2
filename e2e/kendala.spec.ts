@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-405: Kendala & Klaim — a lost J&T parcel shows under `Bisa Klaim` with a countdown chip; `Ajukan Klaim` takes a note
 // and opens a draft with a readable packet; marking it submitted moves the claim on.
@@ -110,7 +110,7 @@ test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ 
   // A returned SPX parcel never reaches `terkirim`, so the panel explains why no date will come.
   await open(4).click()
   await expect(page.getByText("SPX: menurut Mengantar, paket yang dikembalikan ke pengirim tidak ditagih", { exact: false })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
   if (info.project.name === "phone-390") for (const b of await panel.locator('[data-slot="button"], a').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-banding-${info.project.name}.png`, fullPage: true })
 })
@@ -142,7 +142,7 @@ test("Kendala: tiket yang sudah ada, klaim yang mengikuti tiket, keterangan kuri
   })
   const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
   }
@@ -225,7 +225,7 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
   const confirm = (name: string) => page.getByRole("alertdialog").getByRole("button", { name }).click()
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
   }
@@ -325,7 +325,7 @@ test("Kendala: alasan tiap baris, gagal menyimpan di barisnya, dan gagal memperb
   await page.route("**/api/app/shipments/aaaaaa2/claim", (r) => r.fulfill({ status: 409, json: { ok: false, error: { code: "CLAIM_EXPIRED", message: "Batas waktu klaim untuk ekspedisi ini sudah lewat.", field_errors: {} } } }))
   const item = (slug: string) => page.locator("main li", { hasText: `INV ${slug.toUpperCase()}` })
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-${name}-${info.project.name}.png`, fullPage: true })
   }
 
@@ -399,7 +399,7 @@ test("Kendala: Siapkan Klaim ke Mengantar tetap di dalam kartunya pada teks 125%
   const [card, button] = [(await packet.boundingBox())!, (await send.boundingBox())!]
   expect(button.x + button.width).toBeLessThanOrEqual(card.x + card.width)
   expect(button.height).toBeGreaterThanOrEqual(44)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-paket-125-${info.project.name}.png`, fullPage: true })
 })
 

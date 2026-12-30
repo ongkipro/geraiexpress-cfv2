@@ -131,7 +131,7 @@ export function RequestList() {
       </div>
 
       {preparing ? (
-        <div ref={panel} className="scroll-mt-[max(5rem,var(--sticky-offset,0px))]">
+        <div ref={panel} className="scroll-mt-[max(calc(var(--shell-top)+1.5rem),var(--sticky-offset,0px))]">
           <RequestPanel
             // Another set of rows is another message.
             key={`${filter}|${q}|${[...selected].join(",")}`}

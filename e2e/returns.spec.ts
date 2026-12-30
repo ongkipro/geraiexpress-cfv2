@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 // TASK-404: Meja Retur — a returned parcel is received (true sender shown), `Kirim Kode Ambil` builds the WhatsApp
 // message, the sender says the code and the parcel is handed back (`rts_returned_to_sender`).
@@ -60,7 +60,7 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     await expect(item("aaaaaa6").getByRole("link", { name: "Lihat Tiket · Perlu Dibalas" })).toHaveAttribute("href", "/tiket/TK0000002")
     for (const slug of ["aaaaaa3", "aaaaaa4", "aaaaaa5", "aaaaaa7"]) await expect(create(slug)).toHaveCount(0)
     await expect(create("aaaaaa2")).toHaveCount(role === "gerai_admin" ? 1 : 0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/retur-${role}-${info.project.name}.png`, fullPage: true })
     if (role === "cashier") return
@@ -74,7 +74,7 @@ for (const role of ["gerai_admin", "cashier"] as const) {
 test("Meja Retur: Enter pemindai tidak menyimpan, kondisi wajib dipilih, Ubah Kondisi", async ({ page }, info) => {
   await stubWorkspace(page, "cashier")
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
   const row = { slug: "aaaaaa2", awb_number: "RESI-AAAAAA2", courier_code: "JT", condition: "penyok_rusak", note: "Sudut penyok", has_photo: true, intake_at: Date.UTC(2026, 11, 20, 3), storage_deadline_at: Date.UTC(2027, 0, 3, 3), code_issued_at: null, handback_at: null, handback_method: null, claim_offered: 0, conflict: 0, cod: 0, tickets: [], sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika" }
@@ -174,7 +174,7 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     await form.getByLabel(/Alasan/).fill("abc")
     await expect(save).toBeDisabled()
     await form.getByLabel(/Alasan/).fill("Dikirim ke gudang pusat")
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (info.project.name === "phone-390") for (const b of await form.getByRole("button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/retur-alamat-lain-${info.project.name}.png`, fullPage: true })
     await save.click()
@@ -198,7 +198,7 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     const banner = page.getByText("mungkin dikirim ke alamat retur lain")
     await page.goto(`${APP}/kiriman?tab=retur`)
     await expect(banner).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/retur-alamat-${role}-${info.project.name}.png`, fullPage: true })
     for (const next of ["no", "fail"] as const) {
       answer = next
@@ -231,7 +231,7 @@ test("Meja Retur: lewat batas simpan, gagal kirim kode di barisnya, dan gagal me
   await page.route("**/api/app/shipments/aaaaaa2/reveal-sender", (r) => r.fulfill({ json: { ok: true, data: { name: "Ibu Siti", phone: "08xx-xxxx-7890", brand: null } } }))
   const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
 

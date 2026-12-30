@@ -112,7 +112,7 @@ export function ReloadButton({ onClick, size = "default", loading = false }: { o
  */
 export function ReloadFailed({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return error ? (
-    <div role="alert" data-reload-failed className="sticky top-16 z-20 flex items-center justify-between gap-3 rounded-xl border border-warn/25 bg-warn-bg px-3.5 py-2.5 text-sm text-slate-800">
+    <div role="alert" data-reload-failed className="sticky top-[calc(var(--shell-top)+0.5rem)] z-20 flex items-center justify-between gap-3 rounded-xl border border-warn/25 bg-warn-bg px-3.5 py-2.5 text-sm text-slate-800">
       <span className="min-w-0">Gagal memuat data terbaru. {error}</span>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>Coba lagi</Button>
     </div>

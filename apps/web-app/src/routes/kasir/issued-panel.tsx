@@ -129,7 +129,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
     const root = document.documentElement
     const sync = () => {
       const h = nav.getBoundingClientRect().height
-      if (getComputedStyle(nav).position === "sticky" && h > 0) root.style.setProperty("--sticky-offset", `calc(${Math.ceil(h)}px + 4rem)`)
+      if (getComputedStyle(nav).position === "sticky" && h > 0) root.style.setProperty("--sticky-offset", `calc(${Math.ceil(h)}px + var(--shell-top) + 0.5rem)`)
       else root.style.removeProperty("--sticky-offset")
     }
     sync()
@@ -143,7 +143,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
     }
   }, [])
   return (
-    <nav ref={ref} aria-label="Langkah kiriman" className="sticky top-[calc(3.5rem+var(--vv-top,0px))] z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:rounded-xl lg:border lg:px-3">
+    <nav ref={ref} aria-label="Langkah kiriman" className="sticky top-[calc(var(--shell-top)+var(--vv-top,0px))] z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:rounded-xl lg:border lg:px-3">
       <div className="mb-1.5 flex items-center justify-between text-xs lg:hidden">
         <span className="font-medium text-slate-700">{doneCount === steps.length ? "Siap dicetak" : `Langkah ${next + 1} dari ${steps.length}: ${steps[next]!.label}`}</span>
         <span className="text-muted-foreground tabular-nums">{doneCount}/{steps.length} selesai</span>

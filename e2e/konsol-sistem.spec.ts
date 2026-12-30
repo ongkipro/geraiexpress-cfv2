@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures"
 import { createHmac } from "node:crypto"
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
-import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail, sideways } from "./helpers"
 
 // Sistem & Audit, Pengawasan and Gerai: what the Super Admin reads and does about alerts, Mengantar, email, the audit log,
 // one gerai's condition and its owner. Answers are stubbed; what they contain is proven in apps/worker/test/admin.
@@ -39,7 +39,7 @@ async function signIn(page: Page, request: APIRequestContext): Promise<string> {
   return secret
 }
 
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const noSideScroll = async (page: Page) => expect(await sideways(page)).toBeLessThanOrEqual(0)
 /** Phone targets are at least 44 px high. */
 const tall = async (...targets: Locator[]) => {
   for (const t of targets) expect((await t.boundingBox())!.height, String(t)).toBeGreaterThanOrEqual(44)

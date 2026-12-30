@@ -113,7 +113,8 @@
   --accent-foreground: #141927;
   --destructive: #c92a2a;
   --border: #dee3ef;
-  --input: #7d8497;
+  /* DEC-368: the softest blue-grey that keeps a field's edge at 3:1 on white (AGENTS 3.6); blue on hover and focus. */
+  --input: #8a94b3;
   --ring: #2e47ba;
   --chart-1: #2e47ba;
   --chart-2: #e07a2f;
@@ -138,6 +139,9 @@
   --pickup-warn: #6b2fba;
   --pickup-warn-bg: #f4ecff;
   --shell-max-w: 1440px;
+  /* What a sticky element or a scroll target inside the page must clear: the topbar on phones, nothing from 768 px,
+     where the page scrolls under neither (DEC-368). */
+  --shell-top: 3.5rem;
   /* CSS-first motion & interaction tokens (no JS animation dep; reduced-motion honoured below). */
   --ease-out: cubic-bezier(0.22, 0.8, 0.36, 1);
   --t-hover: 150ms;
@@ -155,6 +159,7 @@ html[data-text="besar"] { font-size: 112.5%; }
 html[data-text="sangat-besar"] { font-size: 125%; }
 /* SSR wide-mode toggle (DEC-257): Worker stamps data-shell-wide="1" from host cookie gx_wide=1 before first paint. */
 html[data-shell-wide="1"] { --shell-max-w: none; }
+@media (min-width: 768px) { :root { --shell-top: 0px; } }
 /* DEC-260 §1.4 (TASK-725): no fixed layer while a phone keyboard is open — a page's bottom commit bar steps aside
    (`data-keyboard` comes from the visible area, see useKeyboardFlag). */
 @media (max-width: 767.98px) {
@@ -165,7 +170,16 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   * { @apply border-border outline-ring/50; }
   html { @apply font-sans; font-size: 16px; }
   /* Prevent 15px horizontal layout shift when switching between tall and short admin pages (e.g. Profil Gerai ↔ Mini-Site) while keeping scrollWidth === clientWidth in Chromium. */
-  html:has([data-admin-shell]) { overflow-y: scroll; }
+  @media (max-width: 767.98px) {
+    html:has([data-admin-shell]) { overflow-y: scroll; }
+  }
+  @media (min-width: 768px) {
+    [data-shell-scroll] { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--color-slate-300) transparent; }
+  }
+  /* Paper has no frame: the whole page prints, not the part on screen. */
+  @media print {
+    [data-shell-frame], [data-slot="sidebar-inset"], [data-shell-scroll] { height: auto !important; overflow: visible !important; }
+  }
   body { @apply bg-background text-sm text-foreground; }
   a, button, summary, [role="button"] { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
@@ -195,13 +209,13 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
 
 /* DEC-280: a sticky bar inside the page (Kasir progress) sets --sticky-offset; focused or scrolled-to content (also
    headings and sections, the targets of `scrollIntoView`) keeps clear of it. Focusable elements always clear the
-   56 px topbar. */
+   phone topbar, and from 768 px a sticky table head. */
 @layer base {
   main * {
     scroll-margin-top: var(--sticky-offset, 0px);
   }
   [data-admin-shell] main :is(a[href], button, summary, input, select, textarea, [tabindex="0"]) {
-    scroll-margin-top: max(72px, var(--sticky-offset, 0px));
+    scroll-margin-top: max(calc(var(--shell-top) + 1rem), 3.75rem, var(--sticky-offset, 0px));
   }
   [data-admin-shell] main p {
     text-wrap: pretty;

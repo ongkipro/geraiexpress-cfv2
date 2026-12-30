@@ -211,10 +211,13 @@ function Handled({ t }: { t: TicketRow }) {
       invalidateLists(qc)
       // The sidebar `Perlu Dibalas` badge comes with the workspace. The router scrolls to the top once it has re-read it;
       // on a phone that would push the undo out of sight.
-      const y = window.scrollY
+      const pane = document.querySelector("[data-shell-scroll]")
+      const [y, inner] = [window.scrollY, pane?.scrollTop ?? 0]
       const off = router.subscribe("onRendered", (e) => {
         off()
-        if (!e.hrefChanged) window.scrollTo(0, y)
+        if (e.hrefChanged) return
+        window.scrollTo(0, y)
+        pane?.scrollTo(0, inner)
       })
       void router.invalidate()
     } catch (e) {

@@ -36,9 +36,9 @@ export const TINT: Record<Tone, string> = { primary: "bg-brand-tint", safe: "bg-
  * Page heading row — the page's only `h1` (the topbar breadcrumb is navigation, never a second title): 24px title,
  * one muted line, actions on the right (they wrap under the title on phones).
  */
-export function PageHeader({ title, description, children, inlineActions, className }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string }) {
+export function PageHeader({ title, description, children, inlineActions, className, pinned }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string; /** From 768 px the title and its controls stay on top while the page scrolls under them. */ pinned?: boolean }) {
   return (
-    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 [.flex-col>&]:mb-0", inlineActions && "max-md:items-center", className)}>
+    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 [.flex-col>&]:mb-0", inlineActions && "max-md:items-center", pinned && "md:sticky md:top-0 md:z-30 md:-mx-6 md:-my-3 md:bg-canvas md:px-6 md:py-3 xl:-mx-8 xl:px-8", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
         {description ? <p className="max-w-[65ch] text-sm text-muted-foreground">{description}</p> : null}

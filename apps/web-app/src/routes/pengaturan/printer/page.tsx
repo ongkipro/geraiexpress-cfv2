@@ -146,7 +146,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
               </Field>
             </div>
           </div>
-          <div className="xl:sticky xl:top-24">
+          <div className="xl:sticky xl:top-6">
             <LabelPreview
               format={activeFormat}
               remark={f.unboxingRemark}

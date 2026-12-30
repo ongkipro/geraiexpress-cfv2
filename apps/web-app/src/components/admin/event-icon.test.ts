@@ -57,7 +57,7 @@ describe("DataTableShell follows the width of its card, not of the screen", () =
     columns: [{ key: "inv", header: "INV", cell: (r) => r.id }, { key: "wilayah", header: "Wilayah", wide: true, cell: () => "Tebet" }],
   }))
   it("swaps table and list at one and the same width", () => {
-    expect(html).toContain('<div class="@container"><div class="hidden overflow-hidden md:@[38rem]:block')
+    expect(html).toContain('<div class="@container"><div class="hidden overflow-clip md:@[38rem]:block')
     expect(html).toMatch(/<ul class="[^"]*md:@\[38rem\]:hidden/)
   })
   it("adds a wide column, header and cell, by the card alone", () => {

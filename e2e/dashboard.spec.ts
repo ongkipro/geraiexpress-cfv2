@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // TASK-309: owner dashboard with the WIB period filter (preset applies at once, URL state, custom range with
 // Terapkan, 180-day limit) and the Kasir home without money.
@@ -46,7 +46,7 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
     const box = (await cal.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     const today = cal.locator('[data-today="true"] button')
     expect((await today.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     // Nothing applies until `Terapkan`; one tap on a finished range starts a new one, and the highlight is that range.
@@ -112,12 +112,12 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
     await page.evaluate(() => { document.documentElement.style.fontSize = "125%" })
     const wide = (await cal.locator("table").boundingBox())!
     expect(wide.x + wide.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
     // A 360 px phone at 125%: still inside the screen, and a day is still a 44 px target.
     const size = page.viewportSize()!
     await page.setViewportSize({ width: 360, height: size.height })
     // The resize settles over a frame or two (hosted CI 2026-12-10 measured mid-reflow): poll; a real overflow still fails.
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await expect.poll(() => sideways(page)).toBeLessThanOrEqual(0)
     const day = (await cal.locator("td button").first().boundingBox())!
     expect(Math.min(day.width, day.height)).toBeGreaterThanOrEqual(44)
     await page.getByRole("combobox", { name: /^Periode:/ }).click()

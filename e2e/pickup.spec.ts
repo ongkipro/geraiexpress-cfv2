@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail, sideways } from "./helpers"
 
 const PNG_1PX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64")
 const refused = (code: string, message: string) => ({ status: 409, json: { ok: false, error: { code, message, field_errors: {} } } })
@@ -55,7 +55,7 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket mas
 
   // DESK-09: the courier signed but left the parcel. The owner takes this INV back, with a reason, on its own page.
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
   const sheet = new URL(page.url()).pathname
@@ -86,7 +86,7 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket mas
 test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halaman, pilih agen", async ({ page }, info) => {
   await stubWorkspace(page, "cashier")
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    expect(await sideways(page)).toBe(0)
     if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
   }
   const group = (over: Record<string, unknown>) => ({ courier_code: "JT", ready: 3, scanned: 0, weight_gram: 3000, vehicle: "Motor", unpaid: 0, drop_off: 0, next_slot_at: null, next_slot_count: 0, overdue: [], open_batch: null, pickup_cutoff: { hour: 12, late: false }, ...over })

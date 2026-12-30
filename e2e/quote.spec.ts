@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // TASK-303 + DEC-237 + DEC-251A + TASK-743: Cek Ongkir auto-quotes → cheapest-first courier table (Non-COD and COD
 // Barang) → a row's "Buat Kiriman" prefills Kiriman Satuan with the same request and service.
@@ -148,7 +148,7 @@ test("Kiriman Satuan: ukuran setengah terisi, berat ditagih, dan catatan nilai b
   await page.screenshot({ path: test.info().outputPath("cod-ongkir.png"), fullPage: true })
   await page.getByRole("button", { name: "COD Barang" }).click()
   await expect(note).toHaveCount(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
 })
 
 // TASK-744: a Lion parcel of at most 300 g is priced at Lion Minipack and the row says so, with the weight limit.
@@ -203,7 +203,7 @@ test("courier without pickup at the gerai's area: tidak tersedia, unless the ger
   await expect(spx.getByRole("button")).toHaveCount(0)
   await expect(spx).not.toContainText("Rp ")
   await page.screenshot({ path: test.info().outputPath("tidak-dijemput.png"), fullPage: true })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
 
   await page.goto(`${APP}/kiriman/${inv}`)
   await page.getByRole("button", { name: "Hitung Ulang Ongkir" }).click()
@@ -250,8 +250,16 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await expect(list.getByRole("option", { name: /Tebet Barat/ })).toHaveAttribute("data-highlighted", "")
   await page.keyboard.press("Enter")
   await expect(list).toBeHidden()
-  await expect(page.getByText(/^Dipilih: .*Tebet Barat/)).toBeVisible()
-  await expect(input).not.toHaveValue("tebet")
+  await expect(page.getByText(/^Kelurahan Tebet Barat · /)).toBeVisible()
+  await expect(input).toHaveValue("Kec. Tebet, Jakarta Selatan")
+  // DEC-368: namesakes are one line per kecamatan with its kabupaten; one opens in place, by keyboard too.
+  await input.fill("sukodono")
+  await expect(list.getByRole("option")).toHaveText([/Kec\. Sukodono.*Sidoarjo.*2 kelurahan/, /Baleharjo/])
+  await page.keyboard.press("Enter")
+  await expect(list.getByRole("option")).toHaveText([/Panjunan/, /Bangsri/, /Baleharjo/])
+  await list.getByRole("option", { name: /Bangsri.*Kec\. Sukodono.*Sidoarjo/ }).click()
+  await expect(input).toHaveValue("Kec. Sukodono, Sidoarjo")
+  await expect(page.getByText("Kelurahan Bangsri · Jawa Timur · 61258")).toBeVisible()
   // Results that land after the operator tabbed away must not open under the field they left (R1 review).
   await input.fill("gubeng")
   await page.keyboard.press("Tab")
@@ -288,6 +296,6 @@ test("Cek Ongkir: jemput pada hari lain dan lewat batas jemput disebut di kartu"
   await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen, 7 Des 10.00 WIB")
   // 17.00 WIB, past J&T's 12.00 cut-off, with a slot still today.
   await expect(list.locator("#kurir-JT")).toContainText("lewat batas 12.00 WIB, mungkin tidak dijemput hari ini")
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(await sideways(page)).toBe(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/cek-ongkir-jemput-${info.project.name}.png`, fullPage: true })
 })

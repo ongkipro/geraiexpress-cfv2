@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, lastMail, uniqueEmail } from "./helpers"
+import { APP, OWNER, lastMail, uniqueEmail, sideways } from "./helpers"
 
 // DEC-247 §2.3–2.4: the official courier logos across the gerai workspace and the Indonesian validation safety net.
 
@@ -21,7 +21,7 @@ function watchErrors(page: Page) {
   return errors
 }
 
-const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const overflow = (page: Page) => sideways(page)
 
 /** Every logo tile in `scope` is a known courier whose SVG really loaded (lazy images are scrolled in first). */
 async function expectLoadedLogos(scope: Locator, expected: Record<string, string>) {

@@ -9,7 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet"
 import { useSidebar } from "../components/ui/sidebar"
+import { normalizeSlug } from "@gx/domain/slug"
 import { api } from "../lib/api"
+import { courierLabel, statusLabel } from "../lib/status"
+import { isBooking, type ListResp } from "../routes/kiriman/index/types"
 import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspace"
 import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
@@ -271,6 +274,22 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
   return out
 }
 
+/** Shipments for the ⌘K search: INV, resi, name or phone, newest first. */
+async function findShipments(q: string): Promise<ShellCommand[]> {
+  const inv = normalizeSlug(q)
+  const r = await api<ListResp>(`/shipments?tab=semua&periode=90d&limit=6&q=${encodeURIComponent(inv ?? q)}`)
+  // A booking not saved at the counter yet has no page of its own.
+  return r.items.filter((s) => !isBooking(s)).map((s) => ({
+    label: s.recipient ?? `INV ${s.slug.toUpperCase()}`,
+    description: [`INV ${s.slug.toUpperCase()}`, courierLabel(s.courier_code), s.awb_number].filter(Boolean).join(" · "),
+    group: "Kiriman",
+    to: `/kiriman/${s.slug}`,
+    icon: PackageIcon,
+    tone: "violet",
+    note: statusLabel(s.status),
+  }))
+}
+
 /** Sidebar foot: the counter's own state — label format and the Mengantar connection (DEC-241: no shift row). */
 function CounterStatus({ owner }: { owner: boolean }) {
   const [format, setFormat] = useState<Format | null>(null)
@@ -390,6 +409,7 @@ export function AppShell() {
       navLabel="Menu utama"
       groups={groups}
       commands={commands}
+      find={w.menus.includes("kiriman") ? findShipments : undefined}
       user={{
         name: w.user.name,
         email: w.user.email,

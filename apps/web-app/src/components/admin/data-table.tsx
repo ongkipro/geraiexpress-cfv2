@@ -92,7 +92,7 @@ export function DataTableShell<T>({
         (empty ?? null)
       ) : (
         <div className="@container">
-          <div className={cn("hidden overflow-hidden md:@[38rem]:block", !bare && "rounded-xl border border-slate-200 bg-white")}>
+          <div className={cn("hidden overflow-clip md:@[38rem]:block", !bare && "rounded-xl border border-slate-200 bg-white")}>
             <Table>
               <caption className="sr-only">{caption}</caption>
               <TableHeader>
