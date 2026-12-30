@@ -215,6 +215,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-864 (the public simulation prints with the product's own label and receipt renderer, owner 2026-12-31, DEC-377,
+  R1) — BUILT 2026-12-31.**
 - **TASK-863 (cashier simulation with an example shop, transactions and real resi formats; favicon without an outline,
   owner 2026-12-31, DEC-376, R1) — BUILT 2026-12-31.**
 - **TASK-862 (a new gerai connects to Mengantar without the 15 minutes, owner 2026-12-31, DEC-375, R3) — DONE

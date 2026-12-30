@@ -182,7 +182,7 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
    - Simulasi contoh hitungan margin loket yang jujur: pelanggan membayar tarif publik resmi pada struk, sementara gerai memperoleh selisih diskon mitra yang ditetapkan GeraiExpress per gerai dan diterapkan tim Mengantar pada akun gerai (DEC-230/233). Halaman publik tidak menampilkan persentase diskon tetap.
 5. **`/simulasi-kasir` — Sandbox Meja Kasir Interaktif Tanpa Login:**
    - Formulir kiri: Kota Tujuan, Berat (gram, tombol cepat `1 kg`, `3 kg`, `12 kg Kargo`), Jenis Kiriman (`Non-COD` vs `COD`), Cara Bayar Loket (`Tunai`, `QRIS Gerai`, `Transfer`), dan Opsi Packing Tambahan.
-   - Panel kanan ganda: daftar pilihan ekspedisi terurut otomatis dengan penanda *Termurah* + pratinjau berdampingan **`#struk` (Struk Pelanggan 58 mm)** dan **Label Resi Thermal 100 mm (`INV DEMO...`)** yang langsung berubah saat ekspedisi diklik. Mempertahankan penuh kompatibilitas E2E (`#struk`, label `Berat (gram)`, tombol `Pilih J&T Express ...`).
+   - Panel kanan ganda: daftar pilihan ekspedisi terurut otomatis dengan penanda *Termurah* + satu kertas dengan pilihan **Label 100 mm** (`#lbl`) atau **Struk 58 mm** (`#struk`), digambar `/cetak.js` dari `@gx/thermal-print`, pencetak yang sama dengan `Pengaturan › Printer` (DEC-377). Mempertahankan penuh kompatibilitas E2E (`#struk`, label `Berat (gram)`, tombol `Pilih J&T Express ...`).
 6. **`/tanya-jawab` — Pusat Jawaban Calon Mitra:**
    - Dikelompokkan menjadi 3 bagian (*Pendaftaran & Lokasi*, *Saldo, Komisi & COD*, *Operasional Harian, Retur & Kasir*) menggunakan elemen `<details>` aksesibel yang ringan dan ramah pembaca layar.
 7. **`/hubungi-kami`, `/ketentuan`, `/privasi`:**
