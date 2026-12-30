@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail, sideways } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways, pickTebet } from "./helpers"
 
 // TASK-303 + DEC-237 + DEC-251A + TASK-743: Cek Ongkir auto-quotes → cheapest-first courier table (Non-COD and COD
 // Barang) → a row's "Buat Kiriman" prefills Kiriman Satuan with the same request and service.
@@ -20,11 +20,10 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   // TASK-743: the goods value stays in view (it decides Anteraja, Pos, SPX); packing and the counter fee are folded away.
   await expect(page.getByLabel("Nilai barang", { exact: true })).toBeVisible()
   await expect(page.getByText("Biaya layanan loket Rp 2.000")).toBeHidden()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
   // DEC-251A: no `Cek Ongkir` press — the quote runs itself once the district and weight are set.
   let quotes = 0
   page.on("request", (r) => r.url().endsWith("/api/app/quotes") && r.method() === "POST" && quotes++)
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JT")).toContainText("J&T Express")
   // TASK-743: a Non-COD price is what the customer pays at the counter (J&T Rp 12.500 + counter fee Rp 2.000).
@@ -77,8 +76,7 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 20_000 })
   await expect(page.getByText("Pilih ekspedisi dulu.")).toBeVisible()
   await page.goto(`${APP}/kasir/cek-cepat`)
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
 
   await expect(list.locator("#kurir-JT")).toContainText("Rp 14.500")
   await page.getByRole("button", { name: "COD Barang" }).click()
@@ -114,8 +112,7 @@ test("Kiriman Satuan: ukuran setengah terisi, berat ditagih, dan catatan nilai b
   await expect(page.getByRole("dialog", { name: "Layar Pelanggan" })).toContainText("“Pindai kode QRIS gerai di meja kasir”")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   const jt = page.getByRole("radio", { name: /^J&T Express/ })
   const note = page.locator("[data-goods-value-note]")
   await jt.click()
@@ -163,8 +160,7 @@ test("Cek Ongkir: Lion Minipack for a 250 g parcel", async ({ page, context, req
 
   await page.goto(`${APP}/kasir/cek-cepat`)
   await page.getByLabel("Berat paket").fill("250")
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   const lion = list.locator("#kurir-lion")
   await expect(lion).toContainText("Rp 8.000")
@@ -192,8 +188,7 @@ test("courier without pickup at the gerai's area: tidak tersedia, unless the ger
   const quote = async () => {
     await page.goto(`${APP}/kasir/cek-cepat`)
     await page.getByLabel("Nilai barang", { exact: true }).fill("100000")
-    await page.getByLabel("Kecamatan tujuan").fill("tebet")
-    await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+    await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
     await expect(page.locator("#kurir-JT")).toContainText("Rp 12.500")
     return page.locator("#kurir-spx")
   }
@@ -237,8 +232,12 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `c${Date.now().toString(36)}`, name: "Gerai Combo", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/kasir/cek-cepat`)
-  const input = page.getByRole("combobox", { name: "Kecamatan tujuan" })
-  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
+  // By label: while the kelurahan list is open the rest of the page is hidden from the accessibility tree.
+  const input = page.getByLabel("Kecamatan tujuan")
+  const list = page.getByRole("listbox", { name: "Hasil pencarian kecamatan" })
+  const kel = page.getByRole("combobox", { name: "Kelurahan / desa" })
+  const kels = page.getByRole("listbox", { name: /^Kelurahan di Kec\./ })
+  await expect(kel).toHaveCount(0)
   await input.fill("tebet")
   await expect(list.getByRole("option").first()).toBeVisible()
   await expect(input).toHaveAttribute("aria-expanded", "true")
@@ -247,19 +246,32 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await expect(input).toHaveValue("tebet")
   await page.keyboard.press("ArrowDown")
   await expect(list).toBeVisible()
-  await expect(list.getByRole("option", { name: /Tebet Barat/ })).toHaveAttribute("data-highlighted", "")
+  await expect(list.getByRole("option", { name: /^Kec\. Tebet/ })).toHaveAttribute("data-highlighted", "")
+  // DEC-369: Enter takes the kecamatan, its kelurahan open by themselves, ↓ + Enter takes one, the kode pos is there.
   await page.keyboard.press("Enter")
-  await expect(list).toBeHidden()
-  await expect(page.getByText(/^Kelurahan Tebet Barat · /)).toBeVisible()
   await expect(input).toHaveValue("Kec. Tebet, Jakarta Selatan")
-  // DEC-368: namesakes are one line per kecamatan with its kabupaten; one opens in place, by keyboard too.
-  await input.fill("sukodono")
-  await expect(list.getByRole("option")).toHaveText([/Kec\. Sukodono.*Sidoarjo.*2 kelurahan/, /Baleharjo/])
+  await expect(kel).toBeFocused()
+  // Nothing is highlighted by itself: a second Enter must not pick a kelurahan nobody looked at.
+  await expect(kels.getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
+  await expect(kels.locator("[data-highlighted]")).toHaveCount(0)
+  await page.keyboard.press("ArrowDown")
+  await expect(kels.getByRole("option", { name: /Tebet Barat/ })).toHaveAttribute("data-highlighted", "")
   await page.keyboard.press("Enter")
-  await expect(list.getByRole("option")).toHaveText([/Panjunan/, /Bangsri/, /Baleharjo/])
-  await list.getByRole("option", { name: /Bangsri.*Kec\. Sukodono.*Sidoarjo/ }).click()
-  await expect(input).toHaveValue("Kec. Sukodono, Sidoarjo")
-  await expect(page.getByText("Kelurahan Bangsri · Jawa Timur · 61258")).toBeVisible()
+  await expect(kel).toHaveValue("Tebet Barat")
+  await expect(page.getByText("Kode pos 12810")).toBeVisible()
+  // Namesakes are one row each, told apart by their kabupaten; a new kecamatan drops the old kelurahan.
+  await input.fill("sukodono")
+  await expect(kel).toHaveCount(0)
+  await expect(list.getByRole("option")).toHaveText([/Kec\. Sukodono.*Sidoarjo/, /Kec\. Sukodono.*Sragen/])
+  await list.getByRole("option", { name: /Sidoarjo/ }).click()
+  await expect(kels.getByRole("option")).toHaveCount(2)
+  await kels.getByRole("option", { name: /Bangsri/ }).click()
+  await expect(page.getByText("Kode pos 61258")).toBeVisible()
+  // A kode pos means its kelurahan: one press fills both fields.
+  await input.fill("61216")
+  await list.getByRole("option", { name: /Panjunan, Kec\. Sukodono/ }).click()
+  await expect(kel).toHaveValue("Panjunan")
+  await expect(page.getByText("Kode pos 61216")).toBeVisible()
   // Results that land after the operator tabbed away must not open under the field they left (R1 review).
   await input.fill("gubeng")
   await page.keyboard.press("Tab")
@@ -290,8 +302,7 @@ test("Cek Ongkir: jemput pada hari lain dan lewat batas jemput disebut di kartu"
     await route.fulfill({ response: res, json: j })
   })
   await page.goto(`${APP}/kasir/cek-cepat`)
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen, 7 Des 10.00 WIB")
   // 17.00 WIB, past J&T's 12.00 cut-off, with a slot still today.

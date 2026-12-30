@@ -826,6 +826,21 @@ describe("Paket Massal", () => {
     expect(await matchArea(env, "Sukodono, Kota Malang", "57263")).toMatchObject({ ok: false, candidates: [{ postalCode: "57263" }, {}, {}] })
   })
 
+  it("a known kecamatan asks for its kelurahan only, and an address that names the kelurahan answers it", async () => {
+    const sidoarjo = [{ postalCode: "61216" }, { postalCode: "61258" }]
+    expect(await matchArea(env, "Kec. Sukodono, Sidoarjo", null)).toMatchObject({ ok: false, reason: "Kelurahan belum diisi, pilih kelurahannya", candidates: sidoarjo })
+    expect(await matchArea(env, "Sukodono, Sidoarjo", null, "Jl. Mawar 1, Kel. Bangsri RT 02")).toMatchObject({ ok: true, area: { postalCode: "61258" } })
+    // A street that carries the name of a kelurahan is no proof of it.
+    expect(await matchArea(env, "Sukodono, Sidoarjo", null, "Jl. Bangsri No. 1")).toMatchObject({ ok: false })
+    expect(await matchArea(env, "Panjunan, Sukodono, Sidoarjo", null)).toMatchObject({ ok: true, area: { postalCode: "61216" } })
+    // A kelurahan nobody knows leaves the kecamatan standing.
+    expect(await matchArea(env, "Karangan, Sukodono, Sidoarjo", null)).toMatchObject({ ok: false, reason: "Kelurahan tidak ditemukan, pilih yang benar", candidates: sidoarjo })
+    // Namesakes: every kecamatan comes before a second kelurahan of one.
+    const both = await matchArea(env, "Sukodono", null)
+    expect(both).toMatchObject({ ok: false, reason: "Kecamatan lebih dari satu, pilih yang benar" })
+    expect(both.ok ? [] : both.candidates.slice(0, 2).map((c) => c.city).sort()).toEqual(["SIDOARJO", "SRAGEN"])
+  })
+
   it("a district picked on a manual row is used as it is, also after another field of the row is repaired", async () => {
     const t = await checkoutGerai("massalpilih")
     const area = { areaId: "5fc6474ff8f44b34aa4cdea5", areaLabel: "PANJUNAN, SUKODONO, SIDOARJO, JAWA TIMUR", areaText: "Sukodono", postalCode: "61216" }

@@ -4,7 +4,7 @@ import { cleanText, normalizePhone08, validStreet } from "../contacts"
 
 export const BULK_MAX_ROWS = 200
 export const BULK_MAX_BYTES = 1024 * 1024
-export const TEMPLATE_HEADERS = ["Nama Penerima", "No HP", "Alamat", "Kecamatan/Kota", "Kode Pos", "Isi Paket", "Berat (gram)", "Panjang", "Lebar", "Tinggi", "COD (Rp)", "Nilai Barang (Rp)", "Catatan"] as const
+export const TEMPLATE_HEADERS = ["Nama Penerima", "No HP", "Alamat", "Kelurahan/Desa", "Kecamatan/Kota", "Kode Pos", "Isi Paket", "Berat (gram)", "Panjang", "Lebar", "Tinggi", "COD (Rp)", "Nilai Barang (Rp)", "Catatan"] as const
 
 /** Parses CSV text into rows of cells. Detects `;` when the header line has more `;` than `,` (Excel ID). */
 export function parseCsv(text: string): string[][] {
@@ -63,6 +63,7 @@ const KEYS: Record<string, keyof Omit<BulkRowInput, "rowNo">> = {
   nohp: "phone",
   alamat: "street",
   kecamatankota: "areaText",
+  kecamatan: "areaText",
   kodepos: "postalCode",
   isipaket: "content",
   beratgram: "weightGram",
@@ -74,8 +75,11 @@ const KEYS: Record<string, keyof Omit<BulkRowInput, "rowNo">> = {
   catatan: "note",
 }
 
+/** `Kelurahan/Desa` is optional and joins the kecamatan in one text: `Dago, Coblong, Kota Bandung`. */
+const KELURAHAN = new Set(["kelurahandesa", "kelurahan", "desa"])
+
 /** The synthetic row of the template, by `TEMPLATE_HEADERS`. */
-const EXAMPLE = ["Rina Kartika", "0857-1234-8821", "Jl. Dago Asri No. 14", "Dago, Coblong, Kota Bandung", "40135", "Pakaian", "1000", "", "", "", "0", "150000", "dekat masjid"] as const
+const EXAMPLE = ["Rina Kartika", "0857-1234-8821", "Jl. Dago Asri No. 14", "Dago", "Coblong, Kota Bandung", "40135", "Pakaian", "1000", "", "", "", "0", "150000", "dekat masjid"] as const
 /** The template's own row, left in the file by an operator: never a parcel. Name and phone alone could be a real customer. */
 const isExample = (r: BulkRowInput) => r.name === EXAMPLE[0] && normalizePhone08(r.phone) === normalizePhone08(EXAMPLE[1]) && r.street === EXAMPLE[2]
 
@@ -85,6 +89,7 @@ export function rowsFromCsv(text: string): { ok: true; rows: BulkRowInput[] } | 
   const cells = parseCsv(text)
   if (cells.length < 2) return { ok: false, message: "Berkas kosong. Gunakan template Paket Massal." }
   const header = cells[0]!.map((h) => KEYS[norm(h)] ?? null)
+  const kel = cells[0]!.findIndex((h) => KELURAHAN.has(norm(h)))
   for (const req of ["name", "phone", "street", "areaText", "weightGram"] as const) {
     if (!header.includes(req)) return { ok: false, message: "Kolom wajib tidak lengkap. Gunakan template Paket Massal." }
   }
@@ -95,6 +100,7 @@ export function rowsFromCsv(text: string): { ok: true; rows: BulkRowInput[] } | 
       header.forEach((k, j) => {
         if (k) o[k] = (r[j] ?? "").trim()
       })
+      if (kel >= 0) o.areaText = [(r[kel] ?? "").trim(), o.areaText].filter(Boolean).join(", ")
       return o
     })
     .filter((o) => !isExample(o))

@@ -79,7 +79,7 @@ export function SummaryPanel({
 }) {
   return (
     <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
-      <Panel className="flex flex-col gap-4 transition-colors focus-within:border-primary/50 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
+      <Panel className="flex flex-col gap-4 transition-colors focus-within:border-primary/50 lg:max-h-[calc(100dvh-6.5rem)] lg:scroll-pb-32 lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
         <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" done={!!card && ack} action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
 
         {/* Compact live checklist so operator immediately sees what is filled */}
@@ -178,12 +178,15 @@ export function SummaryPanel({
               ) : (
                 <p className="text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
               )}
+              {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : frozen.sent ? " · diproses" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
+              {locked ? <FormAlert tone="warn" filled>Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</FormAlert> : null}
+            </fieldset>
+            {/* Desk: the declaration and the button stay at the foot of the card while the rest of it scrolls (DEC-370). */}
+            <fieldset data-pay-foot disabled={pending} className="m-0 flex min-w-0 flex-col gap-2 lg:sticky lg:-bottom-5 lg:z-10 p-0 lg:-mx-5 lg:-mb-5 lg:rounded-b-xl lg:bg-card lg:px-5 lg:pb-5 lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:-top-3.5 lg:before:h-3.5 lg:before:bg-linear-to-t lg:before:from-card lg:before:to-transparent">
               <CheckboxField checked={ack} onCheckedChange={setAck}>
                 {sel.req.dangerousGoods ? "Isi paket bukan barang terlarang" : "Isi paket bukan barang terlarang atau berbahaya"}
               </CheckboxField>
               {errors.prohibitedAck ? <p role="alert" className="text-xs text-danger">{errors.prohibitedAck}</p> : null}
-              {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : frozen.sent ? " · diproses" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
-              {locked ? <FormAlert tone="warn" filled>Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</FormAlert> : null}
               {bar ? null : message}
               <Button className="hidden w-full lg:inline-flex" size="lg" onClick={submit} disabled={disabled}>
                 <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}

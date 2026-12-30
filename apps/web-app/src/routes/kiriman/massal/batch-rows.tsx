@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router"
 import { AlertTriangleIcon, CheckCircle2Icon } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { ConfirmButton } from "../../../components/admin/confirm-button"
-import { ChoiceGroup, EmptyState, ItemList, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
+import { EmptyState, ItemList, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { AreaPicker, type Area } from "../../../components/area-picker"
 import { Button } from "../../../components/ui/button"
@@ -14,7 +14,7 @@ import { sanitizeCm, sanitizeDigits, sanitizePhone, wholeCm } from "../../../lib
 import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { DISPATCH_LABEL } from "./batch-actions"
-import { matchPostalCode, type BulkRow, type BulkView } from "./shared"
+import { type BulkRow, type BulkView } from "./shared"
 
 export const isMarked = (r: BulkRow) => r.recent_slug != null || r.same_as_row != null
 export const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row != null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
@@ -71,15 +71,19 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
   const [cells, setCells] = useState<Record<string, string>>(r.raw)
   // A known area stays with the row: matched again from its text it could turn ambiguous.
   const [area, setArea] = useState<Area | null>(r.area_id ? { id: r.area_id, label: r.area_label ?? r.area_text ?? "", postalCode: r.raw.postalCode || null } : null)
+  // A row refused before its area was read (a wrong phone number): the text of the file is matched on the next save.
+  const unread = r.candidates.length === 0 && !r.errors.some((e) => /^(?:Kecamatan|Kelurahan|Kode pos)/.test(e))
+  const suggest = useMemo<Area[]>(() => r.candidates.map((c) => ({ ...c, postalCode: c.postalCode ?? null })), [r.candidates])
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const set = (k: string, val: string) => setCells((c) => ({ ...c, [k]: val }))
   // The chosen area is also the row's `Kecamatan/Kota` text; without it a row whose cell was empty stays invalid.
   const pickArea = (a: Area | null) => {
     setArea(a)
-    setCells((c) => ({ ...c, areaText: a?.label.slice(0, 120) ?? "", postalCode: a?.postalCode ?? "" }))
+    // Cleared again on a row whose text nobody read yet: that text is what the next save checks.
+    const kept = unread ? r.raw : null
+    setCells((c) => ({ ...c, areaText: a?.label.slice(0, 120) ?? kept?.areaText ?? "", postalCode: (a ? a.postalCode : kept?.postalCode) ?? "" }))
   }
-  const listed = area !== null && r.candidates.some((c) => c.id === area.id)
   async function save(remove = false) {
     if (pending) return
     setPending(true)
@@ -103,35 +107,9 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
       <ul className="flex flex-col gap-1">
         {r.errors.map((e) => <li key={e} className="text-base font-medium text-danger md:text-sm">{e}</li>)}
       </ul>
-      {r.candidates.length ? (
-        <>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-base md:text-sm font-medium">Pilih kecamatan yang benar</legend>
-            <ChoiceGroup
-              label={`Kecamatan baris ${r.row_no}`}
-              layout="column"
-              value={area?.id ?? null}
-              onValueChange={(id) => {
-                const c = r.candidates.find((x) => x.id === id)
-                if (c) {
-                  // A match brings its own postal code, as a searched district does: neither the code of a district
-                  // searched before it nor a code of the file that fits no match stays behind.
-                  const postalCode = matchPostalCode(c, r.raw.postalCode)
-                  setArea({ id: c.id, label: c.label, postalCode: postalCode || null })
-                  setCells((cur) => ({ ...cur, areaText: c.label.slice(0, 120), postalCode }))
-                }
-              }}
-              choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}
-            />
-          </fieldset>
-          {/* The list holds at most eight matches of the typed name: the right district may not be among them. The
-              search shows only an area from outside the list, and clearing its text leaves a chosen match alone. */}
-          <AreaPicker label="Atau cari kecamatan lain" value={listed ? null : area} onChange={(a) => (a || !listed ? pickArea(a) : undefined)} />
-        </>
-      ) : (
-        // Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`).
-        <AreaPicker label="Cari kecamatan tujuan" value={area} onChange={pickArea} />
-      )}
+      {!area && r.area_text ? <p className="text-base text-muted-foreground md:text-sm">Tertulis: <span className="font-medium text-slate-950">{r.area_text}</span>{unread ? " · dicek saat disimpan" : null}</p> : null}
+      {/* Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`). */}
+      <AreaPicker label="Kecamatan tujuan" value={area} onChange={pickArea} suggest={suggest} suggestText={r.area_text ?? ""} />
       <div className="grid gap-3 md:grid-cols-3">
         <Field><FieldLabel htmlFor={`fn${r.row_no}`}>Nama penerima</FieldLabel><Input id={`fn${r.row_no}`} maxLength={80} value={cells.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
         <Field><FieldLabel htmlFor={`fp${r.row_no}`}>No HP</FieldLabel><Input id={`fp${r.row_no}`} type="tel" inputMode="tel" maxLength={20} value={cells.phone ?? ""} onChange={(e) => set("phone", sanitizePhone(e.target.value))} /></Field>

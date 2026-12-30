@@ -170,11 +170,11 @@ describe("Paket Massal (API-02)", () => {
     const required = current.filter((f) => items.properties[f]!.description.startsWith("Required"))
     expect(required.sort()).toEqual(["area", "name", "phone", "street", "weight_gram"])
     const headers = [...rowSchema().csv.description.split("Required:")[0]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!)
-    expect(headers).toHaveLength(13)
+    expect(headers).toHaveLength(14)
     const pick = (f: string[]) => Object.fromEntries(f.map((x) => [x, VALUES[x]]))
     const old = { name: "Rina Contoh", phone: "085712348802", street: "Jl. Tebet Barat No. 2", areaText: "Tebet Barat", postalCode: "12810", weightGram: 1200, declaredIdr: 150_000 }
     const cod = { ...pick(required), phone: "085712348803", cod_goods_amount_idr: 150_000 }
-    const csv = [headers.join(";"), ["Rina Contoh", "085712348804", "Jl. Tebet Barat No. 4", "Tebet Barat", "12810", "Pakaian", "1200", "", "", "", "", "", ""].join(";")].join("\n")
+    const csv = [headers.join(";"), ["Rina Contoh", "085712348804", "Jl. Tebet Barat No. 4", "Tebet Barat", "Tebet", "12810", "Pakaian", "1200", "", "", "", "", "", ""].join(";")].join("\n")
     for (const body of [{ rows: [pick(current), pick(required), old, cod] }, { csv }]) {
       const made = await call(k, "POST", "/bulk-imports", { sender_id: t.sender, service_code: "JT", ...body })
       expect(made.status).toBe(201)

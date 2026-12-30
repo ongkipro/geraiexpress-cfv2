@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, isPhone, lastMail, uniqueEmail, opsToken, sideways } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, uniqueEmail, opsToken, sideways, pickTebet } from "./helpers"
 
 // DEC-239 shell + POS keyboard behaviour (GPT-6.1 Sol review R1 #1, #3, #7): the courier radio group always has a tab
 // stop in the visible category and arrows move from the focused row; the ⌘K palette keeps the active option in view;
@@ -61,8 +61,7 @@ test("courier rows: one tab stop per category, arrows move from the focused row"
   await page.goto(`${APP}/kasir`)
   // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
   await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
-  await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
   await page.getByRole("button", { name: "5 kg" }).click()
   const group = page.getByRole("radiogroup", { name: "Pilih ekspedisi" })
   // The auto-quote for 5 kg has landed (no stale notice) and opened the Cargo tab by itself.

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
-import { PreciseAreaPicker, type Area } from "../../components/area-picker"
+import { AreaPicker, type Area } from "../../components/area-picker"
 import { AuthCard, FormAlert, looksLikeEmail, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
@@ -369,9 +369,8 @@ export function DaftarPage() {
       {step === 2 ? (
         <form ref={formRef} className="flex flex-col gap-2 sm:gap-2.5" onSubmit={toAccount} noValidate>
           <div className="flex flex-col [&>div]:gap-2">
-          <PreciseAreaPicker
+          <AreaPicker
             label="Kecamatan"
-            split
             endpoint="/onboarding/areas"
             value={area}
             postalCode={postalCode}

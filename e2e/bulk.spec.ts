@@ -1,7 +1,7 @@
 import { deflateRawSync } from "node:zlib"
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail, sideways } from "./helpers"
+import { APP, lastMail, uniqueEmail, sideways, pickTebet } from "./helpers"
 
 // TASK-308: Paket Massal from a CSV with good and bad rows → fix the ambiguous area inline → Buat n Kiriman →
 // resi terbit → one payment for the batch; Cek Resi finds the INV and refuses a foreign AWB.
@@ -103,7 +103,8 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
   await page.getByRole("tab", { name: "Perlu Diperbaiki (1)" }).click()
   await expect(page.getByText("Kecamatan lebih dari satu, pilih yang benar")).toBeVisible()
-  await page.getByRole("radio", { name: /Gubeng/ }).click()
+  await page.getByRole("button", { name: /^Kec\. Gubeng/ }).click()
+  await page.getByRole("option", { name: /Airlangga/ }).click()
   await page.getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (2)" })).toBeVisible({ timeout: 20_000 })
   await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
@@ -166,14 +167,14 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   await shot("massal-perbaiki")
   const row = (name: string) => page.getByRole("tabpanel").getByRole("listitem").filter({ hasText: name })
   await expect(row("Agus Salim").getByText("Kecamatan tidak diisi")).toBeVisible()
-  await row("Agus Salim").getByLabel("Cari kecamatan tujuan").fill("Tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await pickTebet(page, row("Agus Salim").getByLabel("Kecamatan tujuan"))
   await row("Agus Salim").getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (3)" })).toBeVisible({ timeout: 30_000 })
   await expect(row("Budi Santoso").getByText("Ukuran harus panjang, lebar, tinggi 1–300 cm")).toBeVisible()
   await expect(row("Budi Santoso").getByText("Nilai barang tidak valid")).toBeVisible()
-  // The district can be corrected whatever the reason is.
-  await expect(row("Budi Santoso").getByLabel("Cari kecamatan tujuan")).toBeVisible()
+  // The file named a district that nobody read yet; it can be corrected whatever the reason is.
+  await expect(row("Budi Santoso").getByText("Tertulis: Tebet Barat · dicek saat disimpan")).toBeVisible()
+  await expect(row("Budi Santoso").getByLabel("Kecamatan tujuan")).toBeVisible()
   await row("Budi Santoso").getByLabel("Lebar (cm)").fill("10")
   await row("Budi Santoso").getByLabel("Tinggi (cm)").fill("5")
   await row("Budi Santoso").getByLabel("Nilai barang (Rp)").fill("100000")
@@ -187,8 +188,9 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   const edit = row("Rina Kartika").getByRole("button", { name: "Ubah baris 1" })
   if (phone) for (const b of [edit, row("Rina Kartika").getByRole("button", { name: "Hapus baris 1" })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await edit.click()
-  await expect(row("Rina Kartika").getByLabel("Cari kecamatan tujuan")).toHaveValue(/^Kec\. Tebet, /)
-  await expect(row("Rina Kartika").getByText(/^Kelurahan Tebet Barat · /)).toBeVisible()
+  await expect(row("Rina Kartika").getByLabel("Kecamatan tujuan")).toHaveValue(/^Kec\. Tebet, /)
+  await expect(row("Rina Kartika").getByLabel("Kelurahan / desa")).toHaveValue("Tebet Barat")
+  await expect(row("Rina Kartika").getByText("Kode pos 12810")).toBeVisible()
   await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
   await expect(page.getByText("Simpan atau batalkan dulu perubahan baris 1.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Buat 4 Kiriman" })).toBeDisabled()
@@ -402,28 +404,28 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   await page.getByRole("tab", { name: "Perlu Diperbaiki (1)" }).click()
   await expect(page.getByText("Kecamatan lebih dari satu, pilih yang benar")).toBeVisible({ timeout: 20_000 })
   await expect(page.getByLabel("No HP")).toHaveValue("085712348821")
-  // The list holds the matches of the typed name only: a district outside it can be searched in the same row.
-  const first = page.getByRole("radio").first()
-  await first.click()
-  await expect(first).toBeChecked()
-  const other = page.getByLabel("Atau cari kecamatan lain")
-  await expect(other).toHaveValue("")
-  await other.fill("Tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
-  await expect(other).toHaveValue(/^Kec\. Tebet, /)
-  await expect(page.getByText(/^Kelurahan Tebet Barat · /)).toBeVisible()
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
-  // The card of the match that was chosen first no longer looks chosen.
-  await expect(page.getByRole("radiogroup", { name: /^Kecamatan baris/ }).locator("[data-checked]")).toHaveCount(0)
+  // The kecamatan that match the text of the file are offered; another one can be searched in the same field.
+  await expect(page.getByText("Tertulis: Jawa")).toBeVisible()
+  const near = page.getByRole("group", { name: "Kecamatan yang mirip" })
+  const kec = page.getByLabel("Kecamatan tujuan")
+  const kel = page.getByLabel("Kelurahan / desa")
+  await expect(near.getByRole("button", { name: /^Kec\. Coblong/ })).toBeVisible()
+  await pickTebet(page, kec)
+  await expect(kec).toHaveValue(/^Kec\. Tebet, /)
+  await expect(kel).toHaveValue("Tebet Barat")
+  await expect(page.getByText("Kode pos 12810")).toBeVisible()
+  await expect(near).toHaveCount(0)
   if (process.env.GX_SHOTS) {
     await page.waitForTimeout(400) // the card's colour transition
     await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-kecamatan-lain-${page.viewportSize()!.width}.png`, fullPage: true })
   }
-  // Back to a match of the list: the searched district leaves the row whole, its postal code included, and the match
-  // brings its own. The save is cut off here, so the same row can still be saved with the searched district below.
-  await first.click()
-  await expect(first).toBeChecked()
-  await expect(other).toHaveValue("")
+  // Back to a match of the file: the searched area leaves the row whole, its postal code included, and the match brings
+  // its own. The save is cut off here, so the same row can still be saved with the searched area below.
+  await page.getByRole("button", { name: "Ganti kecamatan" }).click()
+  await expect(kel).toHaveCount(0)
+  await near.getByRole("button", { name: /^Kec\. Coblong/ }).click()
+  await expect(kel).toBeFocused()
+  await page.getByRole("option", { name: /Dago/ }).click()
   let listed: { cells: Record<string, string>; areaLabel: string } | undefined
   await page.route("**/api/app/bulk/*/rows/*", async (route) => {
     listed = route.request().postDataJSON() as typeof listed
@@ -438,9 +440,7 @@ test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP",
   expect(own).toMatch(/^\d{5}$/)
   expect(own).not.toBe("12810")
   expect(listed?.cells.postalCode).toBe(own)
-  await other.fill("Tebet")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0)
+  await pickTebet(page, kec)
   await page.getByRole("button", { name: "Simpan & Periksa" }).click()
   await expect(page.getByRole("tab", { name: "Siap (1)" })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText(/Tebet Barat/).first()).toBeVisible()

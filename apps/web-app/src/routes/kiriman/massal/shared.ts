@@ -2,12 +2,6 @@
 import type { BalanceInfo } from "../../../components/balance-advice"
 import type { PosConfig } from "../../../lib/pos-config"
 
-/**
- * The postal code a listed district match brings to its row: its own, none when the area is known to have none (as
- * after a search), and what the row said for a match stored before the matches carried their code.
- */
-export const matchPostalCode = (match: { postalCode?: string | null }, rowSaid: string | undefined): string => (match.postalCode === undefined ? (rowSaid ?? "") : (match.postalCode ?? ""))
-
 export interface BulkRow {
   row_no: number
   state: "pending" | "needs_fix" | "ready" | "created"

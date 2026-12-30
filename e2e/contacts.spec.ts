@@ -33,8 +33,11 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await page.getByRole("button", { name: "Tambah Penerima" }).first().click()
   await page.getByLabel("Nama penerima").fill("Rina Kartika")
   await page.getByLabel("Nomor HP penerima").fill("+62 857-1234-8821")
-  await page.getByLabel("Wilayah tujuan").fill("dago")
-  await page.getByRole("option", { name: /Dago, Coblong/ }).click()
+  await page.getByLabel("Kecamatan", { exact: true }).fill("dago")
+  // A kelurahan name fills both fields at once.
+  await page.getByRole("option", { name: /Dago, Kec\. Coblong/ }).click()
+  await expect(page.getByLabel("Kelurahan / desa")).toHaveValue("Dago")
+  await expect(page.getByText(/Kode pos 40135/)).toBeVisible()
   await page.getByLabel("Alamat lengkap").fill("Jl. Dago Asri No. 14")
   await page.getByRole("button", { name: "Simpan" }).click()
   await expect(page.getByRole("cell", { name: /085712348821/ })).toBeVisible()
