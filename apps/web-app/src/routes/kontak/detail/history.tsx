@@ -200,7 +200,7 @@ export function ContactHistorySection({
                   <p className="flex items-center gap-2 font-mono text-xs tabular-nums">
                     <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative />
                     <span className="font-sans text-sm text-foreground">{courierLabel(r.courier_code)}</span>
-                    <span className="min-w-0 break-all text-muted-foreground">{r.awb_number ?? "Resi belum terbit"}</span>
+                    <span className="min-w-0 wrap-anywhere text-muted-foreground">{r.awb_number ?? "Resi belum terbit"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">{otherLabel}: {r.counterparty_name ?? "—"}{r.counterparty_area ? ` (${r.counterparty_area.split(",")[0]})` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1.5">

@@ -56,7 +56,7 @@ export function GeraiPage() {
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
-        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+        <div className="-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian gerai" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
             <TabsTrigger value="direktori">Direktori Gerai</TabsTrigger>
             <TabsTrigger value="pengajuan" className="gap-1.5">
