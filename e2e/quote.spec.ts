@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test"
 import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail, sideways, pickTebet } from "./helpers"
 
@@ -259,6 +260,13 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await page.keyboard.press("Enter")
   await expect(kel).toHaveValue("Tebet Barat")
   await expect(page.getByText("Kode pos 12810")).toBeVisible()
+  // Side by side the two columns stand level: Kecamatan with Jenis kiriman, Kelurahan with Berat paket.
+  if (page.viewportSize()!.width >= 1280) {
+    const y = async (l: Locator) => Math.round((await l.boundingBox())!.y)
+    const kind = page.getByRole("button", { name: "Non-COD" })
+    expect(Math.abs((await y(input)) - (await y(kind)))).toBeLessThanOrEqual(1)
+    expect(Math.abs((await y(kel)) - (await y(page.getByLabel("Berat paket"))))).toBeLessThanOrEqual(1)
+  }
   // Namesakes are one row each, told apart by their kabupaten; a new kecamatan drops the old kelurahan.
   await input.fill("sukodono")
   await expect(kel).toHaveCount(0)

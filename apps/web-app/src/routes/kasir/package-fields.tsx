@@ -65,15 +65,17 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
   )
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <ToggleGroup value={[f.kind]} onValueChange={(v) => v[0] && f.setKind(v[0] as Kind)} variant="outline" spacing={0} aria-label="Jenis pembayaran ongkir" className="grid w-full grid-cols-[0.8fr_1fr_1fr] sm:grid-cols-3">
+      {/* Labelled like every field, so in Cek Ongkir it stands level with Kecamatan beside it. */}
+      <Field>
+        <FieldLabel id="jenis-kiriman">Jenis kiriman</FieldLabel>
+        <ToggleGroup value={[f.kind]} onValueChange={(v) => v[0] && f.setKind(v[0] as Kind)} variant="outline" spacing={0} aria-labelledby="jenis-kiriman" className="grid w-full grid-cols-[0.8fr_1fr_1fr] sm:grid-cols-3">
           {KINDS.map((k) => (
             <ToggleGroupItem key={k.id} value={k.id} className="h-auto min-h-11 w-full px-1.5 py-1.5 text-center leading-tight whitespace-normal md:min-h-9">{k.label}</ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <p data-kind-hint className="text-xs text-muted-foreground">{KINDS.find((k) => k.id === f.kind)!.hint}</p>
+        <FieldDescription data-kind-hint>{KINDS.find((k) => k.id === f.kind)!.hint}</FieldDescription>
         {f.kind === "cod_shipping" ? <p data-goods-value-note className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir. Untuk barang berharga, pilih Non-COD dan isi Nilai barang.</p> : null}
-      </div>
+      </Field>
       <WeightInput gram={f.gram} onChange={f.setGram} error={f.errors.weightGram} />
       {children}
       {/* Outside the options: Anteraja, Pos and SPX refuse a Non-COD parcel without it (TASK-743). */}

@@ -31,7 +31,10 @@ export function QuotePanel({ onChoose, chooseLabel, footer, initial }: { onChoos
       <Panel as="form" onSubmit={f.submit} className="@container flex flex-col gap-4" noValidate>
         <StepTitle n={1} title="Tujuan & spesifikasi paket" />
         <div className="grid gap-4 @[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] @[46rem]:gap-6">
-          <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
+          {/* The gap of the fields on the right: Kelurahan then stands level with Berat paket. */}
+          <div className="min-w-0 [&>div]:gap-4">
+            <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
+          </div>
           <div className="@container min-w-0">
             <PackageFields f={f} />
           </div>
