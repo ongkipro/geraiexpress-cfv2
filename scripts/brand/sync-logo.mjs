@@ -16,7 +16,7 @@ const favNavySvg = renderFaviconSvg("navy")
 const emailSvg = renderEmailWordmarkSvg()
 
 // iOS cuts the corners itself and paints transparent ones black: its icon fills the whole square, without the hairline.
-const touchIcon = (svg) => svg.replace('rx="112"', 'rx="0"').replace(/<rect width="500"[^>]*\/>/, "")
+const touchIcon = (svg) => svg.replace('rx="112"', 'rx="0"')
 
 // 1. Standalone SVGs (zero <text>, pure outlined paths + accessible <title>)
 writeFileSync(join(ROOT, "docs/visual/logo-teks.svg"), wordmarkSvg)

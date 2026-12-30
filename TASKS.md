@@ -215,6 +215,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-863 (cashier simulation with an example shop, transactions and real resi formats; favicon without an outline,
+  owner 2026-12-31, DEC-376, R1) — BUILT 2026-12-31.**
 - **TASK-862 (a new gerai connects to Mengantar without the 15 minutes, owner 2026-12-31, DEC-375, R3) — DONE
   2026-12-31, in production:** longer wait for a registration in the relay and the Worker, a first retry after 2 minutes. The relay part
   was installed on Coolify 2026-12-31 (owner: "ya pasang dan sempurnakan"); the Worker part follows with the next release.

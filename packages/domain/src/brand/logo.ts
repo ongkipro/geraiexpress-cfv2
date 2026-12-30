@@ -35,7 +35,7 @@ export function renderFaviconSvg(tone: "light" | "navy"): string {
   if (tone === "navy") {
     return `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 512 512"><title>GeraiExpress</title><rect width="512" height="512" fill="#012676" rx="112"/><g transform="translate(17.2 374.8) scale(0.3188)"><path fill="#fff" d="${WORDMARK_PATHS.gLetter}"/><path fill="#60a5fa" transform="translate(-1775 0)" d="${WORDMARK_PATHS.eBars}"/></g></svg>\n`
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 512 512"><title>GeraiExpress</title><rect width="512" height="512" fill="#fff" rx="112"/><rect width="500" height="500" x="6" y="6" stroke="#e2e8f0" stroke-width="12" rx="106"/><g transform="translate(17.2 374.8) scale(0.3188)"><path fill="#012676" d="${WORDMARK_PATHS.gLetter}"/><path fill="#0B4FE3" transform="translate(-1775 0)" d="${WORDMARK_PATHS.eBars}"/></g></svg>\n`
+  return `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 512 512"><title>GeraiExpress</title><rect width="512" height="512" fill="#fff" rx="112"/><g transform="translate(17.2 374.8) scale(0.3188)"><path fill="#012676" d="${WORDMARK_PATHS.gLetter}"/><path fill="#0B4FE3" transform="translate(-1775 0)" d="${WORDMARK_PATHS.eBars}"/></g></svg>\n`
 }
 
 /** Transactional email wordmark SVG: white rounded pill keeps dark navy ink readable in forced-dark-mode mail clients. */
