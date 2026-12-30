@@ -884,3 +884,15 @@ test("Cari menemukan kiriman dan mengingat menu; kepala tabel tetap terlihat", a
   await page.keyboard.press("Control+k")
   await expect(page.getByRole("group", { name: "Terakhir dibuka" }).getByRole("option")).toHaveText([/^Cek Ongkir/])
 })
+
+test("menu HP: Pengaturan terlihat tanpa digulir (DEC-373)", async ({ page }, info) => {
+  test.skip(!isPhone(info), "phone sheet")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seeded(page, "e2e-rapi-hp")
+  await page.goto(`${APP}/`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await page.getByRole("button", { name: "Menu", exact: true }).click()
+  const sheet = page.getByRole("dialog")
+  await expect(sheet.getByRole("link", { name: "Pengaturan" })).toBeInViewport({ ratio: 1 })
+  await expect(sheet.getByRole("link", { name: "Lihat status" })).toBeVisible()
+})

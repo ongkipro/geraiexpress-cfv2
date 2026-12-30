@@ -85,7 +85,7 @@ export function SectionCard({
   const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("bg-brand-tint py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
+      <CardHeader className={cn("bg-brand-tint py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]", inlineAction && !description && "items-center")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", TILE[tone])}><Icon className="size-4" /></span> : null}
@@ -93,7 +93,7 @@ export function SectionCard({
           </h2>
         </CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}
-        {action ? <CardAction className={inlineAction ? "col-start-2 row-span-2 row-start-1 mt-0 justify-self-end" : undefined}>{action}</CardAction> : null}
+        {action ? <CardAction className={inlineAction ? cn("col-start-2 row-start-1 mt-0 justify-self-end", description ? "row-span-2" : "-my-2 self-center sm:@[25rem]/card-header:row-span-1") : undefined}>{action}</CardAction> : null}
       </CardHeader>
       {hasBody ? <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent> : null}
       {footer ? <CardFooter>{footer}</CardFooter> : null}

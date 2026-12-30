@@ -945,7 +945,7 @@ export function SidebarStatusCard({ title, rows, link }: { title: string; rows: 
   const { isMobile, setOpenMobile } = useSidebar()
   return (
     <div className="border-t border-sidebar-border px-2 pt-3">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      <div className={cn("flex items-center justify-between gap-2 md:mb-1.5", !link && "mb-1.5")}>
         <p className="text-xs font-medium text-muted-foreground">{title}</p>
         {link ? (
           <Link to={link.to} onClick={() => isMobile && setOpenMobile(false)} className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline active:opacity-80 md:min-h-6">
@@ -953,7 +953,8 @@ export function SidebarStatusCard({ title, rows, link }: { title: string; rows: 
           </Link>
         ) : null}
       </div>
-      <ul className="flex flex-col gap-1">
+      {/* The phone sheet keeps the title and `Lihat status`: the rows covered the last menus (DEC-373). */}
+      <ul className={cn("flex flex-col gap-1", link && "max-md:hidden")}>
         {rows.map((r) => (
           <li key={r.label} className="flex items-center justify-between gap-2 text-xs">
             <span className="text-muted-foreground">{r.label}</span>
