@@ -25,12 +25,12 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
   },
   {
     to: "/tarif",
-    label: "Tarif & Kurir",
+    label: "Diskon Ongkir",
     icon: TagIcon,
     children: [
-      { to: "/tarif", label: "Diskon Gerai" },
+      { to: "/tarif", label: "Diskon per Gerai" },
       { to: "/tarif?tab=permintaan", label: "Permintaan" },
-      { to: "/tarif?tab=kebijakan", label: "Kebijakan Diskon" },
+      { to: "/tarif?tab=kebijakan", label: "Aturan Diskon" },
     ],
   },
   {
@@ -59,7 +59,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
 const DETAIL: Array<[RegExp, Crumb[]]> = [
   [/^\/gerai\/pengajuan\//, [{ label: "Gerai", to: "/gerai" }, { label: "Perlu Ditinjau", to: "/gerai?tab=pengajuan" }, { label: "Detail Pengajuan" }]],
   [/^\/gerai\/[^/]+$/, [{ label: "Gerai", to: "/gerai" }, { label: "Direktori Gerai", to: "/gerai?tab=direktori" }, { label: "Detail Gerai" }]],
-  [/^\/tarif\/[^/]+$/, [{ label: "Tarif & Kurir", to: "/tarif" }, { label: "Tarif Gerai" }]],
+  [/^\/tarif\/[^/]+$/, [{ label: "Diskon Ongkir", to: "/tarif" }, { label: "Diskon per Gerai", to: "/tarif" }, { label: "Atur Diskon" }]],
 ]
 
 const sectionOf = (path: string) => NAV.find((n) => (n.to === "/" ? path === "/" : path === n.to || path.startsWith(`${n.to}/`)))
@@ -95,6 +95,9 @@ const KEYWORDS: Record<string, string> = {
   "/gerai?tab=pengajuan": "approve daftar setujui",
   "/gerai": "cari gerai tenant",
   "/gerai?tab=domain": "custom domain ssl",
+  "/tarif": "tarif kurir ekspedisi cashback ongkir",
+  "/tarif?tab=permintaan": "tarif selisih kirim mengantar",
+  "/tarif?tab=kebijakan": "kebijakan tarif master margin batas cashback",
   "/pengawasan?tab=risiko": "rts retur risiko",
   "/sistem?tab=mengantar": "mengantar partner api secret relay produksi sandbox",
   "/sistem?tab=audit": "audit log riwayat",

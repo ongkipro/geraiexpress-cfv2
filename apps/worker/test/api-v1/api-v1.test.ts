@@ -319,11 +319,20 @@ describe("/api/v1", () => {
     open()
     expect((await first).status).toBe(200)
     expect(await spent(t.vault, k.id)).toEqual({ n: 22_500, c: 1 })
-    // #5: ambiguous → read back "not found" and the same request refused under its key → draft: the reservation is
-    // released; a heavier re-quote is charged in full.
+    // #5: ambiguous → the order is deleted at Mengantar meanwhile; the resend replays it and the read by its number
+    // says deleted (DEC-337) → draft: the reservation is released; a heavier re-quote is charged in full.
     const b = await draft()
-    mockFaults.order = "timeout_then_refused"
-    await v1(`/shipments/${b}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `b1-${b}` } })
+    const { mockCreated } = await import("../../src/mengantar/mock")
+    mockFaults.order = "timeout_after_create"
+    mockFaults.readBack = "timeout"
+    expect((await v1(`/shipments/${b}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `b0-${b}` } })).status).toBe(503)
+    expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    expect((await spent(t.vault, k.id)).c).toBe(2)
+    for (const o of mockCreated.values()) if (o.destinationMark === b.toUpperCase()) o.isDeleted = true
+    const notIssued = await v1(`/shipments/${b}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `b1-${b}` } })
+    // The documented answer of a call that issued nothing: the state it left, and why, in the gerai's own words.
+    expect(notIssued.status).toBe(200)
+    expect(((await notIssued.json()) as { data: unknown }).data).toMatchObject({ state: "draft", awb: null, cause: "not_issued", cause_message: expect.stringContaining("Resi dapat diterbitkan lagi") })
     expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "draft" })
     expect((await spent(t.vault, k.id)).c).toBe(1)
     const { frozenFrom, parseQuoteInput, runQuote } = await import("../../src/pricing/quote/service")

@@ -1,7 +1,7 @@
 // Tenant settings forms (TASK-310, visual 08 §2.3, spec 01 §2.4, DEC-218). Each form validates its own fields and
 // returns Indonesian field errors; `settingsWrite` saves it inside `transactionSync` with an audit row. NPWP is stored encrypted by the
 // caller and never returned in plain text (only a masked tail).
-import { cleanText, normalizePhone08, validStreet } from "@gx/domain/contacts"
+import { cleanText, geraiName, normalizePhone08, validStreet } from "@gx/domain/contacts"
 import { parseCoordinate, validatePinpoint } from "@gx/domain/geo"
 import { decryptString, encryptString } from "../../../crypto/aead"
 import type { VaultHost } from "../core/host"
@@ -32,10 +32,16 @@ export interface ProfileForm {
 /** Parses an optional decimal coordinate (`-6.9456` or `-6,9456`); `undefined` = invalid, null = empty. */
 export const coordinate = parseCoordinate
 
-export function parseProfile(b: Record<string, unknown>): FormResult<ProfileForm> {
+/**
+ * `stored` is the name the default outlet holds at this write, the one the form shows. A name saved before the one
+ * rule existed can break it: sent back exactly as stored it is kept, so the other fields can still be saved; changed
+ * by one character it is a new name under the rule.
+ */
+export function parseProfile(b: Record<string, unknown>, stored: string | null = null): FormResult<ProfileForm> {
   const e: FieldErrors = {}
-  const name = cleanText(b.name, 80)
-  if (!name || name.length < 3) e.name = "Nama gerai minimal 3 huruf."
+  const named = geraiName(b.name)
+  const name = named.ok ? named.name : stored !== null && b.name === stored ? stored : null
+  if (!named.ok && name === null) e.name = named.message
   const wa = b.whatsapp === "" || b.whatsapp == null ? null : normalizePhone08(b.whatsapp)
   if (b.whatsapp && !wa) e.whatsapp = "Nomor WhatsApp tidak valid."
   const hours = b.openingHours === "" || b.openingHours == null ? null : cleanText(b.openingHours, 80)
@@ -175,7 +181,7 @@ export async function settingsWrite(host: VaultHost, tenantId: string, actorId: 
   const invalid = (errors: Record<string, string>) => ({ ok: false as const, error: { status: 422, code: "INVALID_SETTINGS", message: Object.values(errors)[0]!, fields: errors } })
   const ensureSettings = () => sql.exec("INSERT INTO tenant_settings (tenant_id, updated_at) VALUES (?, ?) ON CONFLICT(tenant_id) DO NOTHING", tenantId, now)
   if (form === "profile") {
-    const r = parseProfile(b)
+    const r = parseProfile(b, (sql.exec("SELECT name FROM tenant_outlets WHERE is_default = 1").toArray()[0]?.name as string | undefined) ?? null)
     if (!r.ok) return invalid(r.errors)
     const v = r.value
     if (v.logoMediaId && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'logo'", v.logoMediaId).toArray().length) return invalid({ logoMediaId: "Logo tidak ditemukan. Unggah ulang." })

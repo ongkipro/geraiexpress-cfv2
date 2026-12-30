@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
+import { geraiName } from "@gx/domain/contacts"
 import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { AreaPicker, type Area } from "../../components/area-picker"
 import { AuthCard, FormAlert, looksLikeEmail, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
@@ -17,8 +18,6 @@ import { AccountStep } from "./akun"
 type Step = 1 | 2 | 3
 
 const isPhone = (v: string) => /^(?:\+?62|0)8\d{8,12}$/.test(v.replace(/[\s\-().]/g, ""))
-/** The server's rule for `Nama gerai` (`validateApplication`), asked at step 1 instead of after the account exists. */
-const NAME_RE = /^[\p{L}\p{N} '\-_.@&]+$/u
 
 /**
  * Browser draft of the gerai and pickup steps (TASK-739): on a phone the owner leaves for the mail app to read the
@@ -257,8 +256,9 @@ export function DaftarPage() {
   const toPickup = (e: FormEvent) => {
     e.preventDefault()
     const fe: Record<string, string> = {}
-    if (businessName.trim().length < 2) fe.businessName = "Nama gerai wajib diisi."
-    else if (!NAME_RE.test(businessName.trim())) fe.businessName = "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &."
+    // The server's rule for `Nama gerai`, asked at step 1 instead of after the account exists.
+    const named = geraiName(businessName)
+    if (!named.ok) fe.businessName = named.message
     if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(slug.trim())) fe.slug = "Alamat situs gerai 3–30 karakter (huruf kecil, angka, tanda hubung)."
     if (!isPhone(whatsapp)) fe.contactWhatsapp = "Masukkan nomor WhatsApp Indonesia (contoh: 0812xxxxxxxx)."
     if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(sellerEmail.trim())) fe.sellerEmail = "Masukkan alamat email yang valid."

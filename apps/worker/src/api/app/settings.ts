@@ -30,14 +30,20 @@ export function mountSettings(r: Route): void {
       const m = c.get("membership")!
       const r = await vaultFor(c.env, m.tenantId).settingsWrite(m.tenantId, c.get("session").user.id, form, await body(c))
       if (!r.ok) return vaultErr(r)
-      const v = await settings(c)
-      // The workspace header and Super Admin read the gerai name from D1: keep it in step with Profil Gerai.
-      if (form === "profile" && v.profile?.name) {
+      let v = await settings(c)
+      // The workspace header and Super Admin read the gerai name from D1: keep it in step with Profil Gerai. Two saves
+      // at once can reach D1 in the other order than they reached the gerai's storage, so the copy is read back against
+      // the storage and written again until both hold one name: whichever save writes D1 last reads the storage after it.
+      // lazy: five turns; a sixth save inside the same moment would leave the older name in D1 until the next save.
+      for (let turn = 0; form === "profile" && v.profile?.name && turn < 5; turn++) {
+        const name = v.profile.name
         await c.env.DB.batch([
           // Mengantar refused the old name: a new one makes the registration eligible for the cron again.
-          c.env.DB.prepare("UPDATE tenant_onboarding SET last_error_code = NULL WHERE tenant_id = ?1 AND onboarding_state = 'registration_pending' AND last_error_code = 'INVALID_NAME' AND EXISTS (SELECT 1 FROM tenants WHERE id = ?1 AND name <> ?2)").bind(m.tenantId, v.profile.name),
-          c.env.DB.prepare("UPDATE tenants SET name = ?, updated_at = ? WHERE id = ?").bind(v.profile.name, now(), m.tenantId),
+          c.env.DB.prepare("UPDATE tenant_onboarding SET last_error_code = NULL WHERE tenant_id = ?1 AND onboarding_state = 'registration_pending' AND last_error_code = 'INVALID_NAME' AND EXISTS (SELECT 1 FROM tenants WHERE id = ?1 AND name <> ?2)").bind(m.tenantId, name),
+          c.env.DB.prepare("UPDATE tenants SET name = ?, updated_at = ? WHERE id = ?").bind(name, now(), m.tenantId),
         ])
+        v = await settings(c)
+        if (v.profile?.name === name) break
       }
       return ok(v)
     })

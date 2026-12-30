@@ -36,6 +36,14 @@ const LISTED = `t.status IN ('active','suspended')`
 export const DIRECTORY_FROM = "tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id"
 export const directoryWhere = (status: DirectoryStatus | null) => (status ? `${LISTED} AND t.id != '${DEMO_TENANT_ID}' AND (${DIRECTORY_FILTERS[status]})` : LISTED)
 
+const PAGE_SIZE = 20
+/** The asked page of `total` rows, 1-based; a page past the end is the last one (the list may have shrunk meanwhile). */
+export function pageOf(asked: string | undefined, total: number) {
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const page = Math.min(/^[1-9]\d{0,6}$/.test(asked ?? "") ? Number(asked) : 1, totalPages)
+  return { page, pageSize: PAGE_SIZE, total, totalPages, offset: (page - 1) * PAGE_SIZE }
+}
+
 /** Names every parameter, whichever of them a filter uses (D1 counts the bindings). */
 export const DIRECTORY_PARAMS = "(?1 || ?2 || ?3 || ?4 || ?5 || ?6)"
 

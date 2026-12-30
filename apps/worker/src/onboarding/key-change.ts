@@ -120,7 +120,7 @@ export async function assertSameAccount(env: Env, tenantId: string, key: string,
   if (!open.ok) throw new AppError(503, "VAULT_UNAVAILABLE", "Kiriman yang berjalan belum bisa diperiksa. Coba lagi.")
   if (open.value.orderIds.length === 0 && !open.value.unresolved) return
   const client = publicClient(env, key, tenantId)
-  const reads = await Promise.all(open.value.orderIds.map((orderId) => client.getOrder({ orderId }).catch(() => undefined)))
+  const reads = await Promise.all(open.value.orderIds.map((orderId) => client.readOrder({ orderId }).catch(() => undefined)))
   if (reads.some((order) => order)) return
   if (await currentKeyRejected(env, tenantId, now)) return
   if (reads.includes(undefined)) throw new AppError(503, "MENGANTAR_UNAVAILABLE", "Mengantar belum menjawab. Coba lagi.")

@@ -161,7 +161,7 @@ export const loginCodeGuessing: Check = async (env, now) => {
 export const discountOverdue: Check = async (env, now) => {
   const sla = (await env.DB.prepare("SELECT apply_sla_minutes FROM platform_pricing_policy WHERE id = 1").first<{ apply_sla_minutes: number }>())?.apply_sla_minutes ?? 60
   const { work } = await discountCounts(env.DB, { overdueBefore: now - 2 * sla * 60_000 })
-  return work > 0 ? { key: "discount_overdue", severity: "warn", text: `${work} aturan diskon belum diterapkan Mengantar lewat 2× SLA (${sla} menit). Buka Tarif › Permintaan.` } : null
+  return work > 0 ? { key: "discount_overdue", severity: "warn", text: `${work} aturan diskon belum diterapkan Mengantar lewat 2× SLA (${sla} menit). Buka Diskon Ongkir › Permintaan.` } : null
 }
 
 /** "Is a tenant object unhealthy?" — active gerai whose object did not answer `healthSnapshot`, also not on a retry. */

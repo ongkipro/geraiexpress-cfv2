@@ -164,10 +164,11 @@ describe("Kendala & Klaim", () => {
       const slug = (last = await readyInv(t))
       await post(`/shipments/${slug}/dispatch`, t.cookie, {})
       await move(slug, state)
-      // The figures of a period hold issued INVs only.
-      expect(await owed(), state).toEqual(state === "reconciliation_needed" ? [1, 1, 1, 0, 0] : [1, 1, 1, 1, 1])
+      // While the result is unknown nothing is owed yet (spec 09 §5.3).
+      const unknown = state === "reconciliation_needed"
+      expect(await owed(), state).toEqual(unknown ? [0, 0, 0, 0, 0] : [1, 1, 1, 1, 1])
       await sql((s) => void recordProviderObservation(s, { slug, eventKey: `batal-${slug}`, source: "webhook", rawCategory: "CANCELED", mapped: "cancelled", eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
-      expect(await pay(slug), state).toEqual([409, "COURIER_CANCELLED"])
+      expect(await pay(slug), state).toEqual([409, unknown ? "DISPATCH_UNRESOLVED" : "COURIER_CANCELLED"])
       expect(await owed(), state).toEqual([0, 0, 0, 0, 0])
     }
     // Still parcels of today; the one without a result was never issued.

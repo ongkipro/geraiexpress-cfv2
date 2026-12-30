@@ -224,6 +224,12 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   (spec 09 §3.2). The same bare 403 also means a missing key permission; then the read-back changes nothing and alerts.
 - Anomaly alerts (`OBSERVABILITY.md`): any `403 IP_NOT_ALLOWED`, spikes of `401/403` per tenant, unusual issue volume
   per tenant versus its 7-day baseline.
+- The Public API transport never follows a redirect (2026-12-27): `redirect: "manual"`, and the body and `Location` of
+  a 3xx are never read, logged or returned, because the key is in the path. A 3xx to a read is a refusal; to a write it
+  is an unknown outcome that is read back (spec 09 §5.3). Whether the Public API can answer a 3xx at all is an open
+  question for Mengantar (spec 09 §5.4).
+- Which Public and Partner endpoints the product calls, and which documented ones it does not: spec 09 §5.1 and §5.2
+  (Public API docs v2.3.2, Partner docs v2.2.0, re-read 2026-12-27).
 - Egress for the Partner API only: the `99ribu-prod` Vultr Reserved IPv4 `149.28.129.53` (DEC-235).
 
 ## 5. Deployment shape (co-hosted on `99ribu-prod`, DEC-235)

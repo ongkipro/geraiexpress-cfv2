@@ -40,7 +40,7 @@ const VERDICT = {
 const SIGNAL_LINK: Record<string, { to: string; search?: Record<string, string>; hash?: string; label: string }> = {
   partner: { to: "/sistem", search: { tab: "mengantar" }, label: "Buka Integrasi Mengantar" },
   antrean: { to: "/pengawasan", label: "Lihat antrean per gerai" },
-  diskon: { to: "/tarif", search: { tab: "permintaan" }, label: "Buka Tarif › Permintaan" },
+  diskon: { to: "/tarif", search: { tab: "permintaan" }, label: "Buka Permintaan ke Mengantar" },
   onboarding: { to: "/gerai", search: { tab: "direktori", status: "tertunda" }, label: "Buka Direktori Gerai" },
   email: { to: "/sistem", hash: "email", label: "Lihat Email 7 hari" },
   domain: { to: "/gerai", search: { tab: "domain" }, label: "Buka Domain Mitra" },

@@ -23,6 +23,30 @@ function assertNoKey(e: unknown) {
 }
 
 describe("Mengantar Public API client (TASK-201)", () => {
+  it("never follows a 3xx: one request with redirect manual, an error without the key or the Location", async () => {
+    const location = `https://elsewhere.example/api/public/${KEY}/order`
+    const moved = { status: 302, text: `<a href="${location}">moved</a>`, headers: { location } }
+    const { calls, client } = fake([moved, moved, moved])
+    // A read applied nothing: a plain refusal.
+    const e = await client.estimate({ originId: "o1", destinationId: "d1", courier: "all", weightKg: 1 }).catch((x: unknown) => x)
+    expect(e).toBeInstanceOf(MengantarError)
+    expect(e).toMatchObject({ kind: "http", status: 302, code: "REDIRECT", ambiguous: false, body: null })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.init.redirect).toBe("manual")
+    // A write may have been applied before the redirect was answered (docs silent): unknown, so callers read back.
+    const created = await client.createOrder({ courier: "JT", pickup: { type: "dropOff", address_id: "a1" }, orders: [] } as unknown as Parameters<typeof client.createOrder>[0], "INV-1").catch((x: unknown) => x)
+    const deleted = await client.deleteOrders("JT", { orderIds: ["o1"] }).catch((x: unknown) => x)
+    for (const w of [created, deleted]) {
+      expect(w).toBeInstanceOf(MengantarError)
+      expect(w).toMatchObject({ kind: "http", status: 302, code: "REDIRECT_AFTER_WRITE", ambiguous: true, body: null })
+    }
+    expect(calls).toHaveLength(3)
+    for (const x of [e, created, deleted]) {
+      expect(JSON.stringify(x) + String(x)).not.toContain("elsewhere.example")
+      assertNoKey(x)
+    }
+  })
+
   it("estimate (courier=all): keyed path, query, parsed map; unknown fields kept raw", async () => {
     const { calls, client } = fake([{ json: ESTIMATE_ALL }])
     const rates = await client.estimate({ originId: "o1", destinationId: "d1", courier: "all", weightKg: 2, codAmountIdr: 167560 })
@@ -50,6 +74,13 @@ describe("Mengantar Public API client (TASK-201)", () => {
     await expect(client.createOrder(body, "x".repeat(51))).rejects.toMatchObject({ code: "IDEMPOTENCY_KEY_INVALID" })
   })
 
+  it("an empty `code` does not hide `errorCode`", async () => {
+    const { client } = fake([{ status: 409, json: { success: false, code: "", errorCode: "IDEMPOTENCY_REQUEST_IN_PROGRESS" } }, { status: 400, json: { success: false, code: "", errorCode: "" } }])
+    const body = { courier: "JT" as const, pickup: { type: "scheduledPickup" as const, address_id: "a1", time_id: "t1", volume: "volumeMotor" as const }, orders: [{ goodsValue: 100000 }] }
+    await expect(client.createOrder(body, "gx:t1:3333333:1")).rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_REQUEST_IN_PROGRESS" })
+    await expect(client.createOrder(body, "gx:t1:4444444:1")).rejects.toMatchObject({ status: 400, code: null })
+  })
+
   it("GET /order history read-back; invoices with balance and unknown types; pay-unpaid; delete", async () => {
     const { calls, client } = fake([{ json: ORDER_HISTORY }, { json: INVOICES }, { json: PAY_UNPAID }, { json: { success: true, deletedCount: 0, deletedOrderIds: [] } }])
     const o = await client.getOrder({ orderId: "MGT-0001" })
@@ -72,6 +103,25 @@ describe("Mengantar Public API client (TASK-201)", () => {
     const e = await client.estimate({ originId: "o", destinationId: "d", courier: "JT", weightKg: 1 }).catch((x) => x)
     expect(e).toMatchObject({ kind: "parse", status: 502 })
     expect(e.ambiguous).toBe(true)
+  })
+
+  it("a non-integer COD_FEE in an order answer is read as it came, never rounded or refused (production, 2026-12-27)", async () => {
+    const order = { ORDER_ID: "MGT-0003", cnote_no: "JT0003", isPaid: true, COD_FEE: 332.99999999999994, COD_AMOUNT: 10_000 }
+    const { client } = fake([{ json: { success: true, data: [order], batch_id: "665f00000000000000000003" } }, { json: { success: true, data: [order] } }])
+    const created = await client.createOrder({ courier: "JT", orders: [] } as unknown as Parameters<typeof client.createOrder>[0], "inv-0003")
+    expect(created.data[0]!.COD_FEE).toBe(332.99999999999994)
+    // What the vault stores is this text (`provider_cod_fee_raw_text`), not a money column.
+    expect(String(created.data[0]!.COD_FEE)).toBe("332.99999999999994")
+    expect((await client.getOrder({ orderId: "MGT-0003" }))?.COD_FEE).toBe(332.99999999999994)
+  })
+
+  it("a deleted order: only the literal isDeleted true counts; getOrder never returns it, readOrder does", async () => {
+    const one = (isDeleted?: unknown) => ({ json: { success: true, data: [{ ORDER_ID: "MGT-0002", cnote_no: "JT0001", status: "active", ...(isDeleted === undefined ? {} : { isDeleted }) }] } })
+    const { client } = fake([one(true), one(true), one("true"), one(1), one(), one(false), { json: { success: true, data: [] } }])
+    expect(await client.getOrder({ orderId: "MGT-0002" })).toBeNull()
+    expect(await client.readOrder({ orderId: "MGT-0002" })).toMatchObject({ ORDER_ID: "MGT-0002", isDeleted: true })
+    for (let i = 0; i < 4; i++) expect((await client.getOrder({ orderId: "MGT-0002" }))?.isDeleted).toBe(false)
+    expect(await client.readOrder({ orderId: "MGT-0002" })).toBeNull()
   })
 
   it("4xx/5xx/timeout/network/parse errors never contain the key, even when Mengantar echoes it", async () => {

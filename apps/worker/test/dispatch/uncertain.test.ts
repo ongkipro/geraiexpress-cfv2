@@ -137,6 +137,58 @@ describe("an interrupted request is followed up without anybody opening it", () 
   })
 })
 
+describe("counter money and an unsettled issue", () => {
+  const listed = async (t: T) => ((await (await appGet("/shipments?tab=belum-dibayar", t.cookie)).json()) as { data: { items: Array<{ slug: string }>; counts: Record<string, number> } }).data
+  const unpaidOnBeranda = async (t: T) => ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { actions: { unpaid: number } } } }).data.data.actions.unpaid
+
+  it.each(["issuing_in_flight", "reconciliation_needed"])("%s takes no payment and is not counted as Belum Dibayar; once issued it is", async (state) => {
+    const t = await checkoutGerai(`terbit${state.slice(0, 5)}`)
+    const slug = await issue(t)
+    expect((await listed(t)).items.map((r) => r.slug)).toEqual([slug])
+    expect(await unpaidOnBeranda(t)).toBe(1)
+    await sql(t, "UPDATE shipments SET dispatch_state = ?, updated_at = ? WHERE slug = ?", state, Date.now(), slug)
+    const r = await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar-${state}`)
+    expect(r.status).toBe(409)
+    const body = (await r.json()) as { error: { code: string; message: string } }
+    expect(body.error.code).toBe("DISPATCH_UNRESOLVED")
+    expect(body.error.message).toBe(`Penerbitan resi INV ${slug.toUpperCase()} belum pasti, pembayaran belum dicatat. Tunggu pemeriksaan selesai, lalu catat pembayarannya.`)
+    expect(await sql(t, "SELECT id FROM counter_receipts")).toEqual([])
+    expect(await listed(t)).toMatchObject({ items: [], counts: { "belum-dibayar": 0 } })
+    expect(await unpaidOnBeranda(t)).toBe(0)
+    await sql(t, "UPDATE shipments SET dispatch_state = 'issued', updated_at = ? WHERE slug = ?", Date.now(), slug)
+    expect(await unpaidOnBeranda(t)).toBe(1)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar-${state}`)).status).toBe(200)
+  })
+
+  it("an INV paid before its issue became unknown keeps its receipt and its place in the cash book", async () => {
+    const t = await checkoutGerai("lunasdulu")
+    const slug = await readyInv(t)
+    const pay = () => post(`/shipments/${slug}/payment`, t.cookie, { method: "tunai", cashReceivedIdr: 100_000 }, "bayar-dulu-0001")
+    expect((await pay()).status).toBe(200)
+    const book = () => sql<{ event: string; amount_idr: number; method: string }>(t, "SELECT event, amount_idr, method FROM counter_receipts ORDER BY created_at")
+    const cash = async () => {
+      const res = await appGet("/finance", t.cookie)
+      expect(res.status).toBe(200)
+      return JSON.stringify(((await res.json()) as { data: unknown }).data)
+    }
+    const before = { book: await book(), cash: await cash() }
+    expect(before.book).toHaveLength(1)
+    expect(before.cash).toContain(String(before.book[0]!.amount_idr))
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(503)
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "reconciliation_needed", counter_payment_status: "paid", counter_total_paid_idr: before.book[0]!.amount_idr })
+    expect(await book()).toEqual(before.book)
+    expect(await cash()).toEqual(before.cash)
+    // The same press sent again answers with the receipt it made; another key says it is paid, and records nothing.
+    expect((await pay()).status).toBe(200)
+    const other = await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, "bayar-lagi-0002")
+    expect(other.status).toBe(409)
+    expect(await other.json()).toMatchObject({ error: { code: "NOT_UNPAID", message: "Kiriman ini sudah lunas." } })
+    expect(await book()).toEqual(before.book)
+  })
+})
+
 describe("counter money and an unsettled cancel", () => {
   it.each(["cancel_in_flight", "cancel_unknown"])("%s takes no payment and is not listed as Belum Dibayar", async (state) => {
     const t = await checkoutGerai(`uang${state.slice(7, 9)}`)

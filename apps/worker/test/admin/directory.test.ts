@@ -66,6 +66,26 @@ describe("Direktori: Mengantar state", () => {
   })
 })
 
+describe("Direktori: pages", () => {
+  it("every gerai is on exactly one page, also with equal dates; a page past the end or a wrong one is a real page", async () => {
+    const admin = await adminSession()
+    const now = Date.now()
+    const ids = Array.from({ length: 45 }, (_, i) => `hal-${String(i).padStart(2, "0")}`)
+    for (const id of ids) await gerai(id, {}, now)
+    type P = { items: Row[]; page: number; pageSize: number; total: number; totalPages: number }
+    const get = (query: string) => data<P>(`/gerai?q=hal-&${query}`, admin)
+    for (const sort of ["", "&sort=volume"]) {
+      const pages = await Promise.all([1, 2, 3].map((n) => get(`page=${n}${sort}`)))
+      expect(pages.map((p) => [p.items.length, p.page, p.total, p.totalPages])).toEqual([[20, 1, 45, 3], [20, 2, 45, 3], [5, 3, 45, 3]])
+      expect(pages.flatMap((p) => p.items.map((x) => x.slug)).sort()).toEqual(ids)
+    }
+    expect((await get("page=9")).page).toBe(3)
+    for (const wrong of ["0", "-1", "1.5", "1;DROP", ""]) expect((await get(`page=${encodeURIComponent(wrong)}`)).page, wrong).toBe(1)
+    expect(await data<P>("/gerai?q=tidak-ada-sama-sekali", admin)).toMatchObject({ items: [], page: 1, total: 0, totalPages: 1 })
+    await drop("hal-%")
+  })
+})
+
 describe("Direktori: volume", () => {
   it("counts WIB days, never calls a new gerai quiet, never returns money, and reads by tenant", async () => {
     const admin = await adminSession()

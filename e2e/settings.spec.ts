@@ -393,6 +393,37 @@ test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the posta
   await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
 })
 
+// TASK-835: Profil holds `Nama gerai` to the one rule of registration, names the characters it takes, and stores the
+// name the way the rule reads it.
+test("Profil Gerai: the name follows the rule of registration", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-profil-nama")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Nama", password: "nama-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `n${Date.now().toString(36)}`, name: "Gerai Nama", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/pengaturan/profil`)
+  const nama = page.getByLabel("Nama gerai")
+  const wrong = (text: string) => page.locator("[data-slot=field-error]").filter({ hasText: text })
+  await expect(nama).toHaveValue("Gerai Nama")
+  await expect(page.getByText("Huruf, angka, spasi, dan tanda ' - _ . @ &. Contoh: Gerai Express 88.")).toBeVisible()
+  await nama.fill("Gerai Nama (Pusat)")
+  await page.getByRole("button", { name: "Simpan" }).click()
+  await expect(wrong("Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &.")).toBeVisible()
+  await expect(nama).toBeFocused()
+  await nama.fill("Gerai\u3164\u3164Nama")
+  await page.getByRole("button", { name: "Simpan" }).click()
+  await expect(wrong("Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &.")).toBeVisible()
+  await nama.fill("  Gerai   Nama 88 ")
+  await page.getByRole("button", { name: "Simpan" }).click()
+  await expect(page.getByText("Perubahan tersimpan.")).toBeVisible()
+  await expect(nama).toHaveValue("Gerai Nama 88")
+  await page.reload()
+  await expect(nama).toHaveValue("Gerai Nama 88")
+})
+
 // DEC-260 (TASK-726, visual 10 §2 H): the pickup point is `Pakai lokasi saya` and the map, which follows the chosen area
 // without placing a pin; map search, paste and the two numbers wait behind one fold. On phones the save bar steps aside
 // while the keyboard is open.

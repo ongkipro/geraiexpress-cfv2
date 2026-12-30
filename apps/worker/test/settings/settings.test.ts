@@ -3,9 +3,10 @@
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
+import worker from "../../src/index"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
-import { appUser } from "../onboarding/helpers"
+import { APP, appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, post } from "../dispatch/helpers"
 
@@ -56,11 +57,96 @@ describe("Pengaturan", () => {
     expect(cleared.data.business.npwpMasked).toBeNull()
   })
 
+  it("Profil holds the gerai name to the rule of registration; a name from before the rule stays until its owner changes it (TASK-835)", async () => {
+    const t = await checkoutGerai("aturnama")
+    const base = { whatsapp: "", openingHours: "", areaId: "5fc62f5df8f44b34aa4c0d8c", areaLabel: "Dago", street: "Jl. Dago No. 1", postalCode: "40135" }
+    const save = async (name: string, more: Record<string, unknown> = {}) => {
+      const r = await post("/settings/profile", t.cookie, { ...base, ...more, name })
+      return { status: r.status, body: (await r.json()) as { data?: { profile: { name: string; openingHours: string | null } }; error?: { field_errors: Record<string, string> } } }
+    }
+    const names = async () => [
+      (await env.DB.prepare("SELECT name FROM tenants WHERE id = ?").bind(t.tenantId).first<{ name: string }>())!.name,
+      await runInDurableObject(t.vault, (_i, s) => (s.storage.sql.exec("SELECT name FROM tenant_outlets WHERE is_default = 1").one() as { name: string }).name),
+    ]
+    const outlet = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT name, opening_hours, street_address, postal_code FROM tenant_outlets WHERE is_default = 1").one())
+    const chars = "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &."
+    // What registration refuses, Profil refuses in the same words; nothing of a refused form is stored, its other
+    // fields included.
+    const before = [await names(), await outlet()]
+    for (const [name, message] of [
+      ["Toko (Pusat)", chars],
+      ["Toko\u3164Berkah", chars],
+      ["\u3164\u3164\u3164", chars],
+      ["Toko <b>Sari</b>", chars],
+      ["...", "Nama gerai harus memuat huruf atau angka."],
+      ["x".repeat(81), "Nama gerai maksimal 80 karakter."],
+    ] as const) {
+      const r = await save(name, { openingHours: "24 jam", street: "Jl. Lain No. 9", postalCode: "40111" })
+      expect([r.status, r.body.error?.field_errors], JSON.stringify(name)).toEqual([422, { name: message }])
+    }
+    expect([await names(), await outlet()]).toEqual(before)
+    // Two characters are a name here as at registration, and a name is stored the way the rule reads it.
+    expect((await save("88")).status).toBe(200)
+    expect((await save(" Cafe\u0301\u00a0 Kirim ")).body.data?.profile.name).toBe("Caf\u00e9 Kirim")
+    expect(await names()).toEqual(["Caf\u00e9 Kirim", "Caf\u00e9 Kirim"])
+    // A name from before the rule: the form loads it, the other fields are saved around it, and it can be corrected.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE tenant_outlets SET name = 'Toko Lama (Pusat)' WHERE is_default = 1"))
+    expect(((await (await appGet("/settings", t.cookie)).json()) as { data: { profile: { name: string } } }).data.profile.name).toBe("Toko Lama (Pusat)")
+    const kept = await save("Toko Lama (Pusat)", { openingHours: "08.00\u201321.00" })
+    expect([kept.status, kept.body.data?.profile]).toMatchObject([200, { name: "Toko Lama (Pusat)", openingHours: "08.00\u201321.00" }])
+    // Changed by one character it is a new name, and the rule applies; so does any other name that never was stored.
+    for (const name of ["Toko Lama (Cabang)", " Toko Lama (Pusat)"]) {
+      const r = await save(name, { openingHours: "24 jam" })
+      expect([r.status, r.body.error?.field_errors], JSON.stringify(name)).toEqual([422, { name: chars }])
+    }
+    expect(await outlet()).toMatchObject({ name: "Toko Lama (Pusat)", opening_hours: "08.00\u201321.00" })
+    expect((await save("Toko Lama Pusat")).status).toBe(200)
+    // Once corrected, the old name is a new name like any other.
+    expect((await save("Toko Lama (Pusat)")).body.error?.field_errors).toEqual({ name: chars })
+    expect(await names()).toEqual(["Toko Lama Pusat", "Toko Lama Pusat"])
+  })
+
+  it("the gerai name in D1 ends as the gerai's storage holds it when two Profil saves reach D1 in the other order (TASK-835)", async () => {
+    const t = await checkoutGerai("aturbalap")
+    const base = { whatsapp: "", openingHours: "", areaId: "5fc62f5df8f44b34aa4c0d8c", areaLabel: "Dago", street: "Jl. Dago No. 1", postalCode: "40135" }
+    const stored = async () => [
+      (await env.DB.prepare("SELECT name FROM tenants WHERE id = ?").bind(t.tenantId).first<{ name: string }>())!.name,
+      await runInDurableObject(t.vault, (_i, s) => (s.storage.sql.exec("SELECT name FROM tenant_outlets WHERE is_default = 1").one() as { name: string }).name),
+    ]
+    // The first save is held at its write to D1, after its write to the gerai's storage; the second runs to its end.
+    let reached!: () => void
+    let release!: () => void
+    const atD1 = new Promise<void>((r) => (reached = r))
+    const held = new Promise<void>((r) => (release = r))
+    const slow = new Proxy(env.DB, {
+      get: (db, k) => {
+        if (k === "batch") return async (statements: D1PreparedStatement[]) => (reached(), await held, db.batch(statements))
+        const v = Reflect.get(db, k) as unknown
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(db) : v
+      },
+    })
+    const first = (worker as unknown as { fetch: (r: Request, e: Env, c: ExecutionContext) => Promise<Response> }).fetch(
+      new Request(`${APP}/api/app/settings/profile`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie: t.cookie }, body: JSON.stringify({ ...base, name: "Gerai Pertama" }) }),
+      { ...env, DB: slow } as Env,
+      { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext,
+    )
+    await atD1
+    expect((await stored())[1]).toBe("Gerai Pertama")
+    expect((await post("/settings/profile", t.cookie, { ...base, name: "Gerai Kedua" })).status).toBe(200)
+    expect(await stored()).toEqual(["Gerai Kedua", "Gerai Kedua"])
+    release()
+    const late = await first
+    expect(late.status).toBe(200)
+    // The late write is read back against the storage and written again: D1 never keeps the older of two names.
+    expect(await stored()).toEqual(["Gerai Kedua", "Gerai Kedua"])
+    expect(((await late.json()) as { data: { profile: { name: string } } }).data.profile.name).toBe("Gerai Kedua")
+  })
+
   it("Profil, Printer & Struk, Packing & Biaya validate and persist", async () => {
     const t = await checkoutGerai("aturform")
     const p = await post("/settings/profile", t.cookie, { name: "Gerai Sinar Jaya", whatsapp: "0812-3456-7890", openingHours: "08.00–21.00", areaId: "5fc62f5df8f44b34aa4c0d8c", areaLabel: "Dago", street: "Jl. Dago No. 1", postalCode: "40135" })
     expect(((await p.json()) as { data: { profile: { whatsapp: string; name: string } } }).data.profile).toMatchObject({ name: "Gerai Sinar Jaya", whatsapp: "081234567890" })
-    expect(((await (await post("/settings/profile", t.cookie, { name: "A", areaId: "x", street: "x" })).json()) as { error: { field_errors: Record<string, string> } }).error.field_errors).toMatchObject({ name: "Nama gerai minimal 3 huruf.", areaId: "Pilih kecamatan dari daftar." })
+    expect(((await (await post("/settings/profile", t.cookie, { name: "A", areaId: "x", street: "x" })).json()) as { error: { field_errors: Record<string, string> } }).error.field_errors).toMatchObject({ name: "Nama gerai minimal 2 karakter.", areaId: "Pilih kecamatan dari daftar." })
     const long = await post("/settings/receipt", t.cookie, { defaultLabelFormat: "label_10x10", unboxingRemark: "x".repeat(51) })
     expect(((await long.json()) as { error: { field_errors: Record<string, string> } }).error.field_errors.unboxingRemark).toBe("Maksimal 50 karakter.")
     await post("/settings/receipt", t.cookie, { defaultLabelFormat: "label_10x10", unboxingRemark: "", showCommission: true })

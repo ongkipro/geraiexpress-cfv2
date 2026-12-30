@@ -272,7 +272,7 @@ export function ProfilGeraiPage() {
       <LogoCard outletName={f.name} />
       <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan situs gerai.">
         <div className="grid gap-4 @sm:grid-cols-2">
-          {field("name", "Nama gerai", "Boleh huruf dan angka, contoh: Gerai Express 88.", { maxLength: 80 })}
+          {field("name", "Nama gerai", "Huruf, angka, spasi, dan tanda ' - _ . @ &. Contoh: Gerai Express 88.", { maxLength: 80 })}
           {field("whatsapp", "WhatsApp gerai", undefined, { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}
           {field("openingHours", "Jam buka", "Contoh: Senin–Sabtu 08.00–21.00", { maxLength: 80 })}
         </div>

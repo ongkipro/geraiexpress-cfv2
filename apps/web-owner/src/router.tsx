@@ -127,12 +127,14 @@ const indexRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/", 
 const geraiRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/gerai",
-  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume"; keputusan?: "ditolak" | "semua" } => ({
+  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume"; keputusan?: "ditolak" | "semua"; halaman?: number } => ({
     tab: s.tab === "pengajuan" || s.tab === "domain" ? s.tab : "direktori",
     status: isDirStatus(s.status) ? s.status : undefined,
     sort: s.sort === "volume" ? "volume" : undefined,
     // `Perlu Ditinjau`: without it, only what waits for a decision.
     keputusan: s.keputusan === "ditolak" || s.keputusan === "semua" ? s.keputusan : undefined,
+    // The page of `Direktori Gerai` and `Perlu Ditinjau`: in the address, so `Kembali` returns to it.
+    halaman: Number.isSafeInteger(Number(s.halaman)) && Number(s.halaman) > 1 ? Number(s.halaman) : undefined,
   }),
   component: GeraiPage,
 })

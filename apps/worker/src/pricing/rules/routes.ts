@@ -1,4 +1,4 @@
-// Super Admin `Tarif & Kurir` routes (TASK-207, visual 07 §3.3). Reads need aal2; every change needs a recent TOTP +
+// Super Admin `Diskon Ongkir` routes (TASK-207, visual 07 §3.3). Reads need aal2; every change needs a recent TOTP +
 // reason and is audited. These routes set commercial rules only; they never touch a gerai's shipments (DEC-209).
 import type { Hono } from "hono"
 import { register } from "../../api/registry"
@@ -6,7 +6,7 @@ import { auditStatement, ownerGuard, requireReason, type OwnerCtx } from "../../
 import { hit } from "../../auth/throttle"
 import { readBaseDiscounts, refreshBaseDiscounts, type BaseDiscount } from "../base-discounts"
 import { AppError, ok } from "../../http/envelope"
-import { applyDefaultBandToTenant, applyScheduleBands, courierBands, listRules, runDiscountVerifier, discountCounts, markRequested, verifierBacklog, partnerSchedules, platformPolicy, requestList, requestListCsv, syncDiscountsFromMengantar, updatePartnerSchedule, updatePlatformPolicy, updateRule, upsertCourierPolicy } from "."
+import { applyDefaultBandToTenant, applyScheduleBands, courierBands, listRules, marginSql, runDiscountVerifier, discountCounts, markRequested, verifierBacklog, partnerSchedules, platformPolicy, requestList, requestListCsv, syncDiscountsFromMengantar, updatePartnerSchedule, updatePlatformPolicy, updateRule, upsertCourierPolicy } from "."
 import { workOf } from "./causes"
 import { DEMO_TENANT_ID, isDemoTenantId } from "../../demo/constants"
 
@@ -26,17 +26,19 @@ export function registerPricingAdmin(app: Hono<any>): void {
 
   r("GET", "/tarif/gerai", "owner_aal2", async (c) => {
     // Active gerai and active services only, so each figure equals the Permintaan list; a frozen gerai is still edited
-    // from Detail Gerai › Kelola Tarif.
+    // from Detail Gerai › Atur Diskon.
     const [rows, counts] = await Promise.all([
       c.env.DB.prepare(
         `SELECT t.id, t.name, t.slug,
                 COALESCE(SUM(r.verification_state = 'sesuai'), 0) AS sesuai,
                 -- Same estimate as the per-gerai editor: regular services only, and only couriers with a master schedule.
-                COALESCE(SUM(r.service_class = 'regular' AND r.assigned_bps > p.master_discount_bps), 0) AS margin_negatif,
+                COALESCE(SUM(${marginSql("p.master_discount_bps")}), 0) AS margin_negatif,
+                COALESCE(SUM(${marginSql("p.master_discount_bps - p.platform_margin_bps")}), 0) AS margin_kurang,
                 COUNT(r.service_code) AS total
          FROM tenants t
-         LEFT JOIN (SELECT x.* FROM tenant_discount_rules x JOIN courier_service_catalog k ON k.service_code = x.service_code AND k.is_active = 1) r ON r.tenant_id = t.id
+         LEFT JOIN (SELECT x.tenant_id, x.service_code, x.courier_code, x.service_class, x.assigned_bps, x.verification_state FROM tenant_discount_rules x JOIN courier_service_catalog k ON k.service_code = x.service_code AND k.is_active = 1) r ON r.tenant_id = t.id
          LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
+         LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
          WHERE t.status = 'active' AND t.id != ? GROUP BY t.id ORDER BY t.name LIMIT 500`,
       )
         .bind(DEMO_TENANT_ID)
@@ -89,7 +91,7 @@ export function registerPricingAdmin(app: Hono<any>): void {
   })
   r("POST", "/tarif/gerai/:tenantId/:serviceCode", "owner_recent", async (c) => {
     const b = await body(c)
-    const rule = await updateRule(c.env, { tenantId: c.req.param("tenantId") ?? "", serviceCode: c.req.param("serviceCode") ?? "", assignedBps: b.assignedBps, cashbackBps: b.cashbackBps, actorId: c.get("session").user.id, reason: requireReason(b.reason), now: Date.now() })
+    const rule = await updateRule(c.env, { tenantId: c.req.param("tenantId") ?? "", serviceCode: c.req.param("serviceCode") ?? "", assignedBps: b.assignedBps, actorId: c.get("session").user.id, reason: requireReason(b.reason), now: Date.now() })
     return ok(rule)
   })
   r("GET", "/tarif/permintaan", "owner_aal2", async (c) => ok(await requestList(c.env)))
@@ -147,8 +149,8 @@ export function registerPricingAdmin(app: Hono<any>): void {
   })
   r("POST", "/tarif/kebijakan/master/:courierCode", "owner_recent", async (c) => {
     const b = await body(c)
-    return ok({
-      schedule: await updatePartnerSchedule(c.env, {
+    return ok(
+      await updatePartnerSchedule(c.env, {
         courierCode: c.req.param("courierCode") ?? "",
         masterDiscountBps: b.masterDiscountBps,
         extraPromoBps: b.extraPromoBps,
@@ -158,7 +160,7 @@ export function registerPricingAdmin(app: Hono<any>): void {
         reason: requireReason(b.reason),
         now: Date.now(),
       }),
-    })
+    )
   })
   r("POST", "/tarif/kebijakan/kurir/:courierCode", "owner_recent", async (c) => {
     const b = await body(c)

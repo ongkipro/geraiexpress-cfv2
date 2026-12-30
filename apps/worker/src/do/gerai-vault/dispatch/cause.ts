@@ -3,6 +3,13 @@
 // mode, payment journal, code of the last refusal) and never guesses: without evidence the cause is `unknown` or
 // `unrecognized`. The text is the same for both roles and never carries an amount.
 
+/**
+ * Stored as `dispatch_error` on an INV the owner released from an unknown issue (TASK-836, DEC-338). It is also the
+ * mark that locks the INV (`cancelOnly`): the INV keeps no order number, and no column says "released". Never change
+ * this text; a new wording needs a second constant that `cancelOnly` knows too. lazy: upgrade = a `released_at` column.
+ */
+export const RELEASED_COPY = "Dilepas oleh operator: tidak ada order di Mengantar. Batalkan INV ini, lalu buat kiriman baru."
+
 export type NoResiCode =
   | "balance"
   | "awb_pending"
@@ -174,11 +181,16 @@ export function noResi(sql: SqlStorage, slug: string, pays?: OpenPay[]): NoResi 
   }
   if (s.dispatch_state === "cancelled") return of("cancelled")
   if (s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "cancel_in_flight") return of("in_progress")
-  if (s.dispatch_state === "draft") return of("not_issued")
+  // A draft that a read-back freed says why (deleted at Mengantar, or never created there).
+  if (s.dispatch_state === "draft") return { cause: "not_issued", message: s.dispatch_error ?? COPY.not_issued }
   if (s.dispatch_state !== "failed") return of("unknown")
+  // Released by the owner: the same step as a refused order (cancel, new shipment), with its own reason.
+  if (s.dispatch_error === RELEASED_COPY) return { cause: "courier", message: RELEASED_COPY }
   const error = sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC, rowid DESC LIMIT 1", slug).toArray()[0]?.error
   const code = /^([A-Z][A-Z0-9_]+): /.exec(error ?? "")?.[1] ?? ""
   if (code === "COURIER_REFUSED") return of("courier")
+  // Its order was deleted at Mengantar: the same step as a refused one (cancel, new shipment), with its own reason.
+  if (code === "ORDER_DELETED" && s.mengantar_order_code && s.dispatch_error) return { cause: "courier", message: s.dispatch_error }
   if (isAccessCode(code)) return { cause: "access", message: ACCESS_COPY[code] }
   const cause = BY_CODE[code]
   if (cause && s.dispatch_error) return { cause, message: s.dispatch_error }

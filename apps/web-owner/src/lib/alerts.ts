@@ -16,7 +16,7 @@ export interface AlertTarget { to: string; search?: Record<string, string>; hash
 
 const INTEGRASI: AlertTarget = { to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }
 const DOMAIN: AlertTarget = { to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }
-const TARIF: AlertTarget = { to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" }
+const TARIF: AlertTarget = { to: "/tarif", search: { tab: "permintaan" }, action: "Buka Permintaan" }
 const KONDISI: AlertTarget = { to: "/pengawasan", hash: "kondisi", action: "Periksa Kondisi Gerai" }
 const API: AlertTarget = { to: "/sistem", hash: "api-mengantar", action: "Lihat API Mengantar" }
 const EMAIL: AlertTarget = { to: "/sistem", hash: "email", action: "Lihat Email" }
@@ -43,7 +43,7 @@ export const ALERTS: Record<string, { label: string; target: AlertTarget }> = {
   area_search_key_missing: { label: "Kunci pencarian wilayah belum terpasang", target: INTEGRASI },
   discount_overdue: { label: "Diskon gerai belum diterapkan Mengantar", target: TARIF },
   discount_selisih: { label: "Diskon gerai belum sesuai di Mengantar", target: TARIF },
-  mengantar_base_discount_changed: { label: "Diskon dasar Mengantar berubah", target: { to: "/tarif", search: { tab: "kebijakan" }, action: "Buka Kebijakan Diskon" } },
+  mengantar_base_discount_changed: { label: "Diskon dasar Mengantar berubah", target: { to: "/tarif", search: { tab: "kebijakan" }, action: "Buka Aturan Diskon" } },
   email_failure_rate: { label: "Banyak email gagal terkirim", target: EMAIL },
   email_bounce_rate: { label: "Banyak email terpental", target: EMAIL },
   login_code_guessing: { label: "Banyak percobaan kode masuk yang salah", target: EMAIL },

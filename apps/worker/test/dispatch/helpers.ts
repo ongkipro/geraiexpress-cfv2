@@ -42,3 +42,26 @@ export const post = (path: string, cookie: string, b: unknown, key?: string) =>
 /** What a finance sync stores once Mengantar's `/invoices` settles the COD of an INV. */
 export const settleCod = (vault: Awaited<ReturnType<typeof seedConnected>>["vault"], slug: string, amountIdr: number) =>
   runInDurableObject(vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET reconciled_provider_cod_credit_idr = ? WHERE slug = ?", amountIdr, slug))
+
+/**
+ * Puts `hook` between one gerai's vault and the Public API mock, for an answer the mock cannot give (a documented
+ * refusal of one request). `forward` asks the mock, optionally with another URL. Returns the undo; call it in `afterEach`.
+ */
+export async function tapPublicApi(vault: Awaited<ReturnType<typeof seedConnected>>["vault"], hook: (url: URL, init: RequestInit | undefined, forward: (url?: URL) => Promise<Response>) => Response | Promise<Response>) {
+  const WIRE = "https://wire.mengantar.test"
+  const realFetch = globalThis.fetch
+  const { mockFetch } = await import("../../src/mengantar/mock")
+  await runInDurableObject(vault, (i) => void ((i as unknown as { env: Env }).env = { ...env, MENGANTAR_PUBLIC_ORIGIN: WIRE } as unknown as Env))
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    // A `Request` carries its own method, headers and body: they are passed on as the `init` the hook and the mock read.
+    const req = input instanceof Request ? input : null
+    const url = new URL(req ? req.url : String(input))
+    if (url.origin !== WIRE) return realFetch(input, init)
+    const sent: RequestInit | undefined = req ? { method: req.method, headers: req.headers, body: req.body ? await req.clone().text() : undefined, ...init } : init
+    return hook(url, sent, (other) => mockFetch(`https://mock.mengantar.local${(other ?? url).pathname}${(other ?? url).search}`, sent))
+  }) as typeof fetch
+  return async () => {
+    globalThis.fetch = realFetch
+    await runInDurableObject(vault, (i) => void ((i as unknown as { env: Env }).env = env))
+  }
+}

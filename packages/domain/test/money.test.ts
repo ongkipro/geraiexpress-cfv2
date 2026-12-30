@@ -213,6 +213,14 @@ describe("COD fee quote passes (spec 02 §3.3)", () => {
     expect(isQuoteDrift(4_994, "4994.999999999999")).toBe(false)
     expect(isQuoteDrift(5_560, "5561.0")).toBe(true)
     expect(isQuoteDrift(5_560, "5559.00")).toBe(true)
+    // A create answer carried `COD_FEE: 332.99999999999994` (production, 2026-12-27): compared as exact decimal text,
+    // never through a float, and it is within 1 Rupiah of 333 and of 332 only.
+    const residue = String(332.99999999999994)
+    expect(residue).toBe("332.99999999999994")
+    expect(isQuoteDrift(333, residue)).toBe(false)
+    expect(isQuoteDrift(332, residue)).toBe(false)
+    expect(isQuoteDrift(334, residue)).toBe(true)
+    expect(isQuoteDrift(331, residue)).toBe(true)
     expect(isQuoteDrift(5_560, null)).toBe(false)
     for (const t of ["", "  ", "—", "N/A", "1e4", "5560,50", "Rp5.560"]) expect(isQuoteDrift(0, t), t).toBe(true)
   })

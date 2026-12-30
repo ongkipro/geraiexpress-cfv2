@@ -35,7 +35,7 @@ Research across 11 Indonesian multi-courier platforms, 396 recent app reviews (1
 |---|---|---|---|
 | `geraiexpress.com` | Prospective counter owners | Brand marketing site (ten pages), static counter simulation on `/simulasi-kasir` (synthetic data, no API call), sign-up entry | Server-rendered HTML from the Worker |
 | `app.geraiexpress.com` | **Gerai Admin** (Owner) & **Kasir** (Operator) | Counter POS, 58mm/10×15 printing, shift drawer, pickup manifests, return intake, contacts, Mengantar-synced finance, API/MCP keys | React 19 + Vite SPA + Hono API |
-| `owner.geraiexpress.com` | **Super Admin** (Platform) | Outlet approval → Mengantar seller provisioning, per-outlet × courier discount/cashback rules, cross-outlet risk & sync oversight | React 19 + Vite SPA + TOTP (`aal2`) |
+| `owner.geraiexpress.com` | **Super Admin** (Platform) | Outlet approval → Mengantar seller provisioning, per-outlet × courier discount rules, cross-outlet risk & sync oversight | React 19 + Vite SPA + TOTP (`aal2`) |
 | `hooks.geraiexpress.com` | Mengantar servers | Cookie-less HMAC-verified shipment status webhook receiver → Cloudflare Queue | Hono Worker → Queue |
 | `<slug>.geraimitra.com` *(+ Pro Custom Domains)* | Walk-in neighbors & local resellers/dropshippers | **Outlet White-Label Mini-Site**: store profile, hours, map, WA button, rate check, **QR Pre-Booking**, and privacy-safe tracking | Server-rendered HTML from the Worker + Cloudflare for SaaS |
 
@@ -45,7 +45,7 @@ Research across 11 Indonesian multi-courier platforms, 396 recent app reviews (1
 
 To keep daily operations effortless for 35–55+ shop owners and counter staff, v2 enforces compact top-level navigation:
 - **Gerai Workspace (`app.geraiexpress.com`) — seven sidebar entries over six server menu keys (DEC-241):** `Dashboard` · **`Buat Pengiriman`** · `Cek Ongkir & Resi` *(shares the `Buat Pengiriman` key)* · `Kiriman` · `Kontak` (`Data Pengirim` / `Data Penerima`) · `Keuangan` *(Owner only)* · `Pengaturan` *(Owner only, except the `Printer` page)*.
-- **Super Admin Console (`owner.geraiexpress.com`) — 5 top-level menus:** `Ringkasan` · `Gerai` · `Tarif & Kurir` · `Pengawasan` · `Sistem & Audit`.
+- **Super Admin Console (`owner.geraiexpress.com`) — 5 top-level menus:** `Ringkasan` · `Gerai` · `Diskon Ongkir` · `Pengawasan` · `Sistem & Audit`.
 
 ---
 

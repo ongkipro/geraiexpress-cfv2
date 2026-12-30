@@ -6,14 +6,14 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkBatch, consumeBulkBatch, matchArea, parseRow, parseRows, type BulkMessage } from "../../src/bulk/service"
 import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
 import { bulkBatchStuck } from "../../src/telemetry/checks"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
-import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, tapPublicApi } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -714,6 +714,46 @@ describe("Paket Massal", () => {
     expect((await told(t.cookie, id)).summary).toMatchObject({ issued: 2, waiting_balance: 0 })
   })
 
+  it("a row whose issue read back as not created is a failed row with its reason, not a held one", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massaltakjadi")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
+    // The first answer is a replay of an order deleted since: its read-back says so at once, the INV is a draft again.
+    const untap = await tapPublicApi(t.vault, async (url, init, forward) => {
+      if (!url.pathname.endsWith("/order") || init?.method !== "POST" || mockSeller.createCalls > 0) return forward()
+      await forward()
+      for (const o of mockCreated.values()) o.isDeleted = true
+      return forward()
+    })
+    const r = await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })).finally(untap)
+    expect(r).toEqual({ ok: true, value: { issued: 2, held: 0, failed: 1, more: false } })
+    const v = await told(t.cookie, id)
+    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("Resi dapat diterbitkan lagi") })
+    expect(v.summary).toMatchObject({ issued: 2, not_sent: 1, unknown: 0, waiting_balance: 0 })
+    const row = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ e: string | null }>("SELECT dispatch_error AS e FROM bulk_import_rows WHERE batch_id = ? AND row_no = 1", id).one().e)
+    expect(row).toContain("sudah dihapus di Mengantar")
+  })
+
+  it("a row left unknown that a later read-back frees shows the reason of that read-back, not the one of its first try", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massaltakjadi2")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
+    // The answer and the first read-back are lost: the row is unknown, its order exists at Mengantar.
+    mockFaults.order = "timeout_after_create"
+    mockFaults.readBack = "timeout"
+    await runInDurableObject(t.vault, (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null }))
+    const before = await told(t.cookie, id)
+    expect(before.rows[0]).toMatchObject({ dispatch_state: "reconciliation_needed", cause: "unknown" })
+    expect(before.summary).toMatchObject({ issued: 2, unknown: 1 })
+    const slug = before.rows[0]!.shipment_slug!
+    // Deleted in Seller Web meanwhile: the resend replays it, and the read by its number says it is deleted.
+    for (const o of mockCreated.values()) if (o.destinationMark === slug.toUpperCase()) o.isDeleted = true
+    expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(200)
+    const v = await told(t.cookie, id)
+    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "not_issued", cause_message: expect.stringContaining("sudah dihapus di Mengantar") })
+    expect(v.summary).toMatchObject({ issued: 2, not_sent: 1, unknown: 0 })
+  })
+
   it("a rejected key stops the run with nothing marked; a new key continues it, without a second order", { timeout: 20_000 }, async () => {
     const t = await checkoutGerai("massalkey")
     const id = await mixedBatch(t)
@@ -974,15 +1014,15 @@ describe("Paket Massal", () => {
     expect(fix).toEqual([["needs_fix", slug, "085712348821"], ["needs_fix", slug, "085712348821"], ["needs_fix", null, "nomor hilang"]])
   })
 
-  it("an INV whose cancel is not settled is left out of the batch bill and its payment, and stays payable once it is", async () => {
-    const t = await checkoutGerai("massalbatal")
+  it.each([["cancel", "cancel_unknown"], ["issue", "reconciliation_needed"], ["running issue", "issuing_in_flight"]])("an INV whose %s is not settled is left out of the batch bill and its payment, and stays payable once it is", async (_what, unsettled) => {
+    const t = await checkoutGerai(`massal${unsettled.replace(/_/g, "").slice(0, 12)}`)
     const id = await seedBatch(t)
     expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
     const [a, b] = (await view(t.cookie, id)).rows.map((r) => r.shipment_slug!)
     const set = (slug: string, state: string) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET dispatch_state = ?, updated_at = ? WHERE slug = ?", state, Date.now(), slug))
     const totals = async () => ((await (await appGet(`/bulk/${id}`, t.cookie)).json()) as { data: { totals: { due: number; outstanding: number } } }).data.totals
     const due = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ d: number }>("SELECT counter_due_idr AS d FROM shipments WHERE slug = ?", b!).one().d)
-    await set(a!, "cancel_unknown")
+    await set(a!, unsettled)
     expect((await totals()).outstanding).toBe(due)
     const paid = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris", expectedTotalIdr: due }, "batchpay-batal")
     expect(((await paid.json()) as { data: { paid: number; totalIdr: number } }).data).toMatchObject({ paid: 1, totalIdr: due })

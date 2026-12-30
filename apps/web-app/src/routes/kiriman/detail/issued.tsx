@@ -22,6 +22,7 @@ import { ShipmentTicketsCard } from "../../tiket/shipment-section"
 import { PayDialog, type PayMethod } from "../pay-dialog"
 import { COND_LABEL } from "../retur/condition"
 import { CancelSection } from "./cancel"
+import { ReleaseSection } from "./release"
 import { CodPayout, VoidPayout } from "./cod-payout"
 import { ShipmentProgress, SimulateStatus, DeliveryProofs } from "./progress"
 import { Summary, Fact } from "./summary"
@@ -297,6 +298,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   <RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memeriksa…" : "Periksa Status ke Mengantar"}
                 </Button>
               </div>
+              {owner && d.release_opens_at != null ? <ReleaseSection d={d} reload={reload} onDone={(text) => setMsg({ tone: "safe", text })} /> : null}
             </div>
           ) : refusedByCourier(s) ? (
             <div className="flex flex-col gap-2 rounded-lg border border-danger/35 bg-danger-bg/50 p-3.5">
@@ -308,7 +310,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
           )}
           {msg ? (
             // An answer that settled nothing yet is not a success.
-            <FormAlert tone={msg.tone === "danger" ? "danger" : UNSETTLED.includes(s.dispatch_state) ? "info" : "safe"}>{msg.text}</FormAlert>
+            <FormAlert tone={msg.tone === "danger" ? "danger" : UNSETTLED.includes(s.dispatch_state) || refusedByCourier(s) ? "info" : "safe"}>{msg.text}</FormAlert>
           ) : null}
           {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={pastCancel(s)} /> : null}
         </Panel>

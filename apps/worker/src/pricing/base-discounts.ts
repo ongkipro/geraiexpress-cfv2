@@ -51,7 +51,9 @@ export async function refreshBaseDiscounts(env: Env, now: number, fetchImpl?: ty
       // 1 kg for regular services; 10 kg as well, since Mengantar leaves cargo discounts out below the cargo minimum.
       const merged: Record<string, Record<string, unknown>> = {}
       for (const kg of [1, 10]) {
-        const res = await f(`${origin}/api/order/allEstimatePublic?origin_id=${o}&destination_id=${d}&weight=${kg}&withCourierServices=true`, { signal: AbortSignal.timeout(10_000) })
+        // The one Mengantar read without a seller key, so it does not go through the keyed transport. Like that
+        // transport it never follows a redirect: a 3xx is a failed route, and its `Location` is never read.
+        const res = await f(`${origin}/api/order/allEstimatePublic?origin_id=${o}&destination_id=${d}&weight=${kg}&withCourierServices=true`, { redirect: "manual", signal: AbortSignal.timeout(10_000) })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const body = (await res.json()) as { success?: boolean; data?: Record<string, Record<string, unknown>> }
         if (!body.data || typeof body.data !== "object") throw new Error("no data")
@@ -88,7 +90,7 @@ export async function refreshBaseDiscounts(env: Env, now: number, fetchImpl?: ty
   })
   await env.DB.batch(stmts)
   if (changed.length) {
-    await sendAlert(env, { key: "mengantar_base_discount_changed", severity: "warn", text: `Diskon dasar Mengantar berubah: ${changed.join("; ")}. Tinjau Tarif › Kebijakan Diskon.`.slice(0, 900) }, now).catch(() => undefined)
+    await sendAlert(env, { key: "mengantar_base_discount_changed", severity: "warn", text: `Diskon dasar Mengantar berubah: ${changed.join("; ")}. Tinjau Diskon Ongkir › Aturan Diskon.`.slice(0, 900) }, now).catch(() => undefined)
   }
   return { routes, services: seen.size, changed }
 }

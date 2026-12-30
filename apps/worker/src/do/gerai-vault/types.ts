@@ -1,6 +1,7 @@
 // What the RPC methods of `GeraiVaultDO` take and answer. Types only; `index.ts` re-exports them all.
 import type { DeliveryProof, TicketType } from "@gx/mengantar-sdk"
 import type { ContactError, ContactHistorySummary, ContactShipmentRow, RecipientInput, RecipientRow, SenderInput, SenderRow } from "./contacts"
+import type { BulkRow, ShownBatch, ShownSender, totalsOf } from "./bulk"
 import type { DispatchError } from "./dispatch"
 import type { AccessCode, CauseFields } from "./dispatch/cause"
 import type { Receipt } from "./payment"
@@ -141,6 +142,10 @@ export interface ShipmentDetail {
   cancel_refused: boolean
   /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
   return_elsewhere: boolean
+  /** A failed INV that can only be cancelled: refused by the courier, its order deleted, or released by the owner. */
+  cancel_only: boolean
+  /** An unknown issue: from when the owner may settle it by hand (epoch ms; 0 = now). Null for every other INV. */
+  release_opens_at: number | null
   /** The courier reports that return as finished, also while `status` stays `rts_in_transit` (`Meja Retur` shows the same). */
   return_finished: boolean
   /** While it waits for the courier: the booked slot, or that the gerai brings it to an agent (spec 04 §1.1). */
@@ -192,6 +197,7 @@ export type BulkRun = { issued: number; held: number; failed: number; more: bool
 /** Every created INV of a Paket Massal in exactly one group. */
 export type BulkSummary = { issued: number; waiting_balance: number; rejected: number; unknown: number; not_sent: number; cancelled: number }
 export type BulkBalance = BalanceView & { non_cod_count: number; estimated_debit_idr: number | null; balance_sufficient: boolean | null }
+export type BulkView = { batch: ShownBatch; sender: ShownSender | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null } & CauseFields>; totals: ReturnType<typeof totalsOf>; summary: BulkSummary; balance: BulkBalance | null; nudge: "check" | "dispatch" | null }
 
 export type PickupValue =
   | { kind: "queue"; groups: QueueGroup[] }

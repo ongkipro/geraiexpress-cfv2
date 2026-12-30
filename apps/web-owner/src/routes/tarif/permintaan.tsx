@@ -30,7 +30,7 @@ type View = "gerai" | "layanan"
 
 const recheckDone = (d: unknown) => recheckText(d as Parameters<typeof recheckText>[0])
 
-/** `Tarif › Permintaan`: every open discount with its reason, grouped, and the one message to Mengantar. */
+/** `Permintaan ke Mengantar`: every open discount with its reason, grouped, and the one message to Mengantar. */
 export function RequestList() {
   const { data, error, loading, reload } = useApi<Data>("/tarif/permintaan")
   const { sebab, tampil } = useSearch({ strict: false }) as { sebab?: ReqFilter; tampil?: "layanan" }

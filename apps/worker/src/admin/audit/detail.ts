@@ -23,13 +23,14 @@ interface Rule {
 const BAND: Record<string, Unit> = { defaultBps: "bps", minBps: "bps", maxBps: "bps" }
 const KEY_RESULT = ["state", "code", "changed", "webhookUrlChanged", "webhookSecretReset"]
 const RULES: Record<string, Rule> = {
+  // `cashbackBps` is only in rows written before DEC-325.
   "pricing.rule_update": { moved: { assignedBps: "bps", cashbackBps: "bps" } },
   "pricing.rule_bulk_preset": { bulk: true, facts: ["updated", "unchanged"] },
   "pricing.sync_from_mengantar": { bulk: true, facts: ["total", "synced", "unchanged", "skipped"] },
   "pricing.platform_policy_update": { moved: { ...BAND, applySlaMinutes: "menit" } },
   "pricing.courier_policy_update": { flat: BAND },
   "pricing.courier_policy_preset_apply": { bands: true },
-  "pricing.partner_schedule_update": { moved: { masterDiscountBps: "bps", extraPromoBps: "bps", platformMarginBps: "bps", targetGeraiBps: "bps" } },
+  "pricing.partner_schedule_update": { moved: { masterDiscountBps: "bps", extraPromoBps: "bps", platformMarginBps: "bps", targetGeraiBps: "bps", ...BAND } },
   "pricing.discount_recheck": { facts: ["tenants", "observed", "unread"] },
   "pricing.base_discount_check": { facts: ["routes", "services", "changed"] },
   "platform.mengantar_config_updated": { fields: true },

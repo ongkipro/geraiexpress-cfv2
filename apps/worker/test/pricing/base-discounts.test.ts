@@ -54,6 +54,17 @@ describe("Mengantar base discount monitor", () => {
     expect(await readBaseDiscounts(env.DB)).toEqual([])
   })
 
+  it("the unkeyed estimate read never follows a redirect: it asks with redirect manual and a 3xx is a failed route", async () => {
+    const asked: Array<RequestInit["redirect"]> = []
+    const moved: typeof fetch = async (_input, init) => {
+      asked.push(init?.redirect)
+      return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } })
+    }
+    expect(await refreshBaseDiscounts(env, Date.now(), moved)).toEqual({ routes: 0, services: 0, changed: [] })
+    expect(asked.length).toBeGreaterThan(0)
+    expect(new Set(asked)).toEqual(new Set(["manual"]))
+  })
+
   it("a run that misses one route stores nothing (a route-dependent range never narrows into a false change)", async () => {
     await refreshBaseDiscounts(env, 1000)
     const before = await readBaseDiscounts(env.DB)

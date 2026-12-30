@@ -189,6 +189,30 @@ From three audits of the day (features, worker structure, supporting systems).
   The Paket Massal step test that could straddle a minute of the issue limit (red once on hosted CI, 35 parcels instead
   of 20) starts its step with room left in the minute.
 
+## Built after the staging release of 2026-12-25 (not on `main`; waits until that release is in production)
+
+- **TASK-825 (pages of 20 in `Direktori Gerai` and `Perlu Ditinjau`, cut by the server; the page is in the address, R1).**
+- **TASK-826 (hosted CI runs `ci:red-fixtures`: four broken fixtures must turn the gates red, R2).**
+- **TASK-827 (structure, no change of behaviour, R4):** the bodies of issue, pay, cancel, Paket Massal, finance sync, key rotation,
+  backup and restore leave the vault index (4,315 to 2,268 lines); fences and other in-memory state stay in the class.
+- **TASK-828 (`Diskon Ongkir`: one rule per courier, the ceiling follows in the same save, `Margin kurang`, cashback retired; DEC-325,
+  R3).** Independent review 2026-12-26: CHANGES_REQUIRED, two P2 and three P3, answered
+  (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §15): the audit row and the answer of a rule save come from the stored
+  rows inside the batch; the retired cashback column is in no answer. Open, small: a marker column so that a
+  `Batas Khusus` that changes only the minimum never moves with the platform minimum (needs a migration). Built
+  2026-12-28: `updateRule` checks the band again inside its `UPDATE`, and a refused save writes no audit row.
+- **TASK-835 (one rule for the gerai name, R3; DEC-332):** registration held the gerai name to letters, digits, space
+  and `' - _ . @ &`, its outlet name to no list, and Pengaturan › Profil took any text of 3 to 80 characters without
+  markup or a link, so Profil saved names registration refuses. One function now reads all three (`geraiName`,
+  `@gx/domain/contacts`): 2 to 80 characters of that list with at least one letter or digit; the four Hangul fillers,
+  which Unicode files under letters and which show nothing, are no letters; a gap of any kind is one space, a curly
+  apostrophe the straight one, a letter and its separate accent the one letter. A stored name that the rule refuses is
+  kept while Profil sends it back exactly as stored and meets the rule once it is changed. **Independent review:
+  APPROVE**, no P1 or P2, five P3, all fixed (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §14): the copy of the name
+  in D1 is read back against the gerai's storage, so two saves at once cannot leave the older name there; three tests
+  assert more (the status and the other fields of a refused save, lone surrogates and a silent drop, the outlet
+  name without a letter); the documents say which stored names are kept as they are.
+
 ## Agent-ready
 
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
@@ -200,14 +224,58 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Done 2026-12-26: (2) and (3) for format 2 (the 02:00 WIB run wrote both
   staging gerai in format 2 and both restored with equal checksums). Done 2026-12-29: (1), as stated by the owner ("Sudah kucoba, lanjut"). All four are done.
-- **Next wave, built, not on `main`:** the branch `task-1227-recheck-r3` (on `origin`, it contains the local `next-1226`) holds TASK-825 to TASK-828
+- **Next wave, on `main` for staging, not in production:** the branch `task-1227-recheck-r3` (on `origin`, it contains the local `next-1226`) holds TASK-825 to TASK-828
   (console pages, red fixtures in CI, the vault split, one discount rule per courier with cashback retired, DEC-325)
   and **TASK-835** (one rule for the gerai name at registration and in Profil, DEC-332). Do not build these again.
   Full gate green there on 2026-12-26; second-family review with one verification round each for TASK-828 and
-  TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joins `main` after the
-  production release of this wave. Before its release: count the gerai names in production that DEC-332 refuses
+  TASK-835 (both end APPROVE; the record is §13 to §15 of the disposition on that branch). It joined `main` on
+  2026-12-30 for staging (owner: "comit push dan deploy staging"); TASK-852 to TASK-855 can still go to production alone from
+  `c01cf5c2`. Merged with `main` at `c01cf5c2` on 2026-12-30: every rule of both sides
+  kept, the vault changes of `main` moved into the split files, no migration. The combination has not been read by the
+  second family (REVIEW_REQUIRED, R3/R4). Before its release: count the gerai names in production that DEC-332 refuses
   (read only, owner approval).
-- **Deploy probe warm-up (R1) — DONE 2026-12-27 (second-family read: APPROVE, §13.2):** the probe step of
+  Since 2026-12-27 the branch `task-1227-recheck-r3` continues `next-1226`: it also holds TASK-836 and TASK-837
+  below and has `main` merged into it (`git merge --no-ff main`), so it is the one branch that joins `main`.
+- **TASK-836 (recheck of money and dispatch code against the Mengantar docs, R3; DEC-337) — BUILT, REVIEWED
+  (last verdict APPROVE, §16.7):** four findings of the read-only recheck of 2026-12-27 fixed on
+  `task-1227-recheck-r3`, each with a test written first and one mutation check: a refused `/invoices` history cursor
+  no longer stalls the finance sync; a replayed create answer is read back by order number before an issue is
+  recorded; `pay-unpaid` reads `NO_UNPAID_ORDERS` by code; the public transport follows no redirect, and a 3xx to a
+  write is an unknown outcome. Not changed: middle-mile status categories (the docs do not tell the forward leg from
+  the return leg). Spec 09 §5 lists the endpoints the product calls, the documented ones it does not, and the open
+  questions for Mengantar. The independent review found six points, all answered
+  (`docs/review/WAVE-2026-12-25/DISPOSITION.md` §16): an unknown issue returns to draft only when Mengantar lists
+  its order as deleted (`isDeleted: true` on the read by order number; spec 09 §5.3); nothing-to-pay only from a 4xx;
+  a not-created issue is a failed Paket Massal row and says why at the counter. Two verification rounds followed
+  (§16.1, §16.2). After the second, by the owner's rule "prefer a fail-safe that cannot issue twice": a refused
+  resend frees nothing any more, a first create is failed only by Mengantar's own JSON 4xx, a deleted order on
+  record is a `failed` INV, and the poll backs off. The third verification (§16.3) closed that and found three
+  more, answered: a first create fails the INV only on Mengantar's own envelope (an empty-body or gateway-JSON 4xx,
+  a 499, an `IDEMPOTENCY_*` code and a 2xx `success: false` that carries an order are read back); the read-back takes
+  the newest `unknown` attempt by insertion order; no counter payment while an issue runs or is unknown.
+  The fourth verification (§16.4) ended APPROVE with five P3 (TASK-837, built). **The owner's release is built
+  (DEC-338, spec 09 §5.3, DISPOSITION §16.5):** the owner of the gerai settles an INV that stays
+  `reconciliation_needed` by what Seller Web shows, 15 minutes after the create and the last resend at the earliest.
+  "The order exists" reads the typed order number and records it only when it is listed, not deleted and marked with
+  the INV; "there is no order" searches once more and, with the INV number typed, makes the INV a failed one that can
+  only be cancelled (never `draft`, never issued again). Every attempt is audited. The lock of a released INV is its
+  stored reason; a `released_at` column is the upgrade and needs a migration.
+  The second-family read of the release (§16.6) ended CHANGES_REQUIRED with three P2 and two P3, all answered: no
+  release for an INV that keeps an order number; a noted order arms the status poll; one key changes one INV once,
+  for the owner only; the audit row keeps no free text or full phone number; the UI hour rounds up and ticks.
+  Their verification ended APPROVE (§16.7).
+  **Open:** (1) an order created under another receiver name, or listed later than the 15 minutes, stays unseen by the release
+  (spec 09 §5.4 item 15);
+  (2) the open questions of spec 09 §5.4 need an answer from Mengantar, items 9 and 10 first (item 9: sandbox plus
+  one production order cancelled by the owner, read 2026-12-28; item 10: sandbox evidence only).
+  Closed 2026-12-27: the Kasir panel for a not-issued answer has its browser proof (`e2e/uncertain-actions.spec.ts`,
+  "Kasir: an issue that was not created ...", phone-390 and desktop-1280; the dispatch answer is intercepted).
+- **TASK-837 (five P3 of the fourth verification of TASK-836, R3) — BUILT, REVIEWED (passed, §16.6):** Z1 to Z5 of DISPOSITION
+  §16.4, answered in §16.5: journal row choice in `recordRefused` and `releaseIssueClaims` by insertion order;
+  `NOT_UNPAID` before `DISPATCH_UNRESOLVED` for a paid INV; the Paket Massal payment note for a batch with an
+  unsettled or later-issued INV; the test note; the three defensive checks of the first-create rule. The
+  second-family read passed Z1 to Z5 (§16.6).
+- **Deploy probe warm-up (R1) — DONE 2026-12-27 (second-family read: APPROVE, §17.2):** the probe step of
   `scripts/deploy/deploy.mjs` runs at once after the upload, and twice on 2026-12-27 one host answered `/healthz` in
   over 1,000 ms on that first call, so the script ended red on a live release. Done when: a slow first answer is asked
   once more before it counts as a failure, and a second slow answer still fails. Built in the CLI
@@ -262,12 +330,14 @@ From three audits of the day (features, worker structure, supporting systems).
   820 and 1280 px for Pemilik, Kasir and Super Admin. No page scrolled sideways; cut were a rupiah amount in `Ringkasan
   periode`, the period, the third queue chip, the Kasir counts, console card titles and one COD choice of Paket Massal,
   and a Kasir step landed 5 px under its bar. All wrap or clear now (`e2e/beranda.spec.ts`, 125% at 390 and 360 px).
-- **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — DONE 2026-12-28, on staging:**
+- **TASK-835, production part — OPEN, before the release that carries it (owner approval, read only):** count the
+  names in production that the rule of DEC-332 refuses (`tenants.name`, `tenant_applications.business_name` and the
+  outlet name of the application). Nothing breaks for such a name; the count says how many owners meet the rule at
+  their next change of the name. Staging: 0 of 2 gerai (2026-12-26).
+- **TASK-838 (new Beranda and calmer lists on both consoles, R2; DEC-340) — BUILT 2026-12-28:** branch `task-1227-admin-uiux`;
   the review of 2026-12-28 found three P1 and five P2, all answered
   (`docs/visual/concepts/admin-dashboard-uiux-2026-12-27.md` §8). CI green with WebKit, staging probes 5 of 5.
-- **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
-  restore (R4, one commit each); tenant-side retention.
-- **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.
+- **Structure backlog, no user effect:** tenant-side retention.
 
 ### Owner decisions (do not build before an answer)
 
@@ -360,9 +430,9 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).
 - **TASK-704** Shift & Laci Kasir UI (P2, DEC-241 — API, route, drawer math and tests kept; UI hidden until owner asks).
-- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §13.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family. DONE 2026-12-27 (second-family read: APPROVE, §13.2): the statement runs only when the audit row of its own batch exists (`apps/worker/src/api/owner.ts`; D1 only, no migration), and `test/auth/super-admin.test.ts` holds the losing batch until the re-added admin has signed in.
+- **TASK-1227-Y3** A losing concurrent re-add of a Super Admin ends the fresh sign-in of the admin who was just re-added (P3, R4, `docs/review/WAVE-2026-12-25/DISPOSITION.md` §17.1). Done when: the session statement of `POST /admins` runs only for the batch whose upsert won, with a test of the interleaving, read by the second family. DONE 2026-12-27 (second-family read: APPROVE, §17.2): the statement runs only when the audit row of its own batch exists (`apps/worker/src/api/owner.ts`; D1 only, no migration), and `test/auth/super-admin.test.ts` holds the losing batch until the re-added admin has signed in.
 - **TASK-1227-S2** Shift close and open without an `idempotency_key` (P3, R3, finding S2 of the 2026-12-27 re-check).
-  DONE 2026-12-27 (second-family read: APPROVE, DISPOSITION §13.3). No migration was needed: the audit row of `shift.open` and
+  DONE 2026-12-27 (second-family read: APPROVE, DISPOSITION §17.3). No migration was needed: the audit row of `shift.open` and
   `shift.close` already names the shift, so it now keeps the key too, and `priorShift`
   (`do/gerai-vault/shift/actions.ts`) answers a repeated request with that shift. The route requires the
   `Idempotency-Key` header; the shift page (hidden, DEC-241, TASK-704) sends one key per form. **Done when:** a second

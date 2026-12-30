@@ -106,8 +106,8 @@ export const detail = async (c: AppCtx, slug: string, advice = true) => {
   const v = r.value
   // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
   // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
-  const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined }
-  return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, return_intake: v.return_intake, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, courier_cancelled: v.courier_cancelled, cancel_refused: v.cancel_refused, return_elsewhere: v.return_elsewhere, return_finished: v.return_finished, pickup: v.pickup, serverNow: now() }))
+  const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined, cancel_only: v.cancel_only }
+  return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, return_intake: v.return_intake, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, courier_cancelled: v.courier_cancelled, cancel_refused: v.cancel_refused, return_elsewhere: v.return_elsewhere, return_finished: v.return_finished, pickup: v.pickup, release_opens_at: m.role === "gerai_admin" ? v.release_opens_at : null, serverNow: now() }))
 }
 
 export const idemKey = (c: AppCtx) => {

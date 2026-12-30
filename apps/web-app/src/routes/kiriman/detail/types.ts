@@ -34,6 +34,8 @@ export interface Detail {
   cancel_refused?: boolean
   /** Its return goes to a separate address, not to the gerai. */
   return_elsewhere?: boolean
+  /** Only for the owner of an INV whose issue is unknown: from when it may be settled by hand (epoch ms, 0 = now). */
+  release_opens_at?: number | null
   /** The courier reports the return as finished, also while the status still reads as under way. */
   return_finished?: boolean
   /** While it waits for the courier: the booked slot, or brought to an agent. */
@@ -53,8 +55,11 @@ export const STATE_LABEL: Record<string, string> = {
 }
 /** Not settled at Mengantar yet: nothing said about such an INV is shown as a success. */
 export const UNSETTLED = ["reconciliation_needed", "cancel_in_flight", "cancel_unknown"]
-/** The courier refused the order at Mengantar: the INV cannot be issued or paid any more, only cancelled. */
-export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && !!s.mengantar_order_code
+/**
+ * The INV cannot be issued or paid any more, only cancelled: the courier refused its order, the order was deleted at
+ * Mengantar, or the owner released it (`cancel_only`, set by the server).
+ */
+export const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && (!!s.mengantar_order_code || s.cancel_only === true)
 /** Handed over, or moved by the courier: the server refuses every cancel of it (`cancelOwned`). */
 export const pastCancel = (s: Detail["shipment"]) =>
   s.dispatch_state === "issued" && ((s.custody_stage ?? "none") !== "none" || !["ready_for_pickup", "cancelled"].includes(s.provider_status ?? "ready_for_pickup"))
@@ -72,3 +77,6 @@ export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
 /** Runs one action and re-reads the shipment after it, whatever the outcome: a failed action may still have moved it. */
 export type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
+
+/** The hour an action opens, as the server words it for the same instant: rounded up to the minute, never a minute early. */
+export const opensClock = (ms: number) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(Math.ceil(ms / 60_000) * 60_000)

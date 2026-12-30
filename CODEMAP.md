@@ -68,9 +68,9 @@ infra/partner-relay/*
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 33 |
+| `packages/*/src/*` | 32 |
 | `packages/db/migrations/*` | 2 |
-| `scripts/*` | 9 |
+| `scripts/*` | 10 |
 | `scripts/ci/*` | 7 |
 | `scripts/deploy/*` | 2 |
 | `infra/partner-relay/*` | 6 |
@@ -86,7 +86,8 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Which API route calls what](apps/worker/src/api/app): one file per screen group (`shift.ts`, `tickets.ts`, `shipment-actions.ts`, ...), every `/api/app` route with its auth level; [app.ts](apps/worker/src/api/app.ts) mounts them in order; Super Admin routes start at [owner.ts](apps/worker/src/api/owner.ts).
 - [What happens when a resi is issued](apps/worker/src/do/gerai-vault/dispatch): journal, provider call, outcome; an unknown outcome is read back first, then at most the same request is sent again under its own idempotency key ([read-back.ts](apps/worker/src/do/gerai-vault/dispatch/read-back.ts), ADR-0004).
 - [Why a courier refused an order](apps/worker/src/do/gerai-vault/dispatch/index.ts): `rejectionCopy` turns a Mengantar refusal into the Indonesian sentence the counter reads.
-- [Paying held orders (Menunggu Saldo)](apps/worker/src/do/gerai-vault/index.ts): `payUnpaid` for one INV; `recoverUnpaid` pays held batches after each finance sync.
+- [The owner settles an unknown issue by hand](apps/worker/src/do/gerai-vault/dispatch/release.ts): `releaseUnknownIssue` reads Mengantar, records the order or makes the INV cancel-only, and audits every attempt (DEC-338).
+- [Paying held orders (Menunggu Saldo)](apps/worker/src/do/gerai-vault/dispatch/pay.ts): `payUnpaid` for one INV; `recoverUnpaid` pays held batches after each finance sync.
 - [Tandai Lunas](apps/worker/src/do/gerai-vault/payment): `markPaid` writes the receipt; the button is in [the Kiriman list](apps/web-app/src/routes/kiriman/index/page.tsx) and [Detail Kiriman](apps/web-app/src/routes/kiriman/detail.tsx).
 - [Ongkir, COD fee (who pays it) and margin math](packages/domain/src/money): integer Rupiah and bps only; every function has a worked example in its unit test.
 - [How a quote is made (Cek Ongkir)](apps/worker/src/pricing/quote/service.ts): one Mengantar estimate per weight, rate-limited per gerai; the pure rules are in [engine.ts](apps/worker/src/pricing/quote/engine.ts).
@@ -205,24 +206,24 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ### `GeraiVaultDO` — `apps/worker/src/do/gerai-vault`
 
-- [apps/worker/src/do/gerai-vault/index.ts](apps/worker/src/do/gerai-vault/index.ts): the RPC surface, and the owner of multi-step flows: dispatch, cancel (`cancelShipment`), pay held orders, finance sync, status polling, alarm timers. Feature folders are mostly synchronous SQL helpers the RPCs run inside `transactionSync`; `credentials/rotation.ts` runs in the Worker, and parts of `tickets` and `returns` are async.
+- [apps/worker/src/do/gerai-vault/index.ts](apps/worker/src/do/gerai-vault/index.ts): the RPC surface: each method checks the tenant and calls a body in a feature folder. It owns the in-memory fences (`dispatching`, turns, single-flight runs), the restore hold, the balance reads, status polling and the alarm timers. Bodies (`actions.ts` and the files named below) may await and reach the object through `core/host.ts`; the other helpers are mostly synchronous SQL run inside `transactionSync`. `credentials/rotation.ts` runs in the Worker.
 - [apps/worker/src/do/gerai-vault/types.ts](apps/worker/src/do/gerai-vault/types.ts): what the RPC methods take and return.
 - [apps/worker/src/do/gerai-vault/stub.ts](apps/worker/src/do/gerai-vault/stub.ts): the only way to address a tenant object; `tenantId` comes from a verified host or session, never a request body.
 - [apps/worker/src/do/gerai-vault/core](apps/worker/src/do/gerai-vault/core): explicit `migrate(target)` (never in the constructor), `schema_version` row, one transaction per step; outbox to D1 `shipment_index`, `recipient_risk_index` and `tenant_daily_stats`; `refusals.ts` tells a refused key or account from a refused parcel; `host.ts` is what the `actions.ts` files may reach on the object.
 - [apps/worker/src/do/gerai-vault/connection.ts](apps/worker/src/do/gerai-vault/connection.ts): seller key and webhook secret stored AES-256-GCM-encrypted; plaintext leaves only to the server-side SDK call.
-- [apps/worker/src/do/gerai-vault/credentials](apps/worker/src/do/gerai-vault/credentials): seller key rotation fence (ADR-0004 §5): no dispatch while the key is regenerated; read-back and self-heal of a key Mengantar refuses; every state change is an RPC into the object.
-- [apps/worker/src/do/gerai-vault/dispatch](apps/worker/src/do/gerai-vault/dispatch): checkout and dispatch: write-ahead journal, provider call between two transactions, unknown outcome read back, then the same body resent under the same key; a new key only after that is refused or the key has expired (`read-back.ts`, ADR-0004). `cause.ts`: why an INV has no resi, one rule for every screen. Also the courier refusal copy (`rejectionCopy`) and the lookup for a duplicate parcel, entered twice in 24 hours (`recentInvs`, `recentInvsOfBatch`).
+- [apps/worker/src/do/gerai-vault/credentials](apps/worker/src/do/gerai-vault/credentials): seller key rotation fence (ADR-0004 §5): no dispatch while the key is regenerated; read-back and self-heal of a key Mengantar refuses; every state change is an RPC into the object. `actions.ts`: the RPC bodies.
+- [apps/worker/src/do/gerai-vault/dispatch](apps/worker/src/do/gerai-vault/dispatch): checkout and dispatch: write-ahead journal, provider call between two transactions, unknown outcome read back, then the same body resent under the same key; a new key only after that is refused or the key has expired (`read-back.ts`, ADR-0004). `cause.ts`: why an INV has no resi, one rule for every screen. Also the courier refusal copy (`rejectionCopy`) and the lookup for a duplicate parcel, entered twice in 24 hours (`recentInvs`, `recentInvsOfBatch`). `checkout.ts`: quote, parties, Detail Kiriman; `actions.ts`: issue and read-back; `pickup.ts`: pickup address and slot; `pay.ts`: pay-unpaid and `recoverUnpaid`; `cancel.ts`: `cancelShipment`; `release.ts`: the owner settles an unknown issue (`releaseUnknownIssue`, `cancelOnly` is its lock).
 - [apps/worker/src/do/gerai-vault/payment](apps/worker/src/do/gerai-vault/payment): counter payment record (`markPaid`, `voidPayment`): every money event appends `counter_receipts` in the shipment's transaction; the outlet holds the money.
 - [apps/worker/src/do/gerai-vault/slug](apps/worker/src/do/gerai-vault/slug): CSPRNG `INV` slug, uniqueness by the object's PRIMARY KEY, regenerate on conflict.
 - [apps/worker/src/do/gerai-vault/api-spend](apps/worker/src/do/gerai-vault/api-spend): per-API-key daily Rupiah cap, written and released in the same transaction as the spend or non-issue.
-- [apps/worker/src/do/gerai-vault/bulk](apps/worker/src/do/gerai-vault/bulk): `Paket Massal` rows: pending → needs_fix | ready → created (one INV each) | removed; `repeatedRows` flags one recipient twice in a batch.
+- [apps/worker/src/do/gerai-vault/bulk](apps/worker/src/do/gerai-vault/bulk): `Paket Massal` rows: pending → needs_fix | ready → created (one INV each) | removed; `repeatedRows` flags one recipient twice in a batch. `actions.ts`: the RPC bodies.
 - [apps/worker/src/do/gerai-vault/status](apps/worker/src/do/gerai-vault/status): observation, history row, projection and outbox row commit together (spec 01 §3); also the stuck sweep (`flagStuck`) and the named timers.
 - [apps/worker/src/do/gerai-vault/listing](apps/worker/src/do/gerai-vault/listing): `Kiriman` list: tab counts, search by INV/AWB/name/phone, WIB period; numbered pages for the screen, keyset cursor for the owner CSV export and API v1.
 - [apps/worker/src/do/gerai-vault/pickup](apps/worker/src/do/gerai-vault/pickup): `Surat Jalan` manifest: one open batch per courier; the scan guard refuses a wrong courier, cancelled, AWB-less or already handed-over INV. `slot.ts`: the pickup slot an issue books; `actions.ts`: the RPC bodies.
 - [apps/worker/src/do/gerai-vault/returns](apps/worker/src/do/gerai-vault/returns): `Meja Retur`: intake, audited sender reveal, one-time 4-digit `Kode Ambil`, handback. `actions.ts`: the RPC bodies.
 - [apps/worker/src/do/gerai-vault/tickets](apps/worker/src/do/gerai-vault/tickets): Mengantar ticket mirror (headers only, DEC-275): sync at most every 5 min per gerai (read, `POST /tickets/sync`, 30-min `ticket_sync` timer while a ticket is open), create by INV (courier and resi from the INV), a reply is never resent blindly. `actions.ts`: the walk and every ticket call.
 - [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: six sub-filters (incl. `perlu_tindakan`), per-courier claim countdowns, claim packets, claim-expiry sweep. `actions.ts`: the RPC bodies.
-- [apps/worker/src/do/gerai-vault/finance](apps/worker/src/do/gerai-vault/finance): Book 2 (`Keuangan`), the Mengantar mirror: `/invoices` mutations upserted with PII stripped, reconciled to INVs, `Selisih` findings; `reserve.ts` computes `Saldo Aman` (safe balance), `view.ts` the summary, `lists.ts` `Mutasi Mengantar`, `Laba per Kiriman` and their CSV, `activity.ts` `Aktivitas Anggota`; never mixed with the counter book.
+- [apps/worker/src/do/gerai-vault/finance](apps/worker/src/do/gerai-vault/finance): Book 2 (`Keuangan`), the Mengantar mirror: `/invoices` mutations upserted with PII stripped, reconciled to INVs, `Selisih` findings; `reserve.ts` computes `Saldo Aman` (safe balance), `view.ts` the summary, `lists.ts` `Mutasi Mengantar`, `Laba per Kiriman` and their CSV, `activity.ts` `Aktivitas Anggota`; `sync.ts` runs one sync; never mixed with the counter book.
 - [apps/worker/src/do/gerai-vault/finance/debits.ts](apps/worker/src/do/gerai-vault/finance/debits.ts): what Mengantar took per INV beside its shipping (return shipping, `penyesuaian`) and how one invoice is split over INVs.
 - [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): cash drawer shifts (open, live totals, close with a cash variance) and sender COD payout; money counts in the shift where its receipt was written. `actions.ts`: the RPC bodies.
 - [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): sender and recipient contacts, with validation shared by every entry point. `actions.ts`: the RPC bodies; `score.ts`: the Mengantar receiver score, cached 24 h; `erase.ts`: `Hapus Data Pribadi`, erase the personal data of an archived contact for good.
@@ -235,8 +236,8 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): mini-site data projected inside the object: public tracking carries initials and district + city; the full recipient name only for a delivered INV after the 4-digit phone gate (5 wrong → 15 min lock).
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.
 - [apps/worker/src/do/gerai-vault/settings](apps/worker/src/do/gerai-vault/settings): settings forms with Indonesian field errors; NPWP encrypted.
-- [apps/worker/src/do/gerai-vault/backup](apps/worker/src/do/gerai-vault/backup): daily logical export to R2 (kept 35 days, `stream.ts` writes it in pieces) on top of DO point-in-time recovery; restore only into an empty object.
-- [apps/worker/src/do/gerai-vault/restore](apps/worker/src/do/gerai-vault/restore): point-in-time restore of a real gerai: `state.ts` is the D1 row that keeps it on hold, `merge.ts` puts back what already happened outside after the restore point.
+- [apps/worker/src/do/gerai-vault/backup](apps/worker/src/do/gerai-vault/backup): daily logical export to R2 (kept 35 days, `stream.ts` writes it in pieces) on top of DO point-in-time recovery; restore only into an empty object. `actions.ts`: export, read-back and drill.
+- [apps/worker/src/do/gerai-vault/restore](apps/worker/src/do/gerai-vault/restore): point-in-time restore of a real gerai: `state.ts` is the D1 row that keeps it on hold, `merge.ts` puts back what already happened outside after the restore point, `actions.ts` holds the steps.
 
 ## Workspace SPA — `apps/web-app` (`app.`)
 
@@ -315,7 +316,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/routes/kiriman](apps/web-app/src/routes/kiriman): shipment hub; `pickup`, `kendala` and `retur` are tabs of the list page.
 - [apps/web-app/src/routes/kiriman/index](apps/web-app/src/routes/kiriman/index): `Daftar Kiriman`: tabs with counts, search, filters, bulk bar, and the `Tandai Lunas` row action.
 - [apps/web-app/src/routes/kiriman/detail.tsx](apps/web-app/src/routes/kiriman/detail.tsx): `Detail Kiriman`: parties, payment and `Tandai Lunas`, status timeline, print, WhatsApp proof, COD payout, cancel; re-reads the INV after every action, and an unresolved outcome is never shown as success.
-- [apps/web-app/src/routes/kiriman/detail](apps/web-app/src/routes/kiriman/detail): its sections: `checkout.tsx` before the resi, `issued.tsx` after it, `progress.tsx`, `cod-payout.tsx`, `cancel.tsx`, `party-picker.tsx`, `summary.tsx`, `steps.ts` (when each step was reached).
+- [apps/web-app/src/routes/kiriman/detail](apps/web-app/src/routes/kiriman/detail): its sections: `checkout.tsx` before the resi, `issued.tsx` after it, `progress.tsx`, `cod-payout.tsx`, `cancel.tsx`, `party-picker.tsx`, `release.tsx` (the owner's two dialogs for an unknown issue), `summary.tsx`, `steps.ts` (when each step was reached).
 - [apps/web-app/src/routes/kiriman/peek.tsx](apps/web-app/src/routes/kiriman/peek.tsx), [apps/web-app/src/routes/kiriman/quick-peek.tsx](apps/web-app/src/routes/kiriman/quick-peek.tsx): read-only side panel for one INV (≥ 1024 px, DEC-276) from the list, Kendala and Meja Retur.
 - [apps/web-app/src/routes/kiriman/pay-dialog.tsx](apps/web-app/src/routes/kiriman/pay-dialog.tsx): the `Tandai Lunas` dialog (method, cash and change), shared by the list and Detail Kiriman.
 - [apps/web-app/src/routes/kiriman/recent-inv.tsx](apps/web-app/src/routes/kiriman/recent-inv.tsx): warning that a parcel may already have an INV (entered twice); it never blocks the counter.
@@ -377,11 +378,10 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/index.ts](packages/domain/src/index.ts): package exports.
 - [packages/domain/src/money](packages/domain/src/money): integer Rupiah and basis-point math: tariff, discount, how the COD fee is calculated per mode and who pays it (`COD_FEE_MODES`), service fee limits, counter total; `null` is unknown, never 0.
 - [packages/domain/src/weight](packages/domain/src/weight): integer gram, volumetric and billed-kg rounding math, the 100 kg input maximum, unit-mistake guard and the advisory weight message (DEC-215).
-- [packages/domain/src/cashback](packages/domain/src/cashback): deferred cashback states: PENDING at dispatch → RELEASED 24 h after delivered, or CLAWBACK on return or cancel; rules and tests only, the Worker does not call it yet.
 - [packages/domain/src/status](packages/domain/src/status): status = two order-independent projections + one pure combine; maps Mengantar categories; `labels.ts` holds the Indonesian words shared by the screens and the Kiriman CSV.
 - [packages/domain/src/claims](packages/domain/src/claims): claim deadline per courier (batas waktu klaim); a courier without a published window gets no countdown. `weight-appeal.ts`: deadlines of a weight appeal (banding selisih berat).
 - [packages/domain/src/masking](packages/domain/src/masking): three-way identity masking presets: what a label prints for a masked sender, and which sends use the daily quota (ADR-0005).
-- [packages/domain/src/contacts](packages/domain/src/contacts): phone normalisation to `08…`, address sanity, text cleaning, recipient COD risk badge.
+- [packages/domain/src/contacts](packages/domain/src/contacts): phone normalisation to `08…`, address sanity, text cleaning, the one rule for a gerai's name (registration and Profil), recipient COD risk badge.
 - [packages/domain/src/bulk](packages/domain/src/bulk): RFC 4180 CSV parsing and row validation for `Paket Massal` (BOM, `;` from Excel ID locale).
 - [packages/domain/src/period](packages/domain/src/period): Asia/Jakarta calendar-day ranges.
 - [packages/domain/src/pickup](packages/domain/src/pickup): same-day pickup cut-off per courier (WIB hour); the slot actually booked is chosen in the vault's `pickup/slot.ts`.
@@ -418,7 +418,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/test](apps/worker/test): Workers Vitest in `workerd`, one folder per concern; `isolation/` is the R4 suite (spec 11 §8), `migrations/tenant.test.ts` the tenant upgrade proof, `ci/route-scan.test.ts` refuses a route mounted outside `register()`.
 - [e2e](e2e): Playwright specs, about one per screen family, on `phone-390`, `tablet-768` and `desktop-1280`, with `iphone-webkit` for mobile-search, print, dashboard and brand only, against a local `wrangler dev` with mock Mengantar; fresh `.wrangler/state-e2e-<run>` per run (DEC-249).
 - [e2e/fixtures.ts](e2e/fixtures.ts), [e2e/helpers.ts](e2e/helpers.ts): one simulated client IP per test; local mail reader, hosts and phone check.
-- [e2e/uncertain-actions.spec.ts](e2e/uncertain-actions.spec.ts): screens after an action whose outcome is unknown: no success message, no early print.
+- [e2e/uncertain-actions.spec.ts](e2e/uncertain-actions.spec.ts): screens after an action whose outcome is unknown: no success message, no early print; the owner's release dialogs.
 - [vitest.config.ts](vitest.config.ts): Node unit project (packages, SPA `*.test.ts`, scripts, relay); Workers tests run from `apps/worker` (`pnpm test:worker`).
 - [playwright.config.ts](playwright.config.ts): starts `wrangler dev` on `GX_E2E_PORT` (default 8787; `GX_REUSE_SERVER` attaches to a running one), prunes stale e2e state, four projects.
 
@@ -449,6 +449,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/do-migrate](scripts/do-migrate): `pnpm do:migrate`: migrate every tenant object with stale-isolate retries; stops at the first failure.
 - [scripts/brand](scripts/brand): `sync-logo.mjs` writes the logo SVG, PNG and ICO files of both apps from `packages/domain/src/brand` (needs Chrome and ImageMagick); `icons.mjs` generates `brand/icons.ts`; `tokoh.mjs` copies the drawn people, things and shops into `public/`; the test runs the `/simulasi-kasir` script.
 - [scripts/probes](scripts/probes): probes from OBSERVABILITY.md (`name|url|status|contains|latency`) and their owner alert.
+- [scripts/mengantar-sandbox](scripts/mengantar-sandbox): [resi-check.mjs](scripts/mengantar-sandbox/resi-check.mjs), by hand, sandbox host only: create, replay, delete and read back one order through the public client, with the read timings.
 - [scripts/email](scripts/email): read-only SPF, DKIM and DMARC deliverability gate (DoH).
 - [scripts/backup](scripts/backup): local D1 dump for the restore drill, and `measure-export.mjs`, the memory cost of a gerai export.
 - [scripts/dev](scripts/dev): `clean:e2e-state` (prunes state folders older than 2 h), preview seeding.

@@ -15,10 +15,10 @@ const CHANGE: Record<string, string> = {
   minBps: "batas bawah",
   maxBps: "batas atas",
   applySlaMinutes: "batas waktu penerapan",
-  masterDiscountBps: "diskon master",
+  masterDiscountBps: "diskon Mengantar",
   extraPromoBps: "promo ekstra",
-  platformMarginBps: "margin platform",
-  targetGeraiBps: "target gerai",
+  platformMarginBps: "margin GeraiExpress",
+  targetGeraiBps: "diskon gerai",
 }
 const FACT: Record<string, string> = {
   updated: "Diubah",
