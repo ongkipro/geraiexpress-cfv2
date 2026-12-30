@@ -7,9 +7,9 @@ import { normalizeSlug } from "@gx/domain/slug"
 import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
+import { isDemoTenantId } from "../../demo/constants"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
-import { isReturnFinished } from "@gx/domain/claims"
-import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
+import { HUB_RANK, isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { quotaFor } from "../partner-quota"
@@ -41,8 +41,8 @@ import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { bookedPickup, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { returnRecord, type ReturnError } from "./returns"
-import { courierCancel, expireClaims, isReportedLost, needsActionCount, type ExceptionError } from "./exceptions"
+import { returnFinished, returnRecord, type ReturnError } from "./returns"
+import { courierCancel, expireClaims, isReportedLost, needsActionCount, returnStandsFinished, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -53,7 +53,7 @@ import { newPathToken } from "../../webhooks/verify"
 import { sandboxEnv } from "../../lib/sandbox"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, correctLateWebhook, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, openOrders, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, shownEvents, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
@@ -278,7 +278,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const now = Date.now()
     const encrypted = step.apiKey ? await encryptString(this.env.KEK_SECRET, step.apiKey, `seller-key:${tenantId}`) : undefined
-    // Checked at commit time (after the await above, with no await until the write): a new key never lands during a
+    const oldKey = encrypted && step.state === "byok_connected" ? await this.sellerKey(tenantId) : null
+    // Mengantar replaces the Webhook Secret with the key (a delivery that still verifies makes the webhook active again).
+    const keyReplaced = oldKey !== null && oldKey.key !== step.apiKey
+    // Checked at commit time (after the awaits above, with no await until the write): a new key never lands during a
     // seller-key rotation, and BYOK never overwrites a Partner-connected seller.
     const cur = readConnection(this.ctx.storage.sql)
     if (step.apiKey && cur && cur.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
@@ -294,7 +297,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         onboarding_state: step.state,
         ...(step.sellerId !== undefined ? { seller_id: step.sellerId } : {}),
         ...(step.externalUserId !== undefined ? { external_user_id: step.externalUserId } : {}),
-        ...(encrypted ? { encrypted_api_key: encrypted, key_version: (cur?.key_version ?? 0) + 1, webhook_state: cur?.webhook_state === "active" ? "active" : "awaiting_seller_setup" } : {}),
+        ...(encrypted ? { encrypted_api_key: encrypted, key_version: (cur?.key_version ?? 0) + 1, webhook_state: cur?.webhook_state !== "active" ? "awaiting_seller_setup" : keyReplaced ? "secret_mismatch" : "active" } : {}),
       },
       now,
     )
@@ -313,6 +316,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       now,
       JSON.stringify({ state: step.state, sellerId: step.sellerId ?? null, keyStored: !!encrypted }),
     )
+    if (keyReplaced) {
+      // Until the webhook is proven again, the hourly check replaces the daily one.
+      if (pollCandidates(this.ctx.storage.sql, 1).length > 0) setTimer(this.ctx.storage.sql, "status_poll", now + POLL_INTERVAL_INACTIVE_MS, "earliest")
+      await this.armAlarm()
+    }
     if (step.state === "provider_restricted") {
       // From here on the finance cron leaves this gerai out (`financeRun`).
       this.scheduleFinanceSync(now)
@@ -377,6 +385,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const b = this.knownBalance()
       return { synced_balance_idr: b.idr, balance_at: b.at, balance_note: note }
     }
+    // The demo gerai has no Mengantar account to ask: its example balance counts as just read.
+    if (isDemoTenantId(tenantId)) return { ...view(null), balance_at: Date.now() }
     if (recent(this.knownBalance().at)) return view(null)
     if (this.restricted()) return view("Saldo belum bisa dibaca karena akun Mengantar gerai ini sedang dibatasi.")
     const failed = () => kv.get<{ at: number; note: string }>("balance_read_failed")
@@ -476,6 +486,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch (err) {
       return { ok: true, value: isKeyRejected(err) ? "rejected" : "unknown" }
     }
+  }
+
+  /** What a key of another Mengantar account would leave behind (`assertSameAccount`). */
+  async openOrders(tenantId: string): Promise<VaultResult<ReturnType<typeof openOrders>>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: openOrders(this.ctx.storage.sql) }
   }
 
   async receiverScore(tenantId: string, rawPhone: unknown, now: number = Date.now()): Promise<VaultResult<ReceiverScoreView>> {
@@ -812,10 +829,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const hidden = !["draft", "failed"].includes(String(s0.dispatch_state)) && s0.mask_preset !== null && s0.mask_preset !== "standar_gerai"
     // The contact id goes too: it opens the same name and phone in the contact book.
     const s = hidden ? { ...s0, true_sender_json: null, sender_contact_id: null } : s0
+    // Being issued from the first step on, not only from the journal: the lookups before it can take a minute, and an INV
+    // that still reads `draft` then would let the counter make a second one after a lost answer.
+    const issuing = this.dispatching.has(slug) && ["draft", "failed"].includes(String(s0.dispatch_state))
     return {
       ok: true,
       value: {
-        shipment: s,
+        shipment: issuing ? { ...s, dispatch_state: "issuing_in_flight" } : s,
         quote: q as unknown as Record<string, SqlStorageValue> | null,
         // lazy: the smallest promo this INV was ever quoted with, as only a borne difference raises it and no screen edits
         // a promo; an editable promo needs its own column for the borne part.
@@ -828,6 +848,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         ...causeFields(sql, slug),
         ...courierCancel(sql, slug),
         return_elsewhere: returnElsewhere(s0),
+        return_finished: returnFinished(sql, { slug, status: String(s0.status), courier_code: String(s0.courier_code) }),
         pickup: bookedPickup(sql, slug),
         events: shownEvents(sql, slug, 50),
       },
@@ -1407,8 +1428,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Cancel before pickup (spec 03 §1.1): a paid INV needs its payment voided first; issued orders go through
-   * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back. Mengantar no longer lists a
-   * deleted order, so an empty read-back after an attempted delete is the proof (unknown → `cancel_unknown`).
+   * `DELETE /order`. Only `deletedCount` proves the delete; anything else is read back by order number, which answers a
+   * deleted order with `isDeleted: true` or not at all: after an attempted delete that is the proof (unknown →
+   * `cancel_unknown`).
    */
   async cancelShipment(tenantId: string, slug: string, actorId: string, reason: string, now: number = Date.now()): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
@@ -1537,6 +1559,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let unlisted = false
     try {
       item = await client.getOrder({ orderId: String(s.mengantar_order_code) })
+      // A deleted order still answers this read, with its old status and AWB: it is gone all the same.
+      if (item?.isDeleted === true) item = null
       unlisted = item === null
     } catch {
       item = null
@@ -2282,15 +2306,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** `/keuangan` read model (owner only): summary cards + the five tabs. */
-  /** Owner closes a Selisih row after checking it at Mengantar (audited with the reason). */
-  async resolveDiscrepancy(tenantId: string, id: string, actorId: string, reason: string, now: number = Date.now()): Promise<VaultResult<{ resolved: boolean }>> {
+  /** Owner closes Selisih rows after checking them at Mengantar: one reason, one audit row each. An id that is unknown or already closed is skipped. */
+  async resolveDiscrepancies(tenantId: string, ids: string[], actorId: string, reason: string, now: number = Date.now()): Promise<VaultResult<{ resolved: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     return this.ctx.storage.transactionSync(() => {
-      const n = sql.exec("UPDATE finance_discrepancies SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL", now, id).rowsWritten
-      if (n) this.audit(tenantId, now, "user", actorId, "finance.discrepancy_resolve", { id, reason })
-      return { ok: true as const, value: { resolved: n > 0 } }
+      const closed = sql.exec<{ id: string }>("UPDATE finance_discrepancies SET resolved_at = ? WHERE resolved_at IS NULL AND id IN (SELECT value FROM json_each(?)) RETURNING id", now, JSON.stringify(ids)).toArray()
+      for (const { id } of closed) this.audit(tenantId, now, "user", actorId, "finance.discrepancy_resolve", { id, reason })
+      return { ok: true as const, value: { resolved: closed.length } }
     })
   }
 
@@ -2721,9 +2745,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       let created = 0
       const createdSlugs: Array<{ slug: string; amount: number }> = []
       for (const r of rows) {
+        // The label prints the contact's name, so another name at the same phone and address is another contact.
         const existing = sql
-          .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.area_id, r.street)
+          .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND name = ? COLLATE NOCASE AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.recipient_name, r.area_id, r.street)
           .toArray()[0]
+        if (existing && r.postal_code) sql.exec("UPDATE recipient_contacts SET postal_code = ?, updated_at = ? WHERE id = ? AND postal_code IS NULL", r.postal_code, now, existing.id)
         const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code }, now)
         // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. It is checked again
         // here for rows stored before the 120-character limit.
@@ -3059,16 +3085,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // A change the webhook already delivered (same status, sent at or after this scan) is a projection
         // correction (DEC-261), not a missed scan.
         const viaWebhook = () => sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND source = 'webhook' AND (raw_category = ? OR mapped_status = ?) AND event_at >= ? LIMIT 1", slug, o.category, o.mapped, o.eventAt).toArray().length > 0
-        if (r.changed && exactTime && conn?.webhook_state === "active" && webhookSince !== null && o.eventAt >= webhookSince && o.eventAt < now - 2 * HOUR && !viaWebhook()) pausedWebhook = true
+        // Mengantar need not send a hub scan, so a change by one proves no missed webhook (`named`).
+        if (r.named && exactTime && conn?.webhook_state === "active" && webhookSince !== null && o.eventAt >= webhookSince && o.eventAt < now - 2 * HOUR && !viaWebhook()) pausedWebhook = true
       }
       for (const o of obs) if (o.eventAt !== null && (o.category || o.text)) observe({ ...o, eventAt: o.eventAt }, true)
-      const at = readShipment(sql, slug)?.provider_status ?? null
-      if (cur && currentKey && at !== cur.mapped && !(cur.mapped === "ready_for_pickup" && at) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
+      const at = readShipment(sql, slug)
+      if (cur && currentKey && (at?.provider_status !== cur.mapped || at.last_provider_rank === HUB_RANK) && !(cur.mapped === "ready_for_pickup" && at?.provider_status) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
+      const late = correctLateWebhook(sql, slug, polled, now)
+      if (late) latestStatus = late.status
+      if (late?.changed) changed = true
       // `RETURN IN PROGRESS` and the final `RTS` are the same status here, so the end of a return is kept by its category:
-      // claim and weight-appeal deadlines start there (`isReturnFinished`).
+      // claim and weight-appeal deadlines start there (`isReturnFinished`). Once, unless the parcel moved again since.
       const courier = readShipment(sql, slug)?.courier_code ?? ""
-      if (cur && currentKey && isReturnFinished(courier, { mapped: cur.mapped, category: cur.category, text: null }) && sql.exec<{ m: string | null; c: string | null; t: string | null }>("SELECT mapped_status AS m, raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local'", slug).toArray().every((e) => !isReturnFinished(courier, { mapped: e.m, category: e.c, text: e.t })))
+      if (cur && currentKey && !returnStandsFinished(sql, slug, courier) && returnStandsFinished(sql, slug, courier, { mapped: cur.mapped, category: cur.category, text: null, at: cur.eventAt }))
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, false)
       // `PARCEL LOST` / `MISSING` change no status, so nothing above kept them; the claim list reads them from the history.
       if (polled.loss && lossKey && sql.exec<{ c: string | null; t: string | null }>("SELECT raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local' AND event_at >= ?", slug, polled.loss.eventAt).toArray().every((e) => !isLossReport(e.c, e.t)))
@@ -3956,8 +3986,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch {
       return "READ_FAILED"
     }
-    if (!item) {
-      // Mengantar does not list a deleted order (DEC-284).
+    if (!item || item.isDeleted === true) {
+      // A deleted order is not listed (DEC-284), or answers only this read by its number, marked as deleted.
       if (["cancelled", "cancel_unknown"].includes(s.dispatch_state)) return null
       // Mengantar has forgotten the key by now and shows no order: the normal read-back returns the INV to draft.
       if (!s.mengantar_order_code && now - journal!.created_at >= 24 * HOUR) return null

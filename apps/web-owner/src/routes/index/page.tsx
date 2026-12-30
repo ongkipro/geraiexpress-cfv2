@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState, MetricCard, PageHeader, SectionCa
 import { formatDate } from "../../components/page"
 import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import { useApi } from "../../lib/use-api"
-import { ReloadButton } from "../../components/page"
+import { ReloadButton, ReloadFailed } from "../../components/page"
 import { OWNER_OPS_KEY } from "../../lib/ops-status"
 import { LinkButton } from "@shared/components/admin/link-button"
 
@@ -54,7 +54,7 @@ export function RingkasanPage() {
     </PageHeader>
   )
   if (loading) return <div>{header}<LoadingState label="Memuat ringkasan" rows={4} /></div>
-  if (error || !data) return <div>{header}<ErrorState message={error ?? "Gagal memuat ringkasan."} onRetry={reload} /></div>
+  if (!data) return <div>{header}<ErrorState message={error ?? "Gagal memuat ringkasan."} onRetry={reload} /></div>
   const k = data.kpi
   // The other signals (diskon, onboarding, email) are the counted rows below, each with its own destination.
   const signalRows = data.signals.flatMap((s): Attention[] =>
@@ -91,10 +91,11 @@ export function RingkasanPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       {header}
+      <ReloadFailed error={error} onRetry={reload} />
       <div className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="grid grid-cols-1 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-2 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
           <MetricCard priority="primary" icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} to="/gerai?tab=direktori&status=aktif" />
-          <MetricCard priority="primary" icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Sejak 00.00 WIB" to="/pengawasan" />
+          <MetricCard priority="primary" icon={PackageIcon} label="Kiriman hari ini" value={<span className="inline-block gx-stabilo">{nf.format(k.shipments_today)}</span>} footer="Sejak 00.00 WIB" to="/pengawasan" />
         </div>
         <div className="grid grid-cols-2 gap-px bg-slate-200/80 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset">
           <MetricCard priority="secondary" icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai?tab=pengajuan" tone={k.pending_applications ? "warn" : undefined} />
@@ -105,7 +106,7 @@ export function RingkasanPage() {
             value={k.health === "ok" ? "Baik" : "Perlu dicek"}
             footer={k.partnerQuota ? `Kuota Partner: ${k.partnerQuota.minute}/60 per menit` : "Relay & kuota Partner"}
             to="/sistem"
-            tone={k.health === "ok" ? undefined : "warn"}
+            tone={k.health === "ok" ? "safe" : "warn"}
           />
         </div>
       </div>
@@ -137,6 +138,7 @@ export function RingkasanPage() {
           <SectionCard
             id="perhatian"
             icon={hasActiveIssue ? TriangleAlertIcon : ShieldCheckIcon}
+            tone={rows.some((r) => r.tone === "danger") ? "danger" : hasActiveIssue ? "warn" : "safe"}
             title="Perlu perhatian"
             description={rows.length > 6 ? `${nf.format(rows.length)} hal perlu dicek · 6 teratas` : "Kondisi saat ini dan peringatan 7 hari terakhir"}
             flush

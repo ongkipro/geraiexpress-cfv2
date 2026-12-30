@@ -4,7 +4,7 @@ import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../../do/gerai-va
 import { namedAccess, namedActivity, type ActivityMember } from "../../do/gerai-vault/finance/activity"
 import { resolvePreset } from "@gx/domain/period"
 import { vaultFor } from "../../do/gerai-vault/stub"
-import { type AppCtx, type Route, now, body, vaultErr, askedPeriod } from "./context"
+import { type AppCtx, type Route, now, body, refuseOldTab, vaultErr, askedPeriod } from "./context"
 
 export function mountFinance(r: Route): void {
   // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object. The period
@@ -21,6 +21,7 @@ export function mountFinance(r: Route): void {
     return jenis
   }
   r("GET", "/finance", "app_owner", "role", async (c) => {
+    refuseOldTab(c)
     const m = c.get("membership")!
     const t = now()
     const r = await vaultFor(c.env, m.tenantId).financeView(m.tenantId, t, financePeriod(c, t))
@@ -75,14 +76,25 @@ export function mountFinance(r: Route): void {
     if (!r.ok) return vaultErr(r)
     return ok(namedAccess(r.value, members))
   })
-  r("POST", "/finance/discrepancies/:id/resolve", "app_owner", "role", async (c) => {
+  const closeDiscrepancies = async (c: AppCtx, ids: string[], given: unknown): Promise<number> => {
     const m = c.get("membership")!
-    const reason = String((await body(c)).reason ?? "").trim()
+    const reason = String(given ?? "").trim()
     if (reason.length < 5 || reason.length > 200) throw new AppError(422, "REASON_REQUIRED", "Tulis alasan (5–200 huruf), misalnya sudah dicek di Mengantar.", { reason: "Tulis alasan." })
-    const r = await vaultFor(c.env, m.tenantId).resolveDiscrepancy(m.tenantId, c.req.param("id") ?? "", c.get("session").user.id, reason)
+    const r = await vaultFor(c.env, m.tenantId).resolveDiscrepancies(m.tenantId, ids, c.get("session").user.id, reason)
     if (!r.ok) return vaultErr(r)
     if (!r.value.resolved) throw new AppError(404, "NOT_FOUND", "Selisih tidak ditemukan atau sudah selesai.")
-    return ok(r.value)
+    return r.value.resolved
+  }
+  r("POST", "/finance/discrepancies/:id/resolve", "app_owner", "role", async (c) => {
+    await closeDiscrepancies(c, [c.req.param("id") ?? ""], (await body(c)).reason)
+    return ok({ resolved: true })
+  })
+  // Several with one reason; the page lists at most 100.
+  r("POST", "/finance/discrepancies/resolve", "app_owner", "role", async (c) => {
+    const b = await body(c)
+    const ids = [...new Set(Array.isArray(b.ids) ? (b.ids as unknown[]) : [])]
+    if (!ids.length || ids.length > 100 || !ids.every((x): x is string => typeof x === "string")) throw new AppError(422, "INVALID_IDS", "Pilih 1 sampai 100 Selisih.")
+    return ok({ resolved: await closeDiscrepancies(c, ids, b.reason) })
   })
   r("POST", "/finance/sync", "app_owner", "role", async (c) => {
     const m = c.get("membership")!

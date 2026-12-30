@@ -107,12 +107,12 @@ function ComboboxContent({
         alignOffset={alignOffset}
         anchor={anchor}
         collisionPadding={collisionPadding}
-        className="isolate z-50"
+        className="isolate z-50 data-closed:pointer-events-none"
       >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           data-chips={!!anchor}
-          className={cn("group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[min(calc(var(--anchor-width)+--spacing(7)),var(--available-width))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-[min(var(--anchor-width),var(--available-width))] data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 md:*:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
+          className={cn("group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[min(calc(var(--anchor-width)+--spacing(7)),var(--available-width))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[opacity,scale,translate] duration-(--t-hover) ease-(--ease-out) data-[chips=true]:min-w-[min(var(--anchor-width),var(--available-width))] *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 md:*:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-starting-style:opacity-0 data-starting-style:scale-[0.96] data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=top]:data-starting-style:translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=inline-start]:data-starting-style:translate-x-1 data-[side=inline-end]:data-starting-style:-translate-x-1 data-ending-style:opacity-0 data-ending-style:duration-(--t-swap) data-ending-style:pointer-events-none data-closed:pointer-events-none", className )}
           {...props}
         />
       </ComboboxPrimitive.Positioner>

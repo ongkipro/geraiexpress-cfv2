@@ -40,11 +40,13 @@ export function AlertWeek({ alerts, ready }: { alerts: ReturnType<typeof useApi<
   const [test, setTest] = useState<TestResult | null>(null)
   const { data, error, loading, reload } = alerts
   const items = data?.items ?? []
+  const hasFiring = items.some((a) => a.firing)
   return (
     <HashTarget id="peringatan" ready={ready}>
       <SectionCard
         id="peringatan-7h"
         icon={BellRingIcon}
+        tone={hasFiring ? "danger" : "primary"}
         title="Peringatan 7 hari"
         action={
           <span className="flex flex-wrap items-center gap-2">

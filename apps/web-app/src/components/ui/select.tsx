@@ -38,7 +38,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "group/select-trigger flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-white py-2 pr-2.5 pl-3 text-base text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] whitespace-nowrap transition-colors outline-none select-none hover:bg-slate-50/40 active:bg-slate-100/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring data-popup-open:ring-3 data-popup-open:ring-ring/30 md:text-sm disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-11 md:data-[size=default]:h-9 data-[size=sm]:h-11 md:data-[size=sm]:h-9 data-[size=sm]:rounded-lg *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/select-trigger flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-white py-2 pr-2.5 pl-3 text-base text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] whitespace-nowrap transition-colors outline-none select-none hover:border-primary/40 hover:bg-brand-tint/60 active:bg-brand-tint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring data-popup-open:ring-3 data-popup-open:ring-ring/30 md:text-sm disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-11 md:data-[size=default]:h-9 data-[size=sm]:h-11 md:data-[size=sm]:h-9 data-[size=sm]:rounded-lg *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -47,7 +47,7 @@ function SelectTrigger({
       {/* The chevron is the Icon's child: rendering the svg *as* the Icon would put Base UI's default "▼" text node
           inside the svg (a 10px glyph that fails the comfort text floor). */}
       <SelectPrimitive.Icon className="flex">
-        <ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-slate-400 transition-transform duration-150 group-data-popup-open/select-trigger:rotate-180" />
+        <ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-slate-400 transition-transform duration-(--t-hover) ease-(--ease-out) group-data-popup-open/select-trigger:rotate-180" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )
@@ -76,12 +76,12 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
-        className="isolate z-50"
+        className="isolate z-50 data-closed:pointer-events-none"
       >
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
-          className={cn("relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1 text-slate-900 shadow-lg duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
+          className={cn("relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1 text-slate-900 shadow-lg transition-[opacity,scale,translate] duration-(--t-hover) ease-(--ease-out) data-[align-trigger=true]:transition-none data-starting-style:opacity-0 data-starting-style:scale-[0.96] data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=top]:data-starting-style:translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=inline-start]:data-starting-style:translate-x-1 data-[side=inline-end]:data-starting-style:-translate-x-1 data-ending-style:opacity-0 data-ending-style:duration-(--t-swap) data-ending-style:pointer-events-none data-closed:pointer-events-none", className )}
           {...props}
         >
           <SelectScrollUpButton />

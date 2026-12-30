@@ -76,7 +76,7 @@ function SettingsLink({ item, active, warn, size }: { item: SettingsItem; active
       className={cn(
         "flex items-center gap-3 rounded-lg transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         size === "rail" ? "px-2.5 py-1.5" : "min-h-16 px-4 py-3",
-        active ? "bg-brand-tint text-primary" : "text-slate-900 hover:bg-slate-50 active:bg-slate-100",
+        active ? "bg-brand-tint text-primary" : "text-slate-900 hover:bg-brand-tint/60 hover:text-primary active:bg-brand-tint",
       )}
     >
       <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4", active ? "bg-brand-tint-strong/70 text-primary" : "bg-slate-100 text-slate-600")}>
@@ -97,7 +97,7 @@ function SettingsRail() {
   const owner = isOwner(w)
   const path = useRouterState({ select: (s) => s.location.pathname })
   return (
-    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
+    <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-[5.25rem] lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:scroll-fade-y lg:pr-1">
       <Card className="gap-0 p-1.5 md:p-1.5">
         <nav aria-label="Menu pengaturan">
           {visibleGroups(owner).map((g) => (
@@ -139,7 +139,9 @@ export function SettingsShell() {
             the screen. The grid row reaches over the main area's 32 px bottom padding (grid `lg:-mb-8`, content column `lg:pb-8`):
             sticky is bounded by its grid area, and without that the rail is pushed up 12 px at the end of the page. */}
         <SettingsRail />
-        <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:gap-5 lg:pb-8">
+        {/* Cards follow the width of this column, not of the screen: at 1024 px the sidebar and the rail are both open.
+            From `md` only: in older browsers a container holds its `fixed` children, and the phone Save bar is one. */}
+        <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:@container md:gap-5 lg:pb-8">
           <Suspense fallback={<div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat halaman pengaturan"><Skeleton className="h-12 w-56" /><Skeleton className="h-44 w-full" /></div>}>
             <Outlet />
           </Suspense>
@@ -167,7 +169,7 @@ export function SettingsLayout({ title, description, actions, children }: { titl
   return (
     <div className="grid items-start gap-6 pb-24 md:pb-0 lg:-mb-8 lg:grid-cols-[260px_minmax(0,1fr)]">
       <SettingsRail />
-      <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:gap-5 lg:pb-8">{content}</div>
+      <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:@container md:gap-5 lg:pb-8">{content}</div>
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { EyeIcon, EyeOffIcon, RefreshCwIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { Panel } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import type { Area } from "../../components/area-picker"
 import { Button } from "../../components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
@@ -48,7 +49,7 @@ export function CourierResults({
   const margin = owner && f.showMargin
   const cols = onChoose ? (margin ? COLS_CHOOSE_MARGIN : COLS_CHOOSE) : margin ? COLS_MARGIN : COLS
   return (
-    <Panel className="@container flex flex-col gap-4" aria-labelledby="pilih-ekspedisi">
+    <Panel className="@container flex flex-col gap-4 transition-colors focus-within:border-primary/50" aria-labelledby="pilih-ekspedisi">
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -94,9 +95,9 @@ export function CourierResults({
           ) : (
             <>
               {stale ? (
-                <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn">
+                <FormAlert tone="warn" role="status" filled>
                   {f.ready ? "Data paket berubah — ongkir dihitung ulang otomatis. Pilih ekspedisi lagi setelah tarif baru tampil." : `Data paket berubah. Lengkapi ${f.missing.join(", ")} — ongkir dihitung ulang otomatis.`}
-                </p>
+                </FormAlert>
               ) : null}
               {extras && cards.some((c) => c.available) ? (
                 <p data-quote-extras className="text-xs text-muted-foreground">{mode === "none" ? `Harga sudah termasuk ${extras}.` : `Pengirim membayar ${extras} di loket.`}</p>
@@ -155,8 +156,8 @@ export function CourierResults({
                             // Stacked rows are tighter (TASK-730): ten couriers are one short scroll on a phone.
                             "grid grid-cols-[minmax(min(11rem,58%),1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14 @3xl:gap-y-1.5 @3xl:py-2.5",
                             cols,
-                            selectable && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/70",
-                            checked ? "border-primary bg-brand-tint/70 hover:border-primary hover:bg-brand-tint/70" : "border-slate-200 bg-white",
+                            selectable && "cursor-pointer hover:border-primary/40 hover:bg-row-hover",
+                            checked ? "border-primary bg-brand-tint shadow-[inset_0_0_0_1px_var(--color-primary)] hover:border-primary hover:bg-brand-tint" : "border-slate-200 bg-white",
                             !c.available && "bg-slate-50/60",
                           )}
                         >

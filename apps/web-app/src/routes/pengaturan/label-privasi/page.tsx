@@ -109,7 +109,8 @@ export function LabelPrivasiPage() {
             </div>
           </fieldset>
           <fieldset className="py-3" disabled={off}>
-            <legend className="mb-2 text-sm font-medium">Preset bawaan</legend>
+            <legend className="sr-only">Preset bawaan</legend>
+            <p aria-hidden className="mb-2 text-sm font-medium">Preset bawaan</p>
             <ChoiceGroup
               label="Preset bawaan"
               layout="grid"

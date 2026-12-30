@@ -1,11 +1,12 @@
 import { UsersIcon } from "lucide-react"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
-import { ReloadButton } from "../../components/page"
+import { ReloadButton, ReloadFailed } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
 interface AdminRow { user_id: string; name: string; email: string; totp_state: string; status: string; risk_review: number }
+interface AdminData { items: AdminRow[]; me: string }
 
 const initial = (name: string) => name.trim().charAt(0).toUpperCase() || "A"
 
@@ -61,9 +62,18 @@ function AdminActions({ a, onDone }: { a: AdminRow; onDone: () => void }) {
 }
 
 export function Admins() {
-  const { data, error, loading, refreshing, reload } = useApi<{ items: AdminRow[]; me: string }>("/sistem/admin")
+  const { data, error, loading, refreshing, reload } = useApi<AdminData>("/sistem/admin")
   if (loading) return <LoadingState label="Memuat daftar Super Admin" />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
+  return (
+    <>
+      <ReloadFailed error={error} onRetry={reload} />
+      <AdminList data={data} refreshing={refreshing} reload={reload} />
+    </>
+  )
+}
+
+function AdminList({ data, refreshing, reload }: { data: AdminData; refreshing: boolean; reload: () => void }) {
   return (
     <SectionCard
       id="daftar-admin"
@@ -72,7 +82,7 @@ export function Admins() {
       description="Setiap perubahan butuh TOTP terbaru dan alasan, lalu dicatat di log audit. Akses Anda sendiri hanya bisa diubah oleh admin lain."
       action={
         <span className="flex flex-wrap gap-2">
-          <ReloadButton size="sm" loading={loading || refreshing} onClick={reload} />
+          <ReloadButton size="sm" loading={refreshing} onClick={reload} />
           <ReasonAction
             label="Tambah Admin"
             confirmLabel="Beri akses"
@@ -103,7 +113,7 @@ export function Admins() {
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{a.name}{a.user_id === data.me ? " (Anda)" : ""}</span>
                   <span className="truncate text-xs text-muted-foreground">{a.email}</span>
-                  <span className="mt-1 flex flex-wrap gap-1 lg:hidden">
+                  <span className="mt-1 flex flex-wrap gap-1 @[56rem]:hidden">
                     <StatusBadge tone={a.totp_state === "active" ? "safe" : "warn"}>{a.totp_state === "active" ? "TOTP aktif" : "TOTP belum aktif"}</StatusBadge>
                     <StatusBadge tone={a.risk_review ? "primary" : "muted"}>{a.risk_review ? "Boleh lihat" : "Tidak"}</StatusBadge>
                   </span>

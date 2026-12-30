@@ -6,6 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { publicTrack } from "../../src/do/gerai-vault/minisite"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -84,7 +85,7 @@ describe("mini-site", () => {
     expect(heavy).toContain("Rp ")
   })
 
-  it("PRICE-06: an unread courier is never called unserved, on the page and in the public MCP", async () => {
+  it("PRICE-06: an unread courier is never called unserved, and nobody reads about Mengantar or the gerai's key, on the page and in the public MCP", async () => {
     const t = await site("mstarifputus")
     // JNE (divisor 4000) goes at 2 kg and the others at 1 kg, so this parcel needs two estimates.
     const page = async () => { const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "30", widthCm: "20", heightCm: "12", ...OK }); return { status: r.status, h: await r.text() } }
@@ -101,12 +102,48 @@ describe("mini-site", () => {
     for (const k of ["SiCepat", "SAP", "iDexpress", "JT", "JTEco", "lion", "anteraja", "pos", "spx"]) mockUnsupported.add(k)
     const none = await page()
     expect(none.status).toBe(422)
-    expect(none.h).toContain("Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
+    const NO_RATE = "Tarif belum bisa diambil. Coba lagi sebentar lagi atau tanya gerai."
+    expect(none.h).toContain(NO_RATE)
     expect(none.h).not.toContain("Belum ada ekspedisi yang melayani")
-    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE" } } })
+    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE", message: NO_RATE } } })
+    // The same line when no weight is answered, and when the gerai has no usable key.
+    mockFaults.estimateAnswer = () => ({ status: 500, body: { success: false, message: "down" } })
+    const down = await page()
     delete mockFaults.estimateAnswer
+    const rotation = (state: string) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = ?", state))
+    await rotation("in_flight")
+    for (const p of [down, await page()]) {
+      expect(p.status).toBe(422)
+      expect(p.h).toContain(NO_RATE)
+      expect(p.h).not.toContain("Mengantar")
+    }
+    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE", message: NO_RATE } } })
+    await rotation("idle")
     mockUnsupported.add("JNE")
     expect((await page()).h).toContain("Belum ada ekspedisi yang melayani rute ini dari gerai.")
+  })
+
+  it("a refused form says why at its top, where the browser lands", async () => {
+    const t = await site("mstolak")
+    const top = async (path: string, body: Record<string, string>) => {
+      const r = await postForm(`${t.base}${path}`, body)
+      expect(r.status, path).toBe(422)
+      const h = await r.text()
+      return h.slice(h.indexOf('<div class="card"')).split(/<label|<fieldset/)[0]!
+    }
+    const ask = { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g" }
+    const refused = await top("/", ask)
+    expect(refused).toContain('<div class="card" id="hasil">')
+    expect(refused).toContain('<p class="err" role="alert">Verifikasi keamanan gagal.')
+    // An area typed but not chosen is marked at its field, in the same card.
+    expect(await top("/", { ...ask, destId: "", ...OK })).toContain('<div class="card" id="hasil">')
+    // A refused field says so at the top as well: the browser lands there.
+    expect(await top("/", { ...ask, destId: "", ...OK })).toContain("Periksa kembali isian yang ditandai.")
+    const priced = await (await postForm(`${t.base}/`, { ...ask, ...OK })).text()
+    expect(priced.match(/id="hasil"/g)).toHaveLength(1)
+    expect(priced).toContain('<div class="out" id="hasil"><h2>Ongkir Reguler ke Tebet</h2>')
+    expect(await top("/kirim", { ...DRAFT, "cf-turnstile-response": "" })).toContain("Verifikasi keamanan gagal.")
+    expect(await top("/kirim", { ...DRAFT, recipientPhone: "12" })).toContain("Periksa kembali isian yang ditandai.")
   })
 
   it("SITE-04: the hint names the gerai's own counter fee, or only packing", async () => {
@@ -138,6 +175,12 @@ describe("mini-site", () => {
     expect(await page()).toContain("Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.")
     expect((await postForm(`${t.base}/kirim`, DRAFT)).status).toBe(303)
     expect(await stored()).toEqual([null, "Toko Hijab Nisa"])
+    // A name with a link is refused at its field: dropped silently, the label would show the sender's own name. Blank stays fine.
+    const link = await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "https://tokohijab.contoh.id" })
+    expect(link.status).toBe(422)
+    expect(await link.text()).toContain('<p class="err" id="senderStore-err">Nama toko maksimal 60 huruf, tanpa tautan.</p>')
+    expect((await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "  " })).status).toBe(303)
+    expect(await stored()).toEqual([null, "Toko Hijab Nisa", null])
     // Either switch off hides it again.
     await env.DB.prepare("UPDATE tenants SET masking_enabled = 0 WHERE id = ?").bind(t.tenantId).run()
     expect(await page()).not.toContain("senderStore")
@@ -160,6 +203,35 @@ describe("mini-site", () => {
     expect(h).toContain('<span class="rn">Kurir melaporkan paket sudah kembali ke gerai</span>')
     expect(h).not.toContain("Dikembalikan ke pengirim")
     expect(h).not.toContain("msretur</h1>")
+  })
+
+  it("the history lists a step once when webhook and poll both report it, and no hub scan, which would push the first steps out", async () => {
+    const t = await site("mslangkah")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const at = (hm: string) => Date.parse(`2026-12-01T${hm}:00+07:00`)
+    const timeline = await runInDurableObject(t.vault, (_i, st) => {
+      const see = (source: "webhook" | "poll", rawCategory: string, mapped: "in_transit" | "undelivery_hold" | "delivered" | null, eventAt: number) =>
+        recordProviderObservation(st.storage.sql, { slug, eventKey: `${source}-${rawCategory}-${eventAt}`, source, rawCategory, mapped, eventAt, eventAtText: null }, Date.now())
+      see("poll", "PICKED UP", "in_transit", at("08:00"))
+      // A courier that repeats a step takes no line of its own.
+      see("poll", "ON DELIVERY", "in_transit", at("08:30"))
+      for (let n = 0; n < 25; n++) see("webhook", "OUTGOING", null, at("09:00") + n * 60_000)
+      see("poll", "UNDELIVERED", "undelivery_hold", at("13:50"))
+      see("webhook", "UNDELIVERED", "undelivery_hold", at("14:00"))
+      // The order itself does not confirm this one, so its polled row carries no status and must not replace the other.
+      see("poll", "DELIVERED", null, at("15:00"))
+      see("webhook", "DELIVERED", "delivered", at("15:05"))
+      return publicTrack(st.storage.sql, slug)!.timeline
+    })
+    expect(timeline).toEqual([
+      { at: at("15:05"), label: "Terkirim" },
+      { at: at("13:50"), label: "Gagal diantar, menunggu instruksi" },
+      { at: at("08:00"), label: "Dalam perjalanan" },
+    ])
+    const h = await (await get(`${t.base}/lacak?q=${slug}`)).text()
+    expect(h.match(/Gagal diantar, menunggu instruksi/g)).toHaveLength(1)
+    expect(h).not.toContain("Pembaruan status")
   })
 
   it("home renders the outlet; quote shows publish prices only; Turnstile required; no cookies", async () => {
@@ -272,14 +344,19 @@ describe("mini-site", () => {
     const before = await (await get(`${t.base}/lacak?q=${slug}`)).text()
     expect(before).toContain("4 angka terakhir No. HP penerima")
     expect(before).not.toContain("Rina")
+    // The answer stands under the whole history: the browser lands on it, right or wrong.
+    const gate = `<form id="rincian" method="post" action="/lacak/${slug}/buka#rincian"`
+    expect(before).toContain(gate)
     const wrong = await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "0000", "cf-turnstile-response": "ok" })
     expect(wrong.status).toBe(400)
-    expect(await wrong.text()).not.toContain("Rina")
+    const refused = await wrong.text()
+    expect(refused).not.toContain("Rina")
+    expect(refused).toContain(gate)
     // Without the human check the gate refuses (Turnstile, final Carbon pass M5 #6).
     expect((await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "8821" })).status).toBe(400)
     const ok = await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "8821", "cf-turnstile-response": "ok" })
     expect(ok.status).toBe(200)
-    expect(await ok.text()).toContain("Diterima oleh: Rina Kartika")
+    expect(await ok.text()).toMatch(/<p id="rincian"[^>]*><strong>Diterima oleh: Rina Kartika</)
     let last = 0
     for (let i = 0; i < 5; i++) last = (await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "1111", "cf-turnstile-response": "ok" })).status
     expect(last).toBe(429)

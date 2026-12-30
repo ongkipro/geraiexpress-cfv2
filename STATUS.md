@@ -4,7 +4,7 @@ Updated: 2026-12-30
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
 State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar, the new `geraiexpress.com` and the answers to the independent review of `main` (TASK-765 to TASK-824, TASK-829 to TASK-834), the centred forms with their foot band (DEC-333), the refined hero with still courier logos (DEC-334) Masuk and Daftar from the top on phones (DEC-335) and the wordmark as the logo everywhere with GE lettermark icons (DEC-336): thirteen small answers to the recheck of 2026-12-27, and its reviewed R3 answers on console access, Keuangan sums, console audit and signed-in Masuk: commit `97424aa0` (adds the single retry of a slow deploy probe, TASK-1227-Y3, TASK-1227-S2, the framed sheet of Masuk, DEC-339, the new Beranda, DEC-340, enlarged text, TASK-839, the interactive homepage, DEC-341, and the redesign of all public pages with the new hero, DEC-342 to DEC-344, the COD fee paid by the recipient, DEC-345, and the full review of the workspace, the console and the Mengantar sync, DEC-346 to DEC-353), Worker `ff791842-062d-4f64-af9f-12a606f11887`, tenant schema 29. TASK-807 is done; production waits for the owner's approval of the prepared release.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
-Independent-Review-Head: `7c6e52fa` for the whole of `main` (§12.3; the answers to it in `fc5b774f` and the layout, logo and recheck work up to `0d1cdba7` are R2 at most and were not read by the second family); the R3 range merged in `35811a08` was read by the second family on its own, verdict APPROVE (§13, §13.1), and so were `3dfd5217..46f49740` (§13.2) and `c6241d6d..0fa04250` (§13.3)
+Independent-Review-Head: `7c6e52fa` for the whole of `main` (§12.3; the answers to it in `fc5b774f` and the layout, logo and recheck work up to `0d1cdba7` are R2 at most and were not read by the second family); the R3 range merged in `35811a08` was read by the second family on its own, verdict APPROVE (§13, §13.1), and so were `3dfd5217..46f49740` (§13.2) and `c6241d6d..0fa04250` (§13.3); `33a148d4..97424aa0` and the answers up to `40e369e4` were read on 2026-12-30, claims answered (§17, §17.1)
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Handoff
@@ -79,7 +79,9 @@ of an export for a large gerai is still unmeasured.
 ## Known limits
 
 - An order without an AWB, a refusal or an unpaid answer stays under reconciliation with `Batalkan` blocked.
-- A customer display that is open during the deploy of this release needs one reload.
+- A customer display, and an owner's tab with Kasir, that is open during the deploy of this release needs one reload.
+- After the release Laba Kas can fall and Selisih can shrink at the first sync: earlier figures counted money wrongly (DEC-357).
+- The demo gerai needs a new seed before it shows a pickup time.
 - A stranger can register a never-used domain name first; it goes live only if its owner then points it here (DEC-318).
 - An API key with only `tracking:read` no longer finds a shipment by phone.
 - Public holidays are not counted, so a SiCepat or iDexpress claim date can be too early; the row says so.

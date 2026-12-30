@@ -282,11 +282,18 @@ describe("100 mm label with long fields", () => {
     expect(short).toHaveLength(2)
   })
   it("10×15 parcel only: no line crosses the INV barcode", () => {
-    const rects = labelPage(d, "label_10x15").ops.filter((o): o is Extract<PdfPage["ops"][number], { kind: "rect" }> => o.kind === "rect")
+    const rects = labelPage({ ...d, outlet: nonCodStandard.outlet }, "label_10x15").ops.filter((o): o is Extract<PdfPage["ops"][number], { kind: "rect" }> => o.kind === "rect")
     const bars = rects.filter((o) => o.h === 9.5)
     const [top, bottom] = [bars[0]!.y, bars[0]!.y + 9.5]
     expect(bars.length).toBeGreaterThan(10)
     expect(rects.filter((o) => o.w === 94 && o.h === 0.3 && o.y + o.h > top && o.y < bottom)).toEqual([])
+  })
+  it("10×15 parcel only: the tracking strip names the gerai, so a label without its branding has none", () => {
+    const strip = (outlet: typeof d.outlet) => labelPage({ ...d, outlet }, "label_10x15").ops.filter((o) => o.y > 129)
+    expect(strip(null)).toEqual([])
+    const branded = strip(nonCodStandard.outlet)
+    expect(branded.flatMap((o) => (o.kind === "text" ? [o.text] : []))).toEqual(["LACAK & BUKTI DIGITAL", "berkahjaya.geraimitra.com/lacak/8k4m2p7", "WA gerai: 0812-1111-2222"])
+    expect(branded.filter((o) => o.kind === "rect" && o.w < 1).length).toBeGreaterThan(100)
   })
   it("the stub keeps area and billed weight beside a long recipient name", () => {
     const t = proofPage(d).ops.find((o): o is Text => o.kind === "text" && o.text.startsWith("Tujuan:"))!

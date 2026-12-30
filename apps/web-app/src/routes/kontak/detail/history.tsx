@@ -55,8 +55,8 @@ export function ContactHistorySection({
         <MetricGrid>
           <MetricCard icon={PackageIcon} label="Total kiriman" value={history.summary.total.toLocaleString("id-ID")} fullFooter footer={totalNote(history.summary)} />
           <MetricCard icon={TruckIcon} label="Dalam proses" value={history.summary.in_progress.toLocaleString("id-ID")} />
-          <MetricCard icon={PackageCheckIcon} label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} />
-          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "warn" : undefined} />
+          <MetricCard icon={PackageCheckIcon} tone="safe" label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} />
+          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "violet" : undefined} />
         </MetricGrid>
       ) : null}
 
@@ -109,6 +109,8 @@ export function ContactHistorySection({
                       INV {r.slug.toUpperCase()}
                     </Link>
                     <span className="block text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>
+                    {/* Below 56rem of card the other contact has no column of its own. */}
+                    <span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{otherLabel}: {r.counterparty_name ?? "—"}{r.counterparty_area ? ` (${r.counterparty_area.split(",")[0]})` : ""}</span>
                   </div>
                 ),
               },
@@ -117,7 +119,7 @@ export function ContactHistorySection({
                 header: "Kurir & resi",
                 cell: (r) => (
                   <div className="flex items-center gap-2.5">
-                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 lg:inline-flex" />
+                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 @[56rem]:inline-flex" />
                     <div className="min-w-0">
                       <span className="font-medium">{courierLabel(r.courier_code)}</span>
                       <span className="block font-mono text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>

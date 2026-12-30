@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { FormAlert } from "../../components/auth/auth-card"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
-import { rp } from "../kasir/quote-panel"
+import { money, rp } from "../kasir/quote-panel"
 
 export type PayMethod = "qris" | "tunai" | "transfer"
 type Props = { slug: string; dueIdr: number; busy: boolean; error: string | null; onClose: () => void; /** `cashIdr` only for `tunai`. */ onConfirm: (method: PayMethod, cashIdr: number | undefined) => void }
@@ -32,7 +33,8 @@ function PayForm({ slug, dueIdr, busy, error, onClose, onConfirm }: Props) {
         <DialogTitle>Tandai Lunas INV {slug.toUpperCase()}</DialogTitle>
         <DialogDescription>Diterima di loket: <strong className="tabular-nums">{rp(dueIdr)}</strong></DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-3">
+      {/* While it is saved the amount on screen is the amount that was sent. */}
+      <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
         <ToggleGroup value={[method]} onValueChange={(v) => v[0] && setMethod(v[0] as PayMethod)} variant="outline" aria-label="Metode pembayaran" className="grid w-full grid-cols-3 gap-1.5">
           <ToggleGroupItem value="qris" className="w-full">QRIS</ToggleGroupItem>
           <ToggleGroupItem value="tunai" className="w-full">Tunai</ToggleGroupItem>
@@ -41,10 +43,10 @@ function PayForm({ slug, dueIdr, busy, error, onClose, onConfirm }: Props) {
         {method === "tunai" ? (
           <Field>
             <FieldLabel htmlFor="pay-dialog-cash">Uang diterima</FieldLabel>
-            <Input id="pay-dialog-cash" inputMode="numeric" className="tabular-nums" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
+            <Input id="pay-dialog-cash" inputMode="numeric" className="tabular-nums" value={cash} onChange={(e) => setCash(money(e.target.value))} />
             <div className="flex flex-wrap gap-1.5">
               {quick.map((v) => (
-                <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:px-2.5 md:text-xs">
+                <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600 tabular-nums hover:border-primary/40 hover:bg-brand-tint hover:text-primary md:h-9 md:px-2.5 md:text-xs">
                   {v === dueIdr ? "Uang pas" : rp(v)}
                 </button>
               ))}
@@ -52,8 +54,8 @@ function PayForm({ slug, dueIdr, busy, error, onClose, onConfirm }: Props) {
             {cash && cashIdr >= dueIdr ? <p className="text-sm font-medium text-safe tabular-nums">Kembalian {rp(cashIdr - dueIdr)}</p> : <p className="text-xs text-muted-foreground">Isi uang diterima atau tekan Uang pas.</p>}
           </Field>
         ) : null}
-        {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
-      </div>
+        {error ? <FormAlert>{error}</FormAlert> : null}
+      </fieldset>
       <DialogFooter>
         <Button variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
         <Button disabled={busy || (method === "tunai" && cashIdr < dueIdr)} onClick={() => onConfirm(method, method === "tunai" ? cashIdr : undefined)}>{busy ? "Menyimpan…" : "Simpan Lunas"}</Button>

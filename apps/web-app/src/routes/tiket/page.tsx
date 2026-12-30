@@ -140,7 +140,8 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
     </PageHeader>
   )
 
-  // The tabs can be wider than the pane (large counts, 125% text) and scroll without a scrollbar: keep the active one in view.
+  // From 1024 px the tabs wrap, so every status stays visible. Below it they can be wider than the screen (large counts,
+  // 125% text) and scroll without a scrollbar: keep the active one in view.
   // Only the tab list moves: scrollIntoView would also pull a scrolled phone page back up when the counts change.
   const tabs = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -158,9 +159,9 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   const queue = (
     <section aria-label="Daftar tiket" className={cn("flex min-w-0 flex-col gap-3", layout === "desktop" && "min-h-0 rounded-xl border border-slate-200 bg-card p-3")}>
       <Tabs value={tab} onValueChange={(v) => go({ tab: v as TicketTab, page: undefined })}>
-        <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start">
+        <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:scroll-fade-x max-md:flex-nowrap max-md:justify-start lg:flex-wrap lg:group-data-horizontal/tabs:h-auto">
           {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:gap-1 lg:px-2 lg:text-xs xl:text-sm">
+            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:h-auto lg:min-h-7 lg:flex-none lg:gap-1 lg:px-1.5 lg:text-xs xl:text-sm">
               {t.label}
               {/* DEC-278: the reply queue's count is amber while it holds tickets. */}
               {data ? <span className={cn("rounded-full px-1.5 text-xs font-medium tabular-nums", t.id === "perlu_dibalas" && data.counts[t.id] > 0 ? "bg-warn-bg text-warn" : "text-muted-foreground")}>{data.counts[t.id].toLocaleString("id-ID")}</span> : null}
@@ -218,21 +219,24 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       </div>
     )
   }
+  const emptyAll = !selected && data?.counts.semua === 0
   return (
     <>
       {header}
       {callouts}
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(min(400px,calc(100%-22rem)),42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)] gap-4">
+      <div className={cn("grid min-h-0 flex-1 gap-4", emptyAll ? "grid-cols-1" : "lg:grid-cols-[minmax(min(400px,calc(100%-22rem)),42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)]")}>
         {queue}
-        <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
-          {selected ? (
-            <Conversation key={selected} id={selected} variant="pane" owner={owner} />
-          ) : data?.counts.semua ? (
-            <div className="flex flex-1 items-center justify-center p-6">
-              <EmptyState icon={MessageSquareIcon} title="Pilih tiket" body="Pilih salah satu tiket di daftar untuk membaca percakapan dan membalas." />
-            </div>
-          ) : null}
-        </section>
+        {emptyAll ? null : (
+          <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
+            {selected ? (
+              <Conversation key={selected} id={selected} variant="pane" owner={owner} />
+            ) : data?.counts.semua ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <EmptyState icon={MessageSquareIcon} title="Pilih tiket" body="Pilih salah satu tiket di daftar untuk membaca percakapan dan membalas." />
+              </div>
+            ) : null}
+          </section>
+        )}
       </div>
     </>
   )
@@ -281,7 +285,7 @@ function Rows({
 }) {
   if (list.isPending) {
     return (
-      <ul aria-busy="true" aria-label="Memuat tiket" className="flex flex-col gap-2">
+      <ul aria-busy="true" aria-label="Memuat tiket" className={cn("flex flex-col gap-2", desktop && "min-h-0 flex-1 overflow-hidden")}>
         {Array.from({ length: 5 }, (_, i) => (
           <li key={i} className="flex flex-col gap-1.5 rounded-lg p-3">
             <Skeleton className="h-4 w-2/5" />
@@ -300,7 +304,7 @@ function Rows({
   }
   const d = list.data
   if (d.items.length === 0) {
-    return d.counts.semua === 0 && !filtered ? (
+    const empty = d.counts.semua === 0 && !filtered ? (
       <EmptyState
         who="p-rest"
         title="Belum ada tiket"
@@ -325,6 +329,8 @@ function Rows({
         }
       />
     )
+    // The desktop pane is as high as the screen: what does not fit scrolls inside it, like the filled list.
+    return desktop ? <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{empty}</div> : empty
   }
   return (
     <ul aria-label="Tiket" className={cn("flex flex-col gap-1", desktop && "-mx-1 min-h-0 flex-1 overflow-y-auto px-1", list.isPlaceholderData && "opacity-60 transition-opacity")}>
@@ -346,7 +352,7 @@ function TicketItem({ t, tab, active, now }: { t: TicketRow; tab: TicketTab; act
         aria-current={active ? "true" : undefined}
         className={cn(
           "flex min-h-11 flex-col gap-0.5 rounded-lg border px-3 py-2.5 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-          active ? "border-primary/40 bg-brand-tint/70" : "border-slate-200 bg-white hover:bg-slate-50 md:border-transparent md:bg-transparent",
+          active ? "border-primary/40 bg-brand-tint/70" : "border-slate-200 bg-white hover:bg-row-hover md:border-transparent md:bg-transparent",
         )}
       >
         <span className="flex items-center gap-2">

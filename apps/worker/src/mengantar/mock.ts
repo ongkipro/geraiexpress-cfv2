@@ -25,6 +25,8 @@ export function mockScan(courier: string, category: string, date: string): MockS
 export const mockDiscountBps = new Map<string, number>()
 /** Seller keys Mengantar answers with a bare `403 "Not allowed"` (replaced or invalid key, TASK-740). */
 export const mockRejectedKeys = new Set<string>()
+/** Seller keys of another Mengantar account: accepted, but none of the orders made here is theirs to read. */
+export const mockForeignKeys = new Set<string>()
 /** Verification outcome `sellers/list` reports per externalUserId (Partner docs 2.1.0); default unverified, nothing verified. */
 export const mockSellerVerification = new Map<string, { kycStatus: "unverified" | "pending" | "verified" | "rejected"; emailVerified: boolean; phoneVerified: boolean; active?: boolean }>()
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
@@ -132,7 +134,7 @@ const mockPayReplies = new Map<string, Record<string, unknown>>()
 export const lastPayUnpaidKey: { value: string | null } = { value: null }
 export const lastInvoiceQuery: { updatedSince: string | null } = { updatedSince: null }
 
-type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: MockScan[]; /** Message of the courier on a refused order (`status: "error"`). */ error?: string; /** Deleted orders are not listed any more. */ isDeleted?: boolean; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean; proofHistory?: MockProof[]; isReturnAddressDifferent?: boolean }
+type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: MockScan[]; /** Message of the courier on a refused order (`status: "error"`). */ error?: string; /** Deleted: only the read by order number still lists it, marked `isDeleted: true`. */ isDeleted?: boolean; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean; proofHistory?: MockProof[]; isReturnAddressDifferent?: boolean }
 /** Orders created through the mock `POST /order`, by ORDER_ID. */
 export const mockCreated = new Map<string, MockOrder>()
 /** `GET /order` as Mengantar answers it: no `statusCategory`, no mock bookkeeping. */
@@ -233,6 +235,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       delete mockFaults.readBack
       throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     }
+    if (mockForeignKeys.has(decodeURIComponent(p.split("/")[3] ?? ""))) return json(200, { success: true, data: [], nextCursor: "" })
     const kw = url.searchParams.get("keyword")
     if (kw !== null) {
       // As documented: the order number, the AWB and the receiver name, plain text, not case sensitive.
@@ -243,9 +246,12 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const id = url.searchParams.get("tracking_id") ?? url.searchParams.get("order_id") ?? ""
     const withProof = <T extends { proofHistory?: MockProof[] }>(o: T): T => ({ ...o, proofHistory: url.searchParams.has("order_id") ? (o.proofHistory ?? []) : [] })
     if (mockFaults.readBackFailFor?.has(id)) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
-    // A deleted order, like an unknown one, answers 200 with an empty list (docs "Get orders").
+    // An unknown order answers 200 with an empty list (docs "Get orders"). A deleted one does too on the list and
+    // the AWB read, but the read by its order number still lists it: `status: "active"`, its old AWB and
+    // `isDeleted: true` (sandbox, 2026-12-27).
     const none = json(200, { success: true, data: [], nextCursor: "" })
     const created = mockCreated.get(id) ?? [...mockCreated.values()].find((o) => o.cnote_no === id)
+    if (created?.isDeleted && url.searchParams.get("order_id") === created.ORDER_ID) return json(200, { success: true, data: [{ ...listed(created), status: "active", isDeleted: true }] })
     if (created && mockFaults.readBackLagFor?.has(created.ORDER_ID)) return json(200, { success: true, data: [{ ...listed(created), isPaid: false, cnote_no: null, status: "active" }] })
     if (created) return created.isDeleted ? none : json(200, { success: true, data: [withProof(listed(created))] })
     const o = mockOrders.get(id)
@@ -661,6 +667,7 @@ export function resetMock() {
   mockOrders.clear()
   mockDiscountBps.clear()
   mockRejectedKeys.clear()
+  mockForeignKeys.clear()
   mockSellerVerification.clear()
   mockPublicBps.clear()
   mockUnsupported.clear()

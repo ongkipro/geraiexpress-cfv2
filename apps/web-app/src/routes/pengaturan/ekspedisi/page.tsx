@@ -171,15 +171,19 @@ export function PengaturanEkspedisiPage() {
               action={<Button type="button" variant="outline" onClick={load}>Muat Ulang</Button>}
             />
           ) : (
-          <ul className="divide-y divide-slate-100">
+          // The row follows the width of the list, not of the screen: beside the rail, or with large text, it is narrow.
+          <ul className="@container divide-y divide-slate-100">
             {rows.map((r) => {
               const id = `kurir-${r.courierCode}`
               return (
-                <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-3.5 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center md:px-5", !r.enabled && "bg-slate-50/60")}>
-                  <div className="flex min-w-0 items-start gap-3">
-                    <CourierLogo code={r.courierCode} name={r.name} decorative className={cn(!r.enabled && "opacity-60")} />
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                      <span className={cn("text-sm font-semibold text-slate-950", !r.enabled && "text-muted-foreground")}>{r.name}</span>
+                <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-3.5 md:px-5 @[40rem]:grid-cols-[minmax(0,1fr)_auto_auto]", !r.enabled && "bg-slate-50/60")}>
+                  <div className="contents @[40rem]:flex @[40rem]:min-w-0 @[40rem]:items-start @[40rem]:gap-3">
+                    <div className="flex min-w-0 items-center gap-3 @[40rem]:shrink-0 @[40rem]:items-start">
+                      <CourierLogo code={r.courierCode} name={r.name} decorative className={cn(!r.enabled && "opacity-60")} />
+                      <span className={cn("truncate text-sm font-semibold text-slate-950 @[40rem]:hidden", !r.enabled && "text-muted-foreground")}>{r.name}</span>
+                    </div>
+                    <div className="order-1 col-span-2 flex min-w-0 flex-col gap-1.5 @[40rem]:col-span-1 @[40rem]:flex-1">
+                      <span className={cn("hidden text-sm font-semibold text-slate-950 @[40rem]:block", !r.enabled && "text-muted-foreground")}>{r.name}</span>
                       <span className="flex flex-wrap gap-1.5">
                         {r.services.map((s) => (
                           <span key={s.serviceCode} className="inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs leading-5 text-slate-700">
@@ -193,8 +197,8 @@ export function PengaturanEkspedisiPage() {
                       {r.note && r.enabled && !(r.pickupOptions.length === 1 && /selalu dijemput/.test(r.note)) ? <span className="text-xs text-muted-foreground">{r.note}</span> : null}
                     </div>
                   </div>
-                  {/* Below 1024 px: switch on the title row, pickup choice full width below; from 1024 px: one row. */}
-                  <div className="order-last col-span-2 flex items-center lg:order-none lg:col-span-1 lg:justify-end">
+                  {/* Narrow list: switch on the title row, pickup choice below; from 40rem: one row. */}
+                  <div className="order-last col-span-2 flex items-center @[40rem]:order-none @[40rem]:col-span-1 @[40rem]:justify-end">
                     {r.enabled && r.pickupOptions.length > 1 ? (
                       <ChoiceGroup
                         label={`Penjemputan ${r.name}`}
@@ -205,8 +209,8 @@ export function PengaturanEkspedisiPage() {
                         choices={r.pickupOptions.map((m) => ({ value: m, label: MODE_LABEL[m], disabled: pendingCodes.has(r.courierCode) }))}
                       />
                     ) : r.enabled ? (
-                      // Below 1024 px this sits on the pickup-choice line of the other rows: same frame, one fixed option.
-                      <span className="text-xs text-muted-foreground max-lg:inline-flex max-lg:min-h-12.5 max-lg:items-center md:max-lg:min-h-9.5 max-lg:rounded-lg max-lg:border max-lg:border-slate-200 max-lg:bg-slate-100/80 max-lg:px-3.5 max-lg:text-sm max-lg:font-medium max-lg:text-slate-600">{MODE_LABEL[r.pickupMode]}</span>
+                      // In a narrow list this sits on the pickup-choice line of the other rows: same frame, one fixed option.
+                      <span className="text-xs text-muted-foreground @max-[40rem]:inline-flex @max-[40rem]:min-h-12.5 @max-[40rem]:items-center md:@max-[40rem]:min-h-9.5 @max-[40rem]:rounded-lg @max-[40rem]:border @max-[40rem]:border-slate-200 @max-[40rem]:bg-slate-100/80 @max-[40rem]:px-3.5 @max-[40rem]:text-sm @max-[40rem]:font-medium @max-[40rem]:text-slate-600">{MODE_LABEL[r.pickupMode]}</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">Nonaktif</span>
                     )}

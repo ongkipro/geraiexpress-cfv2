@@ -55,7 +55,7 @@ const GUIDES: Guide[] = [
     anchor: "kirim",
     steps: [
       "Tekan Buat Kiriman, pilih pengirim dan penerima (atau tekan Pengirim Baru / Penerima Baru bila pelanggan baru).",
-      "Jika pelanggan sudah mengisi data di situs gerai, pindai kode QR-nya di kotak Pindai QR / ketik INV agar semua data langsung terisi.",
+      "Jika pelanggan sudah mengisi data di situs gerai, pindai kode QR-nya di kotak QR atau INV agar semua data langsung terisi.",
       "Untuk Non-COD, isi Nilai barang sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib diisi untuk Anteraja, Pos, dan SPX.",
       "Isi berat, isi paket, pilih ekspedisi, pilih cara bayar, centang pernyataan bukan barang terlarang, lalu tekan Tandai Lunas & Cetak.",
       "Punya tablet/HP kedua di loket? Gunakan tombol Layar Pelanggan di kanan atas untuk menampilkan rincian ongkir dan QRIS ke pelanggan.",
@@ -251,14 +251,13 @@ export function BantuanPage() {
             <li key={g.id}>
               <details open={q.length > 0} className="group px-4 md:px-5">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg py-2 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 transition-colors group-open:bg-brand-tint group-open:text-primary"><BookOpenIcon className="size-4" /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-sm font-semibold text-slate-950">{g.title}</span>
                     <span className="text-xs text-muted-foreground">{g.steps.length} langkah</span>
                   </span>
                   <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
                 </summary>
-                <div className="pb-4 pl-0 sm:pl-11">
+                <div className="pb-4">
                   <ol className="flex flex-col gap-2 text-sm">
                     {g.steps.map((s, i) => (
                       <li key={s} className="flex gap-2.5">

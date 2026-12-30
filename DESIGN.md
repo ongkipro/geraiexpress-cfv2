@@ -34,7 +34,8 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
   `AdminBarChart`, `CheckboxField`, `ChoiceGroup`; Sonner for toasts. No hand-rolled cards or controls.
 - C2: phone shell = 64 px header (four items, C11) + 64 px bottom bar with a center `＋`; POS (`/kasir`, `/kiriman/:slug`) replaces the
   bottom bar with a sticky checkout bar; the menu opens as a Sheet with the same tree (visual 07 §1.3).
-- C3: list pages = title → in-page tabs with counts → filter bar → table; tables become cards under 768 px.
+- C3: list pages = title → in-page tabs with counts → filter bar → table; phones, and any card narrower than 38 rem,
+  show the same rows as a stacked list; secondary columns need 56 rem of card (visual 11 §4).
 - C4: POS = two columns at ≥ 1024 px (fluid inputs left; sticky `Ringkasan & Pembayaran` right, 352 px wide, 392 px at ≥ 1280 px); single column on phones;
   one primary issues without leaving `/kasir` (DEC-237).
 - C5: dashboard (owner) = period filter: presets + calendar range (default 7 hari terakhir, visual 08 §1) → one strip of
@@ -60,6 +61,7 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 ## Tokens
 
 ### Colour
+DEC-365 (visual 11 §7) widens this: tinted canvas, card heads and figure cards, one meaning per colour, one marker stroke per view.
 Mengantar blue, light only (DEC-222) on the DEC-277 volum-admin surfaces: canvas `#FAFAFA` shared by the sidebar;
 page panel, topbar (`white/95` + blur) and cards white with `#E4E4E7` hairlines, no shadow, radius 10 px; zinc ink
 `#18181B`, muted `#68686F`, inputs `#8E8E98` (`slate-*` utilities remapped to zinc in `styles/theme.css`). DEC-278

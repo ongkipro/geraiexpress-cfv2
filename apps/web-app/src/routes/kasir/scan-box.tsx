@@ -50,7 +50,7 @@ export function ScanBox({ onClaim, initial = "", autoFocus = false }: { onClaim:
         <label className="relative min-w-0 flex-1 lg:w-72">
           <span className="sr-only">Pindai QR pelanggan atau ketik INV</span>
           <QrCodeIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-          <Input ref={inputRef} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Pindai QR / ketik INV" autoComplete="off" className="pl-8" disabled={pending} />
+          <Input ref={inputRef} value={code} onChange={(e) => setCode(e.target.value)} placeholder="QR atau INV" autoComplete="off" className="pl-8" disabled={pending} />
         </label>
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Membuka…" : "Buka Draf"}</Button>
       </div>

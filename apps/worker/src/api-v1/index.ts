@@ -379,7 +379,7 @@ const ExceptionsResponse = z.looseObject({
 const ReturnItem = z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), condition: z.string().nullable(), intake_at: ms.nullable(), storage_deadline_at: ms.nullable(), handback_at: ms.nullable() })
 const ReturnsResponse = z.looseObject({ at_gerai: z.array(ReturnItem).describe("Waiting at the gerai for the sender"), returned_7d: z.array(ReturnItem), incoming: z.array(ReturnItem).describe("On the way back; without finished returns the owner recorded as received at another return address") })
 const count = z.number().int()
-const CASH_PROFIT = "Paid shipments settled by Mengantar, minus return shipping and weight adjustments it has already taken; can be negative. An approved claim is not added back."
+const CASH_PROFIT = "Paid shipments settled by Mengantar, minus return shipping and weight adjustments it has already taken, and minus COD paid to a sender early for a parcel whose COD does not come; can be negative. An approved claim is not added back."
 const AnalyticsResponse = z.looseObject({
   period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
   kpi: z.looseObject({
@@ -395,7 +395,7 @@ const AnalyticsResponse = z.looseObject({
     estimated_margin_idr: idr,
     cash_profit_idr: idr.describe(CASH_PROFIT),
     cashProfitPending: count.describe("Paid shipments that Mengantar has not settled yet"),
-    cashProfitReturned: count.describe("COD parcels returned, lost or cancelled by the courier: no COD credit comes and no return debit is synced, so they are not in `cashProfitPending`"),
+    cashProfitReturned: count.describe("COD parcels returned, lost or cancelled by the courier: no COD credit comes, no return debit is synced and no COD was paid out early, so they are not in `cashProfitPending`"),
     balance: z.looseObject({ synced_balance_idr: idr.nullable(), reserve_idr: idr, safe_balance_idr: idr.nullable(), syncedAt: ms.nullable() }),
   }),
   chart: z.array(z.looseObject({ bucket: z.string(), nonCod: count, cod: count })),

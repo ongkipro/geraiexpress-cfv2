@@ -110,7 +110,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
                   className={cn(
                     "inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8",
                     on
-                      ? "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
+                      ? "border-slate-300 bg-white text-slate-900 hover:border-primary/40 hover:bg-brand-tint hover:text-primary"
                       : "border-dashed border-slate-200 bg-slate-50 text-muted-foreground hover:border-slate-300 hover:text-slate-700",
                   )}
                 >

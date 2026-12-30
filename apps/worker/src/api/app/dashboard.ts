@@ -4,7 +4,7 @@ import { projectFor } from "../../dto/projection"
 import { firstShipmentSteps } from "../../status/gerai"
 import { periodFromParams, previousOf, resolveCustom, resolvePreset } from "@gx/domain/period"
 import { vaultFor } from "../../do/gerai-vault/stub"
-import { type AppCtx, type Route, now, vaultErr } from "./context"
+import { type AppCtx, type Route, now, refuseOldTab, vaultErr } from "./context"
 
 export function mountDashboard(r: Route): void {
   // Owner Beranda until the first resi: what is ready, plus Mengantar's stored KYC outcome as information (no Partner
@@ -27,6 +27,7 @@ export function mountDashboard(r: Route): void {
   // Dashboard (TASK-309, PR-18, DEC-213/221): the period comes from the URL (WIB presets or `dari`/`sampai`, max 180
   // days, default 7 days). Owner → KPIs/charts; Kasir → counter tasks only (no money; the projection strips the rest).
   r("GET", "/dashboard", "app_member", "role", async (c) => {
+    refuseOldTab(c)
     const m = c.get("membership")!
     const t = now()
     const dari = c.req.query("dari")

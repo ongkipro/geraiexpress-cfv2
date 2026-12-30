@@ -57,6 +57,21 @@ describe("dashboard", () => {
     expect(afterDisc.data.actions.variance).toBe(1)
   })
 
+  it("an owner tab from before the release is told to reload; the Kasir home, the new client and a tool are answered", async () => {
+    const t = await checkoutGerai("tablama")
+    const kasir = await addCashier({ ...t, key: "" }, "kasir.tablama@contoh.test")
+    const get = (path: string, cookie: string, headers: Record<string, string>) => exports.default.fetch(`${APP}/api/app${path}`, { headers: { cookie, ...headers } })
+    const browser = { "sec-fetch-site": "same-origin" }
+    for (const path of ["/dashboard", "/finance"]) {
+      const old = await get(path, t.cookie, browser)
+      expect(old.status, path).toBe(409)
+      expect(await old.json()).toMatchObject({ error: { code: "CLIENT_OUTDATED", message: "Aplikasi baru saja diperbarui. Muat ulang halaman ini." } })
+      expect((await get(path, t.cookie, { ...browser, "x-gx-client": "2" })).status, path).toBe(200)
+      expect((await get(path, t.cookie, {})).status, path).toBe(200)
+    }
+    expect((await get("/dashboard", kasir.cookie, browser)).status).toBe(200)
+  })
+
   it("Perlu tindakan: stuck split by age equals the Kendala list it opens; replied tickets and open claims are counted", async () => {
     const t = await checkoutGerai("dasborumur")
     const a = await readyInv(t)
@@ -65,8 +80,8 @@ describe("dashboard", () => {
     await post(`/shipments/${b}/dispatch`, t.cookie, {})
     const now = Date.now()
     await runInDurableObject(t.vault, (_i, st) => {
-      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
-      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', provider_status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', provider_status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
       const ins = "INSERT INTO mengantar_tickets (ticket_id, type, courier, tracking_id, status, created_at, updated_at, mirrored_at) VALUES (?, ?, 'JT', 'JX1', ?, ?, ?, ?)"
       st.storage.sql.exec(ins, "TK1", "order", "Replied", now, now, now)
       st.storage.sql.exec(ins, "TK2", "damaged", "Pending", now, now, now)

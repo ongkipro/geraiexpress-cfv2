@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { Panel, StatusBadge, type StatusTone } from "../../components/admin/page"
+import { FormAlert } from "../../components/auth/auth-card"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
@@ -8,6 +9,8 @@ import { useIsMobile } from "../../hooks/use-mobile"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
 import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
+import { useTabReturnReload } from "../../lib/use-fresh"
+import { dashboardState, shownTime } from "../index/types"
 
 export { focusFirstInvalid } from "../../lib/focus-invalid"
 
@@ -64,6 +67,39 @@ export function useContactListUrl(to: "/kontak/pengirim" | "/kontak/penerima") {
   return { search, q, setQ, urlQ, page, setPage: (n: number) => set({ page: n > 1 ? n : undefined }), set }
 }
 
+/**
+ * One page of a contact list. The answer keeps the query it belongs to: a failed re-read of that query leaves its rows on
+ * screen (`refreshFailed`), a failed search, filter or page shows the error, never the rows of another query under it.
+ */
+export function useContactList<T>(path: string, failText: string) {
+  const [answer, setAnswer] = useState<{ path: string; data: T; at: number } | null>(null)
+  const [failed, setFailed] = useState<{ qs: string; msg: string } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const gen = useRef(0)
+  const load = useCallback(() => {
+    const mine = ++gen.current
+    setLoading(true)
+    api<T>(path)
+      .then((data) => {
+        if (mine !== gen.current) return
+        setFailed(null)
+        setAnswer({ path, data, at: Date.now() })
+      })
+      .catch((e) => mine === gen.current && setFailed({ qs: path, msg: e instanceof ApiError ? e.body.message : failText }))
+      .finally(() => {
+        if (mine === gen.current) setLoading(false)
+      })
+  }, [path, failText])
+  const at = answer?.at ?? null
+  useTabReturnReload(load, at)
+  useEffect(() => {
+    const t = setTimeout(load, 0)
+    return () => clearTimeout(t)
+  }, [load])
+  const state = dashboardState(path, answer?.path ?? null, failed)
+  return { data: answer?.data ?? null, load, loading, error: state.error, refreshFailed: state.refreshFailed, loadedAt: shownTime(state, at) }
+}
+
 export type RiskBadge = "baru" | "hijau" | "kuning" | "merah"
 export const RISK: Record<RiskBadge, { tone: StatusTone; label: string }> = {
   baru: { tone: "muted", label: "Riwayat baru" },
@@ -84,6 +120,7 @@ export function RiskChip({
   delivered: number
   rts: number
   rtsBps: number | null
+  /** In a table cell: the figures stand under the label in a card narrower than 56rem. */
   stackOnTablet?: boolean
 }) {
   const stats = badge === "baru" ? null : `${delivered} sukses / ${rts} retur (${Math.round((rtsBps ?? 0) / 100)}%)`
@@ -92,10 +129,9 @@ export function RiskChip({
     return (
       <div className="flex flex-col items-start gap-0.5">
         <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
-          {RISK[badge].label}
-          <span className="hidden lg:inline"> · {stats}</span>
+          <span>{RISK[badge].label}<span className="hidden @[56rem]:inline"> · {stats}</span></span>
         </StatusBadge>
-        <span className="text-xs text-muted-foreground tabular-nums lg:hidden">{stats}</span>
+        <span className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">{stats}</span>
       </div>
     )
   }
@@ -197,7 +233,7 @@ export function ErasePanel({ kind, id, erased, onErased }: { kind: "senders" | "
             <AlertDialogTitle>Hapus data pribadi kontak ini?</AlertDialogTitle>
             <AlertDialogDescription>Nama, nomor, dan alamat di kontak ini akan dihapus permanen. Data pada kiriman lama tetap tersimpan.</AlertDialogDescription>
           </AlertDialogHeader>
-          {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+          {error ? <FormAlert>{error}</FormAlert> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void erase()}>{pending ? "Menghapus…" : "Ya, Hapus Permanen"}</AlertDialogAction>

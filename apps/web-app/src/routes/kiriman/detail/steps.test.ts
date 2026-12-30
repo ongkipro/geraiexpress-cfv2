@@ -25,6 +25,14 @@ describe("stepTimes", () => {
     const back = newestFirst(...failed, ev(40, "RTS", "rts_in_transit"), ev(60, "rts_at_gerai", null, "local"), ev(70, "rts_returned_to_sender", null, "local"))
     expect(stepTimes(back, 5, 3, "rts_returned_to_sender")[3]).toBe(70)
   })
+  it("the first hub scan starts the way there; the same scan on the way back does not", () => {
+    const [hub, later] = [ev(20, "IN WAREHOUSE"), ev(25, "OUTGOING", null, "poll")]
+    expect(stepTimes(newestFirst(booked, hub, later), 5, 2, "in_transit")).toEqual([5, 20, 20, null])
+    expect(stepTimes(newestFirst(booked, hub, ev(30, "ON DELIVERY", "in_transit")), 5, 2, "in_transit")).toEqual([5, 20, 20, null])
+    // No transit category (a booking scan): only the courier's own status counts.
+    expect(stepTimes(newestFirst(booked, ev(15, "ON PROCESS"), ev(30, "ON DELIVERY", "in_transit")), 5, 2, "in_transit")).toEqual([5, 30, 30, null])
+    expect(stepTimes(newestFirst(booked, ev(40, "RTS", "rts_in_transit"), ev(50, "IN WAREHOUSE")), 5, 3, "rts_in_transit")).toEqual([5, null, 40, 40])
+  })
   it("says nothing when the history does not", () => expect(stepTimes([booked], null, 4, "delivered")).toEqual([null, null, null, null]))
 })
 
@@ -32,6 +40,9 @@ describe("finalStep", () => {
   it("asks to receive the parcel only when it is back, and nothing once the sender has it", () => {
     expect(finalStep("rts_in_transit").note).toBe("Paket sedang kembali ke gerai.")
     expect(finalStep("provider_returned").note).toBe("Terima paket di Meja Retur.")
+    // SPX, iDexpress, Anteraja and Lion end a return in the same status: the server says that it is over.
+    expect(finalStep("rts_in_transit", false, true)).toEqual(finalStep("provider_returned"))
+    expect(finalStep("rts_in_transit", true, true).note).toMatch(/alamat retur terpisah/)
     expect(finalStep("rts_returned_to_sender")).toMatchObject({ state: "Selesai", tone: "neutral", note: "Paket sudah diambil pengirim." })
     expect(finalStep("provider_returned", true).note).toMatch(/alamat retur terpisah/)
     expect(finalStep("lost").label).toBe("Hilang")

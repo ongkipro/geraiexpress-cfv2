@@ -148,11 +148,14 @@ describe("the demo gerai", () => {
 describe("Kesehatan: a fault and work for today are two things", () => {
   it("a discount gap alone keeps the icon healthy and is named in the verdict; stuck parcels do not", async () => {
     const admin = await adminSession()
-    type H = { signals: Array<{ id: string; state: string }>; overall: { tone: string; title: string }; icon: { count: number } }
+    type H = { signals: Array<{ id: string; state: string }>; overall: { tone: string; title: string }; icon: { count: number; label: string } }
     const read = () => data<H>("/sistem/kesehatan", admin)
     const state = (h: H, id: string) => h.signals.find((s) => s.id === id)!.state
     const base = await read()
     expect(state(base, "diskon")).toBe("healthy")
+    // Some signals have no data yet, so the icon only says that there is no fault (DEC-352).
+    expect(base.signals.map((s) => s.state)).toContain("unknown")
+    expect(base.icon).toMatchObject({ count: 0, label: "Status operasional: Tidak ada gangguan" })
     await gerai("sehat-satu")
     await env.DB.prepare("INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, observed_bps, effective_from, requested_at, verification_state, updated_at) VALUES ('sehat-satu', 'JNE', 'JNE', 'regular', 2500, 2000, 1, 1, 'selisih', 1)").run()
     const gap = await read()

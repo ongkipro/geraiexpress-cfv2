@@ -101,7 +101,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
       {inline ? null : <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>}
       {inline ? null : <RowNote r={r} />}
       <ul className="flex flex-col gap-1">
-        {r.errors.map((e) => <li key={e} className="border-l-4 border-danger pl-3 text-base md:text-sm font-medium text-danger">{e}</li>)}
+        {r.errors.map((e) => <li key={e} className="text-base font-medium text-danger md:text-sm">{e}</li>)}
       </ul>
       {r.candidates.length ? (
         <>
@@ -177,9 +177,9 @@ export function CreatedList({ rows, running }: { rows: BulkRow[]; running: boole
   return (
     <ItemList className="mt-5">
       {rows.map((r) => (
-        <li key={r.row_no} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
-          <span>
-            <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
+        <li key={r.row_no} className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
+          <span className="min-w-0 leading-snug">
+            <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
           </span>
           <span className="tabular-nums">
             {r.awb_number ? (

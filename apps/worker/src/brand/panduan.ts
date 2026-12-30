@@ -678,7 +678,7 @@ export const GUIDES: Guide[] = [
       },
       {
         steps: [
-          s(`Pelanggan mendapat kode QR yang berlaku 48 jam dan bisa menyimpannya lewat ${b("Kirim ke WA Saya")}. Di loket, kasir menekan ${b("Pindai QR")} di menu kiri (atau memindai di kotak ${b("Pindai QR / ketik INV")}), dan semua data langsung terisi. Tinggal timbang ulang, pilih ekspedisi, bayar.`),
+          s(`Pelanggan mendapat kode QR yang berlaku 48 jam dan bisa menyimpannya lewat ${b("Kirim ke WA Saya")}. Di loket, kasir menekan ${b("Pindai QR")} di menu kiri (atau memindai di kotak ${b("QR atau INV")}), dan semua data langsung terisi. Tinggal timbang ulang, pilih ekspedisi, bayar.`),
           s(`Setelah resi terbit, pelanggan bisa memantau perjalanannya sendiri lewat menu ${b("Lacak Paket")} di situs gerai. ${LAST4_NOTE}`),
         ],
         shot: shot("minisite-3-kode-qr", "Halaman kode QR kiriman di situs gerai: nomor INV, kode QR, tombol Kirim ke WA Saya dan Lacak Paket", "Kode QR ditunjukkan ke kasir saat datang ke gerai."),

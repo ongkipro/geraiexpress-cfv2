@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cutoffText, missedHelp, slotText } from "./slot"
+import { cutoffText, hasAgent, missedHelp, slotText } from "./slot"
 
 const at = Date.parse("2026-12-24T10:00:00+07:00")
 const MIN = 60_000
@@ -15,6 +15,12 @@ describe("missedHelp", () => {
   it("never promises a new pickup, and names no agent for Anteraja", () => {
     expect(missedHelp("JT")).toContain("atau antar sendiri ke agen")
     expect(missedHelp("anteraja")).toBe("Jemput ulang tidak bisa dipesan dari sini. Buat tiket pickup di Mengantar.")
+  })
+})
+
+describe("hasAgent", () => {
+  it("offers `Diantar Sendiri ke Agen` for every courier but Anteraja", () => {
+    expect(["JNE", "SiCepat", "Sap", "iDexpress", "JT", "lion", "anteraja", "pos", "spx"].filter((c) => !hasAgent(c))).toEqual(["anteraja"])
   })
 })
 

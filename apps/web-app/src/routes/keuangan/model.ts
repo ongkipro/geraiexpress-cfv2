@@ -8,6 +8,13 @@ export const when = (ms: number | null, now = Date.now()) =>
 /** A clock time, not an age: an age stops being true while the page stays open. */
 export const syncedLabel = (at: number | null, now: number) => (at ? `Sinkron terakhir ${messageTime(at, now)} WIB` : "Belum pernah sinkron")
 
+/** Advice for parcels that wait for the Mengantar balance, by the same rule as Pengaturan › Mengantar (DEC-352). The held
+ *  sum also counts COD parcels, which a sync does not pay: a balance that covers it promises no resi. */
+export const heldAdvice = (balance: number | null, held: number | null) =>
+  balance !== null && held !== null && balance >= held
+    ? "Saldo cukup. Tekan Sinkronkan Sekarang untuk melanjutkan kiriman yang tertahan."
+    : "Isi saldo di aplikasi Mengantar, lalu tekan Sinkronkan Sekarang — resinya diterbitkan otomatis."
+
 export interface SyncAnswer { newRows: number; error: string | null; keyRejected?: boolean }
 /** What a manual sync tells the owner. `key`: trying again does not help, the API key needs a look. */
 export function syncMessage(r: SyncAnswer): { tone: "safe" | "danger"; text: string; key?: boolean } {

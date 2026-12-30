@@ -8,6 +8,7 @@ import { useQuoteForm, type QuoteCard, type QuoteInitial, type QuoteRequest } fr
 export {
   AUTO_QUOTE_MS,
   cardWeightAdvisory,
+  money,
   pickupNote,
   priceOf,
   rp,
@@ -27,9 +28,9 @@ export function QuotePanel({ onChoose, chooseLabel, footer, initial }: { onChoos
   const f = useQuoteForm(initial, { auto: true })
   return (
     <div className="flex flex-col gap-4">
-      <Panel as="form" onSubmit={f.submit} className="flex flex-col gap-4" noValidate>
+      <Panel as="form" onSubmit={f.submit} className="@container flex flex-col gap-4" noValidate>
         <StepTitle n={1} title="Tujuan & spesifikasi paket" />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-6">
+        <div className="grid gap-4 @[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] @[46rem]:gap-6">
           <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
           <div className="@container min-w-0">
             <PackageFields f={f} />

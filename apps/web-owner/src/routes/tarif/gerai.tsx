@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { DiscountBadge, formatDate, RecheckButton, TARIK_HINT } from "../../components/page"
+import { DiscountBadge, formatDate, RecheckButton, ReloadFailed, TARIK_HINT } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
@@ -72,7 +72,7 @@ export function TarifGeraiPage() {
   }, [data])
 
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><LoadingState /></div>
-  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
+  if (!data) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
 
   const cols: Array<Column<RuleItem>> = [
     {
@@ -84,6 +84,7 @@ export function TarifGeraiPage() {
           <div className="min-w-0">
             <div className="font-medium text-slate-950">{r.display_name}</div>
             <div className="text-xs text-muted-foreground tabular-nums">Batas {bpsText(r.band.minBps)}–{bpsText(r.band.maxBps)}</div>
+            {r.schedule && r.service_class !== "cargo" ? <div className="text-xs text-muted-foreground tabular-nums @[56rem]:hidden">Master {bpsText(r.schedule.masterDiscountBps)}{r.schedule.extraPromoBps > 0 ? <span className="ml-1 text-primary">+{bpsText(r.schedule.extraPromoBps)}*</span> : null}</div> : null}
           </div>
         </div>
       ),
@@ -109,13 +110,12 @@ export function TarifGeraiPage() {
       key: "assigned",
       header: "Diskon Gerai",
       align: "right",
-      cell: (r) => <span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span>,
+      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}{r.observed_at ? <span className="block">Dibaca {formatDate(r.observed_at)}</span> : null}</span></>,
     },
     {
       key: "margin",
       header: "Est. Margin",
       align: "right",
-      wide: true,
       cell: (r) => {
         if (r.service_class === "cargo" || !r.schedule) return <span className="text-muted-foreground">—</span>
         const spread = r.schedule.masterDiscountBps - r.assigned_bps
@@ -139,7 +139,7 @@ export function TarifGeraiPage() {
     {
       key: "state",
       header: "Status",
-      cell: (r) => <DiscountBadge rule={r} />,
+      cell: (r) => <DiscountBadge rule={r} className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal" />,
     },
     {
       key: "act",
@@ -191,11 +191,12 @@ export function TarifGeraiPage() {
           hint={TARIK_HINT}
         />
       </PageHeader>
+      <ReloadFailed error={error} onRetry={reload} />
 
       <div className="@container">
         <MetricGrid>
           <MetricCard icon={LayersIcon} label="Total layanan" value={summary.total} />
-          <MetricCard icon={CheckIcon} label="Sesuai Mengantar" value={summary.sesuai} />
+          <MetricCard icon={CheckIcon} tone="safe" label="Sesuai Mengantar" value={summary.sesuai} />
           <MetricCard icon={ClockIcon} label="Perlu ditindaklanjuti" value={summary.perlu} tone={summary.perlu > 0 ? "warn" : undefined} />
           <MetricCard icon={InfoIcon} label="Tidak perlu tindakan" value={summary.lain} footer="Promo ekstra, akun sendiri, menunggu cek" />
         </MetricGrid>

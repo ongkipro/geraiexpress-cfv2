@@ -2,50 +2,53 @@ import { PrinterIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { ConfirmButton } from "../../../components/admin/confirm-button"
 import { CheckboxField, Panel } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
-import { usePosConfig } from "../../../lib/pos-config"
+import type { PosConfig } from "../../../lib/pos-config"
 import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
-import { rp } from "../../kasir/quote-panel"
-import type { BulkView } from "./shared"
+import { money, rp } from "../../kasir/quote-panel"
+import { feeLeftOut, labelPart, type BulkView } from "./shared"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
-// totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (≤ 50 per PDF).
+// totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (50 labels a press).
 export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 export const DISPATCH_LABEL: Record<string, string> = { issued: "Resi terbit", provider_unpaid_hold: "Menunggu saldo", failed: "Perlu tindakan", draft: "Menunggu antrean", issuing_in_flight: "Diterbitkan…", reconciliation_needed: "Diperiksa", cancelled: "Dibatalkan" }
 
 /** Who pays the COD fee of this batch's COD rows. A `none` batch still sends rows with a COD amount as buyer-pays. */
-export const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Ditanggung pengirim" : mode === "cod_all_in" ? "Termasuk harga COD" : "Ditanggung pembeli")
+export const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Dipotong pengirim" : mode === "cod_all_in" ? "Termasuk harga COD" : "Dibayar penerima")
 
-export function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
+export function Totals({ v, owner, pos }: { v: BulkView; owner: boolean; pos: PosConfig | null }) {
   const t = v.totals
-  const fee = usePosConfig().pos?.serviceFeeIdr
   const hasCod = v.rows.some((r) => r.cod_goods_idr > 0)
   const item = (label: string, value: number, highlight = false) => (
-    <div className={highlight ? "flex flex-col rounded-lg bg-brand-tint px-3 py-2" : "flex flex-col py-1"}>
-      <dt className={`text-xs font-medium ${highlight ? "text-primary" : "text-muted-foreground"}`}>{label}</dt>
-      <dd className={`text-base font-bold whitespace-nowrap tabular-nums md:text-lg ${highlight ? "text-primary" : "text-slate-950"}`}>{rp(value)}</dd>
+    <div className="flex flex-col py-1">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className={`w-fit text-base font-bold whitespace-nowrap text-slate-950 tabular-nums md:text-lg ${highlight && value > 0 ? "gx-stabilo" : ""}`}>{rp(value)}</dd>
     </div>
   )
   return (
     <>
-    <Panel as="dl" className="grid grid-cols-2 items-center gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="@container">
+    {/* As many columns as the panel has room for: beside the sidebar and with enlarged text it is far narrower than the window. */}
+    <Panel as="dl" className={hasCod ? "grid grid-cols-2 items-center gap-3 @[34rem]:grid-cols-3" : "grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] items-center gap-3"}>
       {item("Total tagihan loket", t.due, true)}
       {item("Ongkir", t.ongkir)}
-      {item("COD ditagih", t.codCollected)}
+      {hasCod ? item("COD ditagih", t.codCollected) : null}
       {hasCod ? (
         <div className="flex flex-col py-1">
           <dt className="text-xs font-medium text-muted-foreground">Biaya COD</dt>
           <dd className="text-sm font-semibold text-slate-950 md:text-base">{codFeePayer(v.batch.cod_fee_mode)}</dd>
         </div>
       ) : null}
-      {item("Hak pengirim", t.senderPayable)}
+      {hasCod ? item("Hak pengirim", t.senderPayable) : null}
       {owner && t.estimated_margin_idr !== undefined ? item("Perkiraan laba", t.estimated_margin_idr) : null}
     </Panel>
-    {fee && v.rows.some((r) => r.cod_goods_idr === 0 && (r.state === "ready" || r.state === "created")) ? <p className="mt-2 text-base text-muted-foreground md:text-sm">Belum termasuk biaya layanan loket dan packing.</p> : null}
+    </div>
+    {feeLeftOut(pos, v.rows) ? <p className="mt-2 text-base text-muted-foreground md:text-sm">Belum termasuk biaya layanan loket dan packing.</p> : null}
     </>
   )
 }
@@ -73,12 +76,12 @@ export function CreateBar({ batch, n, service, marked, leftOut, editing, pending
       <CheckboxField checked={ack} onCheckedChange={setAck}>
         Isi semua paket bukan barang terlarang
       </CheckboxField>
-      {marked ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</p> : null}
-      {n && leftOut ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{leftOut} baris belum diperbaiki dan tidak ikut dibuat. Setelah kiriman dibuat, baris itu hanya bisa dikirim lewat Paket Massal baru.</p> : null}
+      {marked ? <FormAlert tone="warn" role="status" filled>{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</FormAlert> : null}
+      {n && leftOut ? <FormAlert tone="warn" role="status" filled>{leftOut} baris belum diperbaiki dan tidak ikut dibuat. Setelah kiriman dibuat, baris itu hanya bisa dikirim lewat Paket Massal baru.</FormAlert> : null}
       {editing !== null ? <p role="status" className="text-base md:text-sm text-muted-foreground">Simpan atau batalkan dulu perubahan baris {editing}.</p> : null}
       {pendingRows ? <p className="text-base md:text-sm text-muted-foreground">Masih memeriksa sebagian baris…</p> : null}
       {advice}
-      {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      {msg ? <FormAlert>{msg}</FormAlert> : null}
       <div><Button size="lg" className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:whitespace-normal" disabled={pending || n === 0 || !ack || editing !== null} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman${service ? ` · ${service}` : ""}`}</Button></div>
     </Panel>
   )
@@ -110,9 +113,8 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   const [printing, setPrinting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState("")
-  const issued = v.rows.filter((r) => r.awb_number).map((r) => r.shipment_slug!)
-  // Any label printed before makes the server ask for a reason (it is recorded), as in Cetak Resi Massal.
-  const reprint = v.rows.some((r) => r.awb_number && (r.print_count ?? 0) > 0)
+  const [part, setPart] = useState<number | null>(null)
+  const labels = labelPart(v.rows, part)
   // As the server cancels them: a held or unknown INV exists at Mengantar and is cancelled on its own page.
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && ["draft", "failed"].includes(r.dispatch_state ?? ""))
   // Mengantar refused the account: the run waits instead of failing every row (spec 09 §3.3).
@@ -141,27 +143,24 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       setPending(false)
     }
   }
-  async function printAll() {
-    if (printing || !issued.length) return
+  async function printLabels() {
+    if (printing || !labels.slugs.length) return
     setPrinting(true)
     setMsg(null)
-    const skipped: Skipped = []
-    let left = 0
+    // These labels stay the ones to print until their file is here: an answer that got lost may have counted them.
+    setPart(labels.index)
     try {
-      const format = await savedPdfFormat()
-      // Print first batch of up to 50 labels; if more than 50, open subsequent chunks sequentially.
-      for (let i = 0; i < issued.length; i += 50) {
-        const { blob, refused, reasons } = await fetchPrint({ slugs: issued.slice(i, i + 50), format, reason: reprint ? reason.trim() : undefined })
-        printPdf(blob)
-        left += refused
-        skipped.push(...reasons)
-      }
-      setReason("")
-      setMsg({ tone: "safe", text: `${issued.length - left} label disiapkan${left ? `, ${left} dilewati` : ""}.`, skipped })
+      const { blob, refused, reasons } = await fetchPrint({ slugs: labels.slugs, format: await savedPdfFormat(), reason: labels.reprint ? reason.trim() : undefined })
+      printPdf(blob)
+      setPart(labels.next)
+      if (labels.next === null) setReason("")
+      setMsg({ tone: "safe", text: `${labels.slugs.length - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.`, skipped: reasons })
     } catch (e) {
-      setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label.", skipped })
+      // Every INV of this part is cancelled, so it never prints: go on, or the other labels could not be reached.
+      if (e instanceof PrintError && (e.code === "NO_AWB" || e.code === "CANCELLED")) setPart(labels.next ?? 0)
+      setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label." })
     } finally {
-      // Also after an error: labels of an earlier part may already count as printed.
+      // Also after an error: the labels may already count as printed.
       reload()
       setPrinting(false)
     }
@@ -189,7 +188,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   return (
     <Panel as="div" className="mt-5 flex flex-col gap-4">
       <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
-      {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Setelah aksesnya pulih, sisanya dilanjutkan selama ongkirnya belum lewat 30 menit. Yang sudah lewat perlu dihitung ulang di halaman INV.</p> : null}
+      {stopped ? <FormAlert filled>Penerbitan berhenti. {stopped} Setelah aksesnya pulih, sisanya dilanjutkan selama ongkirnya belum lewat 30 menit. Yang sudah lewat perlu dihitung ulang di halaman INV.</FormAlert> : null}
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
       ) : v.batch.counter_payment_status === "not_required" || outstanding === 0 ? (
@@ -205,7 +204,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
             <Field>
               <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Input id="uang" inputMode="numeric" className="w-40 tabular-nums" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
+                <Input id="uang" inputMode="numeric" className="w-40 tabular-nums" value={cash} onChange={(e) => setCash(money(e.target.value))} />
                 <Button type="button" variant="outline" size="sm" onClick={() => setCash(outstanding.toLocaleString("id-ID"))}>Uang pas</Button>
               </div>
               {cashNum >= outstanding ? <p className="text-xs font-medium text-safe tabular-nums">Kembalian {rp(cashNum - outstanding)}</p> : <p className="text-xs text-muted-foreground">Minimal {rp(outstanding)}.</p>}
@@ -214,17 +213,17 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
           <Button size="lg" disabled={pending || (method === "tunai" && cashNum < outstanding)} onClick={pay}>{pending ? "Memproses…" : `Tandai Lunas ${rp(outstanding)}`}</Button>
         </div>
       )}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       <SkippedLabels items={msg?.skipped ?? []} />
-      {reprint ? (
+      {labels.reprint ? (
         <Field>
           <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>
-          <Input id="alasan-paket" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
+          <Input id="alasan-paket" className="max-w-md" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
           <FieldDescription>Sebagian label sudah pernah dicetak. Isi minimal 3 karakter untuk mencetak lagi.</FieldDescription>
         </Field>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={printing || issued.length === 0 || (reprint && reason.trim().length < 3)} onClick={printAll}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : `Cetak Semua (${issued.length})`}</Button>
+        <Button variant="outline" disabled={printing || labels.slugs.length === 0 || (labels.reprint && reason.trim().length < 3)} onClick={printLabels}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : labels.label}</Button>
         {unissued.length ? <ConfirmButton variant="ghost" disabled={cancelling} confirmLabel={`Ya, batalkan ${unissued.length} kiriman`} onConfirm={() => void cancelUnissued()}>{cancelling ? "Membatalkan…" : `Batalkan yang Belum Terbit (${unissued.length})`}</ConfirmButton> : null}
       </div>
     </Panel>

@@ -150,14 +150,20 @@ test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", 
     await page.getByRole("button", { name: "Penerima baru" }).click()
     await expect(issue).toBeVisible()
     await expect(issue).toBeDisabled()
+    // The open form can be screens above the bar: the bar says why the button is grey.
+    const why = page.locator("[data-commit-bar]").getByText("Simpan atau batalkan dulu formulir kontak baru.")
+    await expect(why).toBeVisible()
     await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).click()
     await expect(issue).toBeEnabled()
+    await expect(why).toHaveCount(0)
   }
   await page.getByLabel("Isi paket", { exact: true }).fill("Pakaian")
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Simpan & Cetak/ }).last().click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
   await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
+  // The courier collects everything: the counter has nothing left to ask for.
+  await expect(page.getByText("Tanpa tagihan", { exact: true })).toBeVisible()
 })
 
 test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, cari kecamatan → kelurahan → kode pos otomatis", async ({ page, context, request }, info) => {

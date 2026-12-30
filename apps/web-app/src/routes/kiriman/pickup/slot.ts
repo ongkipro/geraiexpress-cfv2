@@ -13,6 +13,9 @@ export function cutoffText(c: { hour: number; late: boolean }): string {
   return c.late ? `Terbit setelah ${c.hour}.00 WIB. Kurir mungkin baru datang hari berikutnya.` : `Batas jemput hari ini: ${c.hour}.00 WIB`
 }
 
-/** What to do with a parcel that was not collected: nothing here books again (spec 04 §1.6). Anteraja has no drop-off. */
+/** Anteraja has no agent drop-off (spec 04 §1.6). */
+export const hasAgent = (courier: string) => courier !== "anteraja"
+
+/** What to do with a parcel that was not collected: nothing here books again (spec 04 §1.6). */
 export const missedHelp = (courier: string) =>
-  `Jemput ulang tidak bisa dipesan dari sini. Buat tiket pickup di Mengantar${courier === "anteraja" ? "." : ", atau antar sendiri ke agen: pindai paketnya, lalu pilih Diantar Sendiri ke Agen."}`
+  `Jemput ulang tidak bisa dipesan dari sini. Buat tiket pickup di Mengantar${hasAgent(courier) ? ", atau antar sendiri ke agen: pindai paketnya, lalu pilih Diantar Sendiri ke Agen." : "."}`

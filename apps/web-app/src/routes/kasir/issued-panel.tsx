@@ -2,7 +2,7 @@ import { CheckCircle2Icon, CheckIcon, CircleDashedIcon, ClockIcon, CopyIcon, Mes
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
-import { KeyValueList, KeyValueRow, Panel, StatusBadge } from "../../components/admin/page"
+import { KeyValueList, KeyValueRow, Panel, StatusBadge, TILE } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { shareProofUrl } from "../../lib/share-proof"
 import { PrintDrawer } from "../../print/drawer"
@@ -20,6 +20,12 @@ export function SummaryCheck({ done, label, value }: { done: boolean; label: str
       <span className={`min-w-0 flex-1 truncate text-right font-medium ${done ? "text-slate-900" : "text-muted-foreground"}`}>{value}</span>
     </li>
   )
+}
+
+/** What the counter still collects: a COD parcel with nothing due here was never unpaid. */
+export function PaymentState({ paid, dueIdr }: Pick<Issued, "paid" | "dueIdr">) {
+  if (paid) return <StatusBadge tone="safe">Lunas</StatusBadge>
+  return dueIdr > 0 ? <StatusBadge tone="warn">Belum dibayar</StatusBadge> : <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
 }
 
 export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Issued; prints: number; onPrinted: () => void; onNew: (senderId?: string) => void; actions?: ReactNode }) {
@@ -53,7 +59,7 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-sm font-semibold text-safe md:text-base"><CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit</p>
-              {issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}
+              <PaymentState paid={issued.paid} dueIdr={issued.dueIdr} />
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm tabular-nums">
               <CourierLogo code={issued.courierCode} name={issued.courier} decorative />
@@ -75,7 +81,11 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
               </div>
             </div>
             {/* The slot is chosen at the issue, so it can be later than the card said before the sale. */}
-            {pickup ? <p className={`flex items-start gap-2 text-base tabular-nums md:text-sm ${pickup.warn ? "font-medium text-warn" : ""}`}><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> {pickup.text}</p> : null}
+            {pickup ? (
+              <p className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-base font-semibold text-slate-950 tabular-nums ${pickup.warn ? "bg-warn-bg" : "bg-brand-tint"}`}>
+                <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-lg ${TILE[pickup.warn ? "warn" : "primary"]}`}><ClockIcon className="size-4" /></span> {pickup.text}
+              </p>
+            ) : null}
             {/* The pressed button says `& Cetak`: the print sheet is already open, with the change still in sight. */}
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} defaultOpen={prints === 0} notice={issued.cash && issued.cash.changeIdr > 0 ? `Kembalian ${rp(issued.cash.changeIdr)}` : undefined} /></div>
           </>
@@ -85,8 +95,9 @@ export function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { iss
               <p className="text-sm font-semibold text-warn md:text-base">{issued.cause === "balance" ? "Menunggu saldo Mengantar" : issued.cause === "awb_pending" ? "Menunggu nomor resi" : "Status penerbitan sedang dipastikan"}</p>
               <StatusBadge tone="warn">Belum terbit</StatusBadge>
             </div>
-            {issued.cause_message ? <p className="text-sm">{issued.cause === "balance" && !isOwner(w) ? "Beri tahu pemilik gerai. " : ""}{issued.cause_message}</p> : null}
-            <p className="text-sm">Kiriman sudah tercatat. Lanjutkan di halaman kiriman; jangan buat ulang kiriman ini.</p>
+            {/* Who tops up differs per role; the unknown outcome says itself that the sale is not made again. */}
+            {issued.cause === "balance" ? <p className="text-base md:text-sm">{isOwner(w) ? "Isi saldo di aplikasi Mengantar, lalu buka INV ini dan terbitkan resinya." : "Beri tahu pemilik gerai untuk mengisi saldo Mengantar."}</p> : issued.cause_message ? <p className="text-base md:text-sm">{issued.cause_message}</p> : null}
+            {issued.cause === "unknown" ? null : <p className="text-base font-medium md:text-sm">Kiriman sudah tercatat, jangan dibuat ulang.</p>}
           </>
         )}
         <div className="flex flex-wrap gap-2 border-t pt-4">
@@ -141,7 +152,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
         <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
       </div>
       {/* `relative`: the sr-only state text is absolutely positioned and must stay inside this scroller (no page overflow). */}
-      <ol className="relative flex gap-1.5 overflow-x-auto lg:gap-2">
+      <ol className="relative flex gap-1.5 overflow-x-auto scroll-fade-x lg:gap-2">
         {steps.map((s, i) => {
           const current = i === next
           return (
@@ -150,7 +161,7 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
                 type="button"
                 onClick={() => go(s.target)}
                 aria-current={current ? "step" : undefined}
-                className={`flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 lg:w-full lg:justify-center ${s.done ? "bg-safe-bg text-safe" : current ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                className={`flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 lg:w-full lg:justify-center ${s.done ? "bg-safe-bg text-safe" : current ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-brand-tint hover:text-primary"}`}
               >
                 <span aria-hidden className={`grid size-5 place-items-center rounded-full text-xs font-semibold ${s.done ? "bg-safe text-white" : current ? "bg-white text-primary" : "bg-white text-slate-500"}`}>{s.done ? <CheckIcon className="size-3" strokeWidth={3} /> : i + 1}</span>
                 {s.label}

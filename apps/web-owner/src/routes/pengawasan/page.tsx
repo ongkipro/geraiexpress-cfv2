@@ -189,9 +189,9 @@ function ShipmentSearch() {
           rows={items}
           rowKey={(h) => `${h.tenant_slug}:${h.slug}`}
           columns={[
-            { key: "inv", header: "INV", cell: (h) => <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span> },
+            { key: "inv", header: "INV", cell: (h) => <><span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span><span className="block text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden">{formatDate(h.updated_at)}</span></> },
             { key: "gerai", header: "Gerai", wrap: true, cell: (h) => <GeraiLink slug={h.tenant_slug} name={h.tenant_name} /> },
-            { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
+            { key: "resi", header: "Kurir & resi", className: "whitespace-normal", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
             { key: "status", header: "Status", cell: (h) => <StatusBadge tone={statusColour(h.status)}>{statusLabel(h.status)}</StatusBadge> },
             { key: "update", header: "Diperbarui", align: "right", wide: true, cell: (h) => <span className="text-muted-foreground tabular-nums">{formatDate(h.updated_at)}</span> },
           ]}
@@ -268,8 +268,8 @@ function RiskRadar() {
           <div className="flex flex-col">
             <div className="border-b border-slate-100 p-4 md:p-5">
               <MetricGrid cols={3}>
-                <MetricCard icon={PackageCheckIcon} label="Total terkirim" value={nf.format(result.total.delivered)} />
-                <MetricCard icon={Undo2Icon} label="Total retur (RTS)" value={nf.format(result.total.rts)} tone={result.total.rts > 0 ? "warn" : undefined} />
+                <MetricCard icon={PackageCheckIcon} tone="safe" label="Total terkirim" value={nf.format(result.total.delivered)} />
+                <MetricCard icon={Undo2Icon} label="Total retur (RTS)" value={nf.format(result.total.rts)} tone={result.total.rts > 0 ? "violet" : undefined} />
                 <MetricCard
                   icon={PercentIcon}
                   label="Rasio retur"
@@ -292,7 +292,7 @@ function RiskRadar() {
                 },
                 { key: "delivered", header: "Terkirim", align: "right", cell: (r) => nf.format(r.delivered_count) },
                 { key: "rts", header: "Retur", align: "right", cell: (r) => (r.rts_count > 0 ? <StatusBadge tone="danger">{nf.format(r.rts_count)}</StatusBadge> : "0") },
-                { key: "last", header: "Kejadian terakhir", align: "right", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.last_event_at)}</span> },
+                { key: "last", header: "Kejadian terakhir", align: "right", cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.last_event_at)}</span> },
               ]}
               mobile={(r) => (
                 <div className="flex flex-col gap-1.5 text-sm">

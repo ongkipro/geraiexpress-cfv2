@@ -11,7 +11,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@shared/com
 import { Input } from "@shared/components/ui/input"
 import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
-import { DiscountBadge, formatDate, RecheckButton } from "../../components/page"
+import { DiscountBadge, formatDate, RecheckButton, ReloadFailed } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { askable, CAUSE_TILE, gapText, groupRows, inFilter, keyOf, leftOutText, recheckText, REQUEST_MAX, requestRows, requestText, searchRows, stillAskable, type CauseCounts, type ReqFilter, type ReqGroup, type ReqRow } from "../../lib/discount"
 import { takeDraft, type Values } from "../../lib/step-up"
@@ -91,7 +91,7 @@ export function RequestList() {
   }
 
   if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar permintaan."} onRetry={reload} />
+  if (!data) return <ErrorState message={error ?? "Gagal memuat daftar permintaan."} onRetry={reload} />
 
   const resend = filter === "terkirim"
   const selectable = (r: ReqRow) => askable(r, resend)
@@ -121,6 +121,7 @@ export function RequestList() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
+      <ReloadFailed error={error} onRetry={reload} />
       <div className="@container">
         <MetricGrid>
           {tiles.map(({ cause, icon }) => (
@@ -130,7 +131,7 @@ export function RequestList() {
       </div>
 
       {preparing ? (
-        <div ref={panel} className="scroll-mt-20">
+        <div ref={panel} className="scroll-mt-[max(5rem,var(--sticky-offset,0px))]">
           <RequestPanel
             // Another set of rows is another message.
             key={`${filter}|${q}|${[...selected].join(",")}`}

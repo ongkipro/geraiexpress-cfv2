@@ -32,9 +32,9 @@ type Cells = { id: string; name: string; phone: string; street: string; area: Ar
 let nextRowId = 1
 const makeRow = (): Cells => ({ id: `r${nextRowId++}`, name: "", phone: "", street: "", area: null, weightGram: "1000", codIdr: "", declaredIdr: "", content: "" })
 const MODES = [
-  { id: "none", label: "Tanpa COD" },
-  { id: "buyer_bears_fee", label: "COD, biaya ditanggung pembeli" },
-  { id: "sender_bears_fee", label: "COD, biaya ditanggung pengirim" },
+  { id: "none", label: "Non-COD" },
+  { id: "buyer_bears_fee", label: "COD · dibayar penerima" },
+  { id: "sender_bears_fee", label: "COD · dipotong pengirim" },
 ]
 
 export function PaketMassalPage() {
@@ -120,9 +120,9 @@ export function PaketMassalPage() {
   const codInfo =
     codLock ??
     (mode !== "none"
-      ? "Baris tanpa nominal COD dikirim biasa."
+      ? "Baris tanpa nominal COD dikirim Non-COD."
       : file
-        ? "Baris berkas yang berisi nominal COD tetap dikirim COD, biaya ditanggung pembeli. Kosongkan kolom COD bila tidak ingin COD."
+        ? "Baris berkas dengan nominal COD tetap dikirim COD, biaya dibayar penerima. Kosongkan kolom COD untuk Non-COD."
         : null)
   const cards = (services ?? []).filter((s) => s.cargo === (tab === "cargo"))
   function choose(s: Service) {
@@ -278,9 +278,9 @@ export function PaketMassalPage() {
 
         <SectionCard id="layanan" title={<StepTitle n={2} done={serviceOk} title="Ekspedisi & COD untuk semua baris" />}>
           <div className="flex flex-col gap-4">
-          <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="flex-wrap">
-            <ToggleGroupItem value="regular">Reguler</ToggleGroupItem>
-            <ToggleGroupItem value="cargo" className="whitespace-normal text-center leading-tight">Kargo ≥ 5 kg (Non-COD)</ToggleGroupItem>
+          <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="grid w-full grid-cols-1 gap-1.5 sm:inline-flex sm:w-auto sm:gap-0">
+            <ToggleGroupItem value="regular" className="max-sm:h-auto max-sm:min-h-11 max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">Reguler</ToggleGroupItem>
+            <ToggleGroupItem value="cargo" className="whitespace-normal text-center leading-tight max-sm:h-auto max-sm:min-h-11 max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">Kargo ≥ 5 kg (Non-COD)</ToggleGroupItem>
           </ToggleGroup>
           {servicesError ? (
             <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
@@ -292,7 +292,7 @@ export function PaketMassalPage() {
           ) : cards.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-200 px-4 py-4 text-base text-muted-foreground md:text-sm">Tidak ada layanan pada kategori ini.</p>
           ) : (
-            <div role="radiogroup" aria-label="Ekspedisi untuk semua baris" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4" onKeyDown={onCardKey}>
+            <div role="radiogroup" aria-label="Ekspedisi untuk semua baris" className="grid grid-cols-[repeat(auto-fit,minmax(min(10.5rem,100%),1fr))] gap-2.5" onKeyDown={onCardKey}>
               {cards.map((s) => {
                 const checked = s.code === service
                 // One tab stop: the chosen card when it is in this tab, else the first card.
@@ -308,7 +308,7 @@ export function PaketMassalPage() {
                     onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), choose(s))}
                     className={cn(
                       "flex min-h-11 cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                      checked ? "border-primary bg-brand-tint/70" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70",
+                      checked ? "border-primary bg-brand-tint/70" : "border-slate-200 bg-white hover:border-primary/40 hover:bg-brand-tint/50",
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2">
@@ -324,8 +324,8 @@ export function PaketMassalPage() {
             </div>
           )}
           {errors.serviceCode ? <p role="alert" className="text-base md:text-sm text-danger">{errors.serviceCode}</p> : null}
-          <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby={codInfo ? "mode-cod-info" : undefined} className="max-w-full flex-wrap">
-            {MODES.map((m) => <ToggleGroupItem key={m.id} value={m.id} disabled={!!codLock && m.id !== "none"} className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:shrink max-md:whitespace-normal">{m.label}</ToggleGroupItem>)}
+          <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby={codInfo ? "mode-cod-info" : undefined} className="grid w-full grid-cols-1 gap-1.5 sm:inline-flex sm:w-auto sm:max-w-full sm:flex-wrap sm:gap-0">
+            {MODES.map((m) => <ToggleGroupItem key={m.id} value={m.id} disabled={!!codLock && m.id !== "none"} className="max-md:h-auto max-md:min-h-11 max-md:max-w-full max-md:shrink max-md:whitespace-normal max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">{m.label}</ToggleGroupItem>)}
           </ToggleGroup>
           {codInfo ? <p id="mode-cod-info" className={cn("text-base md:text-sm", codLock ? "font-medium text-slate-900" : mode === "none" ? "font-medium text-warn" : "text-muted-foreground")}>{codInfo}</p> : null}
         </div>
@@ -342,22 +342,22 @@ export function PaketMassalPage() {
           </div>
           {errors.file ? <p role="alert" className="text-base md:text-sm text-danger">{errors.file}</p> : <p className="text-base md:text-sm text-muted-foreground">Excel atau CSV, maksimal 1 MB. Hanya sheet pertama yang dibaca.</p>}
           {file ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-primary py-1 pl-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-tint px-3 py-1.5">
               <p className="text-base md:text-sm">Berkas <span className="font-medium">{file.name}</span> siap diperiksa.</p>
               <Button variant="ghost" onClick={() => setFile(null)}>Pakai isian manual</Button>
             </div>
           ) : (
             <ol className="@container flex flex-col divide-y border-y">
               {rows.map((r, i) => (
-                <li key={r.id} className="grid gap-3 py-4 sm:grid-cols-2 @[36rem]:grid-cols-6">
-                  <div className="flex items-center justify-between gap-2 sm:col-span-2 @[36rem]:col-span-6">
+                <li key={r.id} className="grid gap-3 py-4 @[30rem]:grid-cols-2 @[44rem]:grid-cols-6">
+                  <div className="flex items-center justify-between gap-2 @[30rem]:col-span-2 @[44rem]:col-span-6">
                     <p className="text-base md:text-sm font-medium">Baris {i + 1}</p>
                     <Button variant="ghost" aria-label={`Hapus baris ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><Trash2Icon aria-hidden /> Hapus</Button>
                   </div>
-                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
-                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
-                  <div className="@[36rem]:col-span-2"><AreaPicker label="Kecamatan tujuan" value={r.area} onChange={(a) => set(i, "area", a)} /></div>
-                  <Field className="@[36rem]:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
+                  <Field className="@[44rem]:col-span-2"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
+                  <Field className="@[44rem]:col-span-2"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
+                  <div className="@[44rem]:col-span-2"><AreaPicker label="Kecamatan tujuan" value={r.area} onChange={(a) => set(i, "area", a)} /></div>
+                  <Field className="@[44rem]:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
                   <Field><FieldLabel htmlFor={`i${r.id}`}>Isi paket</FieldLabel><Input id={`i${r.id}`} value={r.content} placeholder="Pakaian" maxLength={60} onChange={(e) => set(i, "content", e.target.value)} /></Field>
                   <Field><FieldLabel htmlFor={`b${r.id}`}>Berat (gram)</FieldLabel><Input id={`b${r.id}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={r.weightGram} onChange={(e) => set(i, "weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
                   <Field><FieldLabel htmlFor={`c${r.id}`}>COD (Rp)</FieldLabel><Input id={`c${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={noCod} placeholder={noCod ? "Non-COD" : "0"} value={noCod ? "" : r.codIdr} onChange={(e) => set(i, "codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
@@ -375,7 +375,7 @@ export function PaketMassalPage() {
         </div>
         </SectionCard>
 
-        {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+        {msg ? <FormAlert>{msg}</FormAlert> : null}
         {/* Phones: the single primary stays in reach under a long list of rows (DEC-260 §1.5; the bottom nav is off here). */}
         <StickyActionBar mode="responsive">
           <Button size="lg" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>

@@ -206,7 +206,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
   return (
     <SectionCard id="log-audit" icon={ScrollTextIcon} title="Log audit" action={<ReloadButton size="sm" loading={loading || refreshing} onClick={reload} />} flush>
       <div className="border-b border-slate-100 p-4 md:p-5">
-        <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" role="search">
+        <form onSubmit={apply} className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] items-end gap-3" role="search">
           <Field>
             <FieldLabel htmlFor="f-aksi">Jenis aksi</FieldLabel>
             <Select items={ACTION_FILTERS} value={action} onValueChange={(v) => setAction(v ?? "")}>
@@ -237,7 +237,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
           </Field>
           <Button type="submit" variant="outline" disabled={incomplete}>Terapkan</Button>
           {dated ? (
-            <div className="flex flex-col items-start gap-2 sm:col-span-2 lg:col-span-4">
+            <div className="col-span-full flex flex-col items-start gap-2">
               <p className="flex flex-wrap items-center gap-x-3 text-sm tabular-nums">
                 <span role="status">{range.from ? `${dayLong(range.from)}${range.to && range.to !== range.from ? ` sampai ${dayLong(range.to)}` : ""}` : "Pilih satu tanggal, atau tanggal awal dan akhir."}</span>
                 {picking ? null : <Button type="button" variant="ghost" size="sm" className="h-11 text-primary md:h-8" onClick={() => setPicking(true)}>Ubah tanggal</Button>}
@@ -280,7 +280,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
           }
           rowKey={(a) => a.id}
           columns={[
-            { key: "aksi", header: "Aksi", wrap: true, className: "max-w-48 lg:max-w-xs whitespace-normal", cell: (a) => <><ActionCell code={a.action} /><Detail row={a} /></> },
+            { key: "aksi", header: "Aksi", wrap: true, className: "max-w-48 @[56rem]:max-w-xs whitespace-normal", cell: (a) => <><ActionCell code={a.action} />{reasonText(a) ? <span className="block text-xs text-muted-foreground @[56rem]:hidden">“{reasonText(a)}”</span> : null}<Detail row={a} /></> },
             { key: "pelaku", header: "Pelaku", cell: actorText },
             { key: "gerai", header: "Gerai", cell: (a) => (a.tenant_slug ? <GeraiLink slug={a.tenant_slug} name={a.tenant_slug} /> : "—") },
             { key: "alasan", header: "Alasan", wrap: true, wide: true, cell: (a) => <span className="block max-w-xs whitespace-normal break-words text-muted-foreground">{reasonText(a) ?? "—"}</span> },

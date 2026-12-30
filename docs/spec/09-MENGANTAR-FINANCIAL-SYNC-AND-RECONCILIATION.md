@@ -18,7 +18,8 @@ Under Scheme 1 (`DEC-203`), each outlet owns its Mengantar seller balance (top-u
   counter-due may be only `K + S - V`, so profit is **never** computed as `counter_total_paid_idr - gerai_shipping_cost_idr`.
 - **`Laba Kas` (cash-realized, `Sync Mengantar ✓`):** exactly the predicate and value in spec 02 §3.5 — counter part
   `paid`/`not_required` **and** provider side reconciled (`provider_reconciled_cost_idr` for Non-COD,
-  `reconciled_provider_cod_credit_idr` for COD), minus the return shipping and adjustments Mengantar has already taken. Provider reconciliation alone never marks an unpaid counter customer
+  `reconciled_provider_cod_credit_idr` for COD), minus the return shipping and adjustments Mengantar has already taken. A returned, lost or courier-cancelled COD
+  without a credit counts once it has such a debit or an early payout. Provider reconciliation alone never marks an unpaid counter customer
   as paid (DEC-220). Dashboard and `Keuangan` show both labels side by side, never summed.
 - **`quote_drift`:** an order whose raw `COD_FEE` or reconciled debit differs from the frozen quote (spec 02 §3.3) is
   listed under `Selisih Sync` with both numbers; nothing is re-sent or cancelled automatically.
@@ -48,7 +49,7 @@ Query parameters sent by the SDK (`packages/mengantar-sdk/src/public/client.ts`)
 | **`typeWithdraw`** | **Observed** (live prod `/invoices`) | Seller balance withdrawal to bank (`statusCleared`, positive raw `amount` debiting balance). | Normalize `amount_idr = -|amount|`; record payout in mirror & update `synced_balance_idr`. |
 | `typeCorrection`, `typeDeduction`, `typeMismatchM/P`, `typeAddBalanceCredit`, `typeWithdrawal`, `typeWithdrawApi`, or **any unknown `type`** | *Bundle-derived / Open-ended* | Additional adjustment or future provider types. | Never drop unknown types: persist verbatim in `mengantar_invoice_mirror` and surface unlinked/unrecognized rows in the **`Selisih Sync`** review tab. |
 
-**Findings follow the invoice.** Each read of an invoice replaces its open `Selisih` rows by what it finds now: a row whose order was linked since, that moved to another INV, or whose invoice failed or expired (nothing was debited or credited) goes away. A row of an unknown type stays. A row the owner closed stays closed. `balance_gap` rows belong to the running-balance check (§4).
+**Findings follow the invoice.** Each read of an invoice replaces its open `Selisih` rows by what it finds now: a row whose order was linked since, that moved to another INV, or whose invoice failed or expired (nothing was debited or credited) goes away. A row of an unknown type stays, unless the invoice is older than the gerai's first order (§4). `balance_gap` rows belong to the running-balance check (§4). A row the owner closed stays closed: one row, or 1 to 100 at once with one reason (`POST /api/app/finance/discrepancies/resolve`, `{ ids, reason }`, 5 to 200 characters; not in `/api/v1`), and each row keeps its own audit entry.
 
 ---
 
@@ -83,7 +84,7 @@ Only a **Non-COD** order can be in this state. A COD order without a resi, also 
 
 ### 3.2 Why there is no resi (`cause`)
 
-One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause for the INV page, issue and pay answers, Paket Massal rows, label printing, the pickup scan and API v1 / MCP (`cause` + Indonesian `cause_message`). It reads recorded evidence only (dispatch state, COD mode, payment journal, code of the last refused create) and never guesses. The text is the same for both roles and holds no amount.
+One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause for the INV page, issue and pay answers, Paket Massal rows, label printing, the pickup scan and API v1 / MCP (`cause` + Indonesian `cause_message`). It reads recorded evidence only (dispatch state, COD mode, payment journal, code of the last refused create) and never guesses. The text is the same for both roles and holds no amount. Only the page of an INV held for `balance` words it itself: the owner presses the button below it, a Kasir tells the owner.
 
 | `cause` | When | What the operator does |
 |---|---|---|
@@ -115,7 +116,7 @@ One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause fo
    - The running-balance check skips a neighbour without `balanceAmount` and records a `balance_gap` only when the row breaks the chain both in creation order and in last-change order (a top-up can clear after later invoices).
    - Each page with unseen rows saves its next cursor in the same transaction, so a page that fails later is continued by the next run; when the history was complete before, that catch-up stops at the first fully known page. A run that stops at the 5-page cap stores `finance_sync_state.backfill_cursor`, and later runs continue the older history from there instead of looping unboundedly.
    - A daily sweep (TASK-744, Public API 2.1.0) reads the invoices **changed** since its mark with `updatedSince` (oldest change first, 100 a page, `cursor` pages, at most 10 per run; a capped pass is continued 2 minutes later by a new queue message, at most 20 times), which also reaches a row created long ago that cleared later. The mark is the newest `updatedAt` read (kept as `seen` with the cursor while a pass is unfinished) minus 5 minutes (Mengantar: a change can become visible just after a later one); rows come back again and are upserted. The first pass starts 5 minutes before the oldest non-final mirror row (or now). `rescan_range` holds `{ "updatedSince": … }` and `rescan_cursor` the unfinished pass; any other stored shape (the old `dateRange` sweep) starts a fresh pass.
-   - An invoice created before the gerai's first INV opens no `unmatched` and no unlinked `adjustment`: it paid for an order made elsewhere. It stays in `Mutasi`; an open row it left earlier is removed. An invoice without a date still opens one.
+   - An invoice created before the gerai's first order opens no `unmatched`, `unknown_type`, unlinked `adjustment` or `balance_gap`: it belongs to orders made elsewhere. The first order is the oldest `create_order` in `dispatch_journal` less one minute (without one, the oldest INV that was sent), so a draft does not count and a small clock difference with Mengantar does not hide the first payment. The invoice stays in `Mutasi`; an open row it left earlier goes away. An invoice without a date still opens one.
    - Every run matches stored order lines without an INV again, so a payment read before its INV had a resi or order number is linked later without a new copy from Mengantar.
 
 ### 4.0 COD owed and paid to senders (owner only)

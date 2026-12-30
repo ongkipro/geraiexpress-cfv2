@@ -12,7 +12,7 @@ import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
 import { recordObservations } from "../rules"
 import { isDemoTenantId } from "../../demo/constants"
-import { CARGO_BELOW_MINIMUM, COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, PROVIDER_UNAVAILABLE_MESSAGE, RATE_UNREAD_MESSAGE, SPX_NO_SLOT_MESSAGE } from "./messages"
+import { CARGO_BELOW_MINIMUM, COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, PROVIDER_UNAVAILABLE_MESSAGE, PUBLIC_RATES_UNAVAILABLE_MESSAGE, RATE_UNREAD_MESSAGE, SPX_NO_SLOT_MESSAGE } from "./messages"
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
@@ -70,7 +70,7 @@ export interface QuoteResult {
 }
 
 /** Runs a quote for a tenant. Throws `AppError` 429 when the per-tenant quote limit is exceeded. */
-export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; /** Customers read the answer: never the gerai's account trouble. */ publicPage?: boolean; serviceCode?: string | null; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
+export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; /** Customers read the answer: never Mengantar, its key or the gerai's account trouble. */ publicPage?: boolean; serviceCode?: string | null; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
   const limit = await hit(env.DB, opts.rateKey ?? `quote:${tenantId}`, opts.perMinute ?? QUOTES_PER_MINUTE, 60_000, now)
   if (!limit.allowed) throw new AppError(429, "QUOTE_RATE_LIMITED", "Terlalu banyak cek ongkir. Coba lagi sebentar lagi.", {}, { "retry-after": String(Math.ceil(limit.retryAfterMs / 1000)) })
   const vault = vaultFor(env, tenantId)
@@ -97,7 +97,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   const estimateAll = () => Promise.all(
     weights.map(async (w) => {
       const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: "all", weightKg: w, dangerousGoods: input.dangerousGoods }, now)
-      if (!r.ok && r.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti.")
+      if (!r.ok && r.refused === "NO_KEY" && !opts.publicPage) throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti.")
       if (!r.ok && r.refused === "KEY_REJECTED") keyRejected = true
       pass1.set(w, r.ok ? r.value : null)
     }),
@@ -117,7 +117,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       throw new AppError(502, "KEY_REJECTED", conn.ok && conn.value?.onboardingState === "byok_connected" ? "Mengantar menolak API key gerai. Pemilik gerai perlu memasang API key terbaru di Pengaturan › Mengantar." : "Mengantar menolak API key gerai. Sistem mengambil kunci terbaru otomatis; coba lagi beberapa menit lagi, atau minta pemilik menekan Sinkronkan API Key di Pengaturan › Mengantar.")
     }
   }
-  if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", opts.publicPage ? PUBLIC_RATES_UNAVAILABLE_MESSAGE : PROVIDER_UNAVAILABLE_MESSAGE)
 
   const cards: QuoteCard[] = []
   const observations: Array<{ serviceCode: string; bps: number }> = []
@@ -235,7 +235,7 @@ export const billedWeightGram = (c: Pick<QuoteCard, "providerWeightKg">) => Math
  */
 export function publicListIncomplete(cards: QuoteCard[]): boolean {
   if (!cards.some((x) => x.rateUnread)) return false
-  if (!cards.some((x) => x.available)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  if (!cards.some((x) => x.available)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PUBLIC_RATES_UNAVAILABLE_MESSAGE)
   return true
 }
 

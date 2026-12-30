@@ -42,6 +42,11 @@ describe("row validation", () => {
     expect(validateRow({ ...base, codIdr: "150000.75" })).toMatchObject({ ok: false })
     expect(validateRow({ ...base, codIdr: "Rp. 150.000" })).toMatchObject({ ok: true, row: { codGoodsIdr: 150000 } })
   })
+  it("a size may have a decimal and is rounded up to whole cm; a group of three digits stays an error", () => {
+    const size = (lengthCm: string) => validateRow({ ...base, lengthCm, widthCm: "15", heightCm: "10.2" })
+    for (const [typed, cm] of [["20,5", 21], ["20.5", 21], ["20", 20], ["20,0", 20], ["26.670000000000002", 27], ["300", 300]] as const) expect(size(typed), typed).toMatchObject({ ok: true, row: { dims: { lengthCm: cm, widthCm: 15, heightCm: 11 } } })
+    for (const typed of ["300,5", "0", "", "1.000", "10,000", "1,2,3", "besar"]) expect(size(typed), typed).toEqual({ ok: false, errors: ["Ukuran harus panjang, lebar, tinggi 1–300 cm"] })
+  })
   it("Catatan is the courier instruction: kept up to 120 characters, longer or with a link is reported, never dropped", () => {
     expect(validateRow({ ...base, note: " dekat  masjid " })).toMatchObject({ ok: true, row: { note: "dekat masjid" } })
     expect(validateRow(base)).toMatchObject({ ok: true, row: { note: null } })

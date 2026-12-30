@@ -250,21 +250,84 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("tarif-gerai.png"), fullPage: true })
 
+  let signal = { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." }
+  let title = "1 hal perlu ditindaklanjuti"
   await page.route("**/api/owner/sistem/kesehatan", async (r) => {
     const res = await r.fetch()
     const b = (await res.json()) as { data: { signals: Array<Record<string, unknown>>; overall: Record<string, unknown> } }
-    for (const x of b.data.signals) Object.assign(x, x.id === "diskon" ? { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." } : { state: "healthy" })
-    Object.assign(b.data.overall, { tone: "healthy", title: "1 hal perlu ditindaklanjuti" })
+    for (const x of b.data.signals) Object.assign(x, x.id === "diskon" ? signal : { state: "healthy" })
+    Object.assign(b.data.overall, { tone: "healthy", title })
     await r.fulfill({ response: res, json: b })
   })
   await page.goto(`${OWNER}/sistem`)
-  await expect(page.getByRole("heading", { name: "1 hal perlu ditindaklanjuti" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "1 hal perlu ditindaklanjuti" })).toHaveClass(/border-warn/)
   const card = page.getByRole("article", { name: "Diskon di Mengantar" })
   await expect(card.getByText("Perlu ditindaklanjuti", { exact: true })).toBeVisible()
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("sistem.png"), fullPage: true })
   await card.getByRole("link", { name: "Buka Tarif › Permintaan" }).click()
   await expect(page).toHaveURL(/\/tarif\?tab=permintaan/)
+
+  // Nothing wrong and nothing to do, but one signal without data: the banner is not green.
+  signal = { state: "unknown", detail: "Belum pernah dibaca." }
+  title = "Tidak ada gangguan · 1 belum ada data"
+  await page.goto(`${OWNER}/sistem`)
+  await expect(page.getByRole("region", { name: title })).toHaveClass(/border-slate-200/)
+  await page.screenshot({ path: info.outputPath("sistem-belum-ada-data.png"), fullPage: true })
+  expect(errors).toEqual([])
+})
+
+test("Detail Gerai: a failed reload after an action keeps the page, says so and can be tried again", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: {} })).status()).toBe(201)
+  let down = false
+  let held: Promise<void> | null = null
+  await page.route("**/api/owner/gerai/demo", async (r) => {
+    await held
+    return down ? r.fulfill({ status: 503, json: { ok: false, error: { code: "UNAVAILABLE", message: "Server sedang sibuk.", field_errors: {} } } }) : r.fallback()
+  })
+  await page.route("**/api/owner/gerai/demo/custom-domain", (r) => {
+    down = true
+    return r.fulfill({ json: { ok: true, data: { customDomainEnabled: false } } })
+  })
+  await page.goto(`${OWNER}/gerai/demo`)
+  // `Kontrol` is far down the page on a phone: the line has to be seen from there.
+  const action = page.getByRole("button", { name: "Cabut izin domain sendiri" })
+  await action.click()
+  const dialog = page.getByRole("dialog", { name: "Cabut izin domain sendiri" })
+  await dialog.getByLabel(/Alasan/).fill("permintaan pemilik gerai")
+  await dialog.getByRole("button", { name: "Simpan" }).click()
+  await expect(page.getByText("Berhasil: Cabut izin domain sendiri.")).toBeVisible()
+  const notice = page.getByRole("alert").filter({ hasText: "Gagal memuat data terbaru. Server sedang sibuk." })
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  await expect(action).toBeInViewport()
+  // Each masking action sends the other masking value along, and that one may be old now.
+  const quota = page.getByRole("button", { name: "Ubah kuota" })
+  await expect(quota).toBeDisabled()
+  const again = notice.getByRole("button", { name: "Coba lagi" })
+  if (isPhone(info)) expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("detail-gagal-muat.png") })
+  // What gets keyboard focus is never scrolled under the line (DEC-280).
+  await expect(action).toHaveCSS("scroll-margin-top", "192px")
+  // The line is away while a retry runs: a masking dialog opened then cannot be sent once the retry has failed.
+  let fail!: () => void
+  held = new Promise<void>((done) => (fail = done))
+  await again.click()
+  await quota.click()
+  const masking = page.getByRole("dialog", { name: "Ubah kuota" })
+  const save = masking.getByRole("button", { name: "Simpan kuota" })
+  await masking.getByLabel(/Alasan/).fill("permintaan pemilik gerai")
+  await expect(save).toBeEnabled()
+  fail()
+  await expect(save).toBeDisabled()
+  await masking.getByRole("button", { name: "Batal" }).click()
+  down = false
+  await again.click()
+  await expect(notice).toHaveCount(0)
+  await expect(quota).toBeEnabled()
   expect(errors).toEqual([])
 })
 

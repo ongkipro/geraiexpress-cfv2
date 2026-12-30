@@ -14,6 +14,8 @@ export const POS_PINPOINT_MESSAGE = "Pos Indonesia butuh titik peta gerai. Pemil
 /** The estimate for this card's weight failed while another weight answered: nothing is known about the route. */
 export const RATE_UNREAD_MESSAGE = "Tarif kurir ini belum bisa diambil. Tekan Hitung Ulang."
 export const PROVIDER_UNAVAILABLE_MESSAGE = "Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi."
+/** No rate at all, for whatever reason, as a customer of the gerai reads it (mini-site, public MCP). */
+export const PUBLIC_RATES_UNAVAILABLE_MESSAGE = "Tarif belum bisa diambil. Coba lagi sebentar lagi atau tanya gerai."
 /** A public list never shows the unread couriers, so it says that it is not complete. */
 export const RATES_INCOMPLETE_NOTE = "Sebagian tarif ekspedisi belum bisa diambil. Coba lagi sebentar lagi untuk melihat semuanya."
 

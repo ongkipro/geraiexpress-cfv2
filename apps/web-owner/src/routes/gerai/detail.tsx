@@ -7,7 +7,7 @@ import { LinkButton } from "@shared/components/admin/link-button"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
-import { CauseBadges, DEMO_NOTE, DiscountBadge, formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
+import { CauseBadges, DEMO_NOTE, DiscountBadge, formatDate, ONBOARDING_LABEL, RecheckButton, ReloadFailed, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { agoLabel, deadlineDate } from "@shared/routes/tiket/model"
 import { bpsText, CAUSE_TILE, recheckText, syncText, type CauseCounts, type DiscountCause } from "../../lib/discount"
@@ -203,7 +203,7 @@ export function GeraiDetailPage() {
   const { data, error, loading, reload } = useApi<GeraiDetail>(`/gerai/${encodeURIComponent(slug)}`)
   const [rotated, setRotated] = useState<ReturnType<typeof rotationMsg> | null>(null)
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><LoadingState /></div>
-  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
+  if (!data) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
   // The vault is the source the gerai app shows; the D1 mirror can lag behind it.
   const obState = data.connection?.onboardingState ?? data.onboarding_state ?? "not_connected"
   const ob = ONBOARDING_LABEL[obState] ?? ONBOARDING_LABEL.not_connected!
@@ -227,6 +227,7 @@ export function GeraiDetailPage() {
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}
         <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult, data.status === "suspended")} />
       </PageHeader>
+      <ReloadFailed error={error} onRetry={reload} />
       {data.demo ? <p className="text-sm text-muted-foreground">{DEMO_NOTE}</p> : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard icon={PlugZapIcon} title="Koneksi Mengantar">
@@ -277,6 +278,7 @@ export function GeraiDetailPage() {
                   variant="outline"
                   path={`/gerai/${data.slug}/masking`}
                   extra={{ enabled: Boolean(data.masking_enabled) }}
+                  disabled={error !== null}
                   onDone={reload}
                   target={data.name}
                   field={{
@@ -289,7 +291,7 @@ export function GeraiDetailPage() {
                     parse: (raw) => (raw === "" ? null : /^\d{1,5}$/.test(raw) && Number(raw) <= 10_000 ? Number(raw) : undefined),
                   }}
                 />
-                <ReasonAction label={data.masking_enabled ? "Nonaktifkan masking" : "Aktifkan masking"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/masking`} extra={{ enabled: !data.masking_enabled, dailyQuota: data.masking_daily_quota }} onDone={reload} target={data.name} />
+                <ReasonAction label={data.masking_enabled ? "Nonaktifkan masking" : "Aktifkan masking"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/masking`} extra={{ enabled: !data.masking_enabled, dailyQuota: data.masking_daily_quota }} disabled={error !== null} onDone={reload} target={data.name} />
               </span>
             </li>
             <li className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -367,7 +369,7 @@ export function GeraiDetailPage() {
               ),
             },
             { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => bpsText(r.assigned_bps) },
-            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <span className="font-medium">{bpsText(r.observed_bps)}</span> },
+            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <><span className="font-medium">{bpsText(r.observed_bps)}</span>{r.observed_at ? <span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{formatDate(r.observed_at)}</span> : null}</> },
             { key: "state", header: "Status", cell: (r) => <DiscountBadge rule={r} /> },
             { key: "at", header: "Dibaca", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
           ]}

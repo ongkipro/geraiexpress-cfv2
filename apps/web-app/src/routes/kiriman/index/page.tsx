@@ -8,6 +8,7 @@ import { DataTableShell } from "../../../components/admin/data-table"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { CalloutAlert, SectionCard, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { Button } from "../../../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
@@ -57,6 +58,8 @@ export function KirimanPage() {
   const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [justPaid, setJustPaid] = useState<string | null>(null)
+  const [justPaidQs, setJustPaidQs] = useState<string | null>(null)
   const [payRow, setPayRow] = useState<Row | null>(null)
   const [payOpen, setPayOpen] = useState(false)
   const [paying, setPaying] = useState(false)
@@ -203,6 +206,8 @@ export function KirimanPage() {
         return
       }
       setMsg({ tone: "safe", text: `INV ${payRow.slug.toUpperCase()} ditandai lunas (${METHOD[method] ?? method}).` })
+      setJustPaid(payRow.slug)
+      setJustPaidQs(qs)
       setPayOpen(false)
       load()
     } catch {
@@ -376,39 +381,40 @@ export function KirimanPage() {
               <div className="flex flex-wrap items-center gap-2">
                 {!phone ? searchForm : null}
                 <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
-                {parcels ? <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} /> : null}
               </div>
               {parcels ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
-                    <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-                      {(["semua", "belum", "sudah"] as const).map((c) => (
-                        <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
+                    <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+                    <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {STUCK.map((o) => (
+                            <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
+                      <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                        {(["semua", "belum", "sudah"] as const).map((c) => (
+                          <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                    </div>
                     {hasSecondary ? (
                       <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
                         <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
                       </Button>
-      
-              ) : null}
-                  <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                    <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "border-warn/60 text-warn" : ""}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {STUCK.map((o) => (
-                          <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+                    ) : null}
+                  </div>
+                </>
               ) : null}
             </div>
           </>
@@ -422,7 +428,7 @@ export function KirimanPage() {
       {canExport && data && (data.total ?? 0) > CSV_MAX_ROWS ? (
         <CalloutAlert title="CSV akan terpotong">Daftar ini berisi {data.total.toLocaleString("id-ID")} kiriman, sedangkan satu CSV memuat {CSV_MAX_ROWS.toLocaleString("id-ID")} kiriman terbaru. Pilih periode yang lebih pendek agar semua kiriman ikut.</CalloutAlert>
       ) : null}
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
           <EmptyState
@@ -440,15 +446,25 @@ export function KirimanPage() {
           <EmptyState who="i-point" title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
         )
       ) : (
-        <SectionCard id="daftar-kiriman" title={<span className="sr-only">Daftar kiriman</span>} description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined} flush>
-          <div className="px-4 pb-1 md:hidden"><ArtiStatus trigger="link" /></div>
+        <SectionCard
+          id="daftar-kiriman"
+          title={<span className="sr-only">Daftar kiriman</span>}
+          description={loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}
+          inlineAction
+          // Beside `Diperbarui` while the rows are a list: 35.5rem of header is 38rem of card, where the table brings its own ⓘ.
+          action={<span className="-mt-2 -mb-4 block md:@[35.5rem]/card-header:hidden"><ArtiStatus trigger="link" /></span>}
+          flush
+        >
           <div ref={tableRef} onClick={onTableClick} className="lg:[&_tbody_tr]:cursor-pointer">
           <DataTableShell
             bare
             caption="Daftar kiriman"
             rows={rows}
             rowKey={(r) => r.slug}
-            rowClassName={(r) => (lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : undefined)}
+            rowClassName={(r) => {
+              const cls = [lihat === r.slug ? "bg-brand-tint/45 hover:bg-brand-tint/55" : "", justPaid === r.slug && justPaidQs === qs ? "gx-mark" : ""].filter(Boolean).join(" ")
+              return cls || undefined
+            }}
             footer={
               <PageNav
                 page={data.page ?? page}
@@ -462,7 +478,7 @@ export function KirimanPage() {
             }
             columns={[
               { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-9 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
-              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground md:max-lg:block"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here, with the sender and recipient. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block"><span className="block">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</span>{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* Below 56rem of card the next two columns are hidden, so courier and AWB stay here, with the sender and recipient. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden"><span className="block">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</span>{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>{r.print_count ? <span className="block text-xs text-muted-foreground tabular-nums">{r.print_count}× cetak</span> : null}</> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => isBooking(r) ? "—" : <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.is_issued && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
@@ -472,9 +488,9 @@ export function KirimanPage() {
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-w-44 whitespace-normal", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
-              // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-2 [tr:hover_&]:bg-slate-50", cell: (r) => isBooking(r) ? null : (
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-lg:pr-5", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
+              // By the screen, as the side panel it opens; pinned to the card's right edge, so it stays in view when the table is wider than the card.
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white pl-2 lg:table-cell [tr:hover_&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
                 <Button
                   variant={lihat === r.slug ? "secondary" : "ghost"}
@@ -530,7 +546,7 @@ export function KirimanPage() {
               <Button variant="ghost" size="icon" className="size-11 md:size-9" aria-label="Batal pilih" onClick={clearSel}><XIcon aria-hidden /></Button>
             </span>
           </div>
-          {selMsg ? <p role="alert" className="text-sm text-warn">{selMsg}</p> : null}
+          {selMsg ? <FormAlert tone="warn">{selMsg}</FormAlert> : null}
         </div>
       ) : null}
       {peekMounted ? (

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { FROM_LIST } from "../../lib/use-back-to-list"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
@@ -10,6 +9,7 @@ import { DataTableShell } from "../../components/admin/data-table"
 import { AnchorButton } from "../../components/admin/link-button"
 import { SectionCard, StatusBadge, TabStrip, ToggleRow } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
+import { FormAlert } from "../../components/auth/auth-card"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
@@ -21,7 +21,8 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner } from "./shared"
+import { RefreshFailed } from "../index/work-cards"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactList, useContactListUrl, useRevealBanner } from "./shared"
 import { useIsMobile } from "../../hooks/use-mobile"
 
 // Kontak › Pengirim (visual 06 §2, visual 07, DEC-212): walk-in senders and reseller/dropship brands. WA verification =
@@ -50,9 +51,7 @@ export function PengirimPage() {
   const owner = isOwner(w)
   const { search, q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/pengirim")
   const filter: Filter = search.jenis === "reseller_dropship" || search.jenis === "walk_in" || (owner && search.jenis === "arsip") ? search.jenis : "all"
-  const [data, setData] = useState<SendersResp | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { data, load, loading, error, refreshFailed, loadedAt } = useContactList<SendersResp>(`/contacts/senders?jenis=${filter}&q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`, "Daftar pengirim tidak dapat dimuat.")
   const [editing, setEditing] = useState<Sender | "new" | null>(null)
   // `+ Buat › Tambah Kontak` (DEC-276) lands on `?tambah=1`: open the new-sender form, then drop the flag (replace).
   const wantsAdd = search.tambah != null
@@ -60,28 +59,6 @@ export function PengirimPage() {
   useEffect(() => {
     if (wantsAdd) set({ tambah: undefined })
   }, [wantsAdd, set])
-  const gen = useRef(0)
-  const { loadedAt, mark } = useLoadedAt()
-  const load = useCallback(() => {
-    const mine = ++gen.current
-    setLoading(true)
-    api<SendersResp>(`/contacts/senders?jenis=${filter}&q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`)
-      .then((d) => {
-        if (mine !== gen.current) return
-        setError(null)
-        setData(d)
-        mark()
-      })
-      .catch((e) => mine === gen.current && setError(e instanceof ApiError ? e.body.message : "Daftar pengirim tidak dapat dimuat."))
-      .finally(() => {
-        if (mine === gen.current) setLoading(false)
-      })
-  }, [filter, urlQ, page, mark])
-  useTabReturnReload(load, loadedAt)
-  useEffect(() => {
-    const t = setTimeout(load, 0)
-    return () => clearTimeout(t)
-  }, [load])
   const filtered = urlQ.length > 0 || filter !== "all"
 
   return (
@@ -91,7 +68,8 @@ export function PengirimPage() {
           <PlusIcon aria-hidden /> Tambah Pengirim
         </Button>
       </PageTitle>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="@container">
+      <div className="flex flex-col gap-3 @[44rem]:flex-row @[44rem]:items-center @[44rem]:justify-between">
         <TabStrip
           ariaLabel="Jenis pengirim"
           activeId={filter}
@@ -108,10 +86,12 @@ export function PengirimPage() {
           placeholder="Cari nama, toko atau nomor HP"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="lg:w-80"
+          className="@[44rem]:w-80"
           type="search"
         />
       </div>
+      </div>
+      {refreshFailed ? <RefreshFailed at={loadedAt} retrying={loading} onRetry={load} /> : null}
       <SectionCard id="daftar-pengirim" icon={SendIcon} title="Daftar pengirim" flush>
         {error ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
@@ -194,8 +174,9 @@ export function PengirimPage() {
             mobile={(s) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
-                    {s.display_brand_name ?? s.true_name}
+                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-flex items-center gap-2 py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                    <span aria-hidden className={`size-2 shrink-0 rounded-full ${s.wa_verified_at ? "bg-safe" : "bg-warn-fill"}`} />
+                    <span>{s.display_brand_name ?? s.true_name}</span>
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.shipments_count} kiriman</span>
                 </div>
@@ -450,7 +431,7 @@ export function SenderForm({
             <PlusIcon aria-hidden /> Tambah alamat (opsional)
           </Button>
         )}
-        {banner ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{banner}</p> : null}
+        {banner ? <FormAlert ref={bannerRef} filled>{banner}</FormAlert> : null}
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">

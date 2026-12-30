@@ -162,6 +162,45 @@ test("a lost payment answer keeps the INV locked as paid", async ({ page }) => {
   await expect(page.getByText("Kembalian Rp 7.500").first()).toBeVisible()
 })
 
+// The order can exist although its answer is lost: the INV is read again, so another courier never gets a second one.
+test("a lost issue answer never leads to a second INV for the same parcel", async ({ page }) => {
+  await seeded(page, "e2e-jaga-ht")
+  await quoteJt(page)
+  await parties(page)
+  await page.getByRole("button", { name: "Bayar nanti" }).click()
+  let freezes = 0
+  page.on("request", (r) => void (r.url().endsWith("/api/app/quotes/freeze") && freezes++))
+  await page.route("**/api/app/shipments/*/dispatch", async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Koneksi terputus.", visible: true })).toBeVisible()
+  await page.getByRole("radio", { name: /^JNE/ }).first().click()
+  await primary(page).click()
+  await expect(page.getByRole("alert").filter({ hasText: /Penerbitan resi sudah berjalan di INV [0-9A-Z]{7}\. Lanjutkan di halaman kiriman\./, visible: true })).toBeVisible()
+  await expect(page.getByText(/^INV [0-9A-Z]{7} · diproses/)).toBeVisible()
+  // Back on its own courier the same INV shows its resi.
+  await page.unroute("**/api/app/shipments/*/dispatch")
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await primary(page).click()
+  await expect(page.getByText("Resi terbit").first()).toBeVisible()
+  expect(freezes).toBe(1)
+})
+
+// The area name and the WhatsApp status give way; the phone number and the postcode stay whole, inside the row.
+test("a long area name never cuts the phone number or the postcode of a contact row", async ({ page }) => {
+  await seeded(page, "e2e-jaga-br")
+  await page.route("**/api/app/contacts/senders?q=", (r) => r.fulfill({ json: { ok: true, data: { items: [{ id: "s-contoh", true_name: "Ibu Contoh", true_phone: "08xx-xxxx-1024", subdistrict_name: "Kecamatan Contoh Yang Namanya Panjang Sekali Di Ujung Kabupaten", postal_code: "40123", wa_verified_at: null }] } } }))
+  await page.goto(`${APP}/kasir`)
+  const row = page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Contoh/ })
+  for (const part of ["08xx-xxxx-1024", "40123"]) {
+    expect(await row.getByText(part, { exact: true }).evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= e.closest("button")!.getBoundingClientRect().right), part).toBe(true)
+  }
+  // The space in front of the dot is really drawn.
+  expect(await row.getByText("WA belum diverifikasi").evaluate((e) => (e as HTMLElement).innerText)).toBe(" · WA belum diverifikasi")
+})
+
 // The fee and the packing come from the counter settings: without them no price is shown.
 test("counter settings that fail to load stop the quote until they are read", async ({ page }) => {
   await seeded(page, "e2e-jaga-bl")

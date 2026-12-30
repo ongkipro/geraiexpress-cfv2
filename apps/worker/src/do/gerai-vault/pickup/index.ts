@@ -41,7 +41,7 @@ export type QueueGroup = {
   unpaid: number
   /** Parcels of `ready` ordered as `Antar ke agen`: no courier comes for them. */
   drop_off: number
-  /** The earliest booked slot still ahead, and how many parcels wait for it. */
+  /** The earliest booked slot still ahead, and how many parcels wait for it: no failed pickup, no drop-off. */
   next_slot_at: number | null
   next_slot_count: number
   pickup_cutoff: PickupCutoff | null
@@ -111,7 +111,9 @@ export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
     .toArray()
     .map((g): QueueGroup => {
       const own = parcels.filter((p) => p.courier_code === g.courier_code)
-      const ahead = own.flatMap((p) => (p.slotAt !== null && p.slotAt >= now ? [p.slotAt] : []))
+      // Only these still wait for their slot: a failed pickup is listed as such, and nobody comes for a drop-off parcel.
+      const booked = own.filter((p) => p.failedAt === null && !p.dropOff)
+      const ahead = booked.flatMap((p) => (p.slotAt !== null && p.slotAt >= now ? [p.slotAt] : []))
       const next = ahead.length ? Math.min(...ahead) : null
       return {
         ...g,
@@ -121,9 +123,9 @@ export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
         drop_off: own.filter((p) => p.dropOff).length,
         next_slot_at: next,
         next_slot_count: ahead.filter((t) => t === next).length,
-        pickup_cutoff: pickupCutoff(g.courier_code, own, now),
+        pickup_cutoff: pickupCutoff(g.courier_code, booked, now),
         pickup_failed: late(own, (p) => p.failedAt),
-        overdue: late(own, (p) => (p.failedAt === null && p.slotAt !== null && p.slotAt < now ? p.slotAt : null)),
+        overdue: late(booked, (p) => (p.slotAt !== null && p.slotAt < now ? p.slotAt : null)),
       }
     })
     .sort((a, b) => missed(a) - missed(b) || (a.next_slot_at ?? Infinity) - (b.next_slot_at ?? Infinity) || b.ready - a.ready)
@@ -240,13 +242,14 @@ export function handover(
   const b = readBatch(sql, batchId)
   if (!b) return err(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
   if (b.status !== "open") return err(409, "BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")
-  if (b.scanned_count === 0) return err(422, "EMPTY_BATCH", "Belum ada paket yang dipindai.")
-  // One open batch is shared by every device: the signature stands only for the parcels its screen showed.
+  // One open batch is shared by every device: the signature stands only for the parcels its screen showed. Tested before
+  // an empty batch, so a screen whose last parcel was taken out elsewhere reads the sheet again too.
   if (p.shown) {
     const inBatch = sql.exec<{ slug: string }>("SELECT slug FROM pickup_batch_items WHERE batch_id = ?", batchId).toArray()
     const shown = new Set(p.shown)
     if (inBatch.length !== shown.size || inBatch.some((i) => !shown.has(i.slug))) return err(409, "BATCH_CHANGED", "Isi Surat Jalan berubah dari perangkat lain. Periksa daftarnya, lalu selesaikan lagi.")
   }
+  if (b.scanned_count === 0) return err(422, "EMPTY_BATCH", "Belum ada paket yang dipindai.")
   const fields: Record<string, string> = {}
   const name = typeof p.driverName === "string" ? p.driverName.replace(/\s+/g, " ").trim() : ""
   const phone = normalizePhone08(p.driverPhone)
