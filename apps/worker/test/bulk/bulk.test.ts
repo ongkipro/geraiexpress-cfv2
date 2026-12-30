@@ -582,6 +582,8 @@ describe("Paket Massal", () => {
     expect(await edit({ weightGram: "0" }, same)).toMatchObject({ state: "needs_fix", postal_code: "40135" })
     expect(await edit({ weightGram: "3000" }, same)).toMatchObject({ state: "ready", postal_code: "40135" })
     expect(await edit({ postalCode: "40132" }, same)).toMatchObject({ state: "ready", postal_code: "40132" })
+    // A typed code that is cleared is gone: it was no code of the district.
+    expect(await edit({}, same)).toMatchObject({ state: "ready", postal_code: null })
     expect((await edit({ areaText: "Panjunan" }, { id: "5fc6474ff8f44b34aa4cdea5", label: "PANJUNAN, SUKODONO, SIDOARJO, JAWA TIMUR" })).postal_code).toBeNull()
   })
 
@@ -802,6 +804,8 @@ describe("Paket Massal", () => {
     await post(`/bulk/${id}/rows/3`, t.cookie, { cells: { name: "Siti Aminah", phone: "081311112222", street: "Jl. Airlangga No. 7", areaText: "Airlangga", weightGram: "1200" } })
     await post(`/bulk/${id}/rows/4`, t.cookie, { remove: true })
     await checkBatch(env, t.tenantId, id)
+    // A picked district brings its postal code, as a matched one does.
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ p: string }>("SELECT postal_code AS p FROM bulk_import_rows WHERE batch_id = ? AND row_no = 5", id).one().p)).toBe(by[5]!.candidates[0]!.postalCode)
     const v2 = await view(t.cookie, id)
     expect(v2.batch).toMatchObject({ state: "ready", ready_count: 4, failed_count: 0 })
     expect(v2.totals.due).toBe(v2.rows.reduce((a, r) => a + (r.counter_due_idr ?? 0), 0))

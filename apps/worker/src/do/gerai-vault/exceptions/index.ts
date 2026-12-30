@@ -1,7 +1,7 @@
 // `Kendala & Klaim` (TASK-405, spec 04 §3): five sub-filters over this tenant's INVs, per-courier claim countdowns
 // (data in `@gx/domain/claims`), claim records with a ready-to-send packet, conflict notes, and the stuck sweep.
 import { claimLimit, countdown, holdLimit, isRefused, isReturnFinished, stuckBand, weightAppeal, type Anchors, type ClaimKind, type ClaimLimit, type Countdown, type HoldLimit, type WeightAppeal } from "@gx/domain/claims"
-import { FOUND_CATEGORIES, FOUND_STATUSES, isLossReport, LOSS_WORDS } from "@gx/domain/status"
+import { FOUND_CATEGORIES, HUB_CATEGORIES, FOUND_STATUSES, isLossReport, LOSS_WORDS } from "@gx/domain/status"
 import { ticketsOf, type TicketRef } from "../tickets"
 
 /** `shipment_events e` is a handover the owner took back (`undoHandoverCustody`): the courier never had that parcel. */
@@ -90,12 +90,12 @@ export const isReportedLost = (sql: SqlStorage, slug: string): boolean => sql.ex
 /**
  * Newest courier scan of `shipments s`: the winning status event, or a later one that changes no status (transit
  * categories, a courier's own scan code). `last_provider_event_at` alone is the ordering key, not the last scan. No scan,
- * neither as an event nor as that key: a waiting or failed pickup and a loss report. Before the pickup also no code that
- * is no transit category.
+ * neither as an event nor as that key: a waiting or failed pickup and a loss report. Before the pickup, and for a lost
+ * parcel, also no code but a hub scan: it may be the booking (`ON PROCESS`).
  */
 const LAST_SCAN_SQL = `NULLIF(MAX(CASE WHEN s.provider_status NOT IN ('ready_for_pickup','lost') THEN COALESCE(s.last_provider_event_at, 0) ELSE 0 END, COALESCE((SELECT MAX(e.event_at) FROM shipment_events e
   WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status IS NOT 'ready_for_pickup' AND ${upper("e.raw_category")} NOT IN ('PICKUP_FAILED_API','ERROR') AND NOT ${LOSS_EVENT}
-    AND (e.mapped_status IS NOT NULL OR ${upper("e.raw_category")} IN (${quoted(FOUND_CATEGORIES)}) OR COALESCE(s.provider_status, 'ready_for_pickup') != 'ready_for_pickup')), 0)), 0)`
+    AND (e.mapped_status IS NOT NULL OR ${upper("e.raw_category")} IN (${quoted(HUB_CATEGORIES)}) OR COALESCE(s.provider_status, 'ready_for_pickup') NOT IN ('ready_for_pickup','lost'))), 0)), 0)`
 /** Since when a parcel stands still: its newest scan, or the handover when that is later. */
 export const LAST_MOVED_SQL = `NULLIF(MAX(COALESCE(${LAST_SCAN_SQL}, 0), CASE WHEN s.status = 'handed_to_courier' THEN COALESCE(s.custody_at, 0) ELSE 0 END), 0)`
 
@@ -170,7 +170,7 @@ function weightAppealOf(sql: SqlStorage, s: Ship, now: number): WeightAppeal {
   // The order exists at Mengantar from its successful `create_order`; an order held for balance gets `issued_at` later.
   const created = sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND state = 'done'", s.slug).one().t
   const ev = courierEvents(sql, s.slug)
-  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: firstAt(ev, isDelivered), returnedAt: firstAt(ev, (e) => isReturnFinished(s.courier_code, e)) }, now)
+  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: standingAt(ev, isDelivered, () => true), returnedAt: returnedAtOf(ev, s.courier_code) }, now)
 }
 
 type ClaimRow = { id: string; status: string; kind: ClaimKind; deadline_at: number | null; paid_invoice_id: string | null }

@@ -10,6 +10,7 @@ import { mapMengantarCategory } from "@gx/domain/status"
 import { counterHome } from "../../src/analytics/queries"
 import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockSeller, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { flagStuck, recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { LAST_MOVED_SQL } from "../../src/do/gerai-vault/exceptions"
 import { appUser } from "../onboarding/helpers"
 import { addCashier, addInv, bell, claimOf, MSG, rewind, tiketGerai } from "../tickets/helpers"
 import { appGet, configureWebhook, deliver } from "../webhooks/helpers"
@@ -179,6 +180,17 @@ describe("Kendala & Klaim", () => {
     expect(await pay(last)).toEqual([200, undefined])
   })
 
+  it("a booking the courier files as `ON PROCESS` is no scan, neither while it waits nor once the parcel is lost", async () => {
+    const t = await checkoutGerai("kendalabooking")
+    const now = Date.now()
+    const x = await issued(t)
+    const lastScan = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ t: number | null }>(`SELECT ${LAST_MOVED_SQL} AS t FROM shipments s WHERE s.slug = ?`, x.slug).one().t)
+    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: x.slug, eventKey: "booking", source: "poll", rawCategory: "ON PROCESS", mapped: null, eventAt: now - 90 * 3600_000, eventAtText: null }, now))
+    expect(await lastScan()).toBeNull()
+    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: x.slug, eventKey: "lost", source: "poll", rawCategory: "LOST", mapped: "lost", eventAt: now - 3600_000, eventAtText: null }, now))
+    expect(await lastScan()).toBeNull()
+  })
+
   it("weight appeal: counts from the order month (not the later resi) or the final status, only in `Selisih Berat`; Kasir gets no amount", async () => {
     const t = await checkoutGerai("kendalabanding")
     const at = (s: string) => Date.parse(`${s}+07:00`)
@@ -198,13 +210,23 @@ describe("Kendala & Klaim", () => {
     const rts = await adjusted("iDexpress")
     const waiting = await adjusted("spx")
     const silent = await adjusted("anteraja")
+    const undone = await adjusted("lion")
+    const parked = await adjusted("lion")
     await observe(t, lion, "delivered", at("2026-10-01T00:00:00"))
     await observe(t, rts, "rts_in_transit", at("2026-09-20T10:00:00"))
+    // A `DELIVERED` the courier took back starts no deadline; the later, real one does.
+    for (const slug of [undone, parked]) {
+      await observe(t, slug, "delivered", at("2026-09-20T10:00:00"))
+      await observe(t, slug, "undelivery_hold", at("2026-09-21T10:00:00"))
+    }
+    await observe(t, undone, "delivered", at("2026-10-02T10:00:00"))
     await t.vault.financeSync(t.tenantId, "cron")
     const appeals = async (cookie: string, bucket = "selisih_berat") => Object.fromEntries(((await list(cookie, bucket)).rows as Array<Row & { weight_appeal: unknown }>).map((r) => [r.slug, r.weight_appeal]))
     const got = await appeals(t.cookie)
     expect(got[jne]).toMatchObject({ state: "dated", deadline: "2026-09-10" })
     expect(got[lion]).toMatchObject({ state: "dated", deadline: "2026-11-05" })
+    expect(got[undone]).toMatchObject({ state: "dated", deadline: "2026-11-05" })
+    expect(got[parked]).toMatchObject({ state: "waiting" })
     // Still on its way back is not `dikembalikan ke pengirim`.
     expect(got[rts]).toMatchObject({ state: "waiting" })
     expect(got[waiting]).toMatchObject({ state: "waiting", from: "paket berstatus terkirim" })

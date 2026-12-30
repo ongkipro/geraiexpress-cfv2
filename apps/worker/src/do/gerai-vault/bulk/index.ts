@@ -187,11 +187,15 @@ export function editRow(sql: SqlStorage, batchId: string, rowNo: number, r: { ra
   const b = readBatch(sql, batchId)
   if (!b) return err(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
   if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman Paket Massal ini sudah dibuat; baris tidak bisa diubah.")
-  const cur = sql.exec<{ state: string; area_id: string | null; postal_code: string | null }>("SELECT state, area_id, postal_code FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
+  const cur = sql.exec<{ state: string; area_id: string | null; postal_code: string | null; raw_json: string; candidates_json: string | null }>("SELECT state, area_id, postal_code, raw_json, candidates_json FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
   if (!cur || cur.state === "created" || cur.state === "removed") return err(404, "ROW_NOT_FOUND", "Baris tidak ditemukan.")
   insertRow(sql, batchId, rowNo, r, area)
-  // The form sends the cells of the file: a postal code the district brought is not among them and stays with it.
-  if (area && area.id === cur.area_id) sql.exec("UPDATE bulk_import_rows SET postal_code = COALESCE(postal_code, ?) WHERE batch_id = ? AND row_no = ?", cur.postal_code, batchId, rowNo)
+  // The form sends the cells of the file: a postal code the district brought is not among them and stays with it. One that
+  // was typed and is now cleared does not come back. A district picked from the list brings its own.
+  const typed = Boolean((JSON.parse(cur.raw_json) as { postalCode?: string }).postalCode)
+  const listed = area && area.id !== cur.area_id ? (JSON.parse(cur.candidates_json ?? "[]") as Array<{ id: string; postalCode: string | null }>).find((c) => c.id === area.id)?.postalCode : null
+  const zip = area?.id === cur.area_id ? (typed ? null : cur.postal_code) : /^\d{5}$/.test(listed ?? "") ? listed : null
+  if (area && zip) sql.exec("UPDATE bulk_import_rows SET postal_code = COALESCE(postal_code, ?) WHERE batch_id = ? AND row_no = ?", zip, batchId, rowNo)
   refreshCounts(sql, batchId, now)
   return { ok: true }
 }

@@ -228,11 +228,14 @@ export function publicTrack(sql: SqlStorage, code: string, now: number = Date.no
   const shownSender = printed?.sender?.name ?? sender?.brand ?? sender?.name ?? null
   const reseller = s.mask_preset === "dropship_toko" || printed?.showOutletBranding === false
   const outlet = sql.exec<{ name: string; whatsapp: string | null }>("SELECT name, whatsapp FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-  // Statuses and the gerai's own steps, each once; a scan that maps to no status (a hub, spec 05 §3) says nothing here.
+  // Statuses and the gerai's own steps; a scan that maps to no status (a hub, spec 05 §3) says nothing here. Scans that
+  // repeat a step (`RETURN IN PROGRESS`, `RTS`) are one line, with the time it began.
   const timeline = sql
-    .exec<{ event_at: number; step: string }>(`SELECT event_at, COALESCE(mapped_status, raw_category) AS step FROM shipment_events e WHERE slug = ? AND (mapped_status IS NOT NULL OR source = 'local') AND NOT (source = 'local' AND (raw_category = 'handover_undone' OR ${HANDOVER_UNDONE_SQL})) AND NOT ${POLLED_TOO_SQL} ORDER BY event_at DESC LIMIT 20`, s.slug)
+    .exec<{ event_at: number; step: string }>(`SELECT event_at, COALESCE(mapped_status, raw_category) AS step FROM shipment_events e WHERE slug = ? AND (mapped_status IS NOT NULL OR source = 'local') AND NOT (source = 'local' AND (raw_category = 'handover_undone' OR ${HANDOVER_UNDONE_SQL})) AND NOT ${POLLED_TOO_SQL} ORDER BY event_at DESC LIMIT 200`, s.slug)
     .toArray()
     .flatMap((e) => (STATUS_LABEL[e.step] ? [{ at: e.event_at, label: STATUS_LABEL[e.step]! }] : []))
+    .filter((e, i, all) => e.label !== all[i + 1]?.label)
+    .slice(0, 20)
   return {
     inv: s.slug,
     awb: s.awb_number,

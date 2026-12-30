@@ -155,7 +155,7 @@ export const FOUND_STATUSES: readonly ProviderStatus[] = ["in_transit", "rts_in_
  * Middle-mile categories of both legs: mapped, they would pull a returning parcel back to `in_transit`. All they prove is
  * that the courier has the parcel, so a hub scan only moves an INV that no status of the courier has moved (DEC-261).
  */
-const HUB_CATEGORIES = ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "GATEWAY PROCESS", "INBOUND PROCESS"] as const
+export const HUB_CATEGORIES = ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "GATEWAY PROCESS", "INBOUND PROCESS"] as const
 export const isHubScan = (raw: string | null | undefined): boolean => (HUB_CATEGORIES as readonly string[]).includes((raw ?? "").trim().toUpperCase())
 /**
  * Categories without a status that still show the parcel moves, for a loss report and the stuck clock. `ON PROCESS` is no

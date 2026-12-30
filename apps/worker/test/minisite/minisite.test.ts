@@ -214,6 +214,8 @@ describe("mini-site", () => {
       const see = (source: "webhook" | "poll", rawCategory: string, mapped: "in_transit" | "undelivery_hold" | "delivered" | null, eventAt: number) =>
         recordProviderObservation(st.storage.sql, { slug, eventKey: `${source}-${rawCategory}-${eventAt}`, source, rawCategory, mapped, eventAt, eventAtText: null }, Date.now())
       see("poll", "PICKED UP", "in_transit", at("08:00"))
+      // A courier that repeats a step takes no line of its own.
+      see("poll", "ON DELIVERY", "in_transit", at("08:30"))
       for (let n = 0; n < 25; n++) see("webhook", "OUTGOING", null, at("09:00") + n * 60_000)
       see("poll", "UNDELIVERED", "undelivery_hold", at("13:50"))
       see("webhook", "UNDELIVERED", "undelivery_hold", at("14:00"))
