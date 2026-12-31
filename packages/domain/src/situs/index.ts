@@ -1,6 +1,7 @@
 // Situs Gerai content (TASK-876, DEC-387): what a gerai owner sets in Pengaturan › Situs Gerai and the public page
 // shows. One contract for the form, the API and the page: keys, limits, parsing and the "open now" rule.
 import { cleanText } from "../contacts"
+import { areaName, district } from "../geo"
 
 /** Accent presets, never a free colour: white text on `ac`, and `ac` on `tint`, are both at least 4.5:1. */
 export const SITUS_COLORS = {
@@ -99,6 +100,27 @@ export function situsAbout(s: Pick<Situs, "about">, g: { name: string; place: st
     g.couriers > 1 ? `Ada ${g.couriers} ekspedisi di satu loket, jadi Anda tinggal pilih yang ongkirnya cocok.` : "",
     `Kasir membantu menimbang, menghitung ongkir, dan mencetak resi${g.kargo ? ", termasuk untuk barang besar lewat Kargo" : ""}.`,
   ].filter(Boolean).join(" ")
+}
+
+export type SitusSeoFacts = { name: string; area: string | null; street: string | null; couriers: string[]; cod: boolean; kargo: boolean }
+
+/**
+ * Title and description for search results, always built from the gerai's own data (DEC-389): the kecamatan and kota of its
+ * address first, then what it offers now. There is no field for it, so it follows every change of address or courier.
+ * The longest wording that is not cut off in the results wins: 70 characters for a title, 155 for a description.
+ */
+export function situsSeo(page: "beranda" | "ongkir", g: SitusSeoFacts): { title: string; description: string } {
+  const at = district(areaName(g.area))
+  const lead = page === "beranda" ? "Jasa Kirim Paket" : "Cek Ongkir"
+  const link = page === "beranda" ? "di" : "dari"
+  const title = [at, at?.split(",")[0]].flatMap((p) => (p ? [`${lead} ${link} ${p} - ${g.name}`] : [])).concat(`${lead} - ${g.name}`).find((x) => x.length <= 70) ?? g.name
+  const shown = g.couriers.slice(0, 3), more = g.couriers.length - shown.length
+  const via = shown.length ? ` ${page === "beranda" ? "lewat" : "untuk"} ${more ? `${shown.join(", ")} dan ${more} ekspedisi lain` : shown.join(", ")}` : ""
+  const extra = page === "ongkir"
+    ? [`Isi kecamatan tujuan dan berat paket.`]
+    : [g.cod && g.kargo ? "Bisa COD dan Kargo." : g.cod ? "Bisa COD." : g.kargo ? "Bisa Kargo." : "", g.street ? `Alamat: ${g.street}.` : ""]
+  const description = extra.filter(Boolean).reduce((s, x) => (s.length + 1 + x.length <= 155 ? `${s} ${x}` : s), `${page === "beranda" ? "Kirim paket" : "Cek ongkir"} ${link} ${at ?? g.name}${via}.`)
+  return { title, description }
 }
 
 /** `Cara kirim` on the front page: the counter, never the online form, which has its own page (DEC-389). */

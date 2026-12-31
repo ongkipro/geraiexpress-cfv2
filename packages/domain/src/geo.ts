@@ -106,3 +106,9 @@ export function areaName(label: string | null): string | null {
   if (!label || /[a-z]/.test(label)) return label
   return label.replace(/[A-Z]+/g, (w, at: number) => (/^(DKI|DI|D|I|II|III|IV|V|VI|VII|VIII|IX|X)$/.test(w) && !(w === "DI" && at > 0 && label[at - 2] !== ",") ? w : w[0] + w.slice(1).toLowerCase()))
 }
+
+/** `Dago, Coblong, Kota Bandung` → `Coblong, Kota Bandung` (kecamatan + kota). */
+export function district(area: string | null): string | null {
+  const parts = (area ?? "").split(",").map((x) => x.trim()).filter(Boolean)
+  return (parts.length >= 3 ? parts.slice(1, 3) : parts.slice(-2)).join(", ") || null
+}

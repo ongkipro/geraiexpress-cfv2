@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsAbout, situsFaq, situsServices, situsTagline, socialHandle } from "../src/situs"
+import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsAbout, situsSeo, situsFaq, situsServices, situsTagline, socialHandle } from "../src/situs"
 
 const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0)
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05) }
@@ -46,6 +46,17 @@ describe("Situs Gerai content (TASK-876)", () => {
     expect([situsTagline(DEFAULT_SITUS), about({}), JSON.stringify(situsFaq(DEFAULT_SITUS, f))].join(" ")).not.toMatch(/dari rumah|kode QR/i)
     expect(situsAbout({ about: "Kami buka sejak 2019." }, { name: "x", place: null, couriers: 0, kargo: false })).toBe("Kami buka sejak 2019.")
     expect(parseSitus({ about: "lihat https://a.id" })).toMatchObject({ ok: false, errors: { about: expect.any(String) } })
+  })
+  it("search title and description follow the gerai's own address and couriers, and are never cut off", () => {
+    const g = { name: "Gerai Contoh", area: "KETAJEN, GEDANGAN, SIDOARJO, JAWA TIMUR", street: "Jl. Contoh No. 1", couriers: ["JNE", "J&T Express", "SiCepat", "SAP"], cod: true, kargo: true }
+    expect(situsSeo("beranda", g)).toEqual({ title: "Jasa Kirim Paket di Gedangan, Sidoarjo - Gerai Contoh", description: "Kirim paket di Gedangan, Sidoarjo lewat JNE, J&T Express, SiCepat dan 1 ekspedisi lain. Bisa COD dan Kargo. Alamat: Jl. Contoh No. 1." })
+    expect(situsSeo("ongkir", g).title).toBe("Cek Ongkir dari Gedangan, Sidoarjo - Gerai Contoh")
+    expect(situsSeo("beranda", { ...g, area: null, street: null, couriers: [], cod: false, kargo: false })).toEqual({ title: "Jasa Kirim Paket - Gerai Contoh", description: "Kirim paket di Gerai Contoh." })
+    for (const page of ["beranda", "ongkir"] as const) {
+      const long = situsSeo(page, { ...g, name: "Gerai Kirim Paket Sejahtera Bersama Keluarga", area: "X, KECAMATAN PANJANG SEKALI, KABUPATEN PANJANG SEKALI", street: "Jalan ".repeat(20) })
+      expect(long.title.length).toBeLessThanOrEqual(70)
+      expect(long.description.length).toBeLessThanOrEqual(155)
+    }
   })
   it("the same-day promise is made only while today's hours can keep it", () => {
     const s = { cutoff: "16:00", hours: [...week("08:00", "20:00").slice(0, 5), { open: "08:00", close: "15:00" }, null], closedDates: ["2027-01-01"], zone: "WIB" as const }

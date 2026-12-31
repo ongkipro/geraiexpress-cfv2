@@ -26,8 +26,9 @@ import { platformHostOf } from "../host/lookup"
 import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } from "../pricing/quote/service"
 import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { medals } from "../pricing/quote/engine"
+import { district } from "@gx/domain/geo"
 import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
-import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, district, formatTime, ICONS, initials, KIRIM_PROGRESS_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
+import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, ICONS, initials, KIRIM_PROGRESS_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }

@@ -16,6 +16,7 @@ import {
   type SitusColor,
   type SitusService,
 } from "@gx/domain/situs"
+import { district } from "@gx/domain/geo"
 import { escapeHtml as e } from "../http/pages"
 
 export interface Outlet {
@@ -229,12 +230,6 @@ export function mapUrl(o: Pick<Outlet, "latitude" | "longitude" | "address" | "a
   if (p) return `${base}${p.latitude},${p.longitude}`
   const q = [o.address, o.area].filter(Boolean).join(", ")
   return q ? `${base}${encodeURIComponent(q)}` : null
-}
-
-/** `Dago, Coblong, Kota Bandung` → `Coblong, Kota Bandung` (kecamatan + kota; the header line under the name). */
-export function district(area: string | null): string | null {
-  const parts = (area ?? "").split(",").map((x) => x.trim()).filter(Boolean)
-  return (parts.length >= 3 ? parts.slice(1, 3) : parts.slice(-2)).join(", ") || null
 }
 
 /** Schema.org address: kelurahan and kecamatan belong to the street line, the kota is the locality, the province the region. */

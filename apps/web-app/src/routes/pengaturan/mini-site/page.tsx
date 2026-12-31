@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { DEFAULT_SITUS, situsFaq, situsServices, type Situs, type SitusFacts } from "@gx/domain/situs"
-import { ExternalLinkIcon, EyeIcon, EyeOffIcon, GlobeIcon } from "lucide-react"
+import { DEFAULT_SITUS, situsSeo, situsFaq, situsServices, type Situs, type SitusFacts } from "@gx/domain/situs"
+import { ExternalLinkIcon, EyeIcon, EyeOffIcon, GlobeIcon, SearchIcon } from "lucide-react"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { CalloutAlert, CopyField, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 import { Button } from "../../../components/ui/button"
@@ -230,6 +230,8 @@ export function MiniSitePage() {
     />
   ) : null
 
+  const google = couriers && profile ? situsSeo("beranda", { name: profile.name || w.tenant.name, area: profile.areaLabel, street: profile.street, couriers: couriers.map((c) => c.name), cod: facts.cod, kargo: facts.kargo }) : null
+
   return (
     <SettingsLayout
       title="Situs Gerai"
@@ -277,6 +279,19 @@ export function MiniSitePage() {
                 </div>
               </SectionCard>
               <QrPoster outletName={w.tenant.name} host={dv.primaryHost} />
+              {google ? (
+                <SectionCard icon={SearchIcon} title="Tampilan di Google" description="Dibuat otomatis dari nama, alamat, dan ekspedisi aktif gerai Anda.">
+                  <div className="rounded-xl bg-slate-50 p-3.5">
+                    <p className="truncate text-xs text-slate-600">{dv.primaryHost}</p>
+                    <p className="mt-0.5 text-base leading-snug font-medium text-primary">{google.title}</p>
+                    <p className="mt-1 text-sm text-slate-700">{google.description}</p>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">Kecamatan atau alamat salah? Ubah di Profil Gerai. Google bisa memilih teks lain.</p>
+                    <LinkButton variant="outline" size="sm" to="/pengaturan/profil">Buka Profil Gerai</LinkButton>
+                  </div>
+                </SectionCard>
+              ) : null}
             </>
           )}
 
