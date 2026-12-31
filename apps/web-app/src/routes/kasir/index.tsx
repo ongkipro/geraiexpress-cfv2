@@ -475,7 +475,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
               {/* Not under an open `Penerima Baru` form: there it would read as a note about the new recipient. */}
               {sender && recipient && !addingParty.has("recipients") ? <RecentInv key={`${sender.id}-${recipient.id}`} senderId={sender.id} recipientId={recipient.id} own={frozen?.slug ?? claim?.slug} /> : null}
               {pickedArea ? (
-                <div data-area-only className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                <div data-area-only className="flex flex-col gap-2 rounded-lg bg-slate-100/70 p-3">
                   {recipient && !recipientArea ? <p className="text-xs text-warn">Penerima ini belum punya kecamatan Mengantar. Pilih kecamatan tujuan.</p> : null}
                   <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
                   {!recipient ? <p className="text-xs text-muted-foreground">Pelanggan setuju? Pilih atau tambah penerima.</p> : null}

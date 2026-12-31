@@ -900,4 +900,18 @@ describe("brand /panduan user guide catalogue", () => {
       }
     }
   })
+
+  it("TASK-874: public site and hero serve soft DEC-371 field tokens without harsh #7B879C or #64748b borders", async () => {
+    for (const p of ["/", "/simulasi-kasir"]) {
+      const css = /<style>([\s\S]*?)<\/style>/.exec(await (await get(p)).text())![1]!
+      expect(css, p).toContain("--field:#eff2fb")
+      expect(css, p).toContain("--field-edge:#7c86a8")
+      expect(css, p).not.toMatch(/#7b879c/i)
+      expect(css, p).not.toContain("1.5px solid #64748b")
+    }
+    const homeCss = /<style>([\s\S]*?)<\/style>/.exec(await (await get("/")).text())![1]!
+    expect(homeCss).toContain("--hf-edge:var(--slate)")
+    expect(homeCss).toContain("[data-day=sore] .h-field{--hf-edge:var(--body)}")
+    expect(homeCss).toContain("[data-day=malam] .h-field{--hf-side:rgba(255,255,255,.35);--hf-edge:var(--field-edge)}")
+  })
 })

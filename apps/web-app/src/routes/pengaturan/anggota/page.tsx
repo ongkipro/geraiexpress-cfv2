@@ -155,7 +155,7 @@ export function AnggotaPage() {
                   </div>
                 ) : (
                   <div className="flex min-w-52 items-center gap-3">
-                    <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-slate-300 text-xs font-semibold text-slate-500">@</span>
+                    <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">@</span>
                     <span className="flex min-w-0 flex-col">
                       <span className="font-medium break-words text-slate-700">{r.invite.email}</span>
                       <span className="text-xs text-muted-foreground">Menunggu diterima</span>
@@ -221,7 +221,7 @@ export function AnggotaPage() {
             ) : (
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-start gap-3">
-                  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-slate-300 text-xs font-semibold text-slate-500">@</span>
+                  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">@</span>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="font-medium break-all text-slate-700">{r.invite.email}</span>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">

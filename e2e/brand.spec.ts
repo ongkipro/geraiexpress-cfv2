@@ -76,6 +76,18 @@ test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ pa
   await expect(page.locator("#h-sign")).toHaveText("Nama Toko Anda")
   const name = page.getByLabel("Coba tulis nama toko Anda")
   expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (page.viewportSize()!.width >= 960) expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(50)
+  // TASK-874: the outer .h-field carries the calm bottom edge & focus ring; inner input stays borderless across all 4 days.
+  await name.focus()
+  await expect(name).toHaveCSS("border-top-width", "0px")
+  for (const day of ["pagi", "siang", "sore", "malam"] as const) {
+    if (day !== "pagi") await page.getByRole("button", { name: new RegExp(`^${day}`, "i") }).click()
+    await name.focus()
+    expect(await name.evaluate((el) => getComputedStyle(el).borderTopWidth), day).toBe("0px")
+    expect(await page.locator(".h-field").evaluate((el) => getComputedStyle(el).boxShadow), day).not.toBe("none")
+  }
+  await page.getByRole("button", { name: /^Pagi/ }).click()
+  await name.focus()
   // What is typed stands on the sign and in the readable address at once.
   await name.fill("Warung Maju")
   await expect(page.locator("#h-sign")).toHaveText("Warung Maju")
@@ -589,6 +601,17 @@ test("Brand DEC-247B: dropdown custom simulasi kasir (klik, keyboard, Escape, sa
   for (const id of ["kota", "cod", "pack", "bayar"]) {
     const box = (await page.locator(`#${id}-btn`).boundingBox())!
     expect(box.height, id).toBeGreaterThanOrEqual(44)
+  }
+  // TASK-874: text field and custom dropdown buttons share exact height and corner radius.
+  const fieldMetrics = await Promise.all(["#toko", "#berat", "#kota-btn", "#cod-btn", "#pack-btn", "#bayar-btn"].map((sel) => page.locator(sel).evaluate((el, s) => {
+    const r = el.getBoundingClientRect()
+    const cs = getComputedStyle(el)
+    return { sel: s, h: Math.round(r.height), r: cs.borderTopLeftRadius }
+  }, sel)))
+  const baseField = fieldMetrics[0]!
+  for (const fm of fieldMetrics.slice(1)) {
+    expect(Math.abs(fm.h - baseField.h), `${fm.sel} height ${fm.h} vs #toko ${baseField.h}`).toBeLessThanOrEqual(1)
+    expect(fm.r, `${fm.sel} radius`).toBe(baseField.r)
   }
   // Sol R1 P2: 16px primary option text on phones (trigger and list).
   if ((page.viewportSize()?.width ?? 0) <= 640) {
