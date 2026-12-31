@@ -64,15 +64,10 @@ it off the debit at once, so nothing is paid back later and the console never sa
   minimum moves every band that follows its rule. `Batas Khusus` is the deliberate exception; its reset returns to the courier's rule, and to the platform band only without a rule. Every `Ubah Aturan` of a courier replaces its `Batas Khusus` with the band of the rule, also when only the promo changes; the dialog says so. The audit row is written inside the batch from the stored rows: `from` is the rule and band this save replaced, `to` the band it stored, and the answer carries the stored band. Known limit: a `Batas Khusus` that changes only the minimum (lower, higher or pinned at the rule) and equals the band of the rule under some platform minimum moves with the next platform minimum (the floor only).
 - **Immediate onboarding sync & Cargo adoption (DEC-258):**
   - **Partner seller (`connected`):** right after `provisionSeller` or `reconcileRegistration` saves the seller key,
-    best-effort `verifyTenantDiscountsNow` runs one `observeRates` check without advancing the `+15/+60/+120 min` retry
-    schedule for still-pending services. Regular services already matching Mengantar's locked partner sub-seller tier
-    flip immediately to `Sesuai` (switching to daily checks); mismatched services immediately record `observed_bps` and
-    remain `Belum diterapkan` (escalating to `Selisih` after `2 × SLA`).
-  - **Cargo services (`service_class = 'cargo'`):** because live Mengantar Cargo services return dynamic `5%–20%`
-    discounts rather than the `30%` regular master rate, an unmodified, never-verified system-seeded Cargo rule
-    (`updated_by = 'system'`, `verified_at IS NULL`, `verification_state != 'sesuai'`) adopts the first valid
-    `0 <= observedBps <= assigned_bps` as `Sesuai` (strictly advancing `updated_at` for optimistic-lock safety, never
-    adopting above ceiling, never overwriting admin edits, and never masking drift once `Sesuai`).
+    best-effort `verifyTenantDiscountsNow` runs one `observeRates` check: every service it reads follows the account and is
+    `Sesuai` with daily checks (DEC-379); a service it could not read keeps the seeded default and is checked again.
+  - **Cargo services:** follow the account like every other rule nobody set by hand (DEC-379, replaces the cargo-only
+    adoption below the ceiling of DEC-258).
   - **BYOK existing account (`byok_connected`):** right after `connectByok` saves the key, rate-limited best-effort
     `syncDiscountsFromMengantar` (`actor_type = 'system'`) automatically adopts the existing Mengantar account's actual
     per-expedition discounts as `Sesuai`.
@@ -152,13 +147,17 @@ it off the debit at once, so nothing is paid back later and the console never sa
 - **Guards:** `min_discount_bps <= assigned_bps <= max_discount_bps` is the only validation on saving a rule. The requested value may differ
   from what Mengantar currently gives in any state; cost and flows use `N` (§2 table,
   §3), so no subsidy is ever booked.
+- **Rules follow the Mengantar account (DEC-379):** a rule nobody set by hand (`updated_by = 'system'`: seeded at approval,
+  or pulled) takes every percentage a check or a quote reads, up or down, and is `Sesuai`. The seeded default only stands
+  until the first reading. A later change of the account leaves one audit row by the system. A rule an admin sets
+  (`Ubah`, `Samakan dengan Aturan`) is a request to Mengantar: it keeps its value and goes through the states below;
+  `Tarik dari Mengantar` makes it follow again.
 - **Flat rates are no discount (DEC-379):** on some routes JNE, SiCepat, SAP and AnterAja answer a flat rate
-  (`isFlat: true`, `discountPercent: 0`) with a fixed amount off (Rp 100 per kg for a regular seller), where the same
-  account gets 20 % on a normal rate. Such a row never sets `observed_bps`, neither from a check nor from a quote. The
-  checks read the percentage on a route without flat rates instead, and keep the amount for 1 kg in
-  `flat_discount_idr` (`NULL` = none seen), shown beside the percentage in the console, `Pengaturan › Ekspedisi` and the
-  owner's cost line of a quote. An answer without the flag counts as flat at 0 % with an amount. A service with only a
-  flat rate on every test route keeps its last value and says `Hanya tarif flat di rute uji`.
+  (`isFlat: true`, `discountPercent: 0`) with a fixed amount off instead of the account's percentage. Such a row never
+  sets `observed_bps`, neither from a check nor from a quote; the checks read the percentage on a route without flat
+  rates. An answer without the flag counts as flat at 0 % with an amount. Flat rates are not shown or stored: `Modal` of
+  the quote is what Mengantar takes, without a percentage. A service with only a flat rate on every test route keeps its
+  last value and says `Hanya tarif flat di rute uji`.
 - **Not served (DEC-379):** `is_offered = 0` when Mengantar refuses a service from the gerai's pickup point on every test
   route (own area, a hub, the far route, all answered). The percentage it declares for such a service (J&T ECO 10 %) is
   stored as observed; the cause is `tidak_dilayani`, which nobody has to act on. A check or a quote that finds a price

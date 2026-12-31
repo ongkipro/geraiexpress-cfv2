@@ -10,7 +10,7 @@ import { Button } from "@shared/components/ui/button"
 import { CauseBadges, DEMO_NOTE, DiscountBadge, formatDate, ONBOARDING_LABEL, RecheckButton, ReloadFailed, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { agoLabel, deadlineDate } from "@shared/routes/tiket/model"
-import { bpsText, CAUSE_TILE, readingNotes, recheckText, syncText, type CauseCounts, type DiscountCause } from "../../lib/discount"
+import { bpsText, CAUSE_TILE, offeredText, recheckText, syncText, type CauseCounts, type DiscountCause } from "../../lib/discount"
 import { dayText, volumeText } from "../../lib/directory"
 import { errorHint, KYC } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
@@ -24,7 +24,6 @@ interface DiscountRule {
   service_class: "regular" | "cargo"
   assigned_bps: number
   observed_bps: number | null
-  flat_discount_idr?: number | null
   is_offered?: number | null
   verification_state: "belum_diterapkan" | "sesuai" | "selisih"
   cause: DiscountCause | null
@@ -375,7 +374,7 @@ export function GeraiDetailPage() {
               ),
             },
             { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => bpsText(r.assigned_bps) },
-            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <><span className="font-medium">{bpsText(r.observed_bps)}</span>{readingNotes(r).map((t) => <span key={t} className="block text-xs whitespace-normal text-muted-foreground">{t}</span>)}{r.observed_at ? <span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{formatDate(r.observed_at)}</span> : null}</> },
+            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <><span className="font-medium">{bpsText(r.observed_bps)}</span>{offeredText(r) ? <span className="block text-xs whitespace-normal text-muted-foreground">{offeredText(r)}</span> : null}{r.observed_at ? <span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{formatDate(r.observed_at)}</span> : null}</> },
             { key: "state", header: "Status", cell: (r) => <DiscountBadge rule={r} /> },
             { key: "at", header: "Dibaca", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
           ]}
@@ -391,7 +390,7 @@ export function GeraiDetailPage() {
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
                 <span>Diskon Gerai: <strong className="text-slate-900">{bpsText(r.assigned_bps)}</strong></span>
                 <span>Terbaca: <strong className="text-slate-900">{bpsText(r.observed_bps)}</strong></span>
-                {readingNotes(r).map((t) => <span key={t}>{t}</span>)}
+                {offeredText(r) ? <span>{offeredText(r)}</span> : null}
                 {r.observed_at ? <span>Dibaca {formatDate(r.observed_at)}</span> : null}
               </div>
             </div>

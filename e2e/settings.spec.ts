@@ -560,15 +560,14 @@ test("Profil Gerai: titik jemput — Pakai lokasi saya, peta ikut wilayah, cara 
 test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   await stubWorkspace(page, "gerai_admin")
   let hour: number | null = null
-  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: 2000, flatDiscountIdr: 100, offered: true, state: "sesuai" } }], note: null }] } } }))
+  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: 2000, state: "sesuai" } }], note: null }] } } }))
   await page.route("**/api/app/settings/pickup-hour", (r) => {
     hour = (r.request().postDataJSON() as { hour: number | null }).hour
     return r.fulfill({ json: { ok: true, data: { pickupHour: hour } } })
   })
   await page.goto(`${APP}/pengaturan/ekspedisi`)
   const field = page.getByRole("combobox", { name: "Jam jemput utama" })
-  // DEC-379: a flat rate is said beside the percentage, never as one.
-  await expect(page.getByText("diskon 20% · sesuai · tarif flat potong Rp 100")).toBeVisible()
+  await expect(page.getByText("diskon 20% · sesuai")).toBeVisible()
   await expect(field).toHaveText("Secepatnya")
   await expect(page.getByText("Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.")).toBeVisible()
   if (isPhone(info)) expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44)

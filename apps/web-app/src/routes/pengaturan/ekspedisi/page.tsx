@@ -12,7 +12,6 @@ import { ErrorState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { toast } from "sonner"
-import { rp } from "../../kasir/quote-panel"
 
 // Pengaturan › Ekspedisi Aktif (TASK-206, DEC-223, visual 08 §2): one full-row switch per courier that saves at once
 // with a short confirmation, plus the pickup mode where the courier offers a choice.
@@ -23,7 +22,7 @@ interface CourierRow {
   enabled: boolean
   pickupMode: PickupMode
   pickupOptions: PickupMode[]
-  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount: { assignedBps: number; observedBps: number | null; flatDiscountIdr?: number | null; offered?: boolean | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
+  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount: { assignedBps: number; observedBps: number | null; offered?: boolean | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
   note: string | null
 }
 
@@ -193,7 +192,6 @@ export function PengaturanEkspedisiPage() {
                             <span className="font-medium">{serviceLabel(r, s)}</span>
                             {s.cod ? <span className="text-muted-foreground"> · COD</span> : null}
                             {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done && s.discount.offered !== false ? "text-safe" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
-                            {typeof s.discount?.flatDiscountIdr === "number" ? <span className="text-muted-foreground tabular-nums"> · tarif flat potong {rp(s.discount.flatDiscountIdr)}</span> : null}
                           </span>
                         ))}
                       </span>

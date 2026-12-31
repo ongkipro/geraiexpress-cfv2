@@ -106,6 +106,8 @@ describe("Ringkasan and Pengawasan name what is wrong", () => {
 
   it("the discount list counts regular services above the partner master, never cargo", async () => {
     const g = await approved("marginsatu")
+    // The mock account gets 20 % on Pos, above the 15 % master: at the partner target nothing is above it.
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 1000 WHERE tenant_id = ? AND service_code = 'pos'").bind(g.tenantId).run()
     const count = async () => ((await (await ownerGet("/tarif/gerai", g.admin)).json()) as { data: { items: Array<{ id: string; margin_negatif: number }> } }).data.items.find((x) => x.id === g.tenantId)!.margin_negatif
     expect(await count()).toBe(0)
     await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 9000 WHERE tenant_id = ? AND service_class = 'cargo'").bind(g.tenantId).run()

@@ -32,17 +32,23 @@ async function approved(slug: string) {
   return { ...s, admin }
 }
 
+/** As if an admin had asked Mengantar for the partner target: rules set by hand are compared, not followed (DEC-379). */
+const askTarget = (tenantId: string) =>
+  env.DB.prepare(
+    `UPDATE tenant_discount_rules SET updated_by = 'admin', assigned_bps = CASE service_code WHEN 'pos' THEN 1000 ELSE 2500 END, verification_state = 'belum_diterapkan',
+       verified_at = NULL, applied_at = NULL, check_step = 0, next_check_at = requested_at + 900000 WHERE tenant_id = ?`,
+  ).bind(tenantId).run()
+
 describe("seeding on approval & immediate Mengantar sync (DEC-233, DEC-258)", () => {
-  it("seeds locked Partner Target defaults (25% regulars, 10% pos), checks Mengantar at once, and auto-adopts Cargo <= ceiling", async () => {
-    // Default offline mock returns 20% for all services: regulars (target 25%) and pos (target 10%) stay
-    // `belum_diterapkan` with observed_bps=2000; Cargo (<= 25% ceiling) auto-adopts 20% as `sesuai`.
+  it("a new gerai follows its Mengantar account at once, regular and cargo, with nothing to ask for (DEC-379)", async () => {
+    // The offline mock answers 20 % for every service; the seeded defaults (25 %, pos 10 %) only stand until then.
     const g = await approved("tarifsatu")
     const items = await rules(g.admin, g.tenantId)
     const active = (await env.DB.prepare("SELECT COUNT(*) AS n FROM courier_service_catalog WHERE is_active = 1").first<{ n: number }>())!.n
     expect(items).toHaveLength(active)
     const bySvc = new Map(items.map((r) => [r.service_code, r]))
-    expect(bySvc.get("JNE")).toMatchObject({ assigned_bps: 2500, observed_bps: 2000, verification_state: "belum_diterapkan" })
-    expect(bySvc.get("pos")).toMatchObject({ assigned_bps: 1000, observed_bps: 2000, verification_state: "belum_diterapkan" })
+    expect(bySvc.get("JNE")).toMatchObject({ assigned_bps: 2000, observed_bps: 2000, verification_state: "sesuai" })
+    expect(bySvc.get("pos")).toMatchObject({ assigned_bps: 2000, observed_bps: 2000, verification_state: "sesuai" })
     expect(bySvc.get("JNECargo")).toMatchObject({ assigned_bps: 2000, observed_bps: 2000, verification_state: "sesuai" })
     expect(items.map((r) => r.service_code)).not.toContain("ninja")
   })
@@ -60,13 +66,26 @@ describe("seeding on approval & immediate Mengantar sync (DEC-233, DEC-258)", ()
     expect(bySvc.get("JNECargo")).toMatchObject({ assigned_bps: 1500, observed_bps: 1500, verification_state: "sesuai" })
     // Verified rules move directly to daily drift cadence (~24h) instead of hitting Mengantar at +15/+60/+120 min.
     expect((bySvc.get("JNE")!.next_check_at ?? 0) - bySvc.get("JNE")!.requested_at).toBeGreaterThanOrEqual(23 * 3600_000)
-    // Once Cargo is `sesuai`, a later drift to 1000 flags `selisih` (never silently re-adopted).
-    expect(await observe({ tenantId: g.tenantId, serviceCode: "JNECargo", observedBps: 1000, now: Date.now(), scheduled: false })).toBe("selisih")
+    // The account changes later: the rule goes along, up or down, and one audit row by the system says so.
+    const audits = async () => (await env.DB.prepare("SELECT actor_type, metadata_json FROM audit_logs WHERE action = 'pricing.sync_from_mengantar' AND tenant_id = ?").bind(g.tenantId).all<{ actor_type: string; metadata_json: string }>()).results
+    expect(await audits()).toEqual([])
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "JNE", observedBps: 3000, now: Date.now(), scheduled: false })).toBe("sesuai")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "JNE", observedBps: 3000, now: Date.now(), scheduled: false })).toBe("sesuai")
+    expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ assigned_bps: 3000, observed_bps: 3000, verification_state: "sesuai" })
+    const [row, ...more] = await audits()
+    expect(more).toEqual([])
+    expect(row!.actor_type).toBe("system")
+    expect(JSON.parse(row!.metadata_json)).toEqual({ synced: 1, changes: [{ serviceCode: "JNE", fromBps: 2500, toBps: 3000 }] })
+    // No answer changes nothing.
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "JNE", observedBps: null, now: Date.now(), scheduled: false })).toBe("sesuai")
+    expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ assigned_bps: 3000 })
   })
 
-  it("never auto-adopts Cargo above the locked 25% ceiling (e.g. Mengantar mistakenly gives 30%)", async () => {
+  it("a rule set by hand is never overwritten: Cargo at 30% against an asked 25% becomes Selisih", async () => {
     mockDiscountBps.set("JNECargo", 3000)
     const g = await approved("tarifkargoleak")
+    await askTarget(g.tenantId)
+    await runDiscountVerifier(env, (await ruleOf(g.tenantId, "JNECargo"))!.requested_at + 15 * 60_000)
     const cargo = await ruleOf(g.tenantId, "JNECargo")
     expect(cargo).toMatchObject({ assigned_bps: 2500, observed_bps: 3000, verification_state: "belum_diterapkan" })
     await runDiscountVerifier(env, cargo!.requested_at + 120 * 60_000)
@@ -110,7 +129,7 @@ describe("editing rules (TOTP + reason + audit, band per courier)", () => {
     expect(r).toMatchObject({ assigned_bps: 2200, verification_state: "belum_diterapkan", check_step: 0 })
     const audit = await env.DB.prepare("SELECT reason, metadata_json FROM audit_logs WHERE action = 'pricing.rule_update' AND tenant_id = ?").bind(g.tenantId).first<{ reason: string; metadata_json: string }>()
     expect(audit!.reason).toBe("permintaan pemilik")
-    expect(JSON.parse(audit!.metadata_json)).toEqual({ from: { assignedBps: 2500 }, to: { assignedBps: 2200 } })
+    expect(JSON.parse(audit!.metadata_json)).toEqual({ from: { assignedBps: 2000 }, to: { assignedBps: 2200 } })
   })
 
   it("changing a courier's band needs no code change; two couriers with different bands", async () => {
@@ -123,8 +142,10 @@ describe("editing rules (TOTP + reason + audit, band per courier)", () => {
     const items = await rules(g.admin, g.tenantId)
     expect(items.find((r) => r.service_code === "JT")!.band).toMatchObject({ minBps: 2200, maxBps: 3500 })
     expect(items.find((r) => r.service_code === "JNE")!.band).toMatchObject({ minBps: 2000, maxBps: 2500 })
-    // A new gerai approved after the band change starts at the courier default.
+    // A new gerai approved after the band change starts at the courier default until Mengantar answers.
+    mockFaults.estimate = "error"
     const g2 = await approved("tarifband2")
+    delete mockFaults.estimate
     expect((await ruleOf(g2.tenantId, "JT"))!.assigned_bps).toBe(2200)
     expect((await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: { defaultBps: 1000, minBps: 2000, maxBps: 3000 }, reason: "band tidak valid" })).status).toBe(422)
     // A band that is not a whole percent is written the Indonesian way (comma decimal).
@@ -137,6 +158,7 @@ describe("editing rules (TOTP + reason + audit, band per courier)", () => {
 describe("verification (fake clock)", () => {
   it("+15/+60/+120 min: Belum diterapkan → Sesuai when Mengantar applied it; → Selisih + alert after 2 × SLA when not", { timeout: 40_000 }, async () => {
     const g = await approved("tarifcek")
+    await askTarget(g.tenantId)
     const t0 = (await ruleOf(g.tenantId, "JNE"))!.requested_at
     // Mengantar applies 25 % on JNE regular, and keeps 15 % on JT (not applied).
     mockDiscountBps.set("JNE", 2500)
@@ -156,6 +178,7 @@ describe("verification (fake clock)", () => {
 
   it("a verified rule drifting to 1000 → Selisih; back within 1 bp → Sesuai; 2500 vs 2499 → Sesuai", async () => {
     const g = await approved("tarifgeser")
+    await askTarget(g.tenantId)
     const now = Date.now()
     expect(await observe({ tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 2499, now, scheduled: false })).toBe("sesuai")
     expect(await observe({ tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 1000, now, scheduled: false })).toBe("selisih")
@@ -211,6 +234,9 @@ describe("verification (fake clock)", () => {
 describe("request list and exposure", () => {
   it("lists unapplied rules, exports CSV without formulas, and marks them requested", async () => {
     const g = await approved("tarifminta")
+    const open = async () => ((await (await ownerGet("/tarif/permintaan", g.admin)).json()) as { data: { items: Array<{ tenant_id: string }> } }).data.items.some((x) => x.tenant_id === g.tenantId)
+    expect(await open()).toBe(false)
+    await askTarget(g.tenantId)
     const list = ((await (await ownerGet("/tarif/permintaan", g.admin)).json()) as { data: { items: Array<{ tenant_id: string; service_code: string }> } }).data.items
     expect(list.some((x) => x.tenant_id === g.tenantId)).toBe(true)
     const csv = await (await ownerGet("/tarif/permintaan.csv", g.admin)).text()
@@ -225,7 +251,7 @@ describe("request list and exposure", () => {
     const g = await approved("tarifdto")
     const owner = await appGet("/settings/couriers", g.user.cookie)
     const body = (await owner.json()) as { data: { items: Array<{ services: Array<{ discount: unknown }> }> } }
-    expect(body.data.items[0]!.services[0]!.discount).toMatchObject({ assignedBps: 2500 })
+    expect(body.data.items[0]!.services[0]!.discount).toMatchObject({ assignedBps: 2000 })
     // Cashier: no route that returns rules.
     const k = await appUser("kasir.tarif@contoh.test")
     await env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(g.tenantId, k.id, Date.now()).run()
@@ -372,23 +398,22 @@ describe("sync actual Mengantar discounts per expedition (BYOK / varied discount
 })
 
 describe("flat rates are no discount (DEC-379)", () => {
-  it("the pull adopts the percentage of a normal route, keeps the flat amount beside it, and the daily check agrees", async () => {
+  it("the pull adopts the percentage of a normal route, and the daily check agrees", async () => {
     const g = await approved("tarifflat")
     for (const k of ["SAP", "JNE", "SiCepat", "anteraja"]) mockFlat.set(k, 100)
     const res = await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "tarik diskon tarif flat" })
     expect(res.status).toBe(200)
-    for (const s of ["Sap", "JNE", "SiCepat", "anteraja"]) expect(await ruleOf(g.tenantId, s)).toMatchObject({ assigned_bps: 2000, observed_bps: 2000, flat_discount_idr: 100, verification_state: "sesuai" })
-    // Cargo has its own discount and no flat rate; a courier without one stays empty.
-    expect(await ruleOf(g.tenantId, "SapCargo")).toMatchObject({ observed_bps: 2000, flat_discount_idr: null })
-    expect(await ruleOf(g.tenantId, "lion")).toMatchObject({ flat_discount_idr: null })
+    for (const s of ["Sap", "JNE", "SiCepat", "anteraja"]) expect(await ruleOf(g.tenantId, s)).toMatchObject({ assigned_bps: 2000, observed_bps: 2000, verification_state: "sesuai" })
+    // Cargo has its own discount and no flat rate.
+    expect(await ruleOf(g.tenantId, "SapCargo")).toMatchObject({ observed_bps: 2000 })
     const item = (await rules(g.admin, g.tenantId)).find((r) => r.service_code === "Sap")
-    expect(item).toMatchObject({ observed_bps: 2000, flat_discount_idr: 100 })
+    expect(item).toMatchObject({ observed_bps: 2000 })
 
-    // The offer ends: the next check clears the amount and leaves the percentage.
+    // The offer ends: nothing changes.
     mockFlat.clear()
     await env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = 1 WHERE tenant_id = ?").bind(g.tenantId).run()
     await runDiscountVerifier(env, Date.now(), 1, g.tenantId)
-    expect(await ruleOf(g.tenantId, "Sap")).toMatchObject({ observed_bps: 2000, flat_discount_idr: null, verification_state: "sesuai" })
+    expect(await ruleOf(g.tenantId, "Sap")).toMatchObject({ observed_bps: 2000, verification_state: "sesuai" })
   })
 
   it("a service refused on every route is `tidak dilayani`, no work, with the percentage Mengantar declares; a quote that sells it ends that", async () => {
@@ -400,7 +425,9 @@ describe("flat rates are no discount (DEC-379)", () => {
       return runDiscountVerifier(env, Date.now(), 1, g.tenantId)
     }
     await check()
-    expect(await ruleOf(g.tenantId, "SiCepat")).toMatchObject({ assigned_bps: 2500, observed_bps: 1000, is_offered: 0 })
+    expect(await ruleOf(g.tenantId, "SiCepat")).toMatchObject({ assigned_bps: 1000, observed_bps: 1000, is_offered: 0 })
+    // With a target set by hand it is an open rule, and still no work.
+    await env.DB.prepare("UPDATE tenant_discount_rules SET updated_by = 'admin', assigned_bps = 2500, verification_state = 'selisih' WHERE tenant_id = ? AND service_code = 'SiCepat'").bind(g.tenantId).run()
     expect((await rules(g.admin, g.tenantId)).find((r) => r.service_code === "SiCepat")).toMatchObject({ cause: "tidak_dilayani" })
     expect(WORK_CAUSES).not.toContain("tidak_dilayani")
     expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ is_offered: 1 })
@@ -488,6 +515,7 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
 
   it("a lower Mengantar discount lowers the ceiling in the same save, keeps running rules, and says how many are above it", async () => {
     const g = await approved("aturansatu")
+    await askTarget(g.tenantId)
     const save = async (master: number) => {
       const res = await ownerPost("/tarif/kebijakan/master/JNE", g.admin, { masterDiscountBps: master, extraPromoBps: 0, platformMarginBps: 500, reason: "revisi dari Mengantar" })
       expect(res.status).toBe(200)
@@ -965,6 +993,7 @@ describe("one alert per verifier run", () => {
     mockDiscountBps.set("spx", 2500)
     mockDiscountExtraBps.set("spx", 500)
     const g = await approved("konsolpromo")
+    await askTarget(g.tenantId)
     expect((await requests(g.admin)).items.find((x) => x.tenant_id === g.tenantId && x.service_code === "spx")).toMatchObject({ cause: "promo_ekstra" })
   })
 

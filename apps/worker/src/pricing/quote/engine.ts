@@ -58,7 +58,7 @@ export function billableGram(serviceCode: string, actualGram: number, dims: Dime
 }
 
 /** Provider net + publish tariff from one row, by service class (cargo reads only cargo fields, spec 02 §1.4). */
-export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null; flatDiscountIdr: number | null } | null {
+export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null } | null {
   if (r.unsupported) return null
   if (serviceClass === "cargo") {
     if (r.cargoPrice === null || r.cargoEstimatedSpecialPrice === null || r.cargoPrice <= 0) return null
@@ -67,7 +67,7 @@ export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P
     const P = r.cargoPrice
     const N = r.cargoEstimatedSpecialPrice
     if (!Number.isSafeInteger(P) || !Number.isSafeInteger(N) || N < 0 || N > P) return null
-    return { P, N, F: 0, flatDiscountIdr: null, observedBps: observedCargoBps(r), rawDiscount: r.cargoDiscount !== null ? String(r.cargoDiscount + (r.cargoDiscountExtra ?? 0)) : null }
+    return { P, N, F: 0, observedBps: observedCargoBps(r), rawDiscount: r.cargoDiscount !== null ? String(r.cargoDiscount + (r.cargoDiscountExtra ?? 0)) : null }
   }
   if (r.price === null || r.estimatedSpecialPrice === null || r.price <= 0) return null
   const F = r.codFee ?? 0
@@ -75,7 +75,7 @@ export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P
   // `estimatedSpecialPrice` already nets `discount` and the v2.0.0 `discountExtra`, so N stays exact.
   const N = r.estimatedSpecialPrice - F
   if (![P, N, F].every(Number.isSafeInteger) || N < 0 || F < 0) return null
-  return { P, N, F, observedBps: observedRegularBps(r), rawDiscount: rawDiscountText(r), flatDiscountIdr: r.flat ? (r.flatDiscountIdr ?? null) : null }
+  return { P, N, F, observedBps: r.flat ? null : observedRegularBps(r), rawDiscount: rawDiscountText(r) }
 }
 
 /**
@@ -200,8 +200,6 @@ export interface QuoteCard extends CardBase {
   P: number
   N: number
   F: number
-  /** Rupiah off a flat rate; null on a normal rate. */
-  flatDiscountIdr: number | null
   observedBps: number | null
   rawDiscount: string | null
   assignedBps: number | null
@@ -210,7 +208,7 @@ export interface QuoteCard extends CardBase {
 }
 
 /** Builds one card from the final row of this service (Non-COD row, or the final COD row for COD modes). */
-export function buildCard(base: CardBase, price: { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null; flatDiscountIdr: number | null }, input: QuoteInput, assignedBps: number | null): QuoteCard {
+export function buildCard(base: CardBase, price: { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null }, input: QuoteInput, assignedBps: number | null): QuoteCard {
   const flow = computeFlow(input.mode, { P: price.P, N: price.N, I: null, F: input.mode === "none" ? 0 : price.F, K: input.packingIdr, S: input.serviceFeeIdr, V: input.promoIdr, G: input.codGoodsIdr })
   return {
     ...base,

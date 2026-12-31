@@ -36,11 +36,9 @@ export async function observeRates(host: VaultHost, tenantId: string, areaId: st
       ([k, r]) => !/cargo/i.test(k) && (r.unsupported || (r.discount === null && r.discountPercent === null)),
     )
 
-  // A flat rate says nothing about the account's percentage: its amount is kept, the rate is read on another route.
-  const cuts = new Map<string, number>()
+  // A flat rate says nothing about the account's percentage, so that is read on another route.
   const takeNormal = (rates: Record<string, ObservedRate>) => {
     for (const [k, r] of Object.entries(rates)) {
-      if (r.flat && typeof r.flatDiscountIdr === "number" && !cuts.has(k)) cuts.set(k, r.flatDiscountIdr)
       const cur = merged[k]
       const unread = !cur || cur.unsupported || (cur.discount === null && cur.discountPercent === null)
       const readable = !r.unsupported && (r.discount !== null || r.discountPercent !== null)
@@ -103,7 +101,7 @@ export async function observeRates(host: VaultHost, tenantId: string, areaId: st
       }
     }
   }
-  for (const [k, r] of Object.entries(merged)) merged[k] = { ...r, ...(cuts.has(k) ? { flatDiscountIdr: cuts.get(k) } : {}), ...(r.unsupported && !complete ? {} : { offered: !r.unsupported }) }
+  for (const [k, r] of Object.entries(merged)) merged[k] = { ...r, ...(r.unsupported && !complete ? {} : { offered: !r.unsupported }) }
   return { ok: true, value: merged }
 }
 
@@ -129,7 +127,6 @@ export async function estimateRates(host: VaultHost, tenantId: string, q: { orig
   for (const [rawKey, r] of Object.entries(rates)) {
     const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
     const courier = courierOfService(k)
-    const flat = !/cargo/i.test(k) && isFlatRate(r)
     value[k] = {
       unsupported: r.unsupported === true,
       unsupportedCod: r.unsupported_cod === true,
@@ -139,8 +136,7 @@ export async function estimateRates(host: VaultHost, tenantId: string, q: { orig
       discountPercent: n(r.discountPercent),
       discountExtra: n(r.discountExtra),
       discountExtraPercent: n(r.discountExtraPercent),
-      flat,
-      flatDiscountIdr: flat ? (n(r.discount) ?? 0) + (n(r.discountExtra) ?? 0) : null,
+      flat: !/cargo/i.test(k) && isFlatRate(r),
       codFee: n(r.codFee),
       estimatedPrice: n(r.estimatedPrice),
       estimatedSpecialPrice: n(r.estimatedSpecialPrice),

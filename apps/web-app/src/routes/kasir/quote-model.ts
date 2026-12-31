@@ -37,8 +37,6 @@ export interface QuoteCard {
   senderCodPayableIdr: number
   providerNetShippingIdr?: number
   observedBps?: number | null
-  /** Rupiah off a flat rate; null on a normal rate. */
-  flatDiscountIdr?: number | null
   estimatedProfitIdr?: number
   /** Non-COD: does the Mengantar balance cover this card? `null`/absent = no claim (spec 09 §3.1). */
   balanceSufficient?: boolean | null

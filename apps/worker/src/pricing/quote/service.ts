@@ -223,8 +223,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   return { input, cards, medals: medals(cards, input.mode), quotedAt: now, expiresAt: now + QUOTE_TTL_MS }
 }
 
-function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "rawDiscount" | "flatDiscountIdr" | "assignedBps" | "effectiveCostIdr" | "flow">): QuoteCard {
-  return { ...base, available: false, nextPickupAt: null, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, flatDiscountIdr: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
+function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "rawDiscount" | "assignedBps" | "effectiveCostIdr" | "flow">): QuoteCard {
+  return { ...base, available: false, nextPickupAt: null, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
 }
 
 /** The weight the price is made of (PRICE-03): the kilograms sent to Mengantar, after the courier's rounding. */
@@ -277,7 +277,7 @@ export function cashierCard(c: QuoteCard) {
 
 /** Owner view adds cost, discount and the estimated margin (`👁` toggle in the UI). */
 export function ownerCard(c: QuoteCard) {
-  return { ...cashierCard(c), providerNetShippingIdr: c.N, observedBps: c.observedBps, flatDiscountIdr: c.flatDiscountIdr, assignedBps: c.assignedBps, effectiveGeraiCostIdr: c.effectiveCostIdr, estimatedProfitIdr: c.flow.outletMarginIdr }
+  return { ...cashierCard(c), providerNetShippingIdr: c.N, observedBps: c.observedBps, assignedBps: c.assignedBps, effectiveGeraiCostIdr: c.effectiveCostIdr, estimatedProfitIdr: c.flow.outletMarginIdr }
 }
 
 /**

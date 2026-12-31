@@ -170,13 +170,13 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       c.env.DB.prepare("SELECT hostname, kind, state FROM tenant_hostnames WHERE tenant_id = ?").bind(t.id).all(),
       returnRates(c.env, [t.id], now),
       c.env.DB.prepare(
-        `SELECT r.service_code, r.courier_code, c.display_name, c.courier_name, r.service_class, r.assigned_bps, r.observed_bps, r.flat_discount_idr, r.is_offered, r.verification_state, r.observed_at, p.extra_promo_bps
+        `SELECT r.service_code, r.courier_code, c.display_name, c.courier_name, r.service_class, r.assigned_bps, r.observed_bps, r.is_offered, r.verification_state, r.observed_at, p.extra_promo_bps
          FROM tenant_discount_rules r JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
          LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code AND r.service_class = 'regular'
          WHERE r.tenant_id = ? ORDER BY c.sort_order`,
       )
         .bind(t.id)
-        .all<{ service_code: string; courier_code: string; extra_promo_bps: number | null; display_name: string; courier_name: string; service_class: string; assigned_bps: number; observed_bps: number | null; flat_discount_idr: number | null; is_offered: number | null; verification_state: "belum_diterapkan" | "sesuai" | "selisih"; observed_at: number | null }>(),
+        .all<{ service_code: string; courier_code: string; extra_promo_bps: number | null; display_name: string; courier_name: string; service_class: string; assigned_bps: number; observed_bps: number | null; is_offered: number | null; verification_state: "belum_diterapkan" | "sesuai" | "selisih"; observed_at: number | null }>(),
     ])
     const items = discRows.results.map((r) => ({ ...r, cause: causeOf({ ...r, onboarding_state: t.onboarding_state }) }))
     const discounts = {

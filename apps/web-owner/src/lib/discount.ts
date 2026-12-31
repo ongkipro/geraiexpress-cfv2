@@ -21,11 +21,8 @@ export const CAUSE_TILE: Record<DiscountCause, string> = {
 }
 
 export const bpsText = (b: number | null | undefined) => (b === null || b === undefined ? "—" : `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
-/** Second line under `Terbaca`: a courier's flat rate takes a fixed amount off instead of the percentage. */
-export const flatText = (idr: number | null | undefined) => (typeof idr === "number" ? `Tarif flat: potong Rp ${idr.toLocaleString("id-ID")}` : null)
 /** Said under the reading when the badge names something else (`Sesuai`, `Akun sendiri`). */
 export const offeredText = (r: { cause?: DiscountCause | null; is_offered?: number | null }) => (r.is_offered === 0 && r.cause !== "tidak_dilayani" ? CAUSE_TILE.tidak_dilayani : null)
-export const readingNotes = (r: { cause?: DiscountCause | null; is_offered?: number | null; flat_discount_idr?: number | null }) => [offeredText(r), flatText(r.flat_discount_idr)].filter((x): x is string => x !== null)
 const points = (bps: number) => (Math.abs(bps) / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })
 
 export interface DiscountState {

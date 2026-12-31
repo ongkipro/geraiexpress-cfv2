@@ -40,7 +40,6 @@ export interface RuleRow {
   verification_state: VerificationState
   observed_bps: number | null
   observed_at: number | null
-  flat_discount_idr: number | null
   is_offered: number | null
   next_check_at: number | null
   check_step: number
@@ -50,7 +49,7 @@ export interface RuleRow {
 }
 
 /** Every column the code reads; `cashback_bps` is retired (DEC-325) and stays in D1 only. */
-export const RULE_COLS = ["tenant_id", "service_code", "courier_code", "service_class", "assigned_bps", "effective_from", "apply_channel", "requested_at", "request_sent_at", "applied_at", "verified_at", "verification_state", "observed_bps", "observed_at", "flat_discount_idr", "is_offered", "next_check_at", "check_step", "alerted_at", "updated_at", "updated_by"] as const
+export const RULE_COLS = ["tenant_id", "service_code", "courier_code", "service_class", "assigned_bps", "effective_from", "apply_channel", "requested_at", "request_sent_at", "applied_at", "verified_at", "verification_state", "observed_bps", "observed_at", "is_offered", "next_check_at", "check_step", "alerted_at", "updated_at", "updated_by"] as const
 const ruleCols = (alias = "") => RULE_COLS.map((c) => alias + c).join(", ")
 
 export async function platformPolicy(db: D1Database): Promise<PlatformPolicy> {
@@ -543,27 +542,22 @@ export function observedBpsOf(
  * What a probe (`observeRates`) says about one service. A service refused on every route still carries the percentage
  * Mengantar declares for it (J&T ECO: 10 %): that is the account's figure, there is no price to compare it with.
  */
-function readingOf(serviceClass: "regular" | "cargo", rate: ObservedRate | undefined): { bps: number | null; flatIdr?: number | null; offered?: boolean } {
+function readingOf(serviceClass: "regular" | "cargo", rate: ObservedRate | undefined): { bps: number | null; offered?: boolean } {
   if (!rate) return { bps: null }
-  const flatIdr = flatOf(serviceClass, rate)
-  if (!rate.unsupported) return { bps: observedBpsOf(serviceClass, rate), flatIdr, offered: true }
-  if (rate.offered !== false) return { bps: null, flatIdr }
+  if (!rate.unsupported) return { bps: observedBpsOf(serviceClass, rate), offered: true }
+  if (rate.offered !== false) return { bps: null }
   const pct = serviceClass === "cargo" ? (rate.cargoDiscountPercent ?? 0) + (rate.cargoDiscountExtraPercent ?? 0) : (rate.discountPercent ?? 0) + (rate.discountExtraPercent ?? 0)
-  return { bps: pct > 0 && pct <= 100 ? Math.round(pct * 100) : null, flatIdr, offered: false }
+  return { bps: pct > 0 && pct <= 100 ? Math.round(pct * 100) : null, offered: false }
 }
-
-/** The flat-rate amount of a probe (`observeRates`) for one service; undefined = the probe did not answer it. */
-const flatOf = (serviceClass: "regular" | "cargo", rate: ObservedRate | undefined) => (rate && !rate.unsupported && serviceClass === "regular" ? (rate.flatDiscountIdr ?? null) : undefined)
 
 /**
  * Apply one estimate's observations to the gerai's rules (scheduled check, immediate onboarding check, or a quote):
  * two reads and one batch however many services the estimate covers. Returns the state per service with a rule.
- * - Unmodified system-seeded Cargo rules (`service_class = 'cargo'`, `updated_by = 'system'`, `belum_diterapkan`)
- *   adopt the first valid `observedBps <= assigned_bps` as `sesuai` (DEC-258) so Mengantar's dynamic 5%–20% Cargo
- *   discounts never raise false `selisih` alarms, while still alerting if Cargo exceeds the ceiling or drifts later.
- * - All other observations follow spec 02 §2.1 strictly without rewriting `assigned_bps`.
+ * - A rule nobody set by hand (`updated_by = 'system'`) follows the gerai's Mengantar account: it takes every percentage
+ *   read, up or down, and is `sesuai` (DEC-379). A later change of an account leaves one audit row.
+ * - A rule set by an admin is a request: it keeps `assigned_bps` and is compared (spec 02 §2.1).
  */
-export async function recordObservations(env: Env, batch: { tenantId: string; observed: Array<{ serviceCode: string; bps: number | null; /** Undefined: not read, the stored amount stays. */ flatIdr?: number | null; /** Undefined: not told; a value from a quote means it is. */ offered?: boolean }>; now: number; scheduled: boolean }): Promise<Map<string, VerificationState>> {
+export async function recordObservations(env: Env, batch: { tenantId: string; observed: Array<{ serviceCode: string; bps: number | null; /** Undefined: not told; a value from a quote means it is. */ offered?: boolean }>; now: number; scheduled: boolean }): Promise<Map<string, VerificationState>> {
   const states = new Map<string, VerificationState>()
   if (!batch.observed.length) return states
   const [rules, policy] = await Promise.all([
@@ -573,32 +567,29 @@ export async function recordObservations(env: Env, batch: { tenantId: string; ob
   const byService = new Map(rules.results.map((r) => [r.service_code, r]))
   const writes = batch.observed.flatMap((o) => {
     const rule = byService.get(o.serviceCode)
-    return rule ? [observationWrite(env, rule, policy, { tenantId: batch.tenantId, serviceCode: o.serviceCode, observedBps: o.bps, flatIdr: o.flatIdr, offered: o.offered, now: batch.now, scheduled: batch.scheduled })] : []
+    return rule ? [observationWrite(env, rule, policy, { tenantId: batch.tenantId, serviceCode: o.serviceCode, observedBps: o.bps, offered: o.offered, now: batch.now, scheduled: batch.scheduled })] : []
   })
   if (!writes.length) return states
   const res = await env.DB.batch(writes.map((w) => w.stmt))
+  const changes: Array<{ serviceCode: string; fromBps: number; toBps: number }> = []
   for (const [i, w] of writes.entries()) {
     // A rule edited meanwhile (optimistic lock lost): this observation belongs to the old rule — no state.
     const applied = (res[i]!.meta.changes ?? 0) === 1
     states.set(w.rule.service_code, applied ? w.next : w.rule.verification_state)
+    if (applied && w.followed !== undefined) changes.push({ serviceCode: w.rule.service_code, fromBps: w.rule.assigned_bps, toBps: w.followed })
+  }
+  if (changes.length) {
+    await auditStatement(env, { actorId: "system", actorType: "system", action: "pricing.sync_from_mengantar", targetType: "tenant", targetId: batch.tenantId, tenantId: batch.tenantId, reason: "Diskon akun Mengantar berubah", metadata: { synced: changes.length, changes }, now: batch.now }).run()
   }
   return states
 }
 
-type ObservationWrite = { rule: RuleRow; stmt: D1PreparedStatement; next: VerificationState }
+type ObservationWrite = { rule: RuleRow; stmt: D1PreparedStatement; next: VerificationState; /** The new percentage of an account that was read before. */ followed?: number }
 
-function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input: { tenantId: string; serviceCode: string; observedBps: number | null; flatIdr?: number | null; offered?: boolean; now: number; scheduled: boolean }): ObservationWrite {
-  const autoAdoptCargo =
-    rule.service_class === "cargo" &&
-    rule.updated_by === "system" &&
-    rule.verified_at === null &&
-    rule.verification_state !== "sesuai" &&
-    input.observedBps !== null &&
-    Number.isSafeInteger(input.observedBps) &&
-    input.observedBps >= 0 &&
-    input.observedBps <= rule.assigned_bps
-
-  if (autoAdoptCargo && input.observedBps !== null) {
+function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input: { tenantId: string; serviceCode: string; observedBps: number | null; offered?: boolean; now: number; scheduled: boolean }): ObservationWrite {
+  const bps = input.observedBps
+  const follows = rule.updated_by === "system" && bps !== null && Number.isSafeInteger(bps) && bps >= 0 && bps <= 10_000
+  if (follows && (bps !== rule.assigned_bps || rule.verification_state !== "sesuai")) {
     const nextDaily = input.now + 24 * 3600_000
     const nextStep = Math.max(rule.check_step, 3)
     const stmt = env.DB.prepare(
@@ -608,10 +599,10 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
            effective_from = CASE WHEN assigned_bps != ?1 THEN ?2 ELSE effective_from END,
            next_check_at = ?3, check_step = ?4, alerted_at = NULL, request_sent_at = NULL, is_offered = COALESCE(?8, is_offered),
            updated_at = MAX(updated_at + 1, ?2)
-       WHERE tenant_id = ?5 AND service_code = ?6 AND updated_at = ?7 AND updated_by = 'system' AND verified_at IS NULL AND verification_state != 'sesuai'`,
+       WHERE tenant_id = ?5 AND service_code = ?6 AND updated_at = ?7 AND updated_by = 'system'`,
     )
       .bind(input.observedBps, input.now, nextDaily, nextStep, input.tenantId, input.serviceCode, rule.updated_at, input.offered === undefined ? null : Number(input.offered))
-    return { rule, stmt, next: "sesuai" }
+    return { rule, stmt, next: "sesuai", ...(rule.verified_at !== null && bps !== rule.assigned_bps ? { followed: bps } : {}) }
   }
 
   const next = nextVerificationState({ state: rule.verification_state, assignedBps: rule.assigned_bps, observedBps: input.observedBps, requestedAt: rule.requested_at, now: input.now, applySlaMinutes: policy.applySlaMinutes })
@@ -639,11 +630,10 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
        verified_at = CASE WHEN ?4 THEN ?3 ELSE verified_at END, applied_at = CASE WHEN ?4 AND applied_at IS NULL THEN ?3 ELSE applied_at END,
        next_check_at = ?5, check_step = ?6, alerted_at = CASE WHEN ?7 THEN NULL ELSE alerted_at END,
        request_sent_at = CASE WHEN ?11 THEN NULL ELSE request_sent_at END,
-       flat_discount_idr = CASE WHEN ?12 THEN ?13 ELSE flat_discount_idr END,
-       is_offered = COALESCE(?14, is_offered)
+       is_offered = COALESCE(?12, is_offered)
      WHERE tenant_id = ?8 AND service_code = ?9 AND updated_at = ?10`,
   )
-    .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, announceAgain ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at, newRequest ? 1 : 0, input.flatIdr === undefined ? 0 : 1, input.flatIdr ?? null, input.offered === undefined ? null : Number(input.offered))
+    .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, announceAgain ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at, newRequest ? 1 : 0, input.offered === undefined ? null : Number(input.offered))
   return { rule, stmt, next }
 }
 
@@ -701,7 +691,7 @@ export async function verifyTenantDiscountsNow(env: Env, tenantId: string, now: 
   if (!areaId) return { observed: 0 }
   const ratesRes = await vault.observeRates(tenantId, areaId).catch(() => null)
   if (!ratesRes?.ok) return { observed: 0 }
-  const observed: Array<{ serviceCode: string; bps: number | null; flatIdr?: number | null; offered?: boolean }> = []
+  const observed: Array<{ serviceCode: string; bps: number | null; offered?: boolean }> = []
   for (const rule of rulesRes.results) {
     const read = readingOf(rule.service_class, ratesRes.value[rule.service_code])
     if (read.bps !== null || read.offered === false) observed.push({ serviceCode: rule.service_code, ...read })
@@ -866,10 +856,10 @@ export async function syncDiscountsFromMengantar(
     const rate = ratesRes.value[rule.service_code]
     const read = readingOf(rule.service_class, rate)
     const observedBps = read.bps
-    if (rate) {
+    if (read.offered !== undefined) {
       stmts.push(
-        env.DB.prepare("UPDATE tenant_discount_rules SET flat_discount_idr = CASE WHEN ?1 THEN ?2 ELSE flat_discount_idr END, is_offered = COALESCE(?3, is_offered) WHERE tenant_id = ?4 AND service_code = ?5")
-          .bind(read.flatIdr === undefined ? 0 : 1, read.flatIdr ?? null, read.offered === undefined ? null : Number(read.offered), input.tenantId, rule.service_code),
+        env.DB.prepare("UPDATE tenant_discount_rules SET is_offered = ?1 WHERE tenant_id = ?2 AND service_code = ?3")
+          .bind(Number(read.offered), input.tenantId, rule.service_code),
       )
     }
     if (observedBps === null || !Number.isSafeInteger(observedBps) || observedBps < 0 || observedBps > 10_000) {
@@ -888,9 +878,9 @@ export async function syncDiscountsFromMengantar(
          SET assigned_bps = ?1, observed_bps = ?1, observed_at = ?2, verified_at = ?2,
              applied_at = COALESCE(applied_at, ?2), verification_state = 'sesuai',
              effective_from = CASE WHEN assigned_bps != ?1 THEN ?2 ELSE effective_from END,
-             next_check_at = ?3, check_step = MAX(check_step, 3), alerted_at = NULL, request_sent_at = NULL, updated_at = MAX(updated_at + 1, ?2), updated_by = ?4
-         WHERE tenant_id = ?5 AND service_code = ?6`,
-      ).bind(observedBps, input.now, nextDaily, input.actorId, input.tenantId, rule.service_code),
+             next_check_at = ?3, check_step = MAX(check_step, 3), alerted_at = NULL, request_sent_at = NULL, updated_at = MAX(updated_at + 1, ?2), updated_by = 'system'
+         WHERE tenant_id = ?4 AND service_code = ?5`,
+      ).bind(observedBps, input.now, nextDaily, input.tenantId, rule.service_code),
     )
   }
 
