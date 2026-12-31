@@ -179,7 +179,7 @@ describe("mini-site", () => {
     const link = await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "https://tokohijab.contoh.id" })
     expect(link.status).toBe(422)
     expect(await link.text()).toContain('<p class="err" id="senderStore-err">Nama toko maksimal 60 huruf, tanpa tautan.</p>')
-    expect((await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "  " })).status).toBe(303)
+    expect((await postForm(`${t.base}/kirim`, { ...DRAFT, senderStore: "  ", content: "Tas kain" })).status).toBe(303)
     expect(await stored()).toEqual([null, "Toko Hijab Nisa", null])
     // Either switch off hides it again.
     await env.DB.prepare("UPDATE tenants SET masking_enabled = 0 WHERE id = ?").bind(t.tenantId).run()

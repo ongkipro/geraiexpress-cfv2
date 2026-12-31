@@ -140,5 +140,12 @@ export function mountQuotes(r: Route): void {
     const d = r.value.draft
     return ok({ slug: d.slug, senderId: r.value.senderId, recipientId: r.value.recipientId, destination: { id: d.recipient_area_id, label: d.recipient_area_label ?? "" }, weightGram: d.weight_gram, cod: d.cod === 1, codGoodsIdr: d.cod_goods_idr, content: d.content })
   })
+  // `Tandai Spam` (TASK-876): the booking goes and its number cannot book online for a while; the counter still serves it.
+  r("POST", "/minisite-drafts/:slug/spam", "app_member", "role", async (c) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).markBookingSpam(m.tenantId, slugParam(c), c.get("session").user.id)
+    if (!r.ok) return vaultErr(r)
+    return ok({ blocked: true })
+  })
   r("GET", "/shipments/:slug", "app_member", "role", (c) => detail(c, slugParam(c)))
 }

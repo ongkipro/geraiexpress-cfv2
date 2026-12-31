@@ -3,6 +3,7 @@
 // surface, hairlines only between open rows, one accent. White-label (DEC-202): the gerai's own logo or monogram and
 // a favicon with its initial — never the GeraiExpress mark. Plain strings with every dynamic value escaped; scripts
 // are progressive enhancement only (area search, COD field, Indonesian validation, Turnstile) on working HTML forms.
+import type { Situs } from "@gx/domain/situs"
 import { escapeHtml as e } from "../http/pages"
 
 export interface Outlet {
@@ -19,6 +20,12 @@ export interface Outlet {
   dropship: boolean
   /** The gerai's own counter fee per parcel, null when it asks none (SITE-04). */
   counterFeeIdr: number | null
+  /** What the owner set in Pengaturan › Situs Gerai (TASK-876); defaults when nothing is set. */
+  situs: Situs
+  /** Ready paths, the first is the main picture. */
+  photos: string[]
+  /** Active packing items; empty unless the owner shows their prices. */
+  packing: Array<{ name: string; priceIdr: number }>
 }
 
 export interface Shell {

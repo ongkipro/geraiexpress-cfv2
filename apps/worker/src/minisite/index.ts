@@ -8,6 +8,7 @@
 //   GET  /couriers/<k>.svg courier logos from the app bundle (strict allow-list) — DEC-247
 //   GET  /robots.txt, /sitemap.xml
 // Tenant comes only from the classified host (never from the request). No cookies are set or read here.
+import { SITUS_COLORS } from "@gx/domain/situs"
 import { parseWeight } from "@gx/domain/weight"
 import { qrSvg } from "@gx/thermal-print"
 import { platformOf } from "../bulk/service"
@@ -414,6 +415,24 @@ async function logo(env: Env, c: Ctx, method: string): Promise<Response> {
   return new Response(method === "HEAD" ? null : obj.body, { headers: { ...STATIC_HEADERS, "content-type": m.contentType, "cache-control": "public, max-age=3600" } })
 }
 
+/** A photo the owner put on the site, by its place; `?v=` changes with the picture. */
+async function photo(env: Env, c: Ctx, place: number, method: string): Promise<Response> {
+  const r = await vaultFor(env, c.tenantId).minisitePhoto(c.tenantId, place)
+  const m = r.ok ? r.value : null
+  const obj = m && m.key.startsWith(`t/${c.tenantId}/photo/`) ? await env.BUCKET.get(m.key) : null
+  if (!m || !obj) return notFoundHtml(true)
+  return new Response(method === "HEAD" ? null : obj.body, { headers: { ...STATIC_HEADERS, "content-type": m.contentType, "cache-control": "public, max-age=3600" } })
+}
+
+/** Lets a phone keep the gerai's site on its home screen, under the gerai's own name and logo. */
+async function manifest(env: Env, c: Ctx): Promise<Response> {
+  const r = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
+  const o = r.ok ? r.value : null
+  if (!o) return notFoundHtml(true)
+  const icons = o.logoVersion ? [{ src: `/logo?v=${o.logoVersion}`, sizes: "any" }] : [{ src: "/favicon.ico", sizes: "any", type: "image/svg+xml" }]
+  return Response.json({ name: o.name, short_name: o.name.slice(0, 24), lang: "id", start_url: "/", scope: "/", display: "standalone", background_color: "#FFFFFF", theme_color: SITUS_COLORS[o.situs.color].ac, icons }, { headers: { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" } })
+}
+
 /** Mini-site `/favicon.ico`: auto-serves the outlet's uploaded 1:1 logo, or its white-label initial SVG when unset. */
 async function faviconIco(env: Env, c: Ctx, method: string): Promise<Response> {
   const r = await vaultFor(env, c.tenantId).minisiteLogo(c.tenantId)
@@ -459,6 +478,9 @@ export async function handleMinisite(request: Request, env: Env, c: Ctx): Promis
       return Response.json({ items: [], error: message }, { status, headers: { "cache-control": "no-store" } })
     }
   }
+  const place = /^\/foto\/([1-3])$/.exec(path)
+  if (place && (m === "GET" || m === "HEAD")) return photo(env, c, Number(place[1]), m)
+  if (path === "/manifest.webmanifest" && m === "GET") return manifest(env, c)
   if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, m)
   if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)
   if (path === "/" && (m === "GET" || m === "HEAD" || m === "POST")) return ongkir(env, c, request)

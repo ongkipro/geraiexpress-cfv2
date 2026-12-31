@@ -38,9 +38,10 @@ import type { BatchView, PickupError } from "./pickup"
 import { pickupHour } from "./pickup/slot"
 import type { ReturnError } from "./returns"
 import { expireClaims, needsActionCount, returnStandsFinished, type ExceptionError } from "./exceptions"
-import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
+import { parseDraft, readDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { maskingState, readSettings, writeSettings, type Platform, type SettingsInput } from "./masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
+import { book, countMissed, markSpam, situsPhotos, situsView, unblockNumber, writeSitus, type SitusView } from "./situs"
 import type { MediaPurpose } from "../../media"
 import type { MergeReport } from "./restore/merge"
 import { holdToKeep } from "./restore/state"
@@ -1161,8 +1162,37 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const parsed = parseDraft(input)
     if (!parsed.ok) return { ok: false, errors: parsed.errors }
     const now = Date.now()
-    const d = this.ctx.storage.transactionSync(() => insertDraft(this.ctx.storage.sql, tenantId, allocateSlug(this.ctx.storage, "minisite_qr", now), parsed.value, ipHash, now))
-    return { ok: true, value: { slug: d.slug, expires_at: d.expires_at } }
+    const r = book(this.host, tenantId, parsed.value, await this.host.phoneKey(parsed.value.sender_phone), ipHash, now)
+    return r.ok ? { ok: true, value: { slug: r.value.slug, expires_at: r.value.expires_at } } : r
+  }
+
+  /** `Tandai Spam` on a booking nobody opened yet (TASK-876). */
+  async markBookingSpam(tenantId: string, slug: string, actorId: string): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const phone = readDraft(this.ctx.storage.sql, slug)?.sender_phone
+    return markSpam(this.host, tenantId, slug, phone ? await this.host.phoneKey(phone) : "", actorId, Date.now())
+  }
+
+  /** Pengaturan › Situs Gerai: the owner's content; `set` saves it, `unblock` lets a number book online again. */
+  async situsSettings(tenantId: string, actorId: string, op: { set?: Record<string, unknown>; unblock?: string } = {}): Promise<{ ok: true; value: SitusView } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const now = Date.now()
+    if (op.set) {
+      const r = writeSitus(this.host, tenantId, actorId, op.set, now)
+      if (!r.ok) return r
+    }
+    if (op.unblock) unblockNumber(this.host, tenantId, op.unblock, actorId, now)
+    return { ok: true, value: situsView(this.ctx.storage.sql, tenantId, now) }
+  }
+
+  /** R2 key of one photo of the public site, by its place (`/foto/1`). Read only. */
+  async minisitePhoto(tenantId: string, place: number): Promise<VaultResult<{ key: string; contentType: string } | null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const p = situsPhotos(this.ctx.storage.sql, tenantId)[place - 1]
+    return { ok: true, value: p ? { key: p.key, contentType: p.contentType } : null }
   }
 
   async minisiteTrack(tenantId: string, code: string): Promise<VaultResult<PublicTrack | null>> {
@@ -2288,6 +2318,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       flagStuck(sql, now)
       followClaimTickets(this.host, tenantId, now)
       expireClaims(sql, now)
+      countMissed(sql, now)
       purgeDrafts(sql, now)
       if (conn && !fenced) sql.exec("UPDATE mengantar_connections SET last_polled_at = ?, last_sync_status = ?", now, failed > 0 ? `poll_failed:${failed}` : "ok")
       const interval = active ? POLL_INTERVAL_ACTIVE_MS : POLL_INTERVAL_INACTIVE_MS

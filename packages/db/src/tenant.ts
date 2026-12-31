@@ -29,6 +29,7 @@ import m0026 from "../migrations/tenant/0026_normalize_invoice_mirror.sql"
 import m0027 from "../migrations/tenant/0027_mengantar_tickets.sql"
 import m0028 from "../migrations/tenant/0028_pickup_hour.sql"
 import m0029 from "../migrations/tenant/0029_ways_out.sql"
+import m0030 from "../migrations/tenant/0030_situs.sql"
 
 export interface TenantMigration {
   version: number
@@ -66,6 +67,7 @@ export const TENANT_MIGRATIONS: readonly TenantMigration[] = [
   { version: 27, name: "mengantar_tickets", sql: m0027 },
   { version: 28, name: "pickup_hour", sql: m0028 },
   { version: 29, name: "ways_out", sql: m0029 },
+  { version: 30, name: "situs", sql: m0030 },
 ]
 
 export const TENANT_SCHEMA_VERSION = TENANT_MIGRATIONS.length

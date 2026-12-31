@@ -8,6 +8,7 @@ import { readSettings } from "../masking"
 import { HANDOVER_UNDONE_SQL } from "../exceptions"
 import { POLLED_TOO_SQL } from "../status"
 import { createRecipient, createSender } from "../contacts"
+import { bookingCame, publicSitus } from "../situs"
 import type { VaultHost } from "../core/host"
 
 export const DRAFT_TTL_MS = 48 * 3600_000
@@ -38,7 +39,7 @@ export type PublicShell = Omit<PublicProfile, "logoMediaId"> & { latitude: numbe
   dropship: boolean
   /** The gerai's own counter fee per parcel; null when it asks none. */
   counterFeeIdr: number | null
-}
+} & ReturnType<typeof publicSitus>
 
 export function publicShell(sql: SqlStorage, tenantId: string, maskingEnabled: boolean): PublicShell | null {
   const o = sql
@@ -52,7 +53,7 @@ export function publicShell(sql: SqlStorage, tenantId: string, maskingEnabled: b
   if (!o) return null
   const fee = sql.exec<{ fee: number }>("SELECT counter_service_fee_default_idr AS fee FROM tenant_settings WHERE counter_service_fee_enabled = 1 AND counter_service_fee_default_idr > 0 LIMIT 1").toArray()[0]
   const dropship = offeredPresets(readSettings(sql, { maskingEnabled, dailyQuota: null })).includes("dropship_toko")
-  return { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: o.subdistrict_name, latitude: o.latitude, longitude: o.longitude, logoVersion: o.logo_id ? o.logo_id.slice(0, 8) : null, dropship, counterFeeIdr: fee?.fee ?? null }
+  return { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: o.subdistrict_name, latitude: o.latitude, longitude: o.longitude, logoVersion: o.logo_id ? o.logo_id.slice(0, 8) : null, dropship, counterFeeIdr: fee?.fee ?? null, ...publicSitus(sql, tenantId) }
 }
 
 /** The outlet's own logo for the public `/logo` route: only a `logo`-purpose image of this tenant, else null. */
@@ -320,6 +321,7 @@ export function claimDraft(host: VaultHost, tenantId: string, slug: string, acto
     }
     if (!d.claimed_at) {
       sql.exec("UPDATE minisite_drafts SET claimed_at = ?, claimed_by = ? WHERE slug = ?", now, actorId, slug)
+      bookingCame(sql, slug)
       // The INV row may not exist yet (it is created from the frozen quote); mark it when it does.
       sql.exec("UPDATE shipments SET entry_channel = 'minisite_qr' WHERE slug = ?", slug)
       host.audit(tenantId, now, "user", actorId, "minisite.claim", { slug })

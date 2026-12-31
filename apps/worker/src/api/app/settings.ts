@@ -1,9 +1,25 @@
 // The owner's settings forms, and the counter defaults read from them.
-import { ok } from "../../http/envelope"
+import { AppError, ok } from "../../http/envelope"
+import { signMediaUrl } from "../../media"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { type AppCtx, type Route, now, body, vaultErr } from "./context"
 
 export function mountSettings(r: Route): void {
+  // Situs Gerai (TASK-876, DEC-387): the owner's content of the public site, its photos and the numbers blocked for spam.
+  const situs = async (c: AppCtx, op: { set?: Record<string, unknown>; unblock?: string } = {}) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).situsSettings(m.tenantId, c.get("session").user.id, op)
+    if (!r.ok) return vaultErr(r)
+    const { photoIds, ...view } = r.value
+    return ok({ ...view, photos: await Promise.all(photoIds.map(async (id) => ({ id, url: await signMediaUrl(c.env.KEK_SECRET, m.tenantId, id, now()) }))) })
+  }
+  r("GET", "/settings/situs", "app_owner", "role", (c) => situs(c))
+  r("POST", "/settings/situs", "app_owner", "role", async (c) => situs(c, { set: await body(c) }))
+  r("POST", "/settings/situs/unblock", "app_owner", "role", async (c) => {
+    const { id } = await body(c)
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) throw new AppError(422, "NOT_FOUND", "Nomor tidak ditemukan.")
+    return situs(c, { unblock: id })
+  })
   // Pengaturan (TASK-310, visual 08 §2.3, DEC-223): owner forms; Kasir reaches only the printer page, which reads
   // `/print/settings` and keeps the device part locally.
   const settings = async (c: AppCtx) => {

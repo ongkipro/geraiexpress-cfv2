@@ -359,7 +359,7 @@ export const mediaObjects = sqliteTable("media_objects", {
   id: text("id").primaryKey(),
   tenantId: text("tenant_id").notNull(),
   r2Key: text("r2_key").notNull().unique(),
-  purpose: text("purpose", { enum: ["logo", "qris", "evidence", "return_photo", "claim", "signature"] }).notNull(),
+  purpose: text("purpose", { enum: ["logo", "qris", "evidence", "return_photo", "claim", "signature", "photo"] }).notNull(),
   contentType: text("content_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   uploadedBy: text("uploaded_by").notNull(),
@@ -775,9 +775,30 @@ export const minisiteDrafts = sqliteTable(
     expiresAt: integer("expires_at").notNull(),
     claimedAt: integer("claimed_at"),
     claimedBy: text("claimed_by"),
+    phoneHash: text("phone_hash"),
+    known: integer("known").notNull().default(0),
   },
-  (t) => [index("minisite_drafts_expires").on(t.expiresAt)],
+  (t) => [index("minisite_drafts_expires").on(t.expiresAt), index("minisite_drafts_phone").on(t.phoneHash)],
 )
+
+// TASK-876 Situs Gerai: the owner's content (`parseSitus`) and the numbers whose bookings lapsed or were spam.
+export const situsSettings = sqliteTable("situs_settings", {
+  id: integer("id").primaryKey(),
+  tenantId: text("tenant_id").notNull(),
+  configJson: text("config_json").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+})
+
+export const bookingNumbers = sqliteTable("booking_numbers", {
+  phoneHash: text("phone_hash").primaryKey(),
+  id: text("id").notNull().unique(),
+  last4: text("last4").notNull(),
+  missed: integer("missed").notNull().default(0),
+  missedSince: integer("missed_since"),
+  blockedUntil: integer("blocked_until"),
+  blockedBy: text("blocked_by"),
+  updatedAt: integer("updated_at").notNull(),
+})
 
 export const trackingUnlocks = sqliteTable("tracking_unlocks", {
   slug: text("slug").primaryKey(),
