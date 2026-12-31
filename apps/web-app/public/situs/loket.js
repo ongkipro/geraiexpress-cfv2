@@ -31,7 +31,7 @@
         try {
           mg("Mencari wilayah\u2026"); const r = await fetch("/area?q=" + encodeURIComponent(qv) + (bx.dataset.area === "dest" ? "&per=kecamatan" : "")), j = r.ok ? await r.json() : 0
           if (g !== gn) return; if (!j) throw 0
-          ls.replaceChildren(); bs = []; hl = -1; if (!j.items?.length) return mg("Wilayah tidak ditemukan. Coba ketik nama kecamatannya.")
+          ls.replaceChildren(); bs = []; hl = -1; if (!j.items?.length) return mg("Belum ketemu. Ketik nama kecamatan lebih lengkap.")
           j.items.forEach((a) => {
             const item = c("li"), b = c("button"); b.type = "button"; b.textContent = a.label
             b.onclick = () => { id.value = a.id; lb.value = bx.value = a.label; id.dispatchEvent(new Event("change", { bubbles: true })); hd() }

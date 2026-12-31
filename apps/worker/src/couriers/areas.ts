@@ -19,21 +19,35 @@ const TTL_SECONDS = 7 * 24 * 3600
 const EMPTY_TTL_SECONDS = 3600
 export const normaliseKeyword = (q: string) => q.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60)
 
-const nice = (s: string) => s.toLowerCase().replace(/(^|[\s(/.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()).replace(/^(dki|di)\b/i, (x) => x.toUpperCase())
+/** Mengantar's capitals as people write them: `SEI/SUNGAI BEDUK` → `Sungai Beduk`, `BOGOR BARAT - KOTA` → `Bogor Barat`, `BERAMPU (BRAMPU)` → `Berampu`. */
+export const placeName = (s: string): string =>
+  s.replace(/\s*\([^)]*\)/g, "").replace(/\s+-\s+kota$/i, "").replace(/^sei\//i, "").replace(/\s+/g, " ").trim().toLowerCase()
+    .replace(/(^|[\s/.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
+    .replace(/^(dki|di)\b|\b[ivx]{2,}\b/gi, (x) => x.toUpperCase())
+
+/** Mengantar answers at most this many rows, so a short word may leave out the kecamatan that was meant. */
+const UPSTREAM_ROWS = 50
 
 /**
  * One row per kecamatan for the public Cek Ongkir (DEC-391): the first kelurahan stands for all of it, because the couriers
  * charge every kelurahan of a kecamatan the same. Only for prices: a parcel still needs its own kelurahan.
+ * Rows whose kecamatan or kota carries the typed word hide the ones found through a kelurahan nobody sees here; those are
+ * offered only when nothing else matches and the answer is complete.
  */
 export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; label: string }> {
-  const seen = new Map<string, { id: string; label: string; hit: boolean }>()
-  const kw = q.trim().toLowerCase()
+  const kw = q.trim().toLowerCase().replace(/\s+/g, " ")
+  const seen = new Map<string, { id: string; label: string; rank: number }>()
   for (const a of items) {
     if (!a.district) continue
-    const label = [a.district, a.city, a.province].filter(Boolean).map((x) => nice(x!)).join(", ")
-    if (!seen.has(label)) seen.set(label, { id: a.id, label, hit: a.district.toLowerCase().startsWith(kw) })
+    const province = /^nanggroe aceh/i.test(a.province ?? "") ? "Aceh" : placeName(a.province ?? "")
+    const label = [placeName(a.district), placeName(a.city ?? ""), province].filter(Boolean).join(", ")
+    const d = a.district.toLowerCase()
+    const key = [a.district, a.city, a.province].join("|")
+    if (!seen.has(key)) seen.set(key, { id: a.id, label, rank: d.startsWith(kw) ? 3 : d.includes(kw) ? 2 : a.city?.toLowerCase().includes(kw) ? 1 : 0 })
   }
-  return [...seen.values()].sort((a, b) => Number(b.hit) - Number(a.hit)).map(({ id, label }) => ({ id, label }))
+  const all = [...seen.values()].sort((x, y) => y.rank - x.rank)
+  const named = all.filter((x) => x.rank > 0)
+  return (named.length ? named : items.length < UPSTREAM_ROWS ? all : []).map(({ id, label }) => ({ id, label }))
 }
 
 export async function searchAreas(env: Env, q: string): Promise<{ items: AreaItem[]; cache: "hit" | "miss" | "skip" }> {
