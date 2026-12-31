@@ -225,11 +225,11 @@ const GUIDES: Guide[] = [
     title: "Shift kas loket & tutup kas",
     anchor: "shift-kas",
     steps: [
-      "Saat mulai jaga, buka Shift Kas, isi Modal awal laci, lalu tekan Buka Shift.",
+      "Saat mulai jaga, buka Shift Loket, isi Modal awal laci, lalu tekan Buka Shift.",
       "Saat selesai jaga, hitung uang fisik lalu isi di Uang tunai fisik dihitung.",
       "Jika ada selisih, pilih Alasan selisih, lalu tekan Tutup Shift.",
     ],
-    link: { to: "/kasir/shift", label: "Buka Shift Kas" },
+    link: { to: "/kasir/shift", label: "Buka Shift Loket" },
   },
   {
     id: "keuangan",

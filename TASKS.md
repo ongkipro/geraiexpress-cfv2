@@ -216,7 +216,7 @@ From three audits of the day (features, worker structure, supporting systems).
 ## Agent-ready
 
 - **TASK-880 (public Cek Ongkir per kecamatan, DEC-391; gerai API off until Super Admin turns it on, DEC-392; owner 2027-01-01, R3: control migration `0033`, one column) — IN PROGRESS.** Built and checked locally; goes out with TASK-876 to TASK-878.
-- **TASK-879 (all 32 guides compared with the app of today, text and pictures refreshed, owner 2027-01-01, R1, no migration) — IN PROGRESS.** Interface by agy on `task-879-panduan`; goes out after TASK-880.
+- **TASK-879 (all 32 guides compared with the app of today, text and pictures refreshed, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01, waits for staging and a release after TASK-880.** Interface by agy on `task-879-panduan`; goes out after TASK-880.
 - **TASK-878 (gerai front page as a short profile, prices and booking on their own pages, search text from the gerai's data, owner 2026-12-31, DEC-389, R2, no migration) — IN PROGRESS.** Interface by agy (Gemini), data, rules, search data and integration by Claude.
 - **TASK-876 (gerai site set up by its owner, booking rules against spam, owner 2026-12-31, DEC-387, R2, tenant migration `0030`) — BUILT 2026-12-31.** Interface by agy (Gemini), data, rules and integration by Claude.
 - **TASK-877 (homepage hero follows the clock in Jakarta, owner 2026-12-31, DEC-388, R1, no migration) — BUILT 2026-12-31.**
