@@ -687,8 +687,8 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
   const watchReq = () => { previewReqs++ }
   page.on("request", watchReq)
   await pv.getByRole("tab", { name: "Cek Ongkir" }).click()
-  await pv.locator("#preview-w-range").fill("6")
-  await expect(pv).toContainText("6 kg")
+  await pv.getByRole("button", { name: "5 kg" }).click()
+  await expect(pv).toContainText("5 kg")
   await expect(pv).toContainText("Harga contoh")
   await pv.getByRole("tab", { name: "Cek Resi" }).click()
   await expect(pv).toContainText("INV CONTOH1")

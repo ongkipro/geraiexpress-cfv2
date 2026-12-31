@@ -216,7 +216,8 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
   const wide = (page.viewportSize()?.width ?? 0) >= 960
   const menuBtn = page.getByRole("button", { name: "Buka menu" })
   if (wide) {
-    await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
+    await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeHidden()
+    await expect(page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
     await expect(page.locator("header").getByRole("link", { name: "Kirim Paket" })).toHaveCount(0)
     await expect(page.locator("nav.bbar")).toBeHidden()
     await expect(menuBtn).toBeHidden()
@@ -261,6 +262,7 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
 
   // `/ongkir`: calculator with zero raw <select>, forced-colors toggle, folded P×L×T & Kargo, and handoff to `/kirim/isi`.
   await page.goto(`${site}/ongkir`)
+  if (wide) await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
   await expect(page.locator("h1")).toHaveCount(1)
   await expect(page.locator(".from-line")).toContainText("Dari:")
   await expect(page.locator(".from-line a")).toHaveText("Petunjuk Arah")

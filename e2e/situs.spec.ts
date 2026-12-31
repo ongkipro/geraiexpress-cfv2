@@ -98,7 +98,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator("main")).not.toContainText(/Kirim dari Rumah/i)
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
   await expect(page.locator("html")).not.toContainText("GeraiExpress by")
-  // Verify section order (work-3.md).
+  // Verify section order (round 5: separate Jam buka panel dropped, hours live in addr-card fold and #lokasi).
   const order = await page.locator("main section h2").evaluateAll((els) => els.map((x) => x.textContent?.trim()))
   expect(order).toEqual([
     "Ekspedisi di gerai ini",
@@ -107,9 +107,11 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     "Cara kirim",
     "Tentang gerai",
     "Tanya Jawab",
-    "Jam buka",
     "Lokasi & Jam Buka",
   ])
+  await expect(page.locator("#lokasi ul.hrs")).toBeVisible()
+  await expect(page.locator("#lokasi")).toContainText("sebelum 16.00 WIB")
+  await expect(page.locator(".hrs-panel, .gname")).toHaveCount(0)
   // Salin Alamat progressive enhancement.
   const copyBtn = page.getByRole("button", { name: "Salin Alamat" })
   await expect(copyBtn).toBeVisible()
@@ -326,9 +328,9 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await expect(page).toHaveURL(/\/kirim\/[a-z0-9]{7}$/)
 })
 
-// TASK-878 round 4: Pattern B "Papan loket" interactive switch, weight slider + growing parcel, stale quote,
+// TASK-878 round 5: Pattern B "Papan loket" interactive switch, quick weight choices, stale quote,
 // offline error handling, Cek Resi in-panel, ADR-0005 masked dropship redirect, courier services, hours fold, photo snap.
-test("Situs Gerai: papan loket interaktif (switch, slider, harga lama, offline, masked redirect, sentuh bawah)", async ({ page, context, request }, info) => {
+test("Situs Gerai: papan loket interaktif (switch, pilihan berat, harga lama, offline, masked redirect, sentuh bawah)", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-loket")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -389,36 +391,49 @@ test("Situs Gerai: papan loket interaktif (switch, slider, harga lama, offline, 
   }
   await page.evaluate(() => window.scrollTo(0, 0))
 
-  // Arrow-key navigation & Back button & switch position stability.
+  // Arrow-key navigation & Back button & switch position stability & header Petunjuk Arah visibility on desktop.
+  const wide = (page.viewportSize()?.width ?? 0) >= 960
+  if (wide) await expect(page.locator("header a.hdr-dir")).toBeHidden()
   await tabDatang.focus()
   await page.keyboard.press("ArrowRight")
   await expect(tabOngkir).toHaveAttribute("aria-selected", "true")
   await expect(tabOngkir).toBeFocused()
   await expect(page.locator("#panel-ongkir #weight")).toBeVisible()
+  if (wide) await expect(page.locator("header a.hdr-dir")).toBeVisible()
   expect(Math.abs((await sw.boundingBox())!.y - swY0)).toBeLessThanOrEqual(2)
   await page.keyboard.press("End")
   await expect(tabResi).toHaveAttribute("aria-selected", "true")
   await expect(page.locator("#panel-resi #q")).toBeVisible()
   await expect(page.locator("h1")).toHaveCount(1)
+  if (wide) await expect(page.locator("header a.hdr-dir")).toBeVisible()
   await page.keyboard.press("Home")
   await expect(tabDatang).toHaveAttribute("aria-selected", "true")
+  if (wide) await expect(page.locator("header a.hdr-dir")).toBeHidden()
   await page.goBack()
   await expect(tabResi).toHaveAttribute("aria-selected", "true")
   await page.goBack()
   await expect(tabOngkir).toHaveAttribute("aria-selected", "true")
 
-  // Weight slider ↔ number field two-way sync + SVG parcel scaling + ZERO POST while moving slider.
-  const range = page.locator("#lw-r")
-  const pkg = page.locator("#l-pkg")
-  const scaleOf = () => pkg.evaluate((el) => Number((/scale\(([\d.]+)\)/.exec(el.getAttribute("style") || "")?.[1]) ?? "1"))
-  const s1 = await scaleOf()
-  await range.fill("8")
-  await range.dispatchEvent("input")
-  await expect(page.locator("#panel-ongkir #weight")).toHaveValue("8000")
-  expect(await scaleOf()).toBeGreaterThan(s1)
+  // Quick weight choices (1/2/3/5 kg) ↔ #weight two-way sync + zero slider/parcel + ZERO POST on tap.
+  await expect(page.locator("#lw-r, #l-pkg")).toHaveCount(0)
+  const qw = page.locator("#panel-ongkir .qw")
+  const qw1 = qw.getByRole("button", { name: "1 kg" })
+  const qw2 = qw.getByRole("button", { name: "2 kg" })
+  const qw3 = qw.getByRole("button", { name: "3 kg" })
+  const qw5 = qw.getByRole("button", { name: "5 kg" })
+  await expect(qw1).toHaveAttribute("aria-pressed", "true")
+  await qw5.click()
+  await expect(page.locator("#panel-ongkir #weight")).toHaveValue("5000")
+  await expect(qw5).toHaveAttribute("aria-pressed", "true")
+  await expect(qw1).toHaveAttribute("aria-pressed", "false")
   await page.locator("#panel-ongkir").getByRole("radio", { name: "kg", exact: true }).check()
   await page.locator("#panel-ongkir #weight").fill("3")
-  await expect(range).toHaveValue("3")
+  await expect(qw3).toHaveAttribute("aria-pressed", "true")
+  await page.locator("#panel-ongkir #weight").fill("2.5")
+  for (const b of [qw1, qw2, qw3, qw5]) await expect(b).toHaveAttribute("aria-pressed", "false")
+  await qw2.click()
+  await expect(page.locator("#panel-ongkir #weight")).toHaveValue("2")
+  await expect(qw2).toHaveAttribute("aria-pressed", "true")
   expect(quotePosts).toBe(0)
 
   // Quote opens in-panel, cheapest marked yellow, outdated on weight change + Hitung Ulang.
@@ -428,8 +443,7 @@ test("Situs Gerai: papan loket interaktif (switch, slider, harga lama, offline, 
   await expect(page.locator("#panel-ongkir .loket-res .rates li").first()).toBeVisible()
   expect(quotePosts).toBe(1)
   await expect(page.locator('#panel-ongkir .rates li[data-cheapest="1"] mark.mk')).toBeVisible()
-  await range.fill("5")
-  await range.dispatchEvent("input")
+  await qw5.click()
   await expect(page.locator("#panel-ongkir .loket-res")).toHaveAttribute("data-stale", "1")
   await expect(page.locator("#panel-ongkir .stale-note")).toBeVisible()
   await expect(page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ulang" })).toBeVisible()
