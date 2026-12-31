@@ -82,6 +82,8 @@ export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   "returnsElsewhere",
   // read-only: Pengawasan › `Kondisi per Gerai` (counts, times and codes; no text, amount or INV, no upstream call).
   "consoleHealth",
+  // read-only: Dashboard Gerai (DEC-382), the figures of the gerai's own Beranda; the route drops customer names and audits.
+  "dashboard",
   "courierPrefs",
   "observeRates",
   "beginKeyRotation",
