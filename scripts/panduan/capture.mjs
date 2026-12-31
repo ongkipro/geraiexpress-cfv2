@@ -1470,11 +1470,11 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     if (!saved.ok()) throw new Error(`situs settings: ${saved.status()}`)
     await page.goto(`${APP}/pengaturan/mini-site`)
     await tall(page, PHONE ? 3000 : 7000, WN)
-    await page.getByRole("heading", { name: "Tampilan" }).waitFor()
+    await page.getByRole("heading", { name: "Tampilan", exact: true }).waitFor()
     if (PHONE) for (const name of ["Poster QR loket", "Tampilan"]) await page.getByRole("button", { name, exact: true }).click()
     await page.getByLabel("Kalimat singkat").fill("Kirim paket tanpa antre, dekat rumah")
     await settle(page, 600)
-    const look = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Tampilan" }) }).first()
+    const look = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Tampilan", exact: true }) }).first()
     await shot(page, "situs-1-atur", {
       clip: look,
       marks: [{ n: 1, loc: page.getByLabel("Kalimat singkat"), label: "Isi bagian ini" }],
@@ -1618,8 +1618,10 @@ await section("daftar", async () => {
 await section("mini-site", async () => {
   const { ctx, page } = await open({ width: MS, height: PHONE ? 2600 : 1500 }, "198.51.100.92")
   await page.goto(`${SITE}/`)
-  await shot(page, "minisite-1-cek-ongkir", { clip: PHONE ? [page.locator(".hdr"), page.locator(".hero-band")] : page.locator("body"), margin: 0 })
-  await page.goto(`${SITE}/kirim`)
+  await shot(page, "minisite-0-beranda", { clip: [page.locator(".hdr"), page.locator(".hero-band")], margin: 0 })
+  await page.goto(`${SITE}/ongkir`)
+  await shot(page, "minisite-1-cek-ongkir", { clip: [page.locator(".hdr"), page.locator(".hero-band")], margin: 0 })
+  await page.goto(`${SITE}/kirim/isi`)
   await page.getByLabel("Nama pengirim").fill("Ibu Siti Nisa")
   await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
   await page.getByLabel("Nama penerima").fill("Rina Kartika")
@@ -1629,11 +1631,11 @@ await section("mini-site", async () => {
   await page.getByLabel("Alamat lengkap").fill("Jl. Tebet Barat No. 14")
   await page.getByLabel("Isi paket").fill("Pakaian")
   await page.setViewportSize({ width: MS, height: PHONE ? 3200 : 2200 })
-  await shot(page, "minisite-2-kirim-dari-rumah", { clip: page.locator("main .stage").first(), marks: [{ n: 4, loc: page.getByRole("button", { name: "Buat Kode QR" }), side: "r" }] })
+  await shot(page, "minisite-2-kirim-dari-rumah", { clip: page.locator("main .card").first(), marks: [{ n: 4, loc: page.getByRole("button", { name: "Buat Kode QR" }), side: "r" }] })
   await page.getByRole("button", { name: "Buat Kode QR" }).click()
   await page.waitForURL(/\/kirim\/[0-9a-z]{7}$/)
   await page.setViewportSize({ width: MS, height: PHONE ? 1800 : 1400 })
-  await shot(page, "minisite-3-kode-qr", { clip: page.locator("main .stage").first() })
+  await shot(page, "minisite-3-kode-qr", { clip: page.locator("main .card").first() })
   await ctx.close()
 })
 

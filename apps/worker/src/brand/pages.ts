@@ -884,7 +884,7 @@ ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_ad
 <section aria-labelledby="pengirim-title">
 <h2 id="pengirim-title">Paket saya di mana?</h2>
 <p>Hubungi gerai tempat Anda mengirim. Data kirimannya ada di sana.</p>
-${marks([["search", "Buka <strong>Lacak Paket</strong> di situs gerai, masukkan nomor resi"], ["phone", LAST4_NOTE], ["shield", "Permintaan data pribadi (UU PDP) kami teruskan ke gerai terkait"]], "one")}
+${marks([["search", "Buka <strong>Cek Resi</strong> di situs gerai, masukkan nomor resi"], ["phone", LAST4_NOTE], ["shield", "Permintaan data pribadi (UU PDP) kami teruskan ke gerai terkait"]], "one")}
 </section>
 </div></section>
 ${PENGADUAN}

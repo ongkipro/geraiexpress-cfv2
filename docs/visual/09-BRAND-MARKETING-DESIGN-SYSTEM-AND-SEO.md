@@ -252,7 +252,7 @@ Token §6.1 dengan identitas gerai sendiri (tanpa logo/nama GeraiExpress di kepa
 Keputusan pemilik (2026-11-18): (1) footer *Didukung jaringan resmi GeraiExpress* tampil hanya bila host berakhiran
 `.${TENANT_ZONE}` (subdomain platform); domain kustom Pro tidak menampilkannya sama sekali (white-label penuh);
 (2) kepala halaman bersih tanpa tombol WhatsApp (kiri logo/inisial + nama gerai + kecamatan, tengah `Cek Ongkir ·
-Kirim dari Rumah · Lacak Paket`, kanan `Kirim Paket` di desktop / menu di ponsel); WhatsApp ada di kartu *Lokasi &
+Cek Resi`, kanan `Kirim Paket` di desktop / menu di ponsel); WhatsApp ada di kartu *Lokasi &
 Jam Buka* di samping tautan peta dan sebagai baris sekunder di bawah menu ponsel; (3) pesan validasi formulir publik
 (cek ongkir, kirim dari rumah, lacak) berbahasa Indonesia.
 

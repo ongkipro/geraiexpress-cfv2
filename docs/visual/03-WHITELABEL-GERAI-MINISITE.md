@@ -8,29 +8,7 @@ Both public web properties render on Cloudflare Workers as escaped HTML template
 
 Designed for neighborhood WhatsApp groups, shopfront QR banners, and local online sellers/dropshippers.
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ [Logo Gerai]  GERAI BERKAH JAYA — Agen Kirim Paket Multi-Ekspedisi        [💬 Chat WA Gerai]     │
-│               Jl. Merdeka No. 45, Coblong, Bandung · Buka Hari Ini 08.00–21.00 · [📍 Buka Peta]  │
-├──────────────────────────────────────────────────────────────────────────────────────────────────┤
-│   [ ● Cek Ongkir ]           [ Kirim dari Rumah ]                [ Lacak Paket ]                 │
-│  ═════════════════════                                                                           │
-│  Kecamatan Tujuan : [ Ketik kecamatan / kota tujuan...          ]                                │
-│  Berat Paket      : [ 1000  ] [ gram ● │ kg ]   Ukuran (opsional): [  ]×[  ]×[  ] cm  [ Hitung ] │
-│                                                                                                  │
-│  Perbandingan Tarif Pengiriman dari Gerai Berkah Jaya (1.000 gram = 1 kg):                       │
-│  • Lion Parcel · REGPACK (2–3 hari)  [🥇 Termurah] ............................. Rp 11.500       │
-│  • J&T Express · EZ (2–3 hari) ................................................. Rp 12.000       │
-│  • SiCepat · REG (1–2 hari)          [⚡ Tercepat] ............................. Rp 13.000       │
-│                                              [ Lanjut Isi Alamat dari Rumah → Dapat QR INV → ]   │
-├──────────────────────────────────────────────────────────────────────────────────────────────────┤
-│  KENAPA KIRIM PAKET DI GERAI BERKAH JAYA?                                                        │
-│  ✓ Banyak pilihan ekspedisi Reguler, Cargo & COD dari satu meja kasir.                           │
-│  ✓ Isi data dari rumah lewat menu di atas — sampai toko tinggal timbang & tempel resi 15 detik!  │
-├──────────────────────────────────────────────────────────────────────────────────────────────────┤
-│  Didukung jaringan resmi GeraiExpress                                     Kebijakan Privasi ↗    │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
+Menu: `Beranda · Cek Ongkir · Cek Resi`, plus `Kirim dari Rumah` only where the owner switched it on (DEC-389).
 
 ### Isi yang diatur pemilik (DEC-387, menggantikan gambar di atas)
 
@@ -61,7 +39,7 @@ A masked (dropship) tracking page carries none of this. Booking limits: spec 05 
 
 ### Page 2 Flow — `Kirim dari Rumah` (brief at `<slug>.geraimitra.com/kirim`, form at `/kirim/isi`, QR card at `/kirim/8k4m2p7`)
 1. Visitor selects `Non-COD / COD`, fills sender details (and optional dropship store name), recipient name/phone/subdistrict/street, item description, and estimated weight in `gram` (`default: 1000`) or `kg`.
-2. Passing Turnstile immediately issues the unified short **`INV` slug (`INV 8K4M2P7`)** with a large scannable QR card + **`[ Kirim ke WA Saya ]`** and **`[ Lacak Paket ]`**; saving the image is a hint (`Simpan gambar: tekan lama pada QR lalu pilih Simpan, atau ambil tangkapan layar.`), not a button.
+2. Passing Turnstile immediately issues the unified short **`INV` slug (`INV 8K4M2P7`)** with a large scannable QR card + **`[ Kirim ke WA Saya ]`** and **`[ Cek Resi ]`**; saving the image is a hint (`Simpan gambar: tekan lama pada QR lalu pilih Simpan, atau ambil tangkapan layar.`), not a button.
 3. Clear Indonesian instruction: *"Tunjukkan QR `INV 8K4M2P7` ini ke kasir Gerai Berkah Jaya dalam 48 jam. Tidak perlu antre ketik alamat — kode yang sama dipakai untuk struk & lacak paket Anda."*
 
 ### Page 3 Flow — Privacy-Safe Tracking (`<slug>.geraimitra.com/lacak?q=8K4M2P7`; `/lacak/8k4m2p7` redirects 302 to it)

@@ -789,7 +789,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     tips: [
-      "Pelanggan juga bisa melacak sendiri lewat menu Lacak Paket di situs gerai Anda.",
+      "Pelanggan juga bisa melacak sendiri lewat menu Cek Resi di situs gerai Anda.",
       "Cek Resi tidak menyimpan data pribadi dari situs eksternal.",
     ],
   },
@@ -1146,8 +1146,8 @@ export const GUIDES: Guide[] = [
     nav: "Situs gerai",
     ask: "Cara pelanggan cek ongkir dan isi data dari rumah",
     menu: "Situs Gerai (namagerai.geraimitra.com)",
-    titleStem: "Panduan Situs Gerai untuk Pelanggan Kirim dari Rumah",
-    description: "Bagikan alamat situs gerai agar pelanggan bisa cek ongkir sendiri, membuat kode QR Kirim dari Rumah, dan melacak paket dari HP masing-masing.",
+    titleStem: "Panduan Situs Gerai: Profil, Cek Ongkir, dan Cek Resi",
+    description: "Atur situs gerai agar pelanggan menemukan alamat, cek ongkir, dan cek resi sendiri dari HP. Kirim dari Rumah bisa dinyalakan bila diperlukan.",
     title: "Situs gerai untuk pelanggan Anda",
     who: "Pelanggan",
     intro: "Setiap gerai punya halaman publik di namagerai.geraimitra.com untuk mengurangi antrean ketik alamat di loket.",
@@ -1162,17 +1162,25 @@ export const GUIDES: Guide[] = [
         shot: shot("situs-1-atur", "Kartu Tampilan di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
       },
       {
+        title: "Halaman depan situs",
+        steps: [
+          s(`Pelanggan langsung melihat alamat, patokan, jam buka, dan tombol ${b("Petunjuk Arah")}.`),
+          s(`Isi tautan Google Maps atau titik peta gerai supaya pelanggan tidak salah tempat.`),
+        ],
+        shot: shot("minisite-0-beranda", "Halaman depan situs gerai: alamat, jam buka, Petunjuk Arah, Cek Ongkir, dan Cek Resi", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
+      },
+      {
         title: "Cek ongkir di situs gerai",
         steps: [
           s(`Pelanggan mengisi kecamatan dan berat, lalu menekan ${b("Hitung Ongkir")}. Barang besar? Buka ${b("Paket besar?")} untuk ukuran dan Kargo.`),
         ],
-        shot: shot("minisite-1-cek-ongkir", "Halaman depan situs gerai: status buka, jam batas antar, dan formulir cek ongkir", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
+        shot: shot("minisite-1-cek-ongkir", "Halaman Cek Ongkir situs gerai: formulir kecamatan tujuan dan berat paket", "Pelanggan membandingkan ongkir sebelum datang."),
       },
       {
         title: "Kirim dari Rumah",
         steps: [
           s(`Fitur ini mati sejak awal. Jika ingin memakainya, nyalakan di ${b("Pengaturan › Situs Gerai › Kirim dari Rumah")}.`),
-          s(`Pelanggan membuka ${b("Kirim dari Rumah")}, mengisi data pengirim, penerima, dan isi paket, lalu menekan ${b("Buat Kode QR")}.`),
+          s(`Pelanggan membuka ${b("Kirim dari Rumah")}, menekan ${b("Mulai Isi Data")}, mengisi data pengirim, penerima, dan isi paket, lalu menekan ${b("Buat Kode QR")}.`),
         ],
         shot: shot("minisite-2-kirim-dari-rumah", "Formulir Kirim dari Rumah: data pengirim, penerima, isi paket, dan tombol Buat Kode QR", "Pelanggan mengetik alamat sendiri dari HP."),
       },
@@ -1180,9 +1188,9 @@ export const GUIDES: Guide[] = [
         title: "Pindai QR dan lacak paket",
         steps: [
           s(`Pelanggan menyimpan kode QR (berlaku 48 jam) lewat ${b("Kirim ke WA Saya")}. Kasir memindainya lewat ${b("Pindai QR")} atau kotak ${b("QR atau INV")}.`),
-          s(`Setelah resi terbit, pelanggan melacak paket lewat ${b("Lacak Paket")}. ${LAST4_NOTE}`),
+          s(`Setelah resi terbit, pelanggan melacak paket lewat ${b("Cek Resi")}. ${LAST4_NOTE}`),
         ],
-        shot: shot("minisite-3-kode-qr", "Halaman kode QR kiriman: nomor INV, kode QR, tombol Kirim ke WA Saya, dan Lacak Paket", "Kode QR ditunjukkan ke kasir saat menyerahkan paket."),
+        shot: shot("minisite-3-kode-qr", "Halaman kode QR kiriman: nomor INV, kode QR, tombol Kirim ke WA Saya, dan Cek Resi", "Kode QR ditunjukkan ke kasir saat menyerahkan paket."),
       },
     ],
     tips: [
