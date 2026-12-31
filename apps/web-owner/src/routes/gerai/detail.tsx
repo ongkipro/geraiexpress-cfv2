@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, GlobeIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
+import { ArrowLeftIcon, GlobeIcon, LayoutDashboardIcon, PercentIcon, OctagonXIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
 import { FormAlert } from "@shared/components/auth/auth-card"
+import { courierLabel } from "@shared/lib/status"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { LinkButton } from "@shared/components/admin/link-button"
 import { DataTableShell } from "@shared/components/admin/data-table"
@@ -59,7 +60,7 @@ interface GeraiDetail {
   terakhir_kirim: string | null
   demo?: boolean
   /** States only; null when the gerai's data could not be read. */
-  readiness: { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown" } | null
+  readiness: { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown"; refusals: { at: number; slug: string; courier: string; code: string; reason: string }[] } | null
   discounts?: { summary: { total: number; sesuai: number; belum: number; selisih: number }; items: DiscountRule[] }
 }
 
@@ -228,12 +229,31 @@ export function GeraiDetailPage() {
         <LinkButton variant="outline" to="/gerai" search={{ tab: "direktori" } as never}>
           <ArrowLeftIcon aria-hidden /> Direktori
         </LinkButton>
+        <LinkButton to="/gerai/$slug/dashboard" params={{ slug: data.slug } as never}>
+          <LayoutDashboardIcon aria-hidden /> Dashboard Gerai
+        </LinkButton>
         <LinkButton variant="outline" to="/sistem" search={{ tab: "audit", gerai: data.slug } as never}>Riwayat perubahan</LinkButton>
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}
         <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult, data.status === "suspended")} />
       </PageHeader>
       <ReloadFailed error={error} onRetry={reload} />
       {data.demo ? <p className="text-sm text-muted-foreground">{DEMO_NOTE}</p> : null}
+      {/* The counter is told "sudah dicatat untuk admin GeraiExpress": this is where the admin reads it. */}
+      {data.readiness?.refusals.length ? (
+        <SectionCard id="ditolak" icon={OctagonXIcon} tone="danger" title="Order ditolak Mengantar" description="14 hari terakhir" flush>
+          <ul className="divide-y divide-slate-100">
+            {data.readiness.refusals.map((r) => (
+              <li key={`${r.slug}-${r.at}`} className="flex flex-col gap-1 px-4 py-3 text-sm md:px-5">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span>
+                  <span className="text-muted-foreground">{courierLabel(r.courier)} · {formatDate(r.at)}</span>
+                </span>
+                <span lang="en" className="font-mono text-xs break-words text-slate-800">{r.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+      ) : null}
       <div className="grid items-start gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard icon={PlugZapIcon} title="Koneksi Mengantar">
           {data.connectionUnavailable ? <div className="mb-3"><FormAlert tone="warn">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</FormAlert></div> : null}

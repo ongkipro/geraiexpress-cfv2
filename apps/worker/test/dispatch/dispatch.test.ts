@@ -229,6 +229,24 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect(h).toMatchObject({ ok: true, value: { failedStreak: true, lastIssueError: "ORDER_REJECTED: VALIDATION_ERROR HTTP_400 Seller plan is paused" } })
   })
 
+  it("TASK-872: Detail Gerai reads the newest refusals in Mengantar's words, without the receiver's name or our own closing notes", async () => {
+    const t = await checkoutGerai("alasantolak")
+    const slug = await readyInv(t)
+    const read = async () => {
+      const r = await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.shippingReadiness(t.tenantId))
+      return r.ok ? r.value.refusals : null
+    }
+    expect(await read()).toEqual([])
+    mockFaults.orderRefusal = { status: 400, body: { success: false, message: "Error in orders", errors: { "orders[Budi Contoh].service": "is not enabled for 0812-3456-7890" } } }
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(422)
+    const [one, ...rest] = (await read())!
+    expect(rest).toEqual([])
+    expect(one).toMatchObject({ slug, code: "ORDER_REJECTED", at: expect.any(Number), courier: expect.any(String) })
+    expect(one!.reason).toBe('HTTP_400 Error in orders | {"orders[…].service":"is not enabled for 08xx-xxxx-7890"}')
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE dispatch_journal SET error = 'OPERATOR_RELEASED: no order found at Mengantar'"))
+    expect(await read()).toEqual([])
+  })
+
   it("TASK-748: the journal reason keeps the body's hint fields, redacted, never the rest of the body", () => {
     expect(providerReason({ message: "Bad request", body: { message: "Bad request", errors: ["customerAddress is required"], orders: [{ customerName: "Budi", customerPhone: "081234567890" }] } })).toBe('Bad request | ["customerAddress is required"]')
     expect(providerReason({ message: "rejected for 0812-3456-7890", body: null })).toBe("rejected for 08xx-xxxx-7890")

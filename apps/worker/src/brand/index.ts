@@ -6,7 +6,7 @@ import {
   BIAYA_SCRIPT,
   EKSPEDISI_SCRIPT,
   HOME_SCRIPT,
-  PRODUCT_SHOT,
+  SCREEN_ASSETS,
   renderBiaya,
   renderCaraKerja,
   renderEkspedisi,
@@ -48,7 +48,7 @@ const BRAND_ASSETS = new Set([
   // The preview of links shared before DEC-367.
   "/og-geraiexpress.png",
   ...["beranda", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? [])].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),
-  PRODUCT_SHOT.src,
+  ...SCREEN_ASSETS,
   ...STAGE_ASSETS,
   ...["jne", "jt", "sicepat", "sap", "lion", "anteraja", "idexpress", "pos", "spx"].map((c) => `/couriers/${c}.svg`),
   // `/panduan` screenshots (WebP, produced by scripts/panduan/).

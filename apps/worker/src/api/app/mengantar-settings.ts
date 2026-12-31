@@ -1,6 +1,7 @@
 // The Mengantar connection: webhook, key, status check, return address, corrected seller data.
 import { AppError, ok } from "../../http/envelope"
 import { correctRegistration } from "../../onboarding/service"
+import { checkAccount } from "../../onboarding/seller-status"
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../../webhooks/settings"
 import { hit } from "../../auth/throttle"
 import { confirmPassword } from "../../auth/account"
@@ -20,6 +21,8 @@ export function mountMengantarSettings(r: Route): void {
     return ok({ state: result.state, settings: await mengantarSettings(c.env, m.tenantId, c.req.url, now()) })
     })
   // Read live when the owner opens the page. A separate return address is set in Seller Web and only switched off here.
+  // DEC-383: `Periksa Akun` on `Aktifkan akun Mengantar`.
+  r("POST", "/settings/mengantar/account-check", "app_owner", "role", async (c) => ok(await checkAccount(c.env, c.get("membership")!.tenantId, now())))
   r("GET", "/settings/mengantar/return-address", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     const x = await vaultFor(c.env, m.tenantId).returnsElsewhere(m.tenantId)

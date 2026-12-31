@@ -287,9 +287,15 @@ test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizo
     await expect(page.locator(".mnav-dim"), p).toHaveCount(1)
   }
   await page.goto(`${apex}/fitur`)
-  const shot = page.locator('img[src="/produk-kasir-loket.webp"]')
-  await shot.scrollIntoViewIfNeeded()
-  await expect.poll(() => shot.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBe(1440)
+  // One app screen at a time; the others load when they are chosen. Phones get the phone picture.
+  for (const name of ["Kasir", "Beranda", "Kiriman", "Keuangan"]) {
+    await page.getByRole("radio", { name, exact: true }).check()
+    const shot = page.locator("img.layar:visible")
+    await expect(shot).toHaveCount(1)
+    await shot.scrollIntoViewIfNeeded()
+    await expect.poll(() => shot.evaluate((i) => (i as HTMLImageElement).currentSrc.replace(/.*\//, ""))).toBe(`${name.toLowerCase()}${page.viewportSize()!.width <= 700 ? "-hp" : ""}.webp`)
+    await expect.poll(() => shot.evaluate((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)).toBe(true)
+  }
   expect(errors).toEqual([])
 })
 

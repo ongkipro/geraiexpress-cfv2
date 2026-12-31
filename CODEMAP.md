@@ -86,6 +86,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Which API route calls what](apps/worker/src/api/app): one file per screen group (`shift.ts`, `tickets.ts`, `shipment-actions.ts`, ...), every `/api/app` route with its auth level; [app.ts](apps/worker/src/api/app.ts) mounts them in order; Super Admin routes start at [owner.ts](apps/worker/src/api/owner.ts).
 - [What happens when a resi is issued](apps/worker/src/do/gerai-vault/dispatch): journal, provider call, outcome; an unknown outcome is read back first, then at most the same request is sent again under its own idempotency key ([read-back.ts](apps/worker/src/do/gerai-vault/dispatch/read-back.ts), ADR-0004).
 - [Why a courier refused an order](apps/worker/src/do/gerai-vault/dispatch/index.ts): `rejectionCopy` turns a Mengantar refusal into the Indonesian sentence the counter reads.
+- [What an owner still has to do at Mengantar](apps/worker/src/onboarding/seller-status.ts): `accountStep` (password made, KYC sent) and `checkAccount` for `Periksa Akun`; the screen is [mengantar-account.tsx](apps/web-app/src/shell/mengantar-account.tsx) (DEC-383).
 - [The owner settles an unknown issue by hand](apps/worker/src/do/gerai-vault/dispatch/release.ts): `releaseUnknownIssue` reads Mengantar, records the order or makes the INV cancel-only, and audits every attempt (DEC-338).
 - [Paying held orders (Menunggu Saldo)](apps/worker/src/do/gerai-vault/dispatch/pay.ts): `payUnpaid` for one INV; `recoverUnpaid` pays held batches after each finance sync.
 - [Tandai Lunas](apps/worker/src/do/gerai-vault/payment): `markPaid` writes the receipt; the button is in [the Kiriman list](apps/web-app/src/routes/kiriman/index/page.tsx) and [Detail Kiriman](apps/web-app/src/routes/kiriman/detail.tsx).
@@ -172,7 +173,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/labels](apps/worker/src/labels): `LabelData` from an issued shipment's immutable snapshots (masking already resolved).
 - [apps/worker/src/webhooks](apps/worker/src/webhooks): `hooks.` ingest: `ingest.ts` (token hash → D1 route → tenant object verifies and stores the raw body in one transaction → Queue), `partner.ts` (one URL for Partner sellers, DEC-271), `settings.ts` (the backend of `Pengaturan › Mengantar`), `verify.ts` (signature).
 - [apps/worker/src/mengantar](apps/worker/src/mengantar): client factory (env + Super Admin D1 overrides): `mock` locally, sandbox on staging, Partner via relay on production; `mock.ts` is the in-process fake.
-- [apps/worker/src/onboarding](apps/worker/src/onboarding): `/daftar` → Mengantar seller provisioning through the Partner API (`service.ts`, also slug rules), seller KYC and verification status read daily (`seller-status.ts`), API-key change by emailed code (`key-change.ts`, DEC-203/264/268/269/271).
+- [apps/worker/src/onboarding](apps/worker/src/onboarding): `/daftar` → Mengantar seller provisioning through the Partner API (`service.ts`, also slug rules), seller KYC and verification status read daily and on `Periksa Akun` (`seller-status.ts`), API-key change by emailed code (`key-change.ts`, DEC-203/264/268/269/271).
 - [apps/worker/src/analytics](apps/worker/src/analytics): Beranda figures and the `Perlu dikerjakan` counts (`actionsOf`): SQL over the tenant's own tables with WIB bounds; `Estimasi Laba` and `Laba Kas` are never summed.
 - [apps/worker/src/status](apps/worker/src/status): `Status Operasional` verdict (setup vs problem) and the first-shipment steps, pure over gathered inputs, no PII.
 - [apps/worker/src/notifications](apps/worker/src/notifications): in-app notifications stored in the tenant object; links must be same-origin app paths.
@@ -202,7 +203,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/cron/media-backup](apps/worker/src/cron/media-backup): daily create-only copy of media and exports to the second bucket `MEDIA_BACKUP`; the Worker never deletes from it.
 - [apps/worker/src/telemetry](apps/worker/src/telemetry): operator checks and owner alerts to `ALERT_WEBHOOK_URL` (one per key per 30 min, D1 `alert_state`).
 - [apps/worker/src/ops](apps/worker/src/ops): `/internal/ops/*` on `owner.` with `OPS_TOKEN`: alert drill, backup export and restore drill, restore of a real gerai (`tenant-restore.ts`), first-admin bootstrap, DO migrate, demo seed. Local only: `/internal/dev/last-mail`, and `/internal/dev/preview` (also on `app.`).
-- [apps/worker/src/demo](apps/worker/src/demo): read-only demo account: its own vault, simulated rates, zero live keys, POST allow-list.
+- [apps/worker/src/demo](apps/worker/src/demo): read-only demo account: its own vault, simulated rates, zero live keys, POST allow-list; its sample tickets (`tickets.ts`). Filled by `ops/seed-demo.ts`, again three times a day from the hourly cron.
 - [apps/worker/src/do](apps/worker/src/do): Durable Objects: `gerai-vault` (tenant data, ADR-0006) and `partner-quota` (global Partner API quota: 60/min, 1,000 registrations/day WIB).
 
 ### `GeraiVaultDO` — `apps/worker/src/do/gerai-vault`
@@ -230,7 +231,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): sender and recipient contacts, with validation shared by every entry point. `actions.ts`: the RPC bodies; `score.ts`: the Mengantar receiver score, cached 24 h; `erase.ts`: `Hapus Data Pribadi`, erase the personal data of an archived contact for good.
 - [apps/worker/src/do/gerai-vault/masking](apps/worker/src/do/gerai-vault/masking): masking settings; platform kill-switch and daily quota come from D1 and are consumed in the same transaction.
 - [apps/worker/src/do/gerai-vault/notifications](apps/worker/src/do/gerai-vault/notifications): the workspace bell: add, list and mark read.
-- [apps/worker/src/do/gerai-vault/health](apps/worker/src/do/gerai-vault/health): counts for the status page and the operator checks.
+- [apps/worker/src/do/gerai-vault/health](apps/worker/src/do/gerai-vault/health): counts for the status page and the operator checks, `Kesiapan kirim` and the refused orders of the last 14 days for Detail Gerai (redacted, no receiver name).
 - [apps/worker/src/do/gerai-vault/printing](apps/worker/src/do/gerai-vault/printing): label data, the print record and the list of printable INVs.
 - [apps/worker/src/do/gerai-vault/rates](apps/worker/src/do/gerai-vault/rates): live Mengantar estimates for one gerai, the discount probe (own area, hub, a route without flat rates, 10 kg; says when a service is not offered at the pickup point) and the no-pickup rule (`Pickup tidak tercover`).
 - [apps/worker/src/do/gerai-vault/webhook](apps/worker/src/do/gerai-vault/webhook): webhook setup, both ingests (the gerai's own URL and the shared partner URL), the `webhook_inbox` and its sweep.
@@ -246,7 +247,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src](apps/web-app/src): source root; Bahasa Indonesia copy only, desk-scale contract (DEC-239).
 - [apps/web-app/src/main.tsx](apps/web-app/src/main.tsx), [apps/web-app/src/app.tsx](apps/web-app/src/app.tsx): boot: no English browser validation bubble reaches an operator (DEC-247); query client and router.
 - [apps/web-app/src/index.css](apps/web-app/src/index.css), [apps/web-app/src/styles](apps/web-app/src/styles): Tailwind entry and `theme.css` (light-only palette, DEC-222; colour by meaning, status tones and the `gx-stabilo` marker, DEC-365), shared with the owner SPA.
-- [apps/web-app/src/shell](apps/web-app/src/shell): `app-shell.tsx` (sidebar menus, breadcrumb, command palette entries), notification bell and `?` keyboard shortcuts, page states, `workspace.ts` (session already projected by role, `Ukuran Teks` font size). Six menu keys, eight entries (DEC-241/DEC-275).
+- [apps/web-app/src/shell](apps/web-app/src/shell): `app-shell.tsx` (sidebar menus, breadcrumb, command palette entries), `mengantar-account.tsx` (`Aktifkan akun Mengantar`), notification bell and `?` keyboard shortcuts, page states, `workspace.ts` (session already projected by role, `Ukuran Teks` font size). Six menu keys, eight entries (DEC-241/DEC-275).
 - [apps/web-app/src/hooks](apps/web-app/src/hooks): mobile and tablet breakpoints, visual viewport for the on-screen keyboard, today's WIB day for a page left open past midnight, and the scroll keys of the page inside the still frame.
 
 ### Helpers — `src/lib`
@@ -354,7 +355,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-owner/src/components](apps/web-owner/src/components): page helpers over the shared kit, `reason-dialog.tsx` (reason + TOTP before a sensitive action), `recovery-codes.tsx` (codes shown once), authenticator QR.
 - [apps/web-owner/src/routes](apps/web-owner/src/routes): one folder per console page.
 - [apps/web-owner/src/routes/index](apps/web-owner/src/routes/index): `Ringkasan` with the same kit as the gerai dashboard.
-- [apps/web-owner/src/routes/gerai](apps/web-owner/src/routes/gerai): `Direktori Gerai`, detail (with the audited owner contact, `pemilik.tsx`), `Domain Mitra` states in operator words, and `pengajuan.tsx` (approve or reject an application).
+- [apps/web-owner/src/routes/gerai](apps/web-owner/src/routes/gerai): `Direktori Gerai`, detail (with the audited owner contact, `pemilik.tsx`), the read-only `Dashboard Gerai` (`dashboard.tsx`, shares `web-app/src/routes/index`), `Domain Mitra` states in operator words, and `pengajuan.tsx` (approve or reject an application).
 - [apps/web-owner/src/routes/pengawasan](apps/web-owner/src/routes/pengawasan): cross-tenant read-only search, stuck sync queues, `Kondisi per Gerai` (`kondisi.tsx`) and the COD risk radar.
 - [apps/web-owner/src/routes/tarif](apps/web-owner/src/routes/tarif): `Tarif & Kurir`: discount per gerai (`gerai-list.tsx`, `gerai.tsx`), request list (`permintaan.tsx`), courier bands, partner schedule and base discount monitor (`policy.tsx`).
 - [apps/web-owner/src/routes/sistem](apps/web-owner/src/routes/sistem): integration and relay health, alerts and email of the last 7 days, Mengantar API outcomes, Mengantar Partner config, audit log, admin access, company profile (`Profil Perusahaan`, the legal footer).

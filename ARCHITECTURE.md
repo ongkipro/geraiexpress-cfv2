@@ -73,7 +73,7 @@ Server-rendered HTML                React 19 Vite SPA        Cookie-less · Queu
 |---|---|
 | Cron `*/5 * * * *`, every tick | email outbox dispatch, operator checks and alerts, discount verifier, retry of a registration cut short (DEC-264), notices for queued applications |
 | Same cron, by the clock | minutes divisible by 15: finance sync fan-out, one message per connected gerai · minutes divisible by 10: custom-hostname status poll · 02:00–06:00 WIB: per-gerai export to R2 until every gerai has its file · from 02:30 WIB: bounded copy of media and exports to `MEDIA_BACKUP` until the day is complete |
-| Cron `0 * * * *` | revoke rotated webhook routes past their grace window |
+| Cron `0 * * * *` | revoke rotated webhook routes past their grace window · 07.00, 12.00 and 17.00 WIB: fill the demo account again (DEC-381) |
 | Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper and Cloudflare quota check, Mengantar base discount refresh (reference only, DEC-268), Partner seller verification refresh (DEC-271), pruning of old Public API counters and expired control-plane rows (spec 05 §2) |
 | Queue `gx-mengantar-webhooks` | apply stored webhook events in the tenant object |
 | Queue `gx-bulk` | `Paket Massal` row checks and serialized dispatch |

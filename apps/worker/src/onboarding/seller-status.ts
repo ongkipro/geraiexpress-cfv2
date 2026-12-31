@@ -6,6 +6,7 @@ import { resolvePartnerClient } from "../mengantar/factory"
 import { quotaFor } from "../do/partner-quota"
 import { hit } from "../auth/throttle"
 import { emit } from "@gx/telemetry"
+import { AppError } from "../http/envelope"
 import { sendAlert } from "../telemetry/alerts"
 import { releasePlatformRefusals } from "./service"
 
@@ -91,6 +92,15 @@ export async function refreshSellerVerification(env: Env, now: number, wait: (ms
   return { pages, sellers, stopped }
 }
 
+/** One gerai's outcome read from Mengantar now, and stored. `null` when Mengantar does not list it. */
+async function readSeller(env: Env, tenantId: string, sellerId: string, now: number): Promise<SellerVerification | null> {
+  const r = await (await resolvePartnerClient(env)).list({ externalUserId: tenantId, size: 200 })
+  const s = r.kind === "ok" ? r.data.sellers.filter(routable).find((x) => x.externalUserId === tenantId && x.sellerId === sellerId) : undefined
+  if (!s) return null
+  await storeAll(env, [s], now)
+  return { kycStatus: kyc(s.kycStatus), emailVerified: bool(s.emailVerified), phoneVerified: bool(s.phoneVerified), active: bool(s.active), checkedAt: now }
+}
+
 /**
  * Owner settings: the stored outcome for a Partner-connected gerai, re-read from Mengantar when older than an hour.
  * Never fails the page: a Partner error or quota refusal keeps the stored outcome. `null` for BYOK and unconnected.
@@ -107,12 +117,8 @@ export async function sellerVerificationFor(env: Env, tenantId: string, now: num
       // One on-demand read per gerai per 10 minutes, whatever it found: a miss or a Partner error never turns every
       // page load into a call on the platform-wide Partner quota.
       if ((await hit(env.DB, `seller-verify:${tenantId}`, 1, 10 * 60_000, now)).allowed && (await quotaFor(env).reserve("call", now)).ok) {
-        const r = await (await resolvePartnerClient(env)).list({ externalUserId: tenantId, size: 200 })
-        const s = r.kind === "ok" ? r.data.sellers.filter(routable).find((x) => x.externalUserId === tenantId && x.sellerId === row.seller_id) : undefined
-        if (s) {
-          await storeAll(env, [s], now)
-          return { kycStatus: kyc(s.kycStatus), emailVerified: bool(s.emailVerified), phoneVerified: bool(s.phoneVerified), active: bool(s.active), checkedAt: now }
-        }
+        const fresh = await readSeller(env, tenantId, row.seller_id, now)
+        if (fresh) return fresh
       }
     } catch {
       // Keep the stored outcome.
@@ -121,4 +127,43 @@ export async function sellerVerificationFor(env: Env, tenantId: string, now: num
   if (!row.seller_checked_at) return null
   const num = (v: number | null) => (v === null ? null : v === 1)
   return { kycStatus: kyc(row.seller_kyc_status), emailVerified: num(row.seller_email_verified), phoneVerified: num(row.seller_phone_verified), active: num(row.seller_active), checkedAt: row.seller_checked_at }
+}
+
+/**
+ * `Aktifkan akun Mengantar` (DEC-383): what the owner of a Partner-registered gerai still has to do at Mengantar.
+ * `password`: Mengantar counts the email as verified once the owner made a password through `Lupa Password`; nobody
+ * else ever knows one. `kyc`: sent (`pending`) is enough, approving it is Mengantar's work. `shipped`: the gerai already
+ * has resi, so the screen must never stand between it and its parcels.
+ */
+export interface MengantarAccountStep {
+  email: string | null
+  password: boolean
+  kyc: KycStatus | null
+  shipped: boolean
+}
+
+const sent = (k: KycStatus | null) => k === "pending" || k === "verified"
+
+/** `null` = nothing to do here: done, no Partner account (own key), not connected yet, or stopped by Mengantar (its own notice). */
+export async function accountStep(env: Env, tenantId: string): Promise<MengantarAccountStep | null> {
+  const row = await env.DB.prepare(
+    `SELECT o.seller_kyc_status AS kyc, o.seller_email_verified AS ev, o.seller_active AS active,
+            (SELECT a.seller_email FROM tenant_applications a WHERE a.tenant_id = o.tenant_id ORDER BY a.created_at DESC LIMIT 1) AS email,
+            EXISTS (SELECT 1 FROM tenant_daily_stats d WHERE d.tenant_id = o.tenant_id AND d.shipments > 0) AS shipped
+       FROM tenant_onboarding o WHERE o.tenant_id = ? AND o.onboarding_state = 'connected' AND o.seller_id IS NOT NULL`,
+  )
+    .bind(tenantId)
+    .first<{ kyc: string | null; ev: number | null; active: number | null; email: string | null; shipped: number }>()
+  if (!row || row.active === 0) return null
+  const step = { email: row.email, password: row.ev === 1, kyc: kyc(row.kyc), shipped: row.shipped === 1 }
+  return step.password && sent(step.kyc) ? null : step
+}
+
+/** `Periksa Akun`: asks Mengantar now, at most 6 times in 10 minutes per gerai. `read: false` = Mengantar gave no answer. */
+export async function checkAccount(env: Env, tenantId: string, now: number): Promise<{ read: boolean; account: MengantarAccountStep | null }> {
+  const row = await env.DB.prepare("SELECT seller_id FROM tenant_onboarding WHERE tenant_id = ? AND onboarding_state = 'connected'").bind(tenantId).first<{ seller_id: string | null }>()
+  if (!row?.seller_id) return { read: true, account: null }
+  if (!(await hit(env.DB, `seller-account:${tenantId}`, 6, 10 * 60_000, now)).allowed) throw new AppError(429, "CHECK_LIMITED", "Terlalu sering diperiksa. Coba lagi beberapa menit lagi.")
+  const fresh = (await quotaFor(env).reserve("call", now)).ok ? await readSeller(env, tenantId, row.seller_id, now).catch(() => null) : null
+  return { read: fresh !== null, account: await accountStep(env, tenantId) }
 }

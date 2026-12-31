@@ -544,6 +544,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           cod={cod}
           due={due}
           owner={owner}
+          showMargin={owner && f.showMargin}
           sig={sig}
           offer={offer}
           balance={f.data?.balance}

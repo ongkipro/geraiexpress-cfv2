@@ -22,6 +22,7 @@ const RingkasanPage = lazyRouteComponent(() => import("./routes/index/page"), "R
 const PengawasanPage = lazyRouteComponent(() => import("./routes/pengawasan/page"), "PengawasanPage")
 const SistemPage = lazyRouteComponent(() => import("./routes/sistem/page"), "SistemPage")
 const TarifPage = lazyRouteComponent(() => import("./routes/tarif/index"), "TarifPage")
+const DashboardGeraiPage = lazyRouteComponent(() => import("./routes/gerai/dashboard"), "DashboardGeraiPage")
 const TarifGeraiPage = lazyRouteComponent(() => import("./routes/tarif/gerai"), "TarifGeraiPage")
 const OwnerAkunPage = lazyRouteComponent(() => import("./routes/akun/page"), "OwnerAkunPage")
 const TotpPage = lazyRouteComponent(() => import("./routes/totp/page"), "TotpPage")
@@ -140,6 +141,16 @@ const geraiRoute = createRoute({
 })
 const pengajuanRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/gerai/pengajuan/$id", component: PengajuanPage })
 const geraiDetailRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/gerai/$slug", component: GeraiDetailPage })
+const geraiDashboardRoute = createRoute({
+  getParentRoute: () => consoleRoute,
+  path: "/gerai/$slug/dashboard",
+  validateSearch: (s: Record<string, unknown>): { periode?: string; dari?: string; sampai?: string } => ({
+    periode: typeof s.periode === "string" ? s.periode : undefined,
+    dari: typeof s.dari === "string" ? s.dari : undefined,
+    sampai: typeof s.sampai === "string" ? s.sampai : undefined,
+  }),
+  component: DashboardGeraiPage,
+})
 const tarifRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/tarif",
@@ -183,7 +194,7 @@ const totpRoute = createRoute({
 })
 
 export const routeTree = rootRoute.addChildren([
-  consoleRoute.addChildren([indexRoute, geraiRoute, pengajuanRoute, geraiDetailRoute, tarifRoute, tarifGeraiRoute, pengawasanRoute, sistemRoute, akunRoute]),
+  consoleRoute.addChildren([indexRoute, geraiRoute, pengajuanRoute, geraiDetailRoute, geraiDashboardRoute, tarifRoute, tarifGeraiRoute, pengawasanRoute, sistemRoute, akunRoute]),
   masukRoute,
   totpRoute,
 ])

@@ -51,10 +51,13 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }
     date: "2026-12-31",
     items: [
       ["Baru", "Halaman status layanan dan catatan pembaruan."],
+      ["Baru", "Langkah mengaktifkan akun Mengantar tampil saat pertama masuk."],
+      ["Baru", "Akun demo kini berisi contoh tiket, dan datanya selalu terbaru."],
       ["Lebih baik", "Diskon ongkir mengikuti diskon akun Mengantar gerai Anda."],
       ["Lebih baik", "Ekspedisi yang tidak melayani titik jemput Anda kini diberi keterangan."],
       ["Lebih baik", "Email dari kami lebih ringkas dan mudah dibaca."],
       ["Lebih baik", "Simulasi Kasir memakai contoh resi dan struk seperti cetakan aslinya."],
+      ["Diperbaiki", "Tombol Laba pemilik kini juga menyembunyikan modal di Ringkasan Kasir."],
       ["Diperbaiki", "Diskon SAP yang terbaca terlalu kecil."],
     ],
   },

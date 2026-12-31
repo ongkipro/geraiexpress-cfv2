@@ -32,13 +32,14 @@ export const courierImg = (key: string, h = 26, decorative = false) => {
   return `<img src="/couriers/${key}.svg" alt="${decorative ? "" : `Logo ${e(c.name)}`}" width="${Math.round((c.w * h) / 20)}" height="${h}" decoding="async">`
 }
 
-/** The product screenshot on the home pedestal (served through `BRAND_ASSETS`). */
-export const PRODUCT_SHOT = {
-  src: "/produk-kasir-loket.webp",
-  width: 1440,
-  height: 900,
-  alt: "Layar aplikasi agen ekspedisi GeraiExpress: cek ongkir, pilihan kurir, dan total bayar, dengan data contoh",
-}
+/** The app pictures of `/fitur`, taken from the demo account by `e2e/layar.spec.ts`; `-hp` is the same screen on a phone. */
+export const SCREENS = [
+  { id: "kasir", name: "Kasir", alt: "Layar kasir GeraiExpress: harga tiap kurir dan total bayar di loket" },
+  { id: "beranda", name: "Beranda", alt: "Beranda GeraiExpress: pekerjaan mendesak, jumlah kiriman, dan uang masuk" },
+  { id: "kiriman", name: "Kiriman", alt: "Daftar kiriman GeraiExpress: resi, kurir, pembayaran, dan status paket" },
+  { id: "keuangan", name: "Keuangan", alt: "Keuangan GeraiExpress: saldo Mengantar, COD menunggu cair, dan kas loket" },
+]
+export const SCREEN_ASSETS = SCREENS.flatMap((s) => [`/layar/${s.id}.webp`, `/layar/${s.id}-hp.webp`])
 
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
 const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
@@ -305,8 +306,9 @@ export function renderFitur(app: string): string {
   return `${pageHead("Aplikasi agen ekspedisi untuk toko", "Tekan satu ikon untuk melihat kerjanya.", null)}
 <section class="sec band pertama" aria-label="Enam fitur utama"><div class="wrap">${flow("Enam fitur utama", FITUR_STEPS, "six")}</div></section>
 <section class="sec" aria-labelledby="layar-title"><div class="wrap">
-<h2 id="layar-title">Ini layar kasirnya</h2>
-<img class="layar" src="${PRODUCT_SHOT.src}" alt="${PRODUCT_SHOT.alt}" width="1440" height="900" loading="lazy" decoding="async">
+<h2 id="layar-title">Ini layarnya</h2>
+<div class="screens"><fieldset><legend class="sr">Pilih layar</legend>${SCREENS.map((s, i) => `<label><input type="radio" name="layar" value="${s.id}"${i ? "" : " checked"}>${s.name}</label>`).join("")}</fieldset>
+${SCREENS.map((s) => `<picture data-layar="${s.id}"><source media="(max-width:700px)" srcset="/layar/${s.id}-hp.webp" width="780" height="1560"><img class="layar" src="/layar/${s.id}.webp" alt="${s.alt}, dengan data contoh" width="1440" height="900" loading="lazy" decoding="async"></picture>`).join("\n")}</div>
 </div></section>
 <section class="sec" aria-labelledby="harian-title"><div class="wrap">
 <h2 id="harian-title">Dipakai setiap hari</h2>

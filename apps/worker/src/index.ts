@@ -9,7 +9,7 @@ import { handleDevLastMail } from "./ops/dev-mail"
 import { handleDevPreview } from "./ops/dev-preview"
 import { handleDoMigrate } from "./ops/do-migrate"
 import { handleBootstrapAdmin } from "./ops/bootstrap-admin"
-import { handleSeedDemo } from "./ops/seed-demo"
+import { handleSeedDemo, refreshDemoIfDue } from "./ops/seed-demo"
 import { dispatchDue } from "./email/mailer"
 import { runChecks } from "./telemetry/checks"
 import { runDiscountVerifier } from "./pricing/rules"
@@ -139,6 +139,7 @@ export default {
   async scheduled(controller, env, ctx): Promise<void> {
     // Every 5 min: email outbox retries/expiry (TASK-104) and operator checks with owner alerts (TASK-110).
     if (controller.cron === "0 * * * *") ctx.waitUntil(revokeExpiredRoutes(env, Date.now()).then(() => undefined))
+    if (controller.cron === "0 * * * *") ctx.waitUntil(refreshDemoIfDue(env, controller.scheduledTime).then(() => undefined))
     // Finance sync (spec 09 §4): every 15 min fan out one message per connected gerai; daily pending-row rescan.
     if (controller.cron === "*/5 * * * *" && new Date(controller.scheduledTime).getUTCMinutes() % 15 === 0) ctx.waitUntil(enqueueFinanceSync(env, "cron").then(() => undefined))
     if (controller.cron === "0 19 * * *") ctx.waitUntil(enqueueFinanceSync(env, "pending_rescan").then(() => undefined))

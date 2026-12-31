@@ -17,6 +17,7 @@ import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspa
 import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
+import { MengantarAccountGate, useAccountGate } from "./mengantar-account"
 import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241, DEC-276): the shared AdminShell — menus
@@ -345,7 +346,9 @@ export function AppShell() {
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: unknown }).tab })
   const tabStr = typeof tab === "string" ? tab : undefined
   // Deep routes: the menu stays in the header Sheet.
-  const commitFlow = isDeepRoute(path)
+  const gate = useAccountGate(w, path)
+  // The activation screen has no commit bar of its own: the bottom bar stays.
+  const commitFlow = isDeepRoute(path) && !gate.step
   const section = sectionOf(path)
   const item = (n: NavDef): ShellNavItem => ({
     key: n.key,
@@ -438,7 +441,7 @@ export function AppShell() {
             <span className="font-semibold text-slate-950">Mode Demo (Hanya Baca)</span>
             {/* Phones: one line, so every screen starts 80 px higher (DEC-373). */}
             <span className="mx-1.5 text-slate-400 max-sm:hidden">·</span>
-            <span className="text-slate-700 max-sm:hidden">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
+            <span className="text-slate-700 max-sm:hidden">Semua data contoh. Cek ongkir dan pratinjau cetak bisa dicoba.</span>
           </div>
           {/* A page load, not a route change: Daftar ends the demo session, and nothing read as the demo stays in memory. */}
           <AnchorButton variant="outline" size="sm" href="/daftar" className="shrink-0 bg-white">
@@ -471,7 +474,7 @@ export function AppShell() {
           </CalloutAlert>
         </div>
       ) : null}
-      <Outlet />
+      {gate.step ? <MengantarAccountGate key={w.tenant.id} w={w} step={gate.step} onLater={gate.later} /> : <Outlet />}
       <KeyboardShortcuts />
     </AdminShell>
   )

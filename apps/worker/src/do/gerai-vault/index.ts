@@ -52,7 +52,7 @@ import { isKeyRejected } from "./core/refusals"
 import { cancelUnknown, fencePaidBatch, unknownIssues } from "./dispatch/read-back"
 import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftOp, ShiftView, PayoutOp, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth, BulkView } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
-import { healthSnapshot, statusCounts, consoleHealth } from "./health"
+import { healthSnapshot, statusCounts, consoleHealth, orderRefusals } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
 import { settingsView, settingsWrite } from "./settings"
 import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contacts/actions"
@@ -923,7 +923,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Super Admin Detail Gerai › `Kesiapan kirim`: why this gerai's orders may be refused, as states only (no address, no
-   * phone, no coordinates, no upstream call). `pickup` needs what `pickupFor` needs to register the address: area,
+   * phone, no coordinates, no upstream call), and the newest refusals in Mengantar's own words. `pickup` needs what `pickupFor` needs to register the address: area,
    * street and phone.
    */
   async shippingReadiness(tenantId: string): Promise<VaultResult<ShippingReadiness>> {
@@ -947,6 +947,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         pinpoint: o?.pinpoint === 1,
         dropshipper: ds?.on !== 1 ? "off" : ds.state === "disabled" ? "refused" : "on",
         score: score === undefined ? "unknown" : score === "forbidden" ? "off" : "on",
+        refusals: orderRefusals(sql, Date.now()),
       },
     }
   }

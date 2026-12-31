@@ -39,6 +39,13 @@ export function mountDev(r: Route): void {
     }
     return ok({ tenantId: id, slug }, 201)
   })
+  // Local only (mock Mengantar): the owner made a password and sent the verification at Mengantar (DEC-383).
+  r("POST", "/dev/mock-verification", "app_owner", "none", async (c) => {
+    if (c.env.GX_ENV !== "local" || c.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
+    const { mockSellerVerification } = await import("../../mengantar/mock")
+    mockSellerVerification.set(c.get("membership")!.tenantId, { kycStatus: "pending", emailVerified: true, phoneVerified: true })
+    return ok({ kycStatus: "pending" })
+  })
   // Local only (mock Mengantar): synthesize `/invoices` rows for this gerai's issued INVs — a top-up, one Non-COD
   // batch payment or COD payout per INV, and one unknown type — so `/keuangan` can be rendered and e2e-tested.
   r("POST", "/dev/mock-invoices", "app_owner", "none", async (c) => {
