@@ -2,6 +2,7 @@
 @import "../../web-app/src/styles/theme.css";
 @source "../../web-app/src/components";
 @source "../../web-app/src/lib/turnstile.tsx";
+@source "../../web-app/src/routes/index";
 
 /* DEC-280: the line of a failed reload is sticky under the topbar and never hides what has keyboard focus (WCAG 2.4.11).
    12rem clears it at its tallest, on a phone with 125% text. */

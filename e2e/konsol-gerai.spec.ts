@@ -322,6 +322,32 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   expect(errors).toEqual([])
 })
 
+test("Dashboard Gerai: opens from Detail Gerai, shows the gerai's figures, offers nothing to change", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: {} })).status()).toBe(201)
+  await page.goto(`${OWNER}/gerai/demo`)
+  await page.getByRole("link", { name: "Dashboard Gerai" }).click()
+  await expect(page).toHaveURL(/\/gerai\/demo\/dashboard/)
+  await expect(page.getByRole("heading", { level: 1, name: "Gerai Express Demo" })).toBeVisible()
+  const main = page.locator("main")
+  await expect(main.getByText("Hanya lihat")).toBeVisible()
+  const figures = main.getByRole("region", { name: "Ringkasan periode" })
+  await expect(figures.getByText("Kiriman", { exact: true })).toBeVisible()
+  // Counts, not doors: no link leads into the gerai's lists, no button makes a shipment.
+  await expect(figures.getByRole("link")).toHaveCount(0)
+  await expect(main.getByRole("region", { name: "Perlu dikerjakan" }).getByRole("link")).toHaveCount(0)
+  await expect(main.getByRole("link", { name: /Buat Kiriman/ })).toHaveCount(0)
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("dashboard-gerai.png"), fullPage: true })
+  await main.getByRole("link", { name: "Detail Gerai" }).click()
+  await expect(page).toHaveURL(/\/gerai\/demo$/)
+  await page.goto(`${OWNER}/sistem?tab=audit`)
+  await expect(page.getByText("Dashboard gerai dibuka").filter({ visible: true }).first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test("Detail Gerai: a failed reload after an action keeps the page, says so and can be tried again", async ({ page, request }, info) => {
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))

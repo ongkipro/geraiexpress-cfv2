@@ -2,9 +2,19 @@
 import { AppError, ok } from "../../http/envelope"
 import { projectFor } from "../../dto/projection"
 import { firstShipmentSteps } from "../../status/gerai"
-import { periodFromParams, previousOf, resolveCustom, resolvePreset } from "@gx/domain/period"
+import { periodFromParams, previousOf, resolveCustom, resolvePreset, type Period } from "@gx/domain/period"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { type AppCtx, type Route, now, refuseOldTab, vaultErr } from "./context"
+
+/** The period of the address (`periode`, or `dari` and `sampai`); 422 for a range that cannot be shown. */
+export function askedPeriod(query: (name: string) => string | undefined, t: number): Period {
+  const [dari, sampai] = [query("dari"), query("sampai")]
+  if (dari && sampai) {
+    const cst = resolveCustom(dari, sampai, t)
+    if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
+  }
+  return periodFromParams({ periode: query("periode"), dari, sampai }, t)
+}
 
 export function mountDashboard(r: Route): void {
   // Owner Beranda until the first resi: what is ready, plus Mengantar's stored KYC outcome as information (no Partner
@@ -30,13 +40,7 @@ export function mountDashboard(r: Route): void {
     refuseOldTab(c)
     const m = c.get("membership")!
     const t = now()
-    const dari = c.req.query("dari")
-    const sampai = c.req.query("sampai")
-    if (dari && sampai) {
-      const cst = resolveCustom(dari, sampai, t)
-      if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
-    }
-    const period = periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t)
+    const period = askedPeriod((k) => c.req.query(k), t)
     const r = await vaultFor(c.env, m.tenantId).dashboard(m.tenantId, { role: m.role, userId: c.get("session").user.id, period, previous: previousOf(period), today: resolvePreset("today", t) })
     if (!r.ok) return vaultErr(r)
     if (r.value.kind === "owner" && !r.value.data.hasIssued) {

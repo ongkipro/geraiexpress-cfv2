@@ -28,8 +28,9 @@ export function RefreshFailed({ at, retrying, onRetry }: { at: number | null; re
   )
 }
 
-/** `Perlu dikerjakan` (action queue): urgent first, priority counts, bordered one-tap cards, clear all-clear banner. */
-export function WorkCard({ groups }: { groups: WorkGroup[] }) {
+/** `Perlu dikerjakan` (action queue): urgent first, priority counts, bordered one-tap cards, clear all-clear banner.
+ *  `readOnly` (Super Admin, DEC-382): the same counts without a way into the gerai's lists. */
+export function WorkCard({ groups, readOnly = false }: { groups: WorkGroup[]; readOnly?: boolean }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
   const total = open.reduce((a, g) => a + g.items.length, 0)
   return (
@@ -45,7 +46,7 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
           <p className="flex items-center gap-2 text-sm font-medium text-safe">
             <CircleCheckIcon aria-hidden className="size-4 shrink-0" /> Semua beres.
           </p>
-          <LinkButton variant="outline" size="sm" to="/kasir" className="bg-white">Buat Kiriman</LinkButton>
+          {readOnly ? null : <LinkButton variant="outline" size="sm" to="/kasir" className="bg-white">Buat Kiriman</LinkButton>}
         </div>
       ) : (
         // Columns by the card's own width in rem: a narrow window or enlarged text stacks them before a label meets its count.
@@ -66,25 +67,34 @@ export function WorkCard({ groups }: { groups: WorkGroup[] }) {
                   <p className="flex min-h-11 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-white/70 px-3 text-sm text-muted-foreground md:min-h-10">Tidak ada</p>
                 ) : (
                   <ul className="flex flex-col gap-1.5">
-                    {g.items.map((x) => (
-                      <li key={x.label}>
-                        <Link
-                          {...(linkTo(x.to) as { to: string })}
-                          className={`group flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-10 ${GROUP_LINK[g.tone]}`}
-                        >
+                    {g.items.map((x) => {
+                      const row = "flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm md:min-h-10"
+                      const what = (
+                        <>
                           <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${GROUP_DOT[g.tone]}`} />
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{x.label}</span>
                           <span className={`shrink-0 text-base font-bold tabular-nums ${GROUP_TEXT[g.tone]}`}>{nf.format(x.n)}</span>
-                          <span
-                            aria-hidden
-                            className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors duration-150 ${GROUP_OPEN[g.tone]}`}
+                        </>
+                      )
+                      return (
+                      <li key={x.label}>
+                        {readOnly ? <div className={`${row} border-slate-200`}>{what}</div> : (
+                          <Link
+                            {...(linkTo(x.to) as { to: string })}
+                            className={`group ${row} transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${GROUP_LINK[g.tone]}`}
                           >
-                            Buka
-                            <ChevronRightIcon className="size-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5" />
-                          </span>
-                        </Link>
+                            {what}
+                            <span
+                              aria-hidden
+                              className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors duration-150 ${GROUP_OPEN[g.tone]}`}
+                            >
+                              Buka
+                              <ChevronRightIcon className="size-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5" />
+                            </span>
+                          </Link>
+                        )}
                       </li>
-                    ))}
+                    )})}
                   </ul>
                 )}
               </section>

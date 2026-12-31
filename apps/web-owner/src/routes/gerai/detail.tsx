@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, GlobeIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
+import { ArrowLeftIcon, GlobeIcon, LayoutDashboardIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
 import { FormAlert } from "@shared/components/auth/auth-card"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { LinkButton } from "@shared/components/admin/link-button"
@@ -227,6 +227,9 @@ export function GeraiDetailPage() {
         }>
         <LinkButton variant="outline" to="/gerai" search={{ tab: "direktori" } as never}>
           <ArrowLeftIcon aria-hidden /> Direktori
+        </LinkButton>
+        <LinkButton to="/gerai/$slug/dashboard" params={{ slug: data.slug } as never}>
+          <LayoutDashboardIcon aria-hidden /> Dashboard Gerai
         </LinkButton>
         <LinkButton variant="outline" to="/sistem" search={{ tab: "audit", gerai: data.slug } as never}>Riwayat perubahan</LinkButton>
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}

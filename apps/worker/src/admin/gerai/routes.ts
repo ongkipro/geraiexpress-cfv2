@@ -17,6 +17,8 @@ import type { FinanceMessage } from "../../cron/finance"
 const probeFetch = (url: string) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "user-agent": "GeraiExpress-Probe/1.0" } })
 import { CfError } from "../../hostnames/cloudflare"
 import { AppError, ok } from "../../http/envelope"
+import { askedPeriod } from "../../api/app/dashboard"
+import { previousOf, resolvePreset } from "@gx/domain/period"
 import { hostOrigin } from "../../http/request"
 import { approveApplication, reconcileRegistration, rejectApplication, retryOnboarding, attemptBusy, type OutletInput } from "../../onboarding/service"
 import { syncSellerKey } from "../../do/gerai-vault/credentials/rotation"
@@ -215,6 +217,21 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     if (!counts.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.ticket_counts.read", targetType: "tenant", targetId: t.id, tenantId: t.id, reason: "lihat jumlah tiket gerai", now: Date.now() }).run()
     return ok(counts.value)
+  })
+
+  // `Dashboard Gerai` (DEC-382): the figures of the gerai's own Beranda, read only and audited. The names of its customers
+  // stay with the gerai. No route here or behind it acts for the gerai (DEC-209).
+  r("GET", "/gerai/:slug/dashboard", "owner_aal2", async (c) => {
+    const t = await c.env.DB.prepare("SELECT id, name, slug FROM tenants WHERE slug = ?").bind(c.req.param("slug")).first<{ id: string; name: string; slug: string }>()
+    if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+    const now = Date.now()
+    const period = askedPeriod((k) => c.req.query(k), now)
+    const actorId = c.get("session").user.id
+    const x = await vaultFor(c.env, t.id).dashboard(t.id, { role: "gerai_admin", userId: actorId, period, previous: previousOf(period), today: resolvePreset("today", now) })
+    if (!x.ok || x.value.kind !== "owner") throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
+    await auditStatement(c.env, { actorId, action: "tenant.dashboard.read", targetType: "tenant", targetId: t.id, tenantId: t.id, reason: "lihat dashboard gerai", now }).run()
+    const { topSenders: _names, recent, ...figures } = x.value.data
+    return ok({ name: t.name, slug: t.slug, period, readAt: now, data: { ...figures, recent: recent.map(({ recipient: _name, ...row }) => row) } })
   })
 
   // `Pemilik gerai` › `Tampilkan Kontak`: the current sign-in email and the number given at registration. PII, so a recent

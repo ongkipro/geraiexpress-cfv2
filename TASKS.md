@@ -215,6 +215,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-871 (Dashboard Gerai in the console, owner 2026-12-31, DEC-382, R2, no migration) — BUILT 2026-12-31:**
+  `/gerai/:slug/dashboard`, read only, audited, without customer names.
 - **TASK-870 (demo account always current, new app pictures on `/fitur`, owner 2026-12-31, DEC-381, R1, no migration) — BUILT 2026-12-31:**
   filled three times a day, sample tickets, discounts of today's rules; `/fitur` shows Kasir, Beranda, Kiriman and Keuangan.
 - **TASK-868 (public status, version and changes, owner 2026-12-31, DEC-380, R1, no migration) — BUILT 2026-12-31:**
