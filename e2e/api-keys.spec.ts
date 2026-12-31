@@ -10,7 +10,7 @@ test("API & MCP: kunci sekali tampil, dipakai, lalu dicabut", async ({ page, con
   const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Api", password: "api-e2e-kuat-1" } })
-  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `a${Date.now().toString(36)}`, name: "Gerai Api", connect: true } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `a${Date.now().toString(36)}`, name: "Gerai Api", connect: true, api: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/pengaturan/api-mcp`)
   await expect(page.getByRole("heading", { name: "API & MCP", level: 1 }).last()).toBeVisible()

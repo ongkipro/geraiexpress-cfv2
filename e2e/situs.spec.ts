@@ -584,7 +584,7 @@ test("Situs Gerai: papan loket interaktif (switch, pilihan berat, harga lama, of
 
   // Quote opens in-panel, cheapest marked yellow, outdated on weight change + Hitung Ulang.
   await page.locator("#panel-ongkir #destText").fill("tebet")
-  await page.locator("#panel-ongkir .ac").getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.locator("#panel-ongkir .ac").getByRole("button", { name: /^Tebet, Jakarta Selatan/ }).click()
   await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ongkir" }).click()
   await expect(page.locator("#panel-ongkir .loket-res .rates li").first()).toBeVisible()
   expect(quotePosts).toBe(1)

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { searchAreas } from "../../src/couriers/areas"
+import { byDistrict, placeName, searchAreas } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
@@ -93,5 +93,28 @@ describe("area search cache (KV only caches area search)", () => {
     const liveEnv = { ...env, GX_ENV: "production" as const, MENGANTAR_PUBLIC_ORIGIN: "https://api-public.mengantar.com" as const, MENGANTAR_PUBLIC_READ_KEY: undefined }
     await expect(searchAreas(liveEnv, "coblong")).rejects.toMatchObject({ status: 503, code: "AREA_SEARCH_UNAVAILABLE" })
     expect(await env.CACHE_KV.get("area:v2:coblong")).toBeNull()
+  })
+})
+
+describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
+  const a = (id: string, subdistrict: string, district: string | null, city: string, province: string) => ({ id, label: "", postalCode: "1", subdistrict, district, city, province })
+  it("one row per kecamatan, no kelurahan or kode pos; a match on a kelurahan nobody sees is left out", () => {
+    const rows = byDistrict(
+      [a("1", "TEBET", "PASAR X", "KAB. CONTOH", "DI YOGYAKARTA"), a("5", "Q", "KEC TEBET JAYA", "Y", "NANGGROE ACEH DARUSSALAM (NAD)"), a("2", "TEBET BARAT", "TEBET", "JAKARTA SELATAN", "DKI JAKARTA"), a("3", "TEBET TIMUR", "TEBET", "JAKARTA SELATAN", "DKI JAKARTA"), a("4", "X", null, "Y", "Z")],
+      " tebet ",
+    )
+    expect(rows).toEqual([{ id: "2", label: "Tebet, Jakarta Selatan, DKI Jakarta" }, { id: "5", label: "Kec Tebet Jaya, Y, Aceh" }])
+  })
+  it("a kelurahan or kode pos finds its kecamatan, unless the answer was cut off at 50 rows", () => {
+    const dago = a("1", "DAGO", "COBLONG", "BANDUNG", "JAWA BARAT")
+    expect(byDistrict([dago], "dago")).toEqual([{ id: "1", label: "Coblong, Bandung, Jawa Barat" }])
+    expect(byDistrict(Array.from({ length: 50 }, () => dago), "dag")).toEqual([])
+  })
+  it("tidies the names Mengantar writes", () => {
+    const want = { "SEI/SUNGAI BEDUK": "Sungai Beduk", "BOGOR BARAT - KOTA": "Bogor Barat", "BERAMPU (BRAMPU)": "Berampu", "MADANG SUKU III": "Madang Suku III", "XIII KOTO KAMPAR": "XIII Koto Kampar", "BIRU-BIRU": "Biru-Biru", "PALENGA'AN": "Palenga'an", "KEP. BALA BALAKANG": "Kep. Bala Balakang", "NUSA TENGGARA TIMUR (NTT)": "Nusa Tenggara Timur", "DI YOGYAKARTA": "DI Yogyakarta", "Kota Bandung": "Kota Bandung" }
+    expect(Object.fromEntries(Object.keys(want).map((k) => [k, placeName(k)]))).toEqual(want)
+  })
+  it("the same kecamatan name in two kabupaten stays two rows", () => {
+    expect(byDistrict([a("1", "A", "SUKODONO", "SIDOARJO", "JAWA TIMUR"), a("2", "B", "SUKODONO", "SRAGEN", "JAWA TENGAH")], "sukodono")).toHaveLength(2)
   })
 })

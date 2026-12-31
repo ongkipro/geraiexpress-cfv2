@@ -28,6 +28,8 @@ from its active items, QRIS from its picture), `Cara kirim` (three steps) and `T
 | Kirim dari Rumah | on/off (off by default, DEC-389), blocked numbers | off: no entry, brief or form anywhere, the counter's address stays |
 | Tampilan di Google | read only: title and description as search engines get them | from name, address and active couriers |
 
+**Cek Ongkir (DEC-391):** the destination is a kecamatan (`Tebet, Jakarta Selatan, DKI Jakarta`), never a kelurahan or kode pos.
+
 **Front page (DEC-389), in order:** name, `Kirim paket di <kecamatan>, <kota>`, the address card in the first screen (street, kelurahan and kecamatan, kota, landmark in
 the yellow marker, hours, `Petunjuk Arah`, `Salin Alamat`, WhatsApp), `Cek Ongkir` and `Cek Resi`; then Ekspedisi, Layanan, Cara kirim, Tentang gerai, Harga packing,
 Tanya Jawab, Lokasi & Jam Buka. No input field and no word about Kirim dari Rumah. `Petunjuk Arah` opens the owner's Maps link, else the pin, else an address search. The link is

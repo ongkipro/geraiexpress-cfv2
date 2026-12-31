@@ -59,8 +59,9 @@ export const SETTINGS_GROUPS: Array<{ label: string; items: SettingsItem[] }> = 
   },
 ]
 
-function visibleGroups(owner: boolean) {
-  return SETTINGS_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => owner || !i.owner) })).filter((g) => g.items.length)
+/** `API & MCP` appears once Super Admin has turned the API of this gerai on (DEC-392). */
+function visibleGroups(owner: boolean, api: boolean) {
+  return SETTINGS_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (owner || !i.owner) && (api || i.to !== "/pengaturan/api-mcp")) })).filter((g) => g.items.length)
 }
 
 /** Amber "needs attention" marker on the Mengantar item while its webhook is not active (owner workspace hint). */
@@ -100,7 +101,7 @@ function SettingsRail() {
     <aside aria-label="Navigasi pengaturan" data-settings-rail className="thin-scrollbar hidden lg:sticky lg:top-5 lg:block lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:scroll-fade-y lg:pr-1">
       <Card className="gap-0 p-1.5 md:p-1.5">
         <nav aria-label="Menu pengaturan">
-          {visibleGroups(owner).map((g) => (
+          {visibleGroups(owner, w.hints.api === true).map((g) => (
             <div key={g.label} className="not-first:mt-1 not-first:border-t not-first:border-slate-100 not-first:pt-1">
               <p className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">{g.label}</p>
               <ul className="flex flex-col gap-0.5">
@@ -186,7 +187,7 @@ const useDesktop = () => useSyncExternalStore(subscribeDesktop, () => window.mat
 /** `/pengaturan`: ≥ 1024 px opens the first section (replace); phones and tablets get the grouped directory. */
 export function PengaturanIndexPage() {
   const w = useWorkspace()
-  const groups = visibleGroups(isOwner(w))
+  const groups = visibleGroups(isOwner(w), w.hints.api === true)
   const desktop = useDesktop()
   if (desktop) return <Navigate to={groups[0]!.items[0]!.to} replace />
   return (

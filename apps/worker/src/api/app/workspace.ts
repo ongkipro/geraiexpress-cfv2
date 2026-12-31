@@ -16,7 +16,7 @@ export function mountWorkspace(r: Route): void {
     const m = c.get("membership")!
     const s = c.get("session")
     const vault = vaultFor(c.env, m.tenantId)
-    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge, needsAction, account] = await Promise.all([
+    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge, needsAction, account, apiRow] = await Promise.all([
       vault.listNotifications(m.tenantId, { userId: s.user.id, role: m.role }, 1),
       m.role === "gerai_admin" ? vault.webhookStatus(m.tenantId) : Promise.resolve(null),
       c.env.DB.prepare("SELECT t.id, t.name, t.slug FROM tenant_members tm JOIN tenants t ON t.id = tm.tenant_id WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active' ORDER BY t.name").bind(s.user.id).all<{ id: string; name: string; slug: string }>(),
@@ -28,6 +28,7 @@ export function mountWorkspace(r: Route): void {
       // `Kiriman` badge: the count behind `Kiriman perlu tindakan` on Beranda.
       vault.needsActionBadge(m.tenantId),
       m.role === "gerai_admin" && !isDemoTenantSlug(m.tenantSlug) ? accountStep(c.env, m.tenantId) : Promise.resolve(null),
+      m.role === "gerai_admin" ? c.env.DB.prepare("SELECT api_enabled FROM tenants WHERE id = ?").bind(m.tenantId).first<{ api_enabled: number }>() : Promise.resolve(null),
     ])
     const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : null
     const menus = ["dashboard", "buat-pengiriman", "kiriman", "kontak", ...(m.role === "gerai_admin" ? ["keuangan"] : []), "pengaturan"]
@@ -50,6 +51,8 @@ export function mountWorkspace(r: Route): void {
           mengantarSetup: onboarding?.onboarding_state === "existing_account_required" ? "byok" : refusedField(onboarding?.onboarding_state ?? null, onboarding?.last_error_code ?? null) ? "correct" : null,
           // DEC-383: the Mengantar account still needs its password or verification.
           mengantarAccount: account,
+          // DEC-392: `API & MCP` is shown only while Super Admin has the API of this gerai on.
+          api: apiRow?.api_enabled === 1,
         },
         demo: isDemoTenantSlug(m.tenantSlug) || isDemoEmail(s.user.email),
         tenants: memberships.results,

@@ -39,6 +39,7 @@ const RULES: Record<string, Rule> = {
   "legal_profile.update": { fields: true },
   "tenant.masking": { facts: ["enabled", "quota"] },
   "tenant.custom_domain": { facts: ["enabled"] },
+  "tenant.api": { facts: ["enabled"] },
   "tenant.sync_recheck": { facts: ["onboardingState", "financeSync", "domainsChecked"] },
   "tenant.registration_correct": { facts: ["refused", "emailChanged", "phoneChanged"] },
   "tenant.conditions_read": { facts: ["tenants"] },

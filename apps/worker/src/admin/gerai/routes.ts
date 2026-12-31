@@ -156,7 +156,7 @@ export function registerGeraiAdmin(app: Hono<any>): void {
 
   r("GET", "/gerai/:slug", "owner_aal2", async (c) => {
     const t = await c.env.DB.prepare(
-      `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.custom_domain_enabled, t.routing_version, t.approved_at, o.onboarding_state, o.seller_id, o.last_error_code,
+      `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.custom_domain_enabled, t.api_enabled, t.routing_version, t.approved_at, o.onboarding_state, o.seller_id, o.last_error_code,
               o.seller_kyc_status, o.seller_email_verified, o.seller_phone_verified, o.seller_active, o.seller_checked_at
        FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id WHERE t.slug = ?`,
     )
@@ -301,6 +301,23 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.custom_domain", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, metadata: { enabled }, now }),
     ])
     return ok({ customDomainEnabled: enabled === 1 })
+  })
+
+  // REST API and MCP of the gerai (DEC-392): off until turned on here; TOTP + reason. Turning it off keeps the keys, which
+  // open nothing until it is on again.
+  r("POST", "/gerai/:slug/api", "owner_recent", async (c) => {
+    const b = await body(c)
+    const reason = requireReason(b.reason)
+    const enabled = b.enabled === true ? 1 : b.enabled === false ? 0 : null
+    if (enabled === null) throw new AppError(422, "INVALID_FIELD", "Pilih aktif atau nonaktif.")
+    const t = await c.env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(c.req.param("slug")).first<{ id: string }>()
+    if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+    const now = Date.now()
+    await c.env.DB.batch([
+      c.env.DB.prepare("UPDATE tenants SET api_enabled = ?1, updated_at = ?2 WHERE id = ?3").bind(enabled, now, t.id),
+      auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.api", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, metadata: { enabled }, now }),
+    ])
+    return ok({ apiEnabled: enabled === 1 })
   })
 
   // `Gerai › Domain Mitra` (spec 11 §7): every custom hostname with state, Cloudflare status and last probe.

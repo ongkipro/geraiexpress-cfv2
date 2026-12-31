@@ -236,7 +236,7 @@ const GROUPS: Array<{ label: string; keys: string[] }> = [
 ]
 
 /** ⌘K commands: every menu and sub-tree screen the role sees, plus the counter tasks operators type for. */
-export function commandsFor(menus: string[], owner = false): ShellCommand[] {
+export function commandsFor(menus: string[], owner = false, api = false): ShellCommand[] {
   const out: ShellCommand[] = []
   for (const n of NAV) {
     if (!menus.includes(n.menu)) continue
@@ -257,7 +257,7 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
     ["packing", "Packing & Biaya", true],
     ["anggota", "Anggota & Kasir", true],
     ["mengantar", "Koneksi & Webhook Mengantar", true],
-    ["api-mcp", "API & MCP", true],
+    ...(api ? [["api-mcp", "API & MCP", true] satisfies [string, string, boolean]] : []),
   ]
   if (menus.includes("pengaturan")) {
     for (const [slug, label, ownerOnlyItem] of settingsItems) {
@@ -374,7 +374,7 @@ export function AppShell() {
   })
   const groups: ShellNavGroup[] = GROUPS.map((g) => ({ label: g.label, items: NAV.filter((n) => g.keys.includes(n.key) && w.menus.includes(n.menu)).map(item) })).filter((g) => g.items.length)
   const owner = w.role === "gerai_admin"
-  const commands = useMemo(() => commandsFor(w.menus, owner), [w.menus, owner])
+  const commands = useMemo(() => commandsFor(w.menus, owner, w.hints.api === true), [w.menus, owner, w.hints.api])
   const creates = useMemo(() => createEntriesFor(w.menus), [w.menus])
 
   // DEC-244: owner only — a Kasir never loads it. One answer for the desktop icon and the phone account menu (DEC-260).

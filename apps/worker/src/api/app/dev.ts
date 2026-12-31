@@ -27,6 +27,7 @@ export function mountDev(r: Route): void {
     await vault.migrate(id)
     if (b.masking === true) await c.env.DB.prepare("UPDATE tenants SET masking_enabled = 1, masking_daily_quota = 20 WHERE id = ?").bind(id).run()
     if (b.pro === true) await c.env.DB.prepare("UPDATE tenants SET custom_domain_enabled = 1 WHERE id = ?").bind(id).run()
+    if (b.api === true) await c.env.DB.prepare("UPDATE tenants SET api_enabled = 1 WHERE id = ?").bind(id).run()
     if (b.connect === true) {
       // Local only: a connected seller on the offline Mengantar mock, a pickup outlet and 20 % rules.
       const reg = await (await resolvePartnerClient(c.env)).register({ name: slug, email: `${slug}@seller.localhost`, phone: "081200000000", externalUserId: id })

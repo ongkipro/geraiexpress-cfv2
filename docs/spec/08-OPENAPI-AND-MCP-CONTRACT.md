@@ -28,6 +28,9 @@
 | **2. Mini-Site Public API & WebMCP** | MCP: `https://<gerai-slug>.geraimitra.com/mcp` (no `/api/public/*` family exists; the mini-site pages are server-rendered) | Public buyers/resellers & public AI shopping assistants | Strict per-IP rate limiting (+ Turnstile on browser forms; capped draft quota on MCP) |
 | **3. Super Admin Internal Schema** | `https://owner.geraiexpress.com/api/owner/*` *(internal build artifact only; no public docs)* | `web-owner` console | `__Host-ge_owner` cookie + `aal2` TOTP |
 
+Surface 1 is **off for every gerai until Super Admin turns it on** (DEC-392): without it a valid key gets `403 API_DISABLED` and
+`API & MCP` is not shown in Pengaturan.
+
 ### Granular Token Scopes (`Pengaturan › API & MCP` (`/pengaturan/api-mcp`) — Owner Only)
 - `rates:read` — search subdistricts & compare customer shipping rates (never exposes outlet net cost unless `finance:read` is also granted).
 - `finance:read` — read outlet net costs, margins, synced Mengantar `/invoices` ledger, and dashboard analytics *(for Owner's private AI assistant only)*.

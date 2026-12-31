@@ -18,7 +18,8 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 | Archive a contact and bring it back (`Arsipkan`, `Pulihkan`, §5.1) | **✗** | **✗** | **✓** | **✗** |
 | Erase the personal data of an archived contact (`Hapus Data Pribadi`, §5) | **✗** | **✗** | **✓** | **✗** |
 | Manage active couriers, mini-site, packing prices, staff, API/MCP keys | **✗** | **✗** | **✓** | – |
-| Create an API/MCP key (revoking needs no password) | **✗** | **✗** | **✓ (current password, one budget of 5 tries per 15 min with the other password checks)** | **✗** |
+| Turn the API and MCP of a gerai on or off (DEC-392) | **✗** | **✗** | **✗** | **✓ (TOTP + reason)** |
+| Create an API/MCP key (revoking needs no password), only while Super Admin has the API on | **✗** | **✗** | **✓ (current password, one budget of 5 tries per 15 min with the other password checks)** | **✗** |
 | Correct seller phone/email Mengantar refused (`registration_pending` only) | **✗** | **✗** | **✓ (current password)** | **✗** |
 | Approve outlet → provision Mengantar seller account | **✗** | **✗** | **✗** | **✓ (Requires TOTP `aal2`)** |
 | Configure per-outlet × courier discount, masking kill-switch & `masking_daily_quota` | **✗** | **✗** | **✗** | **✓ (TOTP + Audit reason)** |
