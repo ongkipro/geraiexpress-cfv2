@@ -135,13 +135,15 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   const copyBtn = page.getByRole("button", { name: "Salin Alamat" })
   await expect(copyBtn).toBeVisible()
   await copyBtn.click().catch(() => {})
-  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!) as { openingHoursSpecification: unknown[]; sameAs: string[] }
+  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!) as { openingHoursSpecification: unknown[]; sameAs: string[]; image: string[] }
+  expect(data.image).toHaveLength(3)
   expect(data.openingHoursSpecification).toHaveLength(7)
   const manifestOff = (await (await api.get(`${site}/manifest.webmanifest`)).json()) as { name: string; theme_color: string; shortcuts: Array<{ url: string }> }
   expect(manifestOff).toMatchObject({ name: "Gerai Melati Jaya", theme_color: "#15703A" })
   expect(manifestOff.shortcuts.map((x) => x.url)).toEqual(["/ongkir", "/lacak"])
   const sitemapOff = await (await api.get(`${site}/sitemap.xml`)).text()
   expect(sitemapOff).toContain("/ongkir")
+  expect(sitemapOff.match(/<image:loc>https:\/\/[^<]+\/foto\/[123][^<]*<\/image:loc>/g)).toHaveLength(3)
   expect(sitemapOff).not.toContain("/kirim")
   await flat()
   if (isPhone(info)) {

@@ -667,13 +667,16 @@ export async function handleMinisite(request: Request, env: Env, c: Ctx): Promis
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/+$/, "") || "/"
   const m = request.method
-  if (path === "/robots.txt" && m === "GET") return new Response(`User-agent: *\nAllow: /\nDisallow: /lacak\nDisallow: /kirim/\nSitemap: https://${c.canonicalHost ?? c.host}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } })
+  // `/lacak`, `/kirim/isi` and the QR cards say noindex themselves: a crawler that may not open them never reads that.
+  // Only the redirect and phone gate under `/lacak/` stay closed; OBSERVABILITY.md's probe looks for `Disallow: /lacak`.
+  if (path === "/robots.txt" && m === "GET") return new Response(`User-agent: *\nAllow: /\nDisallow: /lacak/\nSitemap: https://${c.canonicalHost ?? c.host}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } })
   if (path === "/sitemap.xml" && m === "GET") {
     const sh = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
     const booking = Boolean(sh.ok && sh.value?.situs.booking === true)
     const host = c.canonicalHost ?? c.host
-    const urls = ["/", "/ongkir", ...(booking ? ["/kirim"] : [])].map((p) => `<url><loc>https://${host}${p}</loc></url>`).join("")
-    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } })
+    const photos = sh.ok && sh.value ? sh.value.photos.map(safePhotoPath).filter(Boolean).map((x) => `<image:image><image:loc>https://${host}${x}</image:loc></image:image>`).join("") : ""
+    const urls = ["/", "/ongkir", ...(booking ? ["/kirim"] : [])].map((p) => `<url><loc>https://${host}${p}</loc>${p === "/" ? photos : ""}</url>`).join("")
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${photos ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : ""}>${urls}</urlset>\n`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } })
   }
   if (path === "/area" && m === "GET") {
     const ip = await ipHash(env.AUTH_SESSION_PEPPER, request)

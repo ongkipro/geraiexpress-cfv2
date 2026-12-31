@@ -114,6 +114,8 @@ export function situsSeo(page: "beranda" | "ongkir", g: SitusSeoFacts): { title:
   const link = page === "beranda" ? "di" : "dari"
   const lead = page === "beranda" ? `${g.name} - Jasa Kirim Paket` : "Cek Ongkir Pengiriman"
   const title = [at, at?.split(",")[0]].flatMap((p) => (p ? [`${lead} ${link} ${p}`] : [])).concat(lead).find((x) => x.length <= 70) ?? g.name
+  // Two gerai in one kecamatan would share the price page's title word for word; the name sets them apart where it fits.
+  const named = page === "ongkir" && `${title} - ${g.name}`.length <= 70 ? `${title} - ${g.name}` : title
   const shown = g.couriers.slice(0, 3), more = g.couriers.length - shown.length
   const list = shown.length ? (more ? `${shown.join(", ")} dan ${more} ekspedisi lain` : shown.join(", ")) : ""
   const first = (where: string | null | undefined, what: string) => (page === "beranda"
@@ -123,9 +125,9 @@ export function situsSeo(page: "beranda" | "ongkir", g: SitusSeoFacts): { title:
   const start = [first(at, list), first(kec, list), first(at, ""), first(kec, "")].find((x) => x.length <= 155) ?? first(null, "")
   const extra = page === "beranda"
     ? [g.cod && g.kargo ? "Bisa COD dan Kargo." : g.cod ? "Bisa COD." : g.kargo ? "Bisa Kargo." : "", g.street ? `Alamat: ${g.street}.` : ""]
-    : ["Isi kecamatan tujuan dan berat paket."]
+    : ["Isi kecamatan tujuan dan berat paket.", "Bandingkan harganya."]
   const description = extra.filter(Boolean).reduce((s, x) => (s.length + 1 + x.length <= 155 ? `${s} ${x}` : s), start)
-  return { title, description }
+  return { title: named, description }
 }
 
 /** `Cara kirim` on the front page: the counter, never the online form, which has its own page (DEC-389). */

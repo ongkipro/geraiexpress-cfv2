@@ -267,7 +267,8 @@ function shareTags(s: Shell): string {
   const origin = new URL(s.canonical).origin
   const logo = o.logoVersion ? `${origin}/logo?v=${encodeURIComponent(o.logoVersion)}` : null
   // The shop front tells a person which counter it is; the logo stands in until there is a photo.
-  const photo = o.photos.map(safePhotoPath).find(Boolean)
+  const photos = o.photos.map(safePhotoPath).filter(Boolean)
+  const photo = photos[0]
   const image = photo ? `${origin}${photo}` : logo
   const at = pin(o)
   const address = postalAddress(o), map = o.situs.mapsLink ?? mapUrl(o)
@@ -279,7 +280,7 @@ function shareTags(s: Shell): string {
     "@id": `${origin}/#gerai`,
     name: o.name,
     url: `${origin}/`,
-    ...(image ? { image } : {}),
+    ...(image ? { image: photos.length > 1 ? photos.map((x) => `${origin}${x}`) : image } : {}),
     ...(logo ? { logo } : {}),
     ...(o.whatsapp ? { telephone: `+${wa(o.whatsapp).slice("https://wa.me/".length)}` } : {}),
     ...(address ? { address } : {}),
@@ -290,9 +291,13 @@ function shareTags(s: Shell): string {
     ...(social.length ? { sameAs: social } : {}),
   }
   // The front page names the site; without this a search engine may show the name of the shared parent domain.
-  const site = new URL(s.canonical).pathname === "/" ? { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: o.name, url: `${origin}/`, inLanguage: "id" } : null
+  const site = new URL(s.canonical).pathname === "/" ? { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: o.name, url: `${origin}/`, inLanguage: "id", publisher: { "@id": `${origin}/#gerai` } } : {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [["Beranda", `${origin}/`], [s.tab === "ongkir" ? "Cek Ongkir" : "Kirim dari Rumah", s.canonical]].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })),
+  }
   return `<link rel="manifest" href="/manifest.webmanifest"><meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}"><meta property="og:image" content="${e(image ?? `${origin}/bagikan/${o.situs.color}.jpg`)}"><meta property="og:image:alt" content="${image ? `${photo ? "Foto" : "Logo"} ${e(o.name)}` : "Paket di loket pengiriman"}"><meta property="og:locale" content="id_ID"><meta name="twitter:card" content="${photo || !logo ? "summary_large_image" : "summary"}">
-${[data, site].filter(Boolean).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("")}`
+${[data, site].map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("")}`
 }
 
 /** Public services list (inline SVG icons + exact Indonesian labels from SITUS_SERVICES). */
@@ -370,7 +375,7 @@ export function page(s: Shell, body: string, scripts = "", after = ""): string {
   const logoCss = s.tab === "beranda" || s.tab === "ongkir" || s.tab === "lacak" ? LOGO_CSS : ""
   const mnavHtml = `<nav class="mnav" id="mnav" tabindex="-1" aria-label="Menu gerai (ponsel)">${tabs.map(([id, href, label]) => `<a href="${href}"${cur(id)}>${ICONS[TAB_ICON[id]]}${label}</a>`).join("")}${chatHref ? `<a class="mwa" href="${e(chatHref)}" rel="noopener">${ICONS.wa}Chat WhatsApp Gerai</a>` : ""}</nav>`
   const contentHtml = `<header class="hdr"><div class="wrap bar"><a class="brand" href="/">${mark}<span><strong class="bname">${e(shown)}</strong>${kec ? `<small>${e(kec)}</small>` : ""}</span></a><nav class="tabs" aria-label="Menu gerai">${tabs.map(([id, href, label]) => `<a href="${href}"${cur(id)}>${label}</a>`).join("")}</nav>${headerCta}<a class="mbtn" id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a></div></header>${mnavHtml}<div class="dim" id="mnav-dim"></div>${noticeHtml}<main>${bodyWrapped}${afterWrapped}${visit}</main>${bbar}<footer><div class="wrap"><div>${s.attribution ? "<span>Didukung jaringan resmi GeraiExpress</span>" : `<span>${e(shown)}</span>`}${shortAddr ? `<br><span class="faddr">${e(shortAddr)}</span>` : ""}</div><a href="${e(s.brandOrigin)}/privasi" rel="noopener">Kebijakan Privasi</a></div></footer>`
-  return `<!doctype html><html lang="id"${masked ? ' data-masked="1"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(s.title)}</title>${iconTags}<meta name="description" content="${e(s.description)}"><link rel="canonical" href="${e(s.canonical)}">${s.noindex ? '<meta name="robots" content="noindex">' : ""}<meta name="theme-color" content="${palette.tint}"><meta property="og:title" content="${e(s.title)}"><meta property="og:description" content="${e(s.description)}"><meta property="og:type" content="website">${masked || s.noindex || s.noShare ? "" : shareTags(s)}<style>${CSS}${subCss}${logoCss}${formCss}${tabCss}${themeCss}</style></head><body>${contentHtml}${MENU_SCRIPT}${kbJs}${valJs}${scripts}</body></html>`
+  return `<!doctype html><html lang="id"${masked ? ' data-masked="1"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(s.title)}</title>${iconTags}<meta name="description" content="${e(s.description)}"><link rel="canonical" href="${e(s.canonical)}">${`<meta name="robots" content="${s.noindex ? "noindex" : "max-image-preview:large"}">`}<meta name="theme-color" content="${palette.tint}"><meta property="og:title" content="${e(s.title)}"><meta property="og:description" content="${e(s.description)}"><meta property="og:type" content="website">${masked || s.noindex || s.noShare ? "" : shareTags(s)}<style>${CSS}${subCss}${logoCss}${formCss}${tabCss}${themeCss}</style></head><body>${contentHtml}${MENU_SCRIPT}${kbJs}${valJs}${scripts}</body></html>`
 }
 
 /** Static progressive script for `/`, `/ongkir`, and `/kirim/isi` (area search, 3-way loket switch, lazy forms, quick weights, masked redirect, Salin Alamat, courier services). */

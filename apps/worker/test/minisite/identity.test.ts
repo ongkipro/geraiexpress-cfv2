@@ -141,18 +141,23 @@ describe("mini-site identity (DEC-247)", () => {
         "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/`, image: img, logo: img, telephone: "+6281234560045",
         address: { "@type": "PostalAddress", streetAddress: "Jl. Merdeka No. 45, Dago, Coblong", addressLocality: "Kota Bandung", addressCountry: "ID" }, hasMap: "https://www.google.com/maps/search/?api=1&query=-6.9456,107.5703", geo: { "@type": "GeoCoordinates", latitude: -6.9456, longitude: 107.5703 },
       },
-      { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: "Gerai Berkah Jaya", url: `${origin}/`, inLanguage: "id" },
+      { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: "Gerai Berkah Jaya", url: `${origin}/`, inLanguage: "id", publisher: { "@id": `${origin}/#gerai` } },
     ])
+    expect(home).toContain('<meta name="robots" content="max-image-preview:large">')
     expect(home).toContain("<title>Gerai Berkah Jaya - Jasa Kirim Paket di Coblong, Kota Bandung</title>")
     const ongkir = await page("/ongkir")
-    expect(ongkir).toContain("<title>Cek Ongkir Pengiriman dari Coblong, Kota Bandung</title>")
+    expect(ongkir).toContain("<title>Cek Ongkir Pengiriman dari Coblong, Kota Bandung - Gerai Berkah Jaya</title>")
     expect(ongkir).toContain('<meta name="description" content="Cek ongkir pengiriman dari Coblong, Kota Bandung di Gerai Berkah Jaya: JNE, SiCepat')
     // The site's name belongs to its front page only.
     expect(ongkir).not.toContain('"@type":"WebSite"')
+    expect(ld(ongkir)[1]).toEqual({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Beranda", item: `${origin}/` }, { "@type": "ListItem", position: 2, name: "Cek Ongkir", item: `${origin}/ongkir` }] })
     const kirim = await page("/kirim")
     expect(kirim).toContain("Siapkan data paket sebelum ke Gerai Berkah Jaya, Coblong, Kota Bandung.")
     expect(kirim).toContain(`<meta property="og:url" content="${origin}/kirim">`)
     expect(size(home)).toBeLessThan(34_500)
+    // A page that says noindex must stay open to crawlers, or they never read it.
+    const closed = [...(await page("/robots.txt")).matchAll(/^Disallow: (.+)$/gm)].map((m) => m[1]!)
+    for (const p of ["/", "/ongkir", "/lacak", "/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(closed.filter((x) => p.startsWith(x)), p).toEqual([])
     // Tracking pages and the answer to an unknown code never carry it.
     for (const p of ["/lacak", "/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
     // Nothing the gerai left empty is made up, and the platform's picture is never used.
