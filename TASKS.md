@@ -215,11 +215,11 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
-- **TASK-875 (guides clearer and more interactive, owner 2026-12-31, DEC-386, R1, no migration) — BUILT 2026-12-31:** picture tiles,
+- **TASK-875 (guides clearer and more interactive, owner 2026-12-31, DEC-386, R1, no migration) — BUILT, LIVE 2026-12-31:** picture tiles,
   folding sidebar, tick list, jumps between parts, `Sudah Paham`.
-- **TASK-874 (softer borders on the public site, mini-site and app, owner 2026-12-31, DEC-385, R1, no migration) — BUILT 2026-12-31:**
+- **TASK-874 (softer borders on the public site, mini-site and app, owner 2026-12-31, DEC-385, R1, no migration) — BUILT, LIVE 2026-12-31:**
   public and mini-site fields look like the app's (`gx-field`); boxes inside the Kasir panels are tone, not line.
-- **TASK-869 (guide catalogue, owner 2026-12-31, DEC-384, R1, no migration) — BUILT 2026-12-31:** 32 guides on their own pages, 66
+- **TASK-869 (guide catalogue, owner 2026-12-31, DEC-384, R1, no migration) — BUILT, LIVE 2026-12-31:** 32 guides on their own pages, 66
   pictures (each also for the phone).
 - **TASK-873 (activation of the Mengantar account, owner 2026-12-31, DEC-383, R2, no migration) — BUILT, LIVE 2026-12-31:** password and
   verification at Mengantar, checked with Mengantar before the workspace opens.
