@@ -439,3 +439,53 @@ test("Kiriman: laba hanya pada INV terbit dan peringatan CSV terpotong", async (
   await expect(page.getByText(/Daftar ini berisi 5\.001 kiriman/)).toBeVisible()
   await page.screenshot({ path: info.outputPath("csv-terpotong.png") })
 })
+
+// TASK-876 (DEC-387): Kasir and owner can mark a Draf QR pre-booking as spam with clear consequences in the dialog.
+test("Kiriman: Tandai Spam di Draf QR membuka konfirmasi dan memanggil endpoint spam (DEC-387)", async ({ page }) => {
+  await stubWorkspace(page, "cashier")
+  let spammed = false
+  const booking = {
+    slug: "qrspam1",
+    created_at: Date.now(),
+    courier_code: null,
+    service_code: null,
+    awb_number: null,
+    print_count: 0,
+    sender: "Pengirim Tes",
+    sender_brand: null,
+    recipient: "Penerima Tes",
+    recipient_area: "Tebet Barat, Tebet",
+    cod_fee_mode: "none",
+    counter_due_idr: 0,
+    cod_collection_total_idr: 0,
+    counter_payment_status: "not_required",
+    counter_payment_method: null,
+    courier_refused: 0,
+    estimated_margin_idr: null,
+    dispatch_state: "booking",
+    status: "booking",
+    is_issued: 0,
+    booking_weight_gram: 1000,
+    booking_expires_at: Date.now() + 36 * 3600_000,
+    booking_claimed_at: null,
+  }
+  await page.route("**/api/app/shipments?*", (r) =>
+    r.fulfill({ json: { ok: true, data: { items: spammed ? [] : [booking], counts: { semua: 0, "draf-qr": spammed ? 0 : 1 }, total: spammed ? 0 : 1, page: 1, pageSize: 20, totalPages: 1, nextCursor: null } } }),
+  )
+  await page.route("**/api/app/minisite-drafts/qrspam1/spam", (r) => {
+    spammed = true
+    return r.fulfill({ json: { ok: true, data: { blocked: true } } })
+  })
+  await page.goto(`${APP}/kiriman?tab=draf-qr`)
+  const btn = page.getByRole("button", { name: "Tandai Spam INV QRSPAM1" })
+  await expect(btn).toBeVisible()
+  if (page.viewportSize()!.width < 768) expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await btn.click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText("Kode QR ini akan dihapus")
+  await expect(dialog).toContainText("90 hari")
+  await expect(dialog).toContainText("tetap bisa datang langsung ke loket")
+  await dialog.getByRole("button", { name: "Ya, Tandai Spam" }).click()
+  await expect.poll(() => spammed).toBe(true)
+  await expect(page.getByText(/INV QRSPAM1 ditandai spam/)).toBeVisible()
+})

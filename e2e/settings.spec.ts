@@ -592,3 +592,116 @@ test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   await expect(field).toHaveText("Secepatnya")
   expect(hour).toBeNull()
 })
+
+// TASK-876 (DEC-387): Pengaturan > Situs Gerai customization, live preview, inline calendar, validation, and unblock.
+test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 422, buka blokir, simpan (DEC-387)", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const wide = page.viewportSize()!.width >= 1280
+  let savedSitus: Record<string, unknown> = {
+    color: "biru", tagline: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null,
+    landmark: null, services: [], photos: [], faq: [], instagram: null, tiktok: null, mapsLink: null,
+    showPacking: false, showCouriers: true, booking: true,
+  }
+  let blocked = [{ id: "blk-1", phone: "08••••••3344", until: Date.now() + 90 * 86_400_000 }]
+  const packing = [{ name: "Bubble wrap", priceIdr: 3000 }]
+  let rejectOnce = true
+  let postedBody: Record<string, unknown> | null = null
+  let unblockedId: string | null = null
+
+  await page.route("**/api/app/custom-domain", (r) => r.fulfill({ json: { ok: true, data: { pro: false, platformHost: "berkah.geraimitra.localhost", cnameTarget: "proxy.geraiexpress.com", primaryHost: "berkah.geraimitra.localhost", domains: [] } } }))
+  await page.route("**/api/app/settings", (r) => r.fulfill({ json: { ok: true, data: { profile: { name: "Gerai Berkah Jaya", whatsapp: "0812-3456-7890", openingHours: "Senin–Sabtu 08.00–21.00", areaId: "a1", areaLabel: "Dago, Coblong, Kota Bandung", street: "Jl. Contoh No. 12", postalCode: "40135", logoMediaId: null, latitude: null, longitude: null }, business: {}, receipt: { defaultLabelFormat: "100x150", unboxingRemark: "", showCommission: false }, packing: { items: [], serviceFeeEnabled: false, serviceFeeIdr: null }, cashierMayPay: false } } }))
+  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: null, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup"], services: [], note: null }] } } }))
+  await page.route("**/api/app/settings/situs", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: { ok: true, data: { situs: savedSitus, photos: [], packing, blocked } } })
+    postedBody = r.request().postDataJSON() as Record<string, unknown>
+    if (rejectOnce) {
+      rejectOnce = false
+      return r.fulfill({
+        status: 422,
+        json: {
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Periksa kembali isian yang ditandai.",
+            field_errors: {
+              "hours.0": "Jam tutup harus setelah jam buka.",
+              "faq.0.a": "Isi jawaban, maksimal 240 huruf tanpa tautan.",
+              "notice.until": "Tanggal tidak valid.",
+            },
+          },
+        },
+      })
+    }
+    savedSitus = postedBody
+    return r.fulfill({ json: { ok: true, data: { situs: savedSitus, photos: [], packing, blocked } } })
+  })
+  await page.route("**/api/app/settings/situs/unblock", (r) => {
+    unblockedId = (r.request().postDataJSON() as { id: string }).id
+    blocked = []
+    return r.fulfill({ json: { ok: true, data: { situs: savedSitus, photos: [], packing, blocked } } })
+  })
+
+  await page.goto(`${APP}/pengaturan/mini-site`)
+  await expect(page.getByRole("heading", { name: "Situs Gerai", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Tampilan" })).toBeVisible()
+  await expect(page.getByText("0 dari 8 terisi")).toBeVisible()
+
+  // Exact section order required by work order.
+  const headings = await page.locator("main h2").allInnerTexts()
+  expect(headings).toEqual([
+    "Alamat situs gerai", "Poster QR loket", "Tampilan", "Jam & Lokasi",
+    "Layanan", "Info & Tanya Jawab", "Sosial", "Kirim dari Rumah", "Domain Sendiri",
+  ])
+  // No platform date input or native select.
+  expect(await page.locator('input[type="date"], select').count()).toBe(0)
+
+  // Live preview beside form on desktop, behind inline toggle on phone/tablet.
+  if (wide) {
+    await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toHaveCount(1)
+  } else {
+    await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toHaveCount(0)
+    await page.getByRole("button", { name: "Lihat Contoh" }).click()
+    await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toHaveCount(1)
+  }
+
+  // Edit colour + tagline → live preview & completeness update before save.
+  await page.getByRole("radio", { name: "Hijau" }).click()
+  await page.getByLabel("Kalimat singkat").fill("Kirim cepat & bantu packing")
+  await expect(page.getByText("1 dari 8 terisi")).toBeVisible()
+  await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toContainText("Kirim cepat & bantu packing")
+
+  // Schedule: init → copy Monday to all days.
+  await page.getByRole("button", { name: "Atur Jam per Hari" }).click()
+  await expect(page.getByText("2 dari 8 terisi")).toBeVisible()
+  await page.getByRole("button", { name: "Salin Senin ke semua hari" }).click()
+  await expect(page.getByRole("switch", { name: "Minggu buka" })).toBeChecked()
+
+  // Inline DayCalendar (no native date input).
+  await page.getByRole("button", { name: "Tambah Tanggal Libur" }).click()
+  await expect(page.locator("[data-slot=calendar]")).toBeVisible()
+  await page.locator("[data-slot=calendar] button[data-day]:not([disabled])").first().click()
+  await expect(page.locator("[data-slot=calendar]")).toHaveCount(0)
+
+  // Insert example FAQ chip (empty answer) and test 422 field errors.
+  await page.getByRole("button", { name: "+ Apakah bisa bantu packing?" }).click()
+  await expect(page.getByText("3 dari 8 terisi")).toBeVisible()
+  await page.getByRole("button", { name: "Simpan" }).click()
+  await expect(page.getByText("Jam tutup harus setelah jam buka.")).toBeVisible()
+  await expect(page.getByText("Isi jawaban, maksimal 240 huruf tanpa tautan.")).toBeVisible()
+  await expect(page.getByText("Tanggal tidak valid.")).toBeVisible()
+
+  // Fill answer and save successfully.
+  await page.locator("#faq-a-0").fill("Ya, kami bantu packing bubble wrap dan kardus.")
+  await page.getByRole("button", { name: "Simpan" }).click()
+  await expect(page.getByRole("button", { name: "Simpan" })).toHaveCount(0)
+  expect(postedBody?.color).toBe("hijau")
+  expect(postedBody?.tagline).toBe("Kirim cepat & bantu packing")
+
+  // Unblock masked number.
+  await expect(page.getByText("08••••••3344")).toBeVisible()
+  await page.getByRole("button", { name: "Buka Blokir" }).click()
+  await expect.poll(() => unblockedId).toBe("blk-1")
+  await expect(page.getByText("Belum ada nomor yang diblokir.")).toBeVisible()
+
+  expect(await sideways(page), info.project.name).toBeLessThanOrEqual(0)
+})

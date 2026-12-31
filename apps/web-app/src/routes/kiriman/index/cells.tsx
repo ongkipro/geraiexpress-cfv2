@@ -29,6 +29,13 @@ export const ProcessBooking = ({ r, size }: { r: Row; size?: "sm" }) => (
   <LinkButton variant="outline" size={size} className="w-fit" to="/kasir" search={{ qr: r.slug } as never} aria-label={`Proses di Loket INV ${r.slug.toUpperCase()}`}>Proses di Loket</LinkButton>
 )
 
+/** Flags a pre-booking as spam (owner & Kasir): deletes the code and blocks online booking for 90 days. */
+export const SpamBooking = ({ r, size, onClick }: { r: Row; size?: "sm"; onClick: (r: Row) => void }) => (
+  <Button type="button" variant="outline" size={size} className="w-fit text-danger hover:border-danger/40 hover:bg-danger-bg hover:text-danger" aria-label={`Tandai Spam INV ${r.slug.toUpperCase()}`} onClick={() => onClick(r)}>
+    Tandai Spam
+  </Button>
+)
+
 export const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Penjemputan gagal · {pickupTime(at)}</StatusBadge> : null)
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
