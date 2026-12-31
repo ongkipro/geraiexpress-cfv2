@@ -364,7 +364,7 @@ export function LocationPinPicker({
         onDoubleClick={onDoubleClick}
         onWheel={onWheel}
         onKeyDown={onMapKeyDown}
-        className={`relative w-full overflow-hidden rounded-xl border border-slate-300/90 bg-slate-100 select-none touch-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${drag ? "cursor-grabbing" : "cursor-grab"} ${compact ? "h-48" : "h-64 sm:h-72"}`}
+        className={`relative w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 select-none touch-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${drag ? "cursor-grabbing" : "cursor-grab"} ${compact ? "h-48" : "h-64 sm:h-72"}`}
         style={{
           backgroundImage: "linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px)",
           backgroundSize: "32px 32px",

@@ -75,7 +75,7 @@ function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false
   const areaMismatch = kind === "recipients" && destinationId && r.mengantar_area_id && r.mengantar_area_id !== destinationId
   const phone = c.true_phone ?? c.phone ?? ""
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+    <div className="flex flex-col gap-2 rounded-lg bg-slate-100/70 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold text-slate-900">{c.display_brand_name ? `${c.display_brand_name} · ${c.true_name}` : (c.true_name ?? c.name)}</span>
@@ -110,7 +110,7 @@ function VerifySender({ c, onVerified }: { c: Contact; onVerified: (c: Contact) 
     }
   }
   return (
-    <div className="flex flex-col gap-2 border-t border-slate-200 pt-2">
+    <div className="flex flex-col gap-2 border-t border-slate-200/70 pt-2">
       <p className="text-xs text-muted-foreground">WhatsApp belum diverifikasi (wajib untuk COD dan label masking). Kirim pesan uji, lalu tanyakan ke pengirim.</p>
       <div className="flex flex-wrap gap-1.5">
         {phone ? (

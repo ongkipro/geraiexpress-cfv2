@@ -242,6 +242,9 @@ describe("mini-site", () => {
     const h = await home.text()
     expect(h).toContain("<h1>msongkir</h1>")
     expect(h).toContain("Didukung jaringan resmi GeraiExpress")
+    expect(h).toContain("--field:#eff2fb")
+    expect(h).toContain("--field-edge:#7c86a8")
+    expect(h).not.toMatch(/#7b879c/i)
     // SITE-06 (DEC-231): the mini-site home page does not advertise sender/label masking; all three `why` tiles show proven features.
     const why = /<ul class="why">([\s\S]*?)<\/ul>/.exec(h)?.[1] ?? ""
     expect(why.match(/<li><b>/g)).toHaveLength(3)

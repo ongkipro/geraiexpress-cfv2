@@ -104,13 +104,13 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
           </Field>
         </div>
       ) : null}
-      <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} className="group rounded-lg border border-slate-200">
+      <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} className="group rounded-lg bg-slate-50/85">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 text-sm font-medium text-slate-700 hover:text-slate-950 md:min-h-9 [&::-webkit-details-marker]:hidden">
           <span aria-hidden className="group-open:hidden">+</span>
           <span aria-hidden className="hidden group-open:inline">−</span>
           Ukuran P×L×T, Packing & Opsi Lain
         </summary>
-        <div className="border-t border-slate-200 p-3">{options}</div>
+        <div className="border-t border-slate-200/60 p-3">{options}</div>
       </details>
     </div>
   )

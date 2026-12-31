@@ -285,10 +285,15 @@ export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6
 html:not(.js) .at.label{transform:none;opacity:1}
 .h-form{position:relative;z-index:2;margin-top:4px}
 .h-form label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.h-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:5px;border:1.5px solid #64748b;border-radius:16px;background:#fff;box-shadow:0 14px 30px -18px rgba(1,38,118,.4)}
-.h-field:focus-within{border-color:var(--action);box-shadow:0 0 0 3px rgba(11,79,227,.3)}
-.h-field input{width:100%;min-width:0;min-height:46px;padding:0 10px;border:0;border-radius:11px;background:transparent;color:var(--ink);font-family:inherit;font-size:1rem;font-weight:600}.h-field input:focus{outline:0}
-.h-field input::placeholder{color:#64748b;font-weight:500;opacity:1}
+.h-field{--hf-side:var(--field-side);--hf-edge:var(--slate);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:5px;border:1px solid transparent;border-radius:16px;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(to bottom,var(--hf-side) calc(100% - 6px),var(--hf-edge) calc(100% - 1px)) border-box;box-shadow:0 12px 28px -14px rgba(1,38,118,.22),0 2px 6px -1px rgba(1,38,118,.08);transition:box-shadow .15s var(--ease)}
+[data-day=sore] .h-field{--hf-edge:var(--body)}
+[data-day=malam] .h-field{--hf-side:rgba(255,255,255,.35);--hf-edge:var(--field-edge)}
+@media(hover:hover){.h-field:hover{--hf-side:var(--field-side-hover);--hf-edge:var(--action)}}
+.h-field:focus-within{--hf-side:var(--action);--hf-edge:var(--action);box-shadow:0 0 0 3px rgba(11,79,227,.26),0 12px 28px -14px rgba(1,38,118,.22)}
+[data-day=malam] .h-field:focus-within{box-shadow:0 0 0 3px rgba(96,165,250,.55),0 12px 28px -14px rgba(0,0,0,.35)}
+.h-field input{width:100%;min-width:0;min-height:46px;padding:0 10px;border:0;border-radius:11px;background:transparent;box-shadow:none;color:var(--ink);font-family:inherit;font-size:1rem;font-weight:600;outline:0}
+.h-field input:hover,.h-field input:focus,.h-field input:focus-visible{border:0;background:transparent;box-shadow:none;outline:0}
+.h-field input::placeholder{color:var(--slate);font-weight:500;opacity:1}
 .h-field .cta{min-height:46px;border-radius:11px;padding:0 14px;font-size:.9375rem}@media(max-width:349px){.h-field{grid-template-columns:1fr}}
 .h-note,.h-url{margin:7px 0 0;padding-left:2px;font-size:.875rem;line-height:1.35;font-weight:550}
 .h-url{display:none;overflow-wrap:anywhere}.h-url b{font-family:var(--mono);font-weight:650;color:var(--h-ink)}.hero.named .h-url{display:block}.hero.named .h-note{display:none}
