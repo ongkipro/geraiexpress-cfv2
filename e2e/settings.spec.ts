@@ -643,13 +643,14 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
 
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByRole("heading", { name: "Situs Gerai", level: 1 })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Tampilan" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Tampilan", exact: true })).toBeVisible()
   await expect(page.getByText("0 dari 8 terisi")).toBeVisible()
+  await expect(page.getByText("Isi berikutnya: jam buka")).toBeVisible()
 
   // Exact section order required by work order.
   const headings = await page.locator("main h2").allInnerTexts()
   expect(headings).toEqual([
-    "Alamat situs gerai", "Poster QR loket", "Tampilan", "Jam & Lokasi",
+    "Alamat situs gerai", "Poster QR loket", "Tampilan di Google", "Tampilan", "Jam & Lokasi",
     "Layanan", "Info & Tanya Jawab", "Sosial", "Kirim dari Rumah", "Domain Sendiri",
   ])
   // No platform date input or native select.

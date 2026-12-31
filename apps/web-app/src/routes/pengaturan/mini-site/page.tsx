@@ -20,17 +20,17 @@ type SitusView = { situs: Situs; photos: SitusPhoto[]; packing: Array<{ name: st
 
 type SiteCourier = PreviewCourier & { cod: boolean; kargo: boolean }
 
-const completeness = (s: Situs, facts: SitusFacts) =>
-  [
-    Boolean(s.tagline),
-    s.photos.length > 0,
-    s.hours !== null,
-    s.cutoff !== null,
-    Boolean(s.landmark || s.mapsLink),
-    situsServices(s, facts).length > 0,
-    situsFaq(s, facts).length > 0,
-    Boolean(s.instagram || s.tiktok),
-  ].filter(Boolean).length
+/** What a visitor looks for, most useful first: [filled, name]. */
+const completeness = (s: Situs, facts: SitusFacts): Array<[boolean, string]> => [
+  [s.hours !== null, "jam buka"],
+  [Boolean(s.landmark || s.mapsLink), "patokan atau tautan Maps"],
+  [s.photos.length > 0, "foto gerai"],
+  [Boolean(s.tagline), "kalimat singkat"],
+  [situsServices(s, facts).length > 0, "layanan"],
+  [situsFaq(s, facts).length > 0, "tanya jawab"],
+  [s.cutoff !== null, "batas kirim hari ini"],
+  [Boolean(s.instagram || s.tiktok), "akun media sosial"],
+]
 
 export function MiniSitePage() {
   const w = useWorkspace()
@@ -211,7 +211,9 @@ export function MiniSitePage() {
   const tone = (d: Domain): StatusTone => (d.state === "active" ? "safe" : d.state === "pending" ? "warn" : "danger")
   const dirty = form !== null && sv !== null && JSON.stringify(form) !== JSON.stringify(sv.situs)
   const facts: SitusFacts = { packing: Boolean(sv?.packing.length), qris: Boolean(sv?.hasQris), cod: Boolean(couriers?.some((c) => c.cod)), kargo: Boolean(couriers?.some((c) => c.kargo)) }
-  const doneCount = completeness(form ?? DEFAULT_SITUS, facts)
+  const parts = completeness(form ?? DEFAULT_SITUS, facts)
+  const doneCount = parts.filter(([done]) => done).length
+  const next = parts.find(([done]) => !done)?.[1]
   // Without the couriers the example and the count would say less than the site does.
   const ready = couriers !== null
   const previewNode = form && ready ? (
@@ -259,6 +261,7 @@ export function MiniSitePage() {
           <div className="h-1.5 overflow-hidden rounded-full bg-slate-200" aria-hidden>
             <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${(doneCount / 8) * 100}%` }} />
           </div>
+          {next ? <p className="text-xs text-muted-foreground">Isi berikutnya: <span className="font-medium text-slate-900">{next}</span></p> : null}
         </div>
       ) : null}
 
@@ -280,7 +283,7 @@ export function MiniSitePage() {
               </SectionCard>
               <QrPoster outletName={w.tenant.name} host={dv.primaryHost} />
               {google ? (
-                <SectionCard icon={SearchIcon} title="Tampilan di Google" description="Dibuat otomatis dari nama, alamat, dan ekspedisi aktif gerai Anda.">
+                <SectionCard icon={SearchIcon} fold={{ invalid: false, filled: true }} title="Tampilan di Google" description="Dibuat otomatis dari nama, alamat, dan ekspedisi aktif gerai Anda.">
                   <div className="rounded-xl bg-slate-50 p-3.5">
                     <p className="truncate text-xs text-slate-600">{dv.primaryHost}</p>
                     <p className="mt-0.5 text-base leading-snug font-medium text-primary">{google.title}</p>

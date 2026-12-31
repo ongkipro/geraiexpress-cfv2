@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState, type ChangeEvent } from "react"
 import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, situsFaq, situsServices, type Situs, type SitusFacts, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
-import { CalendarIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
+import { cn } from "cn"
+import { CalendarIcon, ChevronDownIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
 import { LinkButton } from "../../../components/admin/link-button"
 import { CalloutAlert, CheckboxField, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
@@ -152,7 +153,7 @@ export function TampilanSection({
             aria-label="Warna situs"
             value={situs.color}
             onValueChange={(v) => patch({ color: v as SitusColor })}
-            className="grid grid-cols-2 gap-2 @sm:grid-cols-3"
+            className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2"
           >
             {colors.map(([key, c]) => (
               <label
@@ -530,6 +531,8 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
   // After a delete the focus leaves the row: a second Enter must not remove the next question.
   const addRef = useRef<HTMLButtonElement>(null)
   const calRef = useRef<HTMLButtonElement>(null)
+  // One question open at a time; one with a refused field stays open.
+  const [openFaq, setOpenFaq] = useState<number | null>(null)
   const [now] = useState(() => Date.now())
   const today = localNow(situs.zone, now).date
   const maxDay = addYears(today, 1)
@@ -539,6 +542,7 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
   const addFaq = (q = "") => {
     if (faq.length >= SITUS_LIMITS.faq) return
     patch({ faq: [...faq, { q, a: "" }] })
+    setOpenFaq(faq.length)
   }
 
   return (
@@ -634,15 +638,20 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
             </div>
           ) : null}
           {faq.length > 0 ? (
-            <ul className="flex flex-col gap-3">
-              {faq.map((item, i) => (
-                <li key={i} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700">Pertanyaan {i + 1}</span>
-                    <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" aria-label={`Hapus pertanyaan ${i + 1}`} onClick={() => { patch({ faq: faq.filter((_, j) => j !== i) }); addRef.current?.focus() }}>
-                      <Trash2Icon aria-hidden /> Hapus
-                    </Button>
-                  </div>
+            <ul className="flex flex-col gap-2">
+              {faq.map((item, i) => {
+                const open = openFaq === i || Boolean(fields[`faq.${i}.q`] || fields[`faq.${i}.a`])
+                return (
+                <li key={i} className="rounded-xl bg-slate-50">
+                  <h3>
+                    <button type="button" aria-expanded={open} aria-controls={`faq-isi-${i}`} onClick={() => setOpenFaq(open ? null : i)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left outline-none transition-colors hover:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50">
+                      <span className="min-w-0 flex-1 text-sm font-medium text-slate-900">{item.q || `Pertanyaan ${i + 1}`}</span>
+                      {item.q && item.a ? null : <span className="shrink-0 text-xs font-medium text-warn">Belum lengkap</span>}
+                      <ChevronDownIcon aria-hidden className={cn("size-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+                    </button>
+                  </h3>
+                  {open ? (
+                  <div id={`faq-isi-${i}`} className="flex flex-col gap-3 px-3.5 pt-1 pb-3.5">
                   <Field data-invalid={fields[`faq.${i}.q`] ? true : undefined}>
                     <div className="flex items-center justify-between gap-2">
                       <FieldLabel htmlFor={`faq-q-${i}`}>Pertanyaan</FieldLabel>
@@ -659,8 +668,16 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
                     <Textarea id={`faq-a-${i}`} rows={2} className="min-h-20" maxLength={SITUS_LIMITS.answer} value={item.a} placeholder="Tulis jawaban singkat dan jujur…" onChange={(e) => setFaq(i, { a: e.target.value })} aria-invalid={fields[`faq.${i}.a`] ? true : undefined} />
                     {fields[`faq.${i}.a`] ? <FieldError>{fields[`faq.${i}.a`]}</FieldError> : null}
                   </Field>
+                  <div className="flex justify-end">
+                    <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" aria-label={`Hapus pertanyaan ${i + 1}`} onClick={() => { setOpenFaq(null); patch({ faq: faq.filter((_, j) => j !== i) }); addRef.current?.focus() }}>
+                      <Trash2Icon aria-hidden /> Hapus
+                    </Button>
+                  </div>
+                  </div>
+                  ) : null}
                 </li>
-              ))}
+                )
+              })}
             </ul>
           ) : null}
           {fields.faq ? <FieldError>{fields.faq}</FieldError> : null}

@@ -85,7 +85,7 @@ export function situsFaq(s: Pick<Situs, "faq">, f: SitusFacts): SitusFaq[] {
     { q: "Berapa ongkirnya?", a: "Isi kecamatan tujuan dan berat paket di Cek Ongkir. Harga akhir mengikuti hasil timbang di gerai." },
     ...(f.cod ? [{ q: "Bisa COD?", a: "Bisa, untuk ekspedisi dan tujuan yang mendukung. Kasir membantu memilihkan." }] : []),
     ...(f.kargo ? [{ q: "Bisa kirim barang besar?", a: "Bisa lewat layanan Kargo, mulai 5 kg dan tanpa COD." }] : []),
-    { q: "Bagaimana cara melacak paket?", a: "Buka Lacak Paket, lalu isi nomor resi atau nomor INV yang ada di struk." },
+    { q: "Bagaimana cara melacak paket?", a: "Buka Cek Resi, lalu isi nomor resi atau nomor INV yang ada di struk." },
   ]
 }
 
