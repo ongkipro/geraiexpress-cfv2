@@ -157,11 +157,112 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Lokasi"])
     await expect(bbar.nth(3)).toHaveAttribute("href", "/#lokasi")
     for (const b of await bbar.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // DEC-390 r7: 1 quiet action (Salin Alamat without WhatsApp) is balanced and matches Petunjuk Arah width.
+    const salin = (await page.locator(".addr-acts button").boundingBox())!
+    expect(Math.abs(salin.x - dir.x)).toBeLessThanOrEqual(2)
+    expect(Math.abs(salin.width - dir.width)).toBeLessThanOrEqual(2)
+    // With WhatsApp added (2 quiet actions: Salin Alamat + WhatsApp), verify equal 50/50 row on phone.
+    const prevProf = ((await (await api.get(`${APP}/api/app/settings`, { headers: h })).json()) as { data: { profile: Record<string, unknown> } }).data.profile
+    expect((await api.post(`${APP}/api/app/settings/profile`, { headers: h, data: { ...prevProf, whatsapp: "081234560045" } })).status()).toBe(200)
+    await page.goto(`${site}/?wa=1`)
+    const dir2 = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
+    const qBtns = await page.locator(".addr-acts .btn.quiet").all()
+    expect(qBtns).toHaveLength(2)
+    const qb0 = (await qBtns[0]!.boundingBox())!
+    const qb1 = (await qBtns[1]!.boundingBox())!
+    expect(Math.abs(qb0.y - qb1.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(qb0.width - qb1.width)).toBeLessThanOrEqual(2)
+    expect(Math.abs(qb0.x - dir2.x)).toBeLessThanOrEqual(2)
+    expect(Math.abs((qb1.x + qb1.width) - (dir2.x + dir2.width))).toBeLessThanOrEqual(2)
+    expect((await api.post(`${APP}/api/app/settings/profile`, { headers: h, data: { ...prevProf, whatsapp: null } })).status()).toBe(200)
+    await page.goto(`${site}/?baru=1`)
+    // Footer reserves ONLY .bbar height (no excess whitespace strip under footer).
+    const footGeom = await page.evaluate(() => {
+      const f = document.querySelector("footer")!.getBoundingClientRect()
+      const fw = document.querySelector("footer .wrap")!.getBoundingClientRect()
+      const bb = document.querySelector("nav.bbar")!.getBoundingClientRect()
+      return { reserved: f.bottom - fw.bottom, bbarH: bb.height }
+    })
+    expect(footGeom.reserved).toBeGreaterThanOrEqual(footGeom.bbarH - 1)
+    expect(footGeom.reserved - footGeom.bbarH).toBeLessThanOrEqual(4)
   } else if (page.viewportSize()!.width >= 960) {
     expect(await page.locator("header nav.tabs a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi"])
+    // DEC-390 r7: desktop hero column bottoms level without stretching empty space inside .addr-card.
+    const heroGeom = await page.evaluate(() => {
+      const media = document.querySelector(".hero-media")!.getBoundingClientRect()
+      const cardEl = document.querySelector(".addr-card")!
+      const card = cardEl.getBoundingClientRect()
+      const cs = getComputedStyle(cardEl)
+      const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+      const gap = parseFloat(cs.rowGap) || 0
+      const kids = [...cardEl.children].filter((el) => getComputedStyle(el).display !== "none")
+      const naturalH = padV + kids.reduce((s, el) => s + el.getBoundingClientRect().height, 0) + gap * Math.max(0, kids.length - 1)
+      return { diffBottom: Math.abs(media.bottom - card.bottom), cardSlack: card.height - naturalH }
+    })
+    expect(heroGeom.diffBottom).toBeLessThanOrEqual(2)
+    expect(heroGeom.cardSlack).toBeLessThanOrEqual(10)
+    // Desktop Tanya Jawab & Lokasi & Jam Buka meet left & right page edges cleanly.
+    const gridEdges = await page.evaluate(() => {
+      const inner = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        const cs = getComputedStyle(el)
+        return { l: r.left + parseFloat(cs.paddingLeft), r: r.right - parseFloat(cs.paddingRight) }
+      }
+      const faqs = document.querySelector(".faqs")!.getBoundingClientRect()
+      const faqWrap = inner(document.querySelector(".faqs")!.closest(".wrap")!)
+      const visitEl = document.querySelector("#lokasi .visit")!
+      const visitWrap = inner(visitEl.closest(".wrap")!)
+      const leftCol = visitEl.firstElementChild!.getBoundingClientRect()
+      const rightCol = document.querySelector("#lokasi .visit-side")!.getBoundingClientRect()
+      const hrs = document.querySelector("#lokasi .hrs")!.getBoundingClientRect()
+      return {
+        faqLeft: Math.abs(faqs.left - faqWrap.l),
+        faqRight: Math.abs(faqs.right - faqWrap.r),
+        visitLeft: Math.abs(leftCol.left - visitWrap.l),
+        visitRight: Math.abs(rightCol.right - visitWrap.r),
+        visitTop: Math.abs(leftCol.top - rightCol.top),
+        visitGap: rightCol.left - hrs.right,
+      }
+    })
+    expect(gridEdges.faqLeft).toBeLessThanOrEqual(2)
+    expect(gridEdges.faqRight).toBeLessThanOrEqual(2)
+    expect(gridEdges.visitLeft).toBeLessThanOrEqual(2)
+    expect(gridEdges.visitRight).toBeLessThanOrEqual(2)
+    expect(gridEdges.visitTop).toBeLessThanOrEqual(2)
+    expect(gridEdges.visitGap).toBeLessThanOrEqual(64)
+  }
+  // DEC-390 r7: phone/tablet notice sits clear of the floating header card and scrolls away underneath it.
+  if (page.viewportSize()!.width < 960) {
+    const noticeGeom = await page.evaluate(() => {
+      const hdr = document.querySelector("header.hdr")!.getBoundingClientRect()
+      const n = document.querySelector(".notice")!.getBoundingClientRect()
+      return { gap: n.top - hdr.bottom, dx: Math.abs(n.left - hdr.left), dw: Math.abs(n.width - hdr.width) }
+    })
+    expect(noticeGeom.gap).toBeGreaterThanOrEqual(8)
+    expect(noticeGeom.dx).toBeLessThanOrEqual(1)
+    expect(noticeGeom.dw).toBeLessThanOrEqual(1)
+    await page.evaluate(() => window.scrollTo(0, 240))
+    const afterScroll = await page.evaluate(() => ({
+      hdrTop: document.querySelector("header.hdr")!.getBoundingClientRect().top,
+      noticeTop: document.querySelector(".notice")!.getBoundingClientRect().top,
+    }))
+    expect(afterScroll.hdrTop).toBeLessThanOrEqual(12)
+    expect(afterScroll.noticeTop).toBeLessThan(afterScroll.hdrTop)
+    await page.evaluate(() => window.scrollTo(0, 0))
   }
   await shot("beranda")
   await shot("layar-pertama", false)
+
+  // Save baseline start line of `/` main band for cross-page comparison.
+  const startTop = async () => page.evaluate(() => {
+    const hdr = document.querySelector("header.hdr")!.getBoundingClientRect()
+    const notice = document.querySelector(".notice")?.getBoundingClientRect()
+    const topAnchor = notice ? notice.bottom : hdr.bottom
+    const band = document.querySelector("main > :first-child")!
+    const innerTop = band.getBoundingClientRect().top + parseFloat(getComputedStyle(band).paddingTop)
+    return Math.round(innerTop - topAnchor)
+  })
+  const homeStart = await startTop()
 
   await page.goto(`${site}/ongkir?tutup=1`)
   await oneH1()
@@ -170,12 +271,24 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator("main")).not.toContainText("Harga publik, dari")
   await expect(page.locator(".from-line")).toContainText("Dari:")
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
+  const ongkirStart = await startTop()
+  expect(Math.abs(ongkirStart - homeStart)).toBeLessThanOrEqual(2)
   if (isPhone(info)) {
     const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
     for (const loc of [page.locator("#destText"), page.locator("#weight"), page.getByRole("button", { name: "Hitung Ongkir" })]) {
       const box = (await loc.boundingBox())!
       expect(box.y + box.height).toBeLessThanOrEqual(bbarTop)
     }
+    const factsGeom = await page.evaluate(() => {
+      const card = document.querySelector(".hero .card")!.getBoundingClientRect()
+      const from = document.querySelector(".o-facts .from-line")!.getBoundingClientRect()
+      const st = document.querySelector(".o-facts .state")!.getBoundingClientRect()
+      const cut = document.querySelector(".o-facts .cutoff")!.getBoundingClientRect()
+      const link = document.querySelector(".from-line a") as HTMLAnchorElement | null
+      return { maxBottom: Math.max(from.bottom, st.bottom, cut.bottom), cardTop: card.top, linkDeco: link ? getComputedStyle(link).textDecorationLine : "none" }
+    })
+    expect(factsGeom.maxBottom).toBeLessThanOrEqual(factsGeom.cardTop)
+    expect(factsGeom.linkDeco).toBe("none")
   }
   await flat()
   await shot("ongkir")
@@ -184,6 +297,14 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await oneH1()
   await expect(page.getByRole("heading", { level: 1, name: "Cek resi" })).toBeVisible()
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
+  const lacakStart = await startTop()
+  expect(Math.abs(lacakStart - homeStart)).toBeLessThanOrEqual(2)
+  const cardBorder = await page.locator(".card").first().evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { w: parseFloat(cs.borderTopWidth), c: cs.borderTopColor }
+  })
+  expect(cardBorder.w).toBeGreaterThanOrEqual(1)
+  expect(cardBorder.c).not.toBe("rgba(0, 0, 0, 0)")
   await shot("lacak")
 
   await page.goto(`${site}/kirim?tutup=1`)
@@ -580,6 +701,59 @@ test("Situs Gerai: logo ekspedisi presisi (luas tinta, tinggi, pusat optik, grid
     const rowMedCy = med(row.map((x) => x.optCy))
     for (const m of row) {
       expect(Math.abs(m.optCy - rowMedCy), `${m.key} optCy=${m.optCy} rowMed=${rowMedCy}`).toBeLessThanOrEqual(3)
+    }
+  }
+
+  // DEC-390 r7: courier strip + hint edges/centering hold across every count 9..1.
+  const codes = ["spx", "pos", "anteraja", "lion", "JT", "iDexpress", "Sap", "SiCepat"]
+  for (let n = 9; n >= 1; n--) {
+    if (n < 9) {
+      const code = codes[9 - n - 1]!
+      expect((await api.post(`${APP}/api/app/settings/couriers/${code}`, { headers: h, data: { enabled: false } })).status()).toBe(200)
+    }
+    await page.goto(`${site}/?n=${n}`)
+    await expect(page.locator(`ul.strip[data-n="${n}"] img`)).toHaveCount(n)
+    const stripGeom = await page.evaluate(() => {
+      const ul = document.querySelector("ul.strip")!
+      const wrap = ul.closest(".wrap")!
+      const wcs = getComputedStyle(wrap)
+      const wr = wrap.getBoundingClientRect()
+      const wl = wr.left + parseFloat(wcs.paddingLeft)
+      const wrEdge = wr.right - parseFloat(wcs.paddingRight)
+      const items = [...ul.querySelectorAll("li")].map((li) => {
+        const lr = li.getBoundingClientRect()
+        const img = li.querySelector("img")!.getBoundingClientRect()
+        return { top: Math.round(lr.top), l: img.left, r: img.right, liL: lr.left, liR: lr.right }
+      })
+      const rows: Array<typeof items> = []
+      for (const it of items) {
+        const g = rows.find((r) => Math.abs(r[0]!.top - it.top) <= 12)
+        if (g) g.push(it)
+        else rows.push([it])
+      }
+      const hintAlign = getComputedStyle(document.querySelector(".strip-hint")!).textAlign
+      const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth
+      return {
+        overflow,
+        hintAlign,
+        rows: rows.map((r) => ({
+          leftGap: Math.min(...r.map((x) => x.l)) - wl,
+          rightGap: wrEdge - Math.max(...r.map((x) => x.r)),
+          cellLeftGap: Math.min(...r.map((x) => x.liL)) - wl,
+          cellRightGap: wrEdge - Math.max(...r.map((x) => x.liR)),
+        })),
+      }
+    })
+    expect(stripGeom.overflow, `n=${n} overflow`).toBe(0)
+    if (vw >= 960 && n >= 6) {
+      expect(stripGeom.hintAlign, `n=${n} hintAlign`).toBe("left")
+      expect(stripGeom.rows[0]!.leftGap, `n=${n} leftEdge`).toBeLessThanOrEqual(4)
+      expect(stripGeom.rows[0]!.rightGap, `n=${n} rightEdge`).toBeLessThanOrEqual(4)
+    } else {
+      expect(stripGeom.hintAlign, `n=${n} hintAlign`).toBe("center")
+      for (const [ri, rg] of stripGeom.rows.entries()) {
+        expect(Math.abs(rg.cellLeftGap - rg.cellRightGap), `n=${n} row=${ri} cellL=${rg.cellLeftGap.toFixed(1)} cellR=${rg.cellRightGap.toFixed(1)}`).toBeLessThanOrEqual(2)
+      }
     }
   }
 })

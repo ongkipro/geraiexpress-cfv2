@@ -9,6 +9,7 @@ import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
 import { COURIER_LOGO_SPEC, DEFAULT_SITUS, SITUS_COLORS, type Situs, type SitusColor } from "@gx/domain/situs"
 import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, shopfrontSvg, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
+import { notFoundHtml } from "../../src/http/pages"
 import { checkoutGerai, openBooking, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
 
@@ -652,5 +653,21 @@ describe("mini-site identity (DEC-247)", () => {
     const fullHtml = await (await get(`${tw.base}/`)).text()
     expect(fullHtml).toContain('class="shopfront"')
     expect(size(fullHtml), "worst-case full /").toBeLessThan(34_500)
+
+    // DEC-390: 404 status page and preparing fallback page also obey the anatomy scale.
+    const checkScale = (htmlText: string, label: string) => {
+      const css = [...htmlText.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("")
+      const off = (prop: string, scale: number[]) =>
+        [...css.matchAll(new RegExp(`(?<![\\w-])(?:${prop}):([^;}]+)`, "g"))].filter((m) => !m[1]!.includes("env(") && [...m[1]!.matchAll(/([\d.]+)px/g)].some((v) => !scale.includes(+v[1]!))).map((m) => m[0])
+      expect(off("(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*", [0, 1, 2, 4, 8, 12, 16, 24, 32, 48, 64]), `${label} spacing`).toEqual([])
+      expect(off("font-size", [12, 14, 16, 20, 24]), `${label} text`).toEqual([])
+      expect(off("border-radius", [0, 2, 4, 12, 16, 999]), `${label} radius`).toEqual([])
+    }
+    checkScale(await notFoundHtml(true).text(), "404")
+    const bare = await site("msidprep")
+    await setOutlet(bare, "DELETE FROM tenant_outlets")
+    const prepRes = await get(`${bare.base}/`)
+    expect(prepRes.status).toBe(200)
+    checkScale(await prepRes.text(), "preparing")
   })
 })

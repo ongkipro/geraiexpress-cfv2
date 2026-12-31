@@ -267,7 +267,7 @@ export function MiniSitePage() {
 
       {showPreview && previewNode ? <div className="xl:hidden">{previewNode}</div> : null}
 
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_264px] xl:gap-4 2xl:grid-cols-[minmax(0,1fr)_312px] 2xl:gap-5">
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_272px] xl:gap-5 2xl:grid-cols-[minmax(0,1fr)_312px] 2xl:gap-5">
         <div className="flex min-w-0 flex-col gap-4 md:gap-5">
           {dErr ? (
             <ErrorState message={dErr} onRetry={loadDomain} />
@@ -291,7 +291,7 @@ export function MiniSitePage() {
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">Kecamatan atau alamat salah? Ubah di Profil Gerai. Google bisa memilih teks lain.</p>
-                    <LinkButton variant="outline" size="sm" to="/pengaturan/profil">Buka Profil Gerai</LinkButton>
+                    <LinkButton variant="outline" to="/pengaturan/profil">Buka Profil Gerai</LinkButton>
                   </div>
                 </SectionCard>
               ) : null}

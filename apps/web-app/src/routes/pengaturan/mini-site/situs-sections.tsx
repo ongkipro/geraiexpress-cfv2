@@ -448,9 +448,9 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
           {fields.mapsLink ? <FieldError>{fields.mapsLink}</FieldError> : <FieldDescription>Kosong? Petunjuk Arah mencari alamat gerai Anda. Diisi: langsung ke lokasi Anda, dan tombol Lihat Ulasan tampil.</FieldDescription>}
         </Field>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
           <p className="text-xs text-muted-foreground">Nama gerai, WhatsApp, alamat lengkap, dan logo diatur di Profil Gerai.</p>
-          <LinkButton variant="outline" size="sm" to="/pengaturan/profil">Buka Profil Gerai</LinkButton>
+          <LinkButton variant="outline" to="/pengaturan/profil">Buka Profil Gerai</LinkButton>
         </div>
       </div>
     </SectionCard>
@@ -543,7 +543,7 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
 
   return (
     <SectionCard icon={HelpCircleIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("notice") || k.startsWith("faq")), filled: faq.length > 0 || situs.notice !== null }} title="Info & Tanya Jawab" description="Pengumuman sementara dan jawaban singkat atas pertanyaan yang sering muncul.">
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-3">
           <Field data-invalid={fields["notice.text"] ? true : undefined}>
             <div className="flex items-center justify-between gap-2">
@@ -608,7 +608,7 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
           </Field>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-slate-100 pt-5">
+        <div className="flex flex-col gap-3 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-slate-900">Tanya jawab ({faq.length}/{SITUS_LIMITS.faq})</span>
             <Button type="button" variant="outline" size="sm" className="aria-disabled:opacity-50" ref={addRef} aria-disabled={faq.length >= SITUS_LIMITS.faq || undefined} onClick={() => addFaq("")}>
