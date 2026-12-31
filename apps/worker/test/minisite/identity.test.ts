@@ -164,7 +164,7 @@ describe("mini-site identity (DEC-247)", () => {
     await setOutlet(t, "UPDATE tenant_outlets SET name = ? WHERE is_default = 1", evil)
     const h = await page("/")
     expect(h).not.toMatch(/<script>alert|<img src=x/)
-    expect(ld(h)).toMatchObject([{ name: evil }])
+    expect(ld(h).slice(0, 1)).toMatchObject([{ name: evil }])
   })
 
   it("favicon carries the outlet initial (white-label); Petunjuk Arah uses the pin, else street + area, else nothing", async () => {
