@@ -695,7 +695,7 @@ describe("brand site DEC-247", () => {
 })
 
 // `/panduan` (index) and `/panduan/<id>` (32 light pages): index holds no steps or large pictures, every guide page
-// meets SEO/breadcrumb/JSON-LD/CSP rules, step numbers match screenshot markers, and all 67 WebP pairs are valid.
+// meets SEO/breadcrumb/JSON-LD/CSP rules, step numbers match screenshot markers, and all 68 WebP pairs are valid.
 describe("brand /panduan user guide catalogue", () => {
   const html = (p: string) => get(p).then((r) => r.text())
 
@@ -823,7 +823,7 @@ describe("brand /panduan user guide catalogue", () => {
     }
   })
 
-  it("all 67 screenshots across 32 guides: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and phone source", async () => {
+  it("all 68 screenshots across 32 guides: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and phone source", async () => {
     const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
     const seen = new Set<string>()
     let narrowCount = 0
@@ -844,7 +844,7 @@ describe("brand /panduan user guide catalogue", () => {
       for (const w of wide) expect(w, g.id).toBeGreaterThan(480)
       expect(h.match(/<div class="gpair side">/g)?.length ?? 0, g.id).toBe(narrow.length)
     }
-    expect(seen.size).toBe(67)
+    expect(seen.size).toBe(68)
     expect(narrowCount).toBeGreaterThan(1)
     const first = await get([...seen][0]!)
     expect([200, 404]).toContain(first.status)
