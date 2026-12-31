@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { activeNotice, cutoffToday, localNow, mapsLink, openState, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, situsSteps, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
+import { activeNotice, cutoffToday, localNow, mapsLink, openState, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, SITUS_STEPS, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { AlertTriangleIcon, CalculatorIcon, ClockIcon, MapPinIcon, MessageCircleIcon, PackageIcon, SearchIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { CourierLogo } from "../../../components/admin/courier-logo"
@@ -173,7 +173,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 <div>
                   <p className="font-semibold text-slate-950">Cara kirim</p>
                   <ol className="mt-1.5 flex flex-col gap-1.5">
-                    {situsSteps(situs.booking).map((x, i) => (
+                    {SITUS_STEPS.map((x, i) => (
                       <li key={x.t} className="flex items-center gap-2 text-slate-900">
                         <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full font-bold" style={{ backgroundColor: palette.tint, color: palette.ac }}>{i + 1}</span>
                         {x.t}

@@ -8,7 +8,7 @@
 //   GET  /couriers/<k>.svg courier logos from the app bundle (strict allow-list) — DEC-247
 //   GET  /robots.txt, /sitemap.xml
 // Tenant comes only from the classified host (never from the request). No cookies are set or read here.
-import { cutoffToday, openState, SITUS_COLORS, situsFaq, situsServices, situsSteps, situsTagline, type Situs, type SitusFacts } from "@gx/domain/situs"
+import { cutoffToday, openState, SITUS_COLORS, situsFaq, situsServices, SITUS_STEPS, situsTagline, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { parseWeight } from "@gx/domain/weight"
 import { qrSvg } from "@gx/thermal-print"
 import { platformOf } from "../bulk/service"
@@ -213,7 +213,7 @@ ${result}</div></div>`
     ? `<section class="sec" aria-labelledby="pack-h"><h2 id="pack-h">Harga packing</h2><ul class="plist">${s.outlet.packing.map((it) => `<li><span>${e(it.name)}</span><span class="num">${rp(it.priceIdr)}</span></li>`).join("")}</ul></section>`
     : ""
   // With prices on the page the customer is past the general part: only the owner's own words stay (page budget 35 KB).
-  const how = result ? "" : `<section class="sec" aria-labelledby="cara"><h2 id="cara">Cara kirim</h2><ol class="how">${situsSteps(situs.booking).map((x) => `<li><b>${x.t}</b>${x.d}</li>`).join("")}</ol></section>`
+  const how = result ? "" : `<section class="sec" aria-labelledby="cara"><h2 id="cara">Cara kirim</h2><ol class="how">${SITUS_STEPS.map((x) => `<li><b>${x.t}</b>${x.d}</li>`).join("")}</ol></section>`
   const questions = result ? (situs.faq ?? []) : situsFaq(situs, facts)
   const faq = questions.length
     ? `<section class="sec" aria-labelledby="faq-h"><h2 id="faq-h">Tanya Jawab</h2><div class="faqs">${questions.map((it) => `<details class="faq-item"><summary>${e(it.q)}</summary><p>${e(it.a)}</p></details>`).join("")}</div></section>`

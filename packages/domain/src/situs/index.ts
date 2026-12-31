@@ -29,7 +29,7 @@ export type SitusService = keyof typeof SITUS_SERVICES
 export const SITUS_ZONES = { WIB: "Asia/Jakarta", WITA: "Asia/Makassar", WIT: "Asia/Jayapura" } as const
 export type SitusZone = keyof typeof SITUS_ZONES
 
-export const SITUS_LIMITS = { tagline: 60, notice: 120, landmark: 80, photos: 3, faq: 6, question: 80, answer: 240, closedDates: 10 } as const
+export const SITUS_LIMITS = { tagline: 60, about: 400, notice: 120, landmark: 80, photos: 3, faq: 6, question: 80, answer: 240, closedDates: 10 } as const
 
 /** Monday first. `null` = closed that day. Times are `HH:MM` in the gerai's own zone; `24:00` = until midnight. */
 export type SitusDay = { open: string; close: string } | null
@@ -37,6 +37,8 @@ export type SitusFaq = { q: string; a: string }
 export interface Situs {
   color: SitusColor
   tagline: string | null
+  /** `Tentang gerai` in the owner's words. Null = `situsAbout` writes it from the gerai's own data. */
+  about: string | null
   /** Shown until the end of `until` (gerai's zone); without a date until the owner clears it. */
   notice: { text: string; until: string | null } | null
   zone: SitusZone
@@ -65,7 +67,7 @@ export interface Situs {
 }
 
 export const DEFAULT_SITUS: Situs = {
-  color: "biru", tagline: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: null, photos: [], faq: null,
+  color: "biru", tagline: null, about: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: null, photos: [], faq: null,
   instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: true,
 }
 
@@ -76,11 +78,10 @@ export const situsServices = (s: Pick<Situs, "services">, f: SitusFacts): SitusS
   s.services ?? (["packing", "cod", "kargo", "qris"] as const).filter((k) => f[k])
 
 /** Common questions with answers that hold for every gerai because the application works that way. */
-export function situsFaq(s: Pick<Situs, "faq" | "booking">, f: SitusFacts): SitusFaq[] {
+export function situsFaq(s: Pick<Situs, "faq">, f: SitusFacts): SitusFaq[] {
   if (s.faq) return s.faq
   return [
     { q: "Berapa ongkirnya?", a: "Isi kecamatan tujuan dan berat paket di Cek Ongkir. Harga akhir mengikuti hasil timbang di gerai." },
-    ...(s.booking ? [{ q: "Harus isi data dari rumah dulu?", a: "Tidak wajib, bisa langsung datang. Kalau diisi dari rumah, tunjukkan kode QR di gerai dalam 48 jam." }] : []),
     ...(f.cod ? [{ q: "Bisa COD?", a: "Bisa, untuk ekspedisi dan tujuan yang mendukung. Kasir membantu memilihkan." }] : []),
     ...(f.kargo ? [{ q: "Bisa kirim barang besar?", a: "Bisa lewat layanan Kargo, mulai 5 kg dan tanpa COD." }] : []),
     { q: "Bagaimana cara melacak paket?", a: "Buka Lacak Paket, lalu isi nomor resi atau nomor INV yang ada di struk." },
@@ -88,14 +89,38 @@ export function situsFaq(s: Pick<Situs, "faq" | "booking">, f: SitusFacts): Situ
 }
 
 /** The line under the name until the owner writes one. */
-export const situsTagline = (s: Pick<Situs, "tagline" | "booking">): string =>
-  s.tagline ?? (s.booking ? "Bandingkan ongkir, isi data dari rumah, lalu tinggal timbang dan bayar." : "Bandingkan ongkir banyak ekspedisi di satu tempat.")
+export const situsTagline = (s: Pick<Situs, "tagline">): string => s.tagline ?? "Bandingkan ongkir banyak ekspedisi di satu tempat."
 
-/** `Cara kirim`, three steps. */
-export const situsSteps = (booking: boolean): Array<{ t: string; d: string }> =>
-  booking
-    ? [{ t: "Isi data dari rumah", d: "Atau langsung datang ke gerai." }, { t: "Bawa paket", d: "Tunjukkan kode QR ke kasir." }, { t: "Timbang dan bayar", d: "Resi langsung jadi." }]
-    : [{ t: "Bawa paket ke gerai", d: "Siapkan alamat dan nomor HP penerima." }, { t: "Pilih ekspedisi", d: "Kasir membandingkan ongkirnya." }, { t: "Timbang dan bayar", d: "Resi langsung jadi." }]
+/** `Tentang gerai` until the owner writes it: only what the application knows to be true of this gerai. */
+export function situsAbout(s: Pick<Situs, "about">, g: { name: string; place: string | null; couriers: number; kargo: boolean }): string {
+  if (s.about) return s.about
+  return [
+    `${g.name} melayani kirim paket${g.place ? ` di ${g.place}` : ""}.`,
+    g.couriers > 1 ? `Ada ${g.couriers} ekspedisi di satu loket, jadi Anda tinggal pilih yang ongkirnya cocok.` : "",
+    `Kasir membantu menimbang, menghitung ongkir, dan mencetak resi${g.kargo ? ", termasuk untuk barang besar lewat Kargo" : ""}.`,
+  ].filter(Boolean).join(" ")
+}
+
+/** `Cara kirim` on the front page: the counter, never the online form, which has its own page (DEC-389). */
+export const SITUS_STEPS = [
+  { t: "Bawa paket ke gerai", d: "Siapkan alamat dan nomor HP penerima." },
+  { t: "Pilih ekspedisi", d: "Kasir membandingkan ongkirnya." },
+  { t: "Timbang dan bayar", d: "Resi langsung jadi." },
+] as const
+
+/** The brief that opens `Kirim dari Rumah`, before the form. */
+export const BOOKING_BRIEF = {
+  title: "Kirim dari Rumah",
+  line: "Isi alamat dari rumah, di gerai tinggal timbang dan bayar.",
+  steps: [
+    { t: "Isi data paket", d: "Pengirim, penerima, dan isi paket." },
+    { t: "Simpan kode QR", d: "Berlaku 48 jam." },
+    { t: "Bawa ke gerai", d: "Tunjukkan kode, timbang, lalu bayar." },
+  ],
+  prepare: ["Nama dan nomor HP penerima", "Alamat lengkap dan kecamatannya", "Perkiraan berat paket"],
+  notes: ["Gratis, bayar ongkir di kasir.", "Tidak wajib. Anda bisa langsung datang.", "Ini bukan pesan jemput. Paket tetap Anda bawa ke gerai."],
+  start: "Mulai Isi Data",
+} as const
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const realDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s
@@ -138,6 +163,7 @@ export function parseSitus(b: Record<string, unknown>): { ok: true; value: Situs
   if (has(SITUS_ZONES, b.zone)) v.zone = b.zone
   else if (!empty(b.zone)) e.zone = "Pilih WIB, WITA, atau WIT."
   v.tagline = text("tagline", b.tagline, SITUS_LIMITS.tagline, `Maksimal ${SITUS_LIMITS.tagline} huruf, tanpa tautan.`)
+  v.about = text("about", b.about, SITUS_LIMITS.about, `Maksimal ${SITUS_LIMITS.about} huruf, tanpa tautan.`)
   v.landmark = text("landmark", b.landmark, SITUS_LIMITS.landmark, `Maksimal ${SITUS_LIMITS.landmark} huruf, tanpa tautan.`)
   const n = (b.notice ?? {}) as Record<string, unknown>
   const notice = text("notice.text", n.text, SITUS_LIMITS.notice, `Maksimal ${SITUS_LIMITS.notice} huruf, tanpa tautan.`)

@@ -144,7 +144,7 @@ export function TampilanSection({
   }
 
   return (
-    <SectionCard icon={PaletteIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("color") || k.startsWith("tagline") || k.startsWith("photos")), filled: Boolean(situs.tagline) || situs.photos.length > 0 }} title="Tampilan" description="Warna, kalimat singkat, dan foto tempat gerai Anda.">
+    <SectionCard icon={PaletteIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("color") || k.startsWith("tagline") || k.startsWith("about") || k.startsWith("photos")), filled: Boolean(situs.tagline || situs.about) || situs.photos.length > 0 }} title="Tampilan" description="Warna, profil singkat, dan foto tempat gerai Anda.">
       <div className="flex flex-col gap-5">
         <Field data-invalid={fields.color ? true : undefined}>
           <FieldLabel>Warna situs</FieldLabel>
@@ -182,6 +182,24 @@ export function TampilanSection({
             aria-invalid={fields.tagline ? true : undefined}
           />
           {fields.tagline ? <FieldError>{fields.tagline}</FieldError> : <FieldDescription>Tampil di bawah nama gerai.</FieldDescription>}
+        </Field>
+
+        <Field data-invalid={fields.about ? true : undefined}>
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor="situs-about">Tentang gerai</FieldLabel>
+            <span className="text-xs text-muted-foreground tabular-nums">{(situs.about ?? "").length}/{SITUS_LIMITS.about}</span>
+          </div>
+          <Textarea
+            id="situs-about"
+            rows={4}
+            className="min-h-28"
+            maxLength={SITUS_LIMITS.about}
+            value={situs.about ?? ""}
+            placeholder="Contoh: Melayani warga sekitar pasar sejak 2019. Bisa bantu packing barang pecah belah."
+            onChange={(e) => patch({ about: e.target.value || null })}
+            aria-invalid={fields.about ? true : undefined}
+          />
+          {fields.about ? <FieldError>{fields.about}</FieldError> : <FieldDescription>Kosongkan untuk memakai teks otomatis.</FieldDescription>}
         </Field>
 
         <Field data-invalid={fields.photos ? true : undefined}>

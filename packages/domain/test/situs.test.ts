@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsFaq, situsServices, socialHandle } from "../src/situs"
+import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsAbout, situsFaq, situsServices, situsTagline, socialHandle } from "../src/situs"
 
 const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0)
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05) }
@@ -27,7 +27,7 @@ describe("Situs Gerai content (TASK-876)", () => {
     expect(situsServices(DEFAULT_SITUS, { ...none, cod: true, qris: true })).toEqual(["cod", "qris"])
     expect(situsFaq(DEFAULT_SITUS, none).map((x) => x.q)).not.toContain("Bisa COD?")
     const all = situsFaq(DEFAULT_SITUS, { packing: true, cod: true, kargo: true, qris: true })
-    expect(all).toHaveLength(5)
+    expect(all).toHaveLength(4)
     // Saved as the owner's own list, every automatic answer passes the same checks.
     expect(parseSitus({ faq: all })).toMatchObject({ ok: true, value: { faq: all } })
     const off = readSitus(JSON.stringify({ services: [], faq: [] }))
@@ -37,6 +37,15 @@ describe("Situs Gerai content (TASK-876)", () => {
     const r = parseSitus({ color: "toString", tagline: "<b>x</b>", notice: { text: "Promo https://x.id", until: "2026-02-30" }, hours: [...week("20:00", "08:00")], services: ["emas"], photos: ["../logo"], faq: [{ q: "", a: "" }], mapsLink: "javascript:alert(1)", tiktok: "a b", cutoff: "25:00", closedDates: ["besok"] })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["closedDates", "color", "cutoff", "faq.0.a", "faq.0.q", "hours.0", "hours.1", "hours.2", "hours.3", "hours.4", "hours.5", "mapsLink", "notice.text", "notice.until", "photos", "services", "tagline", "tiktok"])
+  })
+  it("the front page speaks of the counter: nothing automatic mentions the online form, and the profile states only what is known", () => {
+    const f = { packing: true, cod: true, kargo: true, qris: true }
+    const about = (o: object) => situsAbout(DEFAULT_SITUS, { name: "Gerai Contoh", place: "Coblong", couriers: 9, kargo: true, ...o })
+    expect(about({})).toContain("9 ekspedisi")
+    expect(about({ place: null, couriers: 1, kargo: false })).toBe("Gerai Contoh melayani kirim paket. Kasir membantu menimbang, menghitung ongkir, dan mencetak resi.")
+    expect([situsTagline(DEFAULT_SITUS), about({}), JSON.stringify(situsFaq(DEFAULT_SITUS, f))].join(" ")).not.toMatch(/dari rumah|kode QR/i)
+    expect(situsAbout({ about: "Kami buka sejak 2019." }, { name: "x", place: null, couriers: 0, kargo: false })).toBe("Kami buka sejak 2019.")
+    expect(parseSitus({ about: "lihat https://a.id" })).toMatchObject({ ok: false, errors: { about: expect.any(String) } })
   })
   it("the same-day promise is made only while today's hours can keep it", () => {
     const s = { cutoff: "16:00", hours: [...week("08:00", "20:00").slice(0, 5), { open: "08:00", close: "15:00" }, null], closedDates: ["2027-01-01"], zone: "WIB" as const }
