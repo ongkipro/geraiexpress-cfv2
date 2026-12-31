@@ -54,7 +54,7 @@ const ROWS = [
   row({ tenant_id: "t-b", tenant_name: "Gerai Contoh B", slug: "contoh-b", service_code: "spx", display_name: "SPX Express", courier_code: "spx", observed_bps: 3000, cause: "promo_ekstra" }),
   row({ tenant_id: "t-b", tenant_name: "Gerai Contoh B", slug: "contoh-b", service_code: "SiCepat", display_name: "SiCepat Reguler", courier_code: "SiCepat", request_sent_at: AT }),
 ]
-const COUNTS = { lebih_rendah: 3, belum_terbaca: 1, lebih_tinggi: 1, belum_terhubung: 1, promo_ekstra: 1, akun_sendiri: 0, menunggu_cek: 0 }
+const COUNTS = { lebih_rendah: 3, belum_terbaca: 1, lebih_tinggi: 1, belum_terhubung: 1, tidak_dilayani: 0, promo_ekstra: 1, akun_sendiri: 0, menunggu_cek: 0 }
 const noSideScroll = async (page: Page) => expect(await sideways(page)).toBeLessThanOrEqual(0)
 
 test("Permintaan: tiles open their list, one message, clipboard refused, TOTP step-up keeps the rows, resend", async ({ page, request }, info) => {

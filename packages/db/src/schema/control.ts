@@ -471,6 +471,8 @@ export const tenantDiscountRules = sqliteTable(
     alertedAt: integer("alerted_at"),
     updatedAt: integer("updated_at").notNull(),
     updatedBy: text("updated_by"),
+    flatDiscountIdr: integer("flat_discount_idr"),
+    isOffered: integer("is_offered"),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.serviceCode] }), index("tenant_discount_rules_due").on(t.nextCheckAt), index("tenant_discount_rules_state").on(t.verificationState, t.requestedAt)],
 )

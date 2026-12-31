@@ -19,6 +19,8 @@ export const CourierRateSchema = z
     price: numOrNull,
     discountPercent: numOrNull,
     discount: numOrNull,
+    /** The row is priced at the courier's flat rate for this route: `discountPercent` is 0 and `discount` a fixed amount. */
+    isFlat: z.boolean().nullable().optional(),
     // v2.0.0: an extra promo on top of the seller discount; `estimatedSpecialPrice` already nets both.
     discountExtra: numOrNull,
     discountExtraPercent: numOrNull,

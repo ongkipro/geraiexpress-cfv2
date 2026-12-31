@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
-import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockFaults, mockRejectedKeys, mockSellerSelfRegenerate, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockFaults, mockFlat, mockRejectedKeys, mockSellerSelfRegenerate, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { resolvePartnerClient } from "../../src/mengantar/factory"
 import { canonicalEta } from "../../src/do/gerai-vault/customer-display"
 import { buildCard, eligibleServices, medals, priceOf, type QuoteCard } from "../../src/pricing/quote/engine"
@@ -174,7 +174,7 @@ describe("medals (PRICE-04)", () => {
   const input = { originAreaId: ORIGIN, destinationAreaId: DEST, actualWeightGram: 1000, dims: null, codGoodsIdr: 150_000, packingIdr: 0, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }
   const make = (mode: Parameters<typeof medals>[1], rows: Array<[code: string, P: number, F: number, eta: string | null]>): QuoteCard[] =>
     rows.map(([serviceCode, P, F, eta]) =>
-      buildCard({ serviceCode, courierCode: serviceCode, courierName: serviceCode, name: serviceCode, serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, advisoryMaxWeightGram: null, weightAdvisory: null, eta, dropOffOnly: false, minipack: false, available: true, unavailableReason: null }, { P, N: P, F, observedBps: null, rawDiscount: null }, { ...input, mode, codGoodsIdr: mode === "none" || mode === "dfod" ? 0 : 150_000 }, null),
+      buildCard({ serviceCode, courierCode: serviceCode, courierName: serviceCode, name: serviceCode, serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, advisoryMaxWeightGram: null, weightAdvisory: null, eta, dropOffOnly: false, minipack: false, available: true, unavailableReason: null }, { P, N: P, F, observedBps: null, rawDiscount: null, flatDiscountIdr: null }, { ...input, mode, codGoodsIdr: mode === "none" || mode === "dfod" ? 0 : 150_000 }, null),
     )
   const ROWS: Parameters<typeof make>[1] = [["JNE", 12_000, 5000, "2-3 hari"], ["JTEco", 10_500, 5000, "3-5 hari"], ["JT", 12_500, 5000, "2-4 hari"]]
   it("ranks by what the sender or receiver pays in every mode; an equal value is no medal", () => {
@@ -263,6 +263,21 @@ describe("quick check, freeze, rate limit, observations, projection", () => {
     // so exact-percent snap preserves 1990 bps without ±1 bp rounding drift.
     expect(by.JT).toMatchObject({ observed_bps: 1990 })
     expect(by.JNECargo).toMatchObject({ observed_bps: 2500 })
+  })
+
+  it("a flat rate costs what Mengantar takes, says its amount to the owner, and never feeds the verifier (DEC-379)", async () => {
+    const t = await geraiWithOutlet("kuotaflat")
+    const stored = () => env.DB.prepare("SELECT assigned_bps, observed_bps FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = 'Sap'").bind(t.tenantId).first()
+    await quote(t.cookie, { mode: "none" })
+    expect(await stored()).toEqual({ assigned_bps: 2000, observed_bps: 2000 })
+    mockFlat.set("SAP", 100)
+    const cards = (await quote(t.cookie, { mode: "none" })).body.data.cards
+    expect(card(cards, "Sap")).toMatchObject({ publishShippingIdr: 11000, providerNetShippingIdr: 10900, flatDiscountIdr: 100, effectiveGeraiCostIdr: 10900, estimatedProfitIdr: 100 })
+    expect(card(cards, "JT")).toMatchObject({ flatDiscountIdr: null })
+    expect(await stored()).toEqual({ assigned_bps: 2000, observed_bps: 2000 })
+    // A discount above the one asked for: the cost is still the real one, never the asked percentage.
+    mockDiscountBps.set("JT", 3000)
+    expect(card((await quote(t.cookie, { mode: "none" })).body.data.cards, "JT")).toMatchObject({ providerNetShippingIdr: 8750, effectiveGeraiCostIdr: 8750 })
   })
 
   it("per-tenant quote rate limit; another gerai is unaffected", async () => {

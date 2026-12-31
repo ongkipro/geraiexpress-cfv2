@@ -1,5 +1,6 @@
 // Deterministic offline Mengantar for local development and tests (spec 07 §2: never call live Mengantar without
 // explicit sandbox keys). Shapes follow the recorded fixtures of TASK-201/202; values are synthetic.
+import { NORMAL_RATE_AREA_ID } from "../pricing/quote/engine"
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
 /**
@@ -31,6 +32,8 @@ export const mockForeignKeys = new Set<string>()
 export const mockSellerVerification = new Map<string, { kycStatus: "unverified" | "pending" | "verified" | "rejected"; emailVerified: boolean; phoneVerified: boolean; active?: boolean }>()
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
 export const mockPublicBps = new Map<string, number>()
+/** Rate keys priced flat on every route except to `NORMAL_RATE_AREA_ID`, with the rupiah taken off per kg. */
+export const mockFlat = new Map<string, number>()
 
 /** Rate keys answered as `unsupported: true` (coverage gaps); `<key>Pickup` flags `unsupportedPickup`. */
 export const mockUnsupported = new Set<string>()
@@ -599,8 +602,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
       // discount (10 %), unless `mockUnsupported` holds `lionMinipack` (route or account without Minipack).
       const minipack = k === "lion" && !publicEstimate && Number(url.searchParams.get("weight") ?? "1") <= 0.3 && !mockUnsupported.has("lionMinipack")
       const price = minipack ? 8000 : base[k]! * weight
-      const discount = Math.floor((price * (minipack ? 1000 : bps)) / 10000)
-      const extraBps = mockDiscountExtraBps.get(k) ?? 0
+      const flat = url.searchParams.get("destination_id") === NORMAL_RATE_AREA_ID ? undefined : mockFlat.get(k)
+      const discount = flat !== undefined ? flat * weight : Math.floor((price * (minipack ? 1000 : bps)) / 10000)
+      const extraBps = flat !== undefined ? 0 : (mockDiscountExtraBps.get(k) ?? 0)
       const discountExtra = Math.floor((price * extraBps) / 10000)
       const heavy = ["anteraja", "pos", "spx"].includes(k) && weight > 50
       data[k] = {
@@ -611,7 +615,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
         // SPX does not pick up in Baleharjo, Sragen: a browser test moves its gerai there.
         ...(k === "spx" ? { unsupportedOriginSpx: url.searchParams.get("origin_id") === "5fc641c1f8f44b34aa4cbe15" } : {}),
         price,
-        discountPercent: minipack ? 10 : bps / 100,
+        discountPercent: flat !== undefined ? 0 : minipack ? 10 : bps / 100,
+        ...(flat !== undefined ? { isFlat: true } : {}),
         discount,
         ...(minipack ? { isMinipack: true, price1kg: base.lion!, minipackDiscount: base.lion! - price } : {}),
         codFee: fee,
@@ -670,6 +675,7 @@ export function resetMock() {
   mockForeignKeys.clear()
   mockSellerVerification.clear()
   mockPublicBps.clear()
+  mockFlat.clear()
   mockUnsupported.clear()
   mockCreated.clear()
   mockLog.length = 0

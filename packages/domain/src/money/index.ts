@@ -96,18 +96,6 @@ export function commercialCostIdr(publishIdr: number, netIdr: number, assignedBp
   return publishIdr - mulDivFloor(publishIdr, assignedBps, BPS)
 }
 
-/**
- * Cost at `effective_bps = min(assigned, observed)` (spec 02 §2 table, `effective_gerai_cost_idr`): the exact provider
- * net `N` whenever the requested rate is at or above what Mengantar gives (never re-derived from bps — `9599`), else
- * `P − floor(P × assigned / 10000)`. No subsidy: a requested rate not yet applied never lowers cost.
- */
-export function effectiveCostIdr(publishIdr: number, netIdr: number, assignedBps: number): number {
-  assertBps("assigned", assignedBps)
-  const observed = observedBpsFromNet(publishIdr, netIdr)
-  if (assignedBps >= observed) return netIdr
-  return publishIdr - mulDivFloor(publishIdr, assignedBps, BPS)
-}
-
 /** `Selisih tarif` = `M − N`, information only (never booked). */
 export function tariffGapIdr(commercialIdr: number, netIdr: number): number {
   assertIdr("commercial", commercialIdr)

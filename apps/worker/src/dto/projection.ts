@@ -33,6 +33,8 @@ export const OWNER_ONLY_KEYS: ReadonlySet<string> = new Set([
   "assignedBps",
   "observed_bps",
   "observedBps",
+  "flat_discount_idr",
+  "flatDiscountIdr",
   "discount_bps",
   "discountBps",
   "discountPercent",

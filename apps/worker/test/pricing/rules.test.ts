@@ -4,8 +4,9 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { mockDiscountBps, mockDiscountExtraBps, mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockDiscountBps, mockDiscountExtraBps, mockFaults, mockFlat, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { announceMismatches, applyScheduleBands, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier, updatePartnerSchedule, updatePlatformPolicy, updateRule } from "../../src/pricing/rules"
+import { isFlatRate } from "../../src/pricing/quote/engine"
 import { DISCOUNT_CAUSES, REQUESTABLE_CAUSES, WORK_CAUSES } from "../../src/pricing/rules/causes"
 import * as consoleLib from "../../../web-owner/src/lib/discount"
 import { adminSession, appUser, ownerGet, ownerPost, submit } from "../onboarding/helpers"
@@ -370,6 +371,55 @@ describe("sync actual Mengantar discounts per expedition (BYOK / varied discount
   })
 })
 
+describe("flat rates are no discount (DEC-379)", () => {
+  it("the pull adopts the percentage of a normal route, keeps the flat amount beside it, and the daily check agrees", async () => {
+    const g = await approved("tarifflat")
+    for (const k of ["SAP", "JNE", "SiCepat", "anteraja"]) mockFlat.set(k, 100)
+    const res = await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "tarik diskon tarif flat" })
+    expect(res.status).toBe(200)
+    for (const s of ["Sap", "JNE", "SiCepat", "anteraja"]) expect(await ruleOf(g.tenantId, s)).toMatchObject({ assigned_bps: 2000, observed_bps: 2000, flat_discount_idr: 100, verification_state: "sesuai" })
+    // Cargo has its own discount and no flat rate; a courier without one stays empty.
+    expect(await ruleOf(g.tenantId, "SapCargo")).toMatchObject({ observed_bps: 2000, flat_discount_idr: null })
+    expect(await ruleOf(g.tenantId, "lion")).toMatchObject({ flat_discount_idr: null })
+    const item = (await rules(g.admin, g.tenantId)).find((r) => r.service_code === "Sap")
+    expect(item).toMatchObject({ observed_bps: 2000, flat_discount_idr: 100 })
+
+    // The offer ends: the next check clears the amount and leaves the percentage.
+    mockFlat.clear()
+    await env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = 1 WHERE tenant_id = ?").bind(g.tenantId).run()
+    await runDiscountVerifier(env, Date.now(), 1, g.tenantId)
+    expect(await ruleOf(g.tenantId, "Sap")).toMatchObject({ observed_bps: 2000, flat_discount_idr: null, verification_state: "sesuai" })
+  })
+
+  it("a service refused on every route is `tidak dilayani`, no work, with the percentage Mengantar declares; a quote that sells it ends that", async () => {
+    const g = await approved("tarifluar")
+    mockUnsupported.add("SiCepat")
+    mockDiscountBps.set("SiCepat", 1000)
+    const check = async () => {
+      await env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = 1 WHERE tenant_id = ?").bind(g.tenantId).run()
+      return runDiscountVerifier(env, Date.now(), 1, g.tenantId)
+    }
+    await check()
+    expect(await ruleOf(g.tenantId, "SiCepat")).toMatchObject({ assigned_bps: 2500, observed_bps: 1000, is_offered: 0 })
+    expect((await rules(g.admin, g.tenantId)).find((r) => r.service_code === "SiCepat")).toMatchObject({ cause: "tidak_dilayani" })
+    expect(WORK_CAUSES).not.toContain("tidak_dilayani")
+    expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ is_offered: 1 })
+    // Mengantar gives no answer: what is known stays.
+    mockFaults.estimate = "error"
+    await check()
+    expect(await ruleOf(g.tenantId, "SiCepat")).toMatchObject({ observed_bps: 1000, is_offered: 0 })
+    await recordObservations(env, { tenantId: g.tenantId, observed: [{ serviceCode: "SiCepat", bps: 2000, offered: true }], now: Date.now(), scheduled: false })
+    expect(await ruleOf(g.tenantId, "SiCepat")).toMatchObject({ observed_bps: 2000, is_offered: 1 })
+  })
+
+  it("an answer without the flag is still told by 0 % with an amount; a real 0 % is not flat", () => {
+    expect(isFlatRate({ discountPercent: 0, discount: 500 })).toBe(true)
+    expect(isFlatRate({ isFlat: true, discountPercent: 0, discount: 0 })).toBe(true)
+    expect(isFlatRate({ isFlat: false, discountPercent: 0, discount: 0 })).toBe(false)
+    expect(isFlatRate({ discountPercent: 20, discount: 2000 })).toBe(false)
+  })
+})
+
 describe("DEC-256 partner master schedule, margin split, and standard presets", () => {
   it("exposes seeded DEC-256 partner master rates on /tarif/kebijakan and /tarif/gerai/:tenantId", async () => {
     const g = await approved("tarifdec256")
@@ -651,13 +701,16 @@ const setRule = (tenantId: string, service: string, v: { state: string; observed
   env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = ?, observed_bps = ?, assigned_bps = ?, updated_by = 'admin' WHERE tenant_id = ? AND service_code = ?").bind(v.state, v.observed, v.assigned ?? 2500, tenantId, service).run()
 
 describe("discountCause: the reason, first match wins", () => {
-  const at = (o: Partial<Parameters<typeof discountCause>[0]>) => discountCause({ onboarding_state: "connected", assigned_bps: 2500, observed_bps: 2500, extra_promo_bps: null, ...o })
+  const at = (o: Partial<Parameters<typeof discountCause>[0]>) => discountCause({ onboarding_state: "connected", assigned_bps: 2500, observed_bps: 2500, is_offered: null, extra_promo_bps: null, ...o })
   it("names every cause in its order", () => {
     // An own account wins over everything, also when it was never read.
     expect(at({ onboarding_state: "byok_connected", observed_bps: null })).toBe("akun_sendiri")
     for (const state of [null, "provider_restricted", "registration_pending", "existing_account_required"]) expect(at({ onboarding_state: state, observed_bps: null }), String(state)).toBe("belum_terhubung")
     expect(at({ onboarding_state: "provider_restricted", observed_bps: 2000 })).toBe("belum_terhubung")
     expect(at({ observed_bps: null, extra_promo_bps: 500 })).toBe("belum_terbaca")
+    expect(at({ observed_bps: null, is_offered: 0 })).toBe("tidak_dilayani")
+    expect(at({ observed_bps: 1000, is_offered: 0 })).toBe("tidak_dilayani")
+    expect(at({ observed_bps: 2000, is_offered: 1 })).toBe("lebih_rendah")
     // 0 is a value Mengantar gave, not "unread".
     expect(at({ observed_bps: 0 })).toBe("lebih_rendah")
     expect(at({ observed_bps: 3000, extra_promo_bps: 500 })).toBe("promo_ekstra")
@@ -819,8 +872,10 @@ describe("a check that could not read says why", () => {
     const reasons = (d: Awaited<ReturnType<typeof recheck>>) => [...new Set(d.unread.map((x) => x.reason))]
     expect(reasons(await recheck())).toEqual(["Mengantar belum menjawab"])
     delete mockFaults.estimate
+    // Refused everywhere, and Mengantar declares no percentage for it either.
     mockUnsupported.add("lion")
-    expect((await recheck()).unread).toEqual([{ serviceCode: "lion", name: expect.any(String), reason: "Layanan tidak ditawarkan di rute uji" }])
+    mockDiscountBps.set("lion", 0)
+    expect((await recheck()).unread).toEqual([{ serviceCode: "lion", name: expect.any(String), reason: "Tidak dilayani di titik jemput" }])
     await runInDurableObject(vaultFor(env, g.tenantId), (_i, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET encrypted_api_key = NULL"))
     expect(reasons(await recheck())).toEqual(["Kunci belum ada"])
     expect(((await (await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "samakan dengan akun" })).json()) as { error: { code: string } }).error.code).toBe("NOT_CONNECTED")

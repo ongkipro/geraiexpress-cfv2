@@ -5,13 +5,14 @@
 import { RATE_KEY_ALIASES } from "@gx/mengantar-sdk"
 import { mockFetch } from "../mengantar/mock"
 import { sendAlert } from "../telemetry/alerts"
-import { observedCargoBps, observedRegularBps } from "./quote/engine"
+import { isFlatRate, NORMAL_RATE_AREA_ID, observedCargoBps, observedRegularBps } from "./quote/engine"
 
-/** Fixed sample routes (area `_id`s from Mengantar's own docs examples): Jakarta, Bandung and between. */
+/** Fixed sample routes (area `_id`s from Mengantar's own docs examples), and one without flat rates (DEC-379). */
 export const BASE_ROUTES: Array<[string, string]> = [
   ["5fc62de8f8f44b34aa4bdc49", "5fc62f60f8f44b34aa4c0dc9"],
   ["5fc62f5df8f44b34aa4c0d8c", "5fc62de8f8f44b34aa4bdc49"],
   ["5fc62f60f8f44b34aa4c0dc9", "5fc62f5df8f44b34aa4c0d8c"],
+  ["5fc62de8f8f44b34aa4bdc49", NORMAL_RATE_AREA_ID],
 ]
 
 export type BaseDiscount = { serviceCode: string; minBps: number; maxBps: number; label: string | null; prevMinBps: number | null; prevMaxBps: number | null; changedAt: number | null; observedAt: number }
@@ -25,6 +26,7 @@ export function baseBpsOf(data: Record<string, Record<string, unknown>>, cargoCo
     if (!r || typeof r !== "object" || r.unsupported === true) continue
     const code = RATE_KEY_ALIASES[key] ?? key
     const cargo = cargoCodes.has(code)
+    if (!cargo && isFlatRate(r)) continue
     const bps = cargo
       ? observedCargoBps({ cargoPrice: num(r.cargoPrice), cargoDiscount: num(r.cargoDiscount), cargoDiscountPercent: num(r.cargoDiscountPercent), cargoDiscountExtra: num(r.cargoDiscountExtra), cargoDiscountExtraPercent: num(r.cargoDiscountExtraPercent) })
       : observedRegularBps({ price: num(r.price), discount: num(r.discount), discountPercent: num(r.discountPercent), discountExtra: num(r.discountExtra), discountExtraPercent: num(r.discountExtraPercent) })

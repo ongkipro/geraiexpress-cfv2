@@ -3,7 +3,6 @@ import {
   bandForCourier,
   codAmountBase,
   commercialCostIdr,
-  effectiveCostIdr,
   mulDivFloor,
   COD_FEE_MODES,
   computeFlow,
@@ -129,11 +128,6 @@ describe("discounts (spec 02 §2, §2.1; DEC-230, DEC-233)", () => {
   it("9599 regression: observed 2000 bps, assigned 2000 → cost is the exact net 9.599, not 9.600", () => {
     expect(observedBpsFromNet(12_000, 9_599)).toBe(2000)
     expect(commercialCostIdr(12_000, 9_599, 2000)).toBe(9_599)
-  })
-  it("effective cost uses N whenever assigned ≥ observed (9599 kept), bps only when assigned < observed", () => {
-    expect(effectiveCostIdr(12_000, 9_599, 2500)).toBe(9_599)
-    expect(effectiveCostIdr(12_000, 9_599, 2000)).toBe(9_599)
-    expect(effectiveCostIdr(12_000, 9_000, 2000)).toBe(9_600) // observed 25 %, assigned 20 % → 12.000 − 2.400
   })
   it("not-yet-applied fixture: assigned 2500 while Mengantar gives 2000 → M = 9.000, effective 2000, N = 9.600", () => {
     const observed = observedBpsFromNet(12_000, 9_600)

@@ -2,7 +2,7 @@
 // unit-testable without Mengantar: billable weight per service class, cargo isolation (Non-COD, ≥ 5,000 g and the
 // courier minimum), provider net `N = estimatedSpecialPrice − codFee` (exact integer), observed discount per class,
 // effective cost at `min(assigned, observed)`, and the exact money flow per `cod_fee_mode`.
-import { computeFlow, effectiveCostIdr, observedBpsFromDiscount, type CodFeeMode } from "@gx/domain/money"
+import { computeFlow, observedBpsFromDiscount, type CodFeeMode } from "@gx/domain/money"
 import { providerWeightKg, rawWeightGram, weightAdvisoryMessage, type Dimensions, type VolumetricDivisor } from "@gx/domain/weight"
 import type { ObservedRate } from "../../do/gerai-vault"
 import { CARGO_TOO_LIGHT_MESSAGE } from "./messages"
@@ -58,7 +58,7 @@ export function billableGram(serviceCode: string, actualGram: number, dims: Dime
 }
 
 /** Provider net + publish tariff from one row, by service class (cargo reads only cargo fields, spec 02 §1.4). */
-export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null } | null {
+export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null; flatDiscountIdr: number | null } | null {
   if (r.unsupported) return null
   if (serviceClass === "cargo") {
     if (r.cargoPrice === null || r.cargoEstimatedSpecialPrice === null || r.cargoPrice <= 0) return null
@@ -67,7 +67,7 @@ export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P
     const P = r.cargoPrice
     const N = r.cargoEstimatedSpecialPrice
     if (!Number.isSafeInteger(P) || !Number.isSafeInteger(N) || N < 0 || N > P) return null
-    return { P, N, F: 0, observedBps: observedCargoBps(r), rawDiscount: r.cargoDiscount !== null ? String(r.cargoDiscount + (r.cargoDiscountExtra ?? 0)) : null }
+    return { P, N, F: 0, flatDiscountIdr: null, observedBps: observedCargoBps(r), rawDiscount: r.cargoDiscount !== null ? String(r.cargoDiscount + (r.cargoDiscountExtra ?? 0)) : null }
   }
   if (r.price === null || r.estimatedSpecialPrice === null || r.price <= 0) return null
   const F = r.codFee ?? 0
@@ -75,7 +75,7 @@ export function priceOf(serviceClass: "regular" | "cargo", r: ObservedRate): { P
   // `estimatedSpecialPrice` already nets `discount` and the v2.0.0 `discountExtra`, so N stays exact.
   const N = r.estimatedSpecialPrice - F
   if (![P, N, F].every(Number.isSafeInteger) || N < 0 || F < 0) return null
-  return { P, N, F, observedBps: observedRegularBps(r), rawDiscount: rawDiscountText(r) }
+  return { P, N, F, observedBps: observedRegularBps(r), rawDiscount: rawDiscountText(r), flatDiscountIdr: r.flat ? (r.flatDiscountIdr ?? null) : null }
 }
 
 /**
@@ -95,6 +95,16 @@ function preciseObservedBps(totalDiscount: number | null, price: number | null, 
   }
   return pctBps !== null && pctBps >= 0 && pctBps <= 10_000 ? pctBps : null
 }
+
+/**
+ * A flat rate (DEC-379): Mengantar flags the row `isFlat`, declares 0 % and takes a fixed amount off (Rp 100 for a
+ * regular seller). The amount over the price is no discount rate of the account. Also told by 0 % with an amount, for
+ * an answer that leaves the flag out.
+ */
+export const isFlatRate = (r: { isFlat?: unknown; discountPercent?: unknown; discount?: unknown }) => r.isFlat === true || (r.discountPercent === 0 && typeof r.discount === "number" && r.discount > 0)
+
+/** An area (`_id`) outside every flat-rate route, answered with normal rates for all four flat couriers (read 2026-12-31). */
+export const NORMAL_RATE_AREA_ID = "5fc63038f8f44b34aa4c1cc4"
 
 /**
  * Observed seller discount on a regular row: the extra promo counts (Mengantar grants it on top of the seller rate),
@@ -190,6 +200,8 @@ export interface QuoteCard extends CardBase {
   P: number
   N: number
   F: number
+  /** Rupiah off a flat rate; null on a normal rate. */
+  flatDiscountIdr: number | null
   observedBps: number | null
   rawDiscount: string | null
   assignedBps: number | null
@@ -198,13 +210,14 @@ export interface QuoteCard extends CardBase {
 }
 
 /** Builds one card from the final row of this service (Non-COD row, or the final COD row for COD modes). */
-export function buildCard(base: CardBase, price: { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null }, input: QuoteInput, assignedBps: number | null): QuoteCard {
+export function buildCard(base: CardBase, price: { P: number; N: number; F: number; observedBps: number | null; rawDiscount: string | null; flatDiscountIdr: number | null }, input: QuoteInput, assignedBps: number | null): QuoteCard {
   const flow = computeFlow(input.mode, { P: price.P, N: price.N, I: null, F: input.mode === "none" ? 0 : price.F, K: input.packingIdr, S: input.serviceFeeIdr, V: input.promoIdr, G: input.codGoodsIdr })
   return {
     ...base,
     ...price,
     assignedBps,
-    effectiveCostIdr: assignedBps === null ? price.N : effectiveCostIdr(price.P, price.N, assignedBps),
+    // What Mengantar takes, whatever rate was asked for (DEC-379).
+    effectiveCostIdr: price.N,
     flow,
   }
 }

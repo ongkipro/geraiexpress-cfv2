@@ -12,6 +12,7 @@ import { ErrorState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { toast } from "sonner"
+import { rp } from "../../kasir/quote-panel"
 
 // Pengaturan › Ekspedisi Aktif (TASK-206, DEC-223, visual 08 §2): one full-row switch per courier that saves at once
 // with a short confirmation, plus the pickup mode where the courier offers a choice.
@@ -22,7 +23,7 @@ interface CourierRow {
   enabled: boolean
   pickupMode: PickupMode
   pickupOptions: PickupMode[]
-  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount: { assignedBps: number; observedBps: number | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
+  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount: { assignedBps: number; observedBps: number | null; flatDiscountIdr?: number | null; offered?: boolean | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
   note: string | null
 }
 
@@ -31,7 +32,9 @@ interface CourierRow {
  * and a plain status. A lower account discount is "menunggu penyesuaian", never an error: the partner rate is applied
  * by Mengantar's team, and costs always use the lower of the two.
  */
-export function discountText(d: { assignedBps: number; observedBps: number | null; state: string }): { text: string; done: boolean } {
+export function discountText(d: { assignedBps: number; observedBps: number | null; offered?: boolean | null; state: string }): { text: string; done: boolean } {
+  // Nothing to wait for: the courier does not serve the pickup point.
+  if (d.offered === false) return { text: "tidak dilayani di titik jemput Anda", done: true }
   const target = `target mitra ${pct(d.assignedBps)}`
   if (d.state === "sesuai") return { text: `diskon ${pct(d.observedBps ?? d.assignedBps)} · sesuai`, done: true }
   if (d.observedBps === null) return { text: `${target} · menunggu penyesuaian`, done: false }
@@ -189,7 +192,8 @@ export function PengaturanEkspedisiPage() {
                           <span key={s.serviceCode} className="inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs leading-5 text-slate-700">
                             <span className="font-medium">{serviceLabel(r, s)}</span>
                             {s.cod ? <span className="text-muted-foreground"> · COD</span> : null}
-                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done ? "text-safe" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
+                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done && s.discount.offered !== false ? "text-safe" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
+                            {typeof s.discount?.flatDiscountIdr === "number" ? <span className="text-muted-foreground tabular-nums"> · tarif flat potong {rp(s.discount.flatDiscountIdr)}</span> : null}
                           </span>
                         ))}
                       </span>

@@ -215,6 +215,9 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-867 (flat rates are no discount, owner 2026-12-31, DEC-379, R3: control migration `0032`, cost of a shipment) — BUILT
+  2026-12-31:** `isFlat` read from the estimate, percentage read on a route without flat rates, flat amount shown beside it,
+  `Biaya Gerai` = what Mengantar takes; services refused at the pickup point say so instead of `Belum pernah terbaca`. After the release the owner pulls difa, budidaya, geraia29 and rich once more.
 - **TASK-866 (Super Admin console, every tab seen in pictures at 390 and 1280 px, owner 2026-12-31, R1) — DONE 2026-12-31, in production:**
   Ringkasan and Sistem say the same about health; signals that need work are cards, the others one list; Detail Gerai without
   an empty column and with its state under the name; Aturan Diskon shorter on phones, no table of dashes before the first

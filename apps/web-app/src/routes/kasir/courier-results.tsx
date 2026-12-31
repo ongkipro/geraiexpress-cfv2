@@ -220,7 +220,7 @@ export function CourierResults({
                             <span className="col-span-2 text-xs text-muted-foreground tabular-nums @3xl:col-span-1 @3xl:text-right">
                               {c.providerNetShippingIdr !== undefined ? (
                                 <>
-                                  Modal {rp(c.providerNetShippingIdr)}{typeof c.observedBps === "number" ? ` · ${(c.observedBps / 100).toLocaleString("id-ID")}%` : ""}
+                                  Modal {rp(c.providerNetShippingIdr)}{typeof c.flatDiscountIdr === "number" ? ` · flat, potong ${rp(c.flatDiscountIdr)}` : typeof c.observedBps === "number" ? ` · ${(c.observedBps / 100).toLocaleString("id-ID")}%` : ""}
                                   <span className="@3xl:hidden"> · </span>
                                   <span className="font-medium whitespace-nowrap text-safe @3xl:block">Laba {rp(c.estimatedProfitIdr ?? 0)}</span>
                                 </>

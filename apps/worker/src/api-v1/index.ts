@@ -207,6 +207,7 @@ const QuotesResponse = z.looseObject({
     CardResponse.extend({
       providerNetShippingIdr: idr.optional().describe(FINANCE_ONLY),
       observedBps: z.number().int().nullable().optional().describe(FINANCE_ONLY),
+      flatDiscountIdr: z.number().int().nullable().optional().describe(`Set when the courier answered a flat rate: rupiah off; \`observedBps\` is no account discount then. ${FINANCE_ONLY}`),
       assignedBps: z.number().int().nullable().optional().describe(FINANCE_ONLY),
       effectiveGeraiCostIdr: idr.optional().describe(FINANCE_ONLY),
       estimatedProfitIdr: idr.optional().describe(FINANCE_ONLY),

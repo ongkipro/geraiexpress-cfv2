@@ -32,7 +32,7 @@ export interface CourierRow {
   enabled: boolean
   pickupMode: PickupMode
   pickupOptions: PickupMode[]
-  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount?: { assignedBps: number; observedBps: number | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
+  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount?: { assignedBps: number; observedBps: number | null; flatDiscountIdr: number | null; offered: boolean | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
   note: string | null
 }
 
@@ -84,10 +84,10 @@ export async function listCouriers(env: Env, tenantId: string): Promise<CourierR
   const [catalog, prefs, rules] = await Promise.all([
     activeCatalog(env.DB),
     vaultFor(env, tenantId).courierPrefs(tenantId),
-    env.DB.prepare("SELECT service_code, assigned_bps, observed_bps, verification_state FROM tenant_discount_rules WHERE tenant_id = ?").bind(tenantId).all<{ service_code: string; assigned_bps: number; observed_bps: number | null; verification_state: "belum_diterapkan" | "sesuai" | "selisih" }>(),
+    env.DB.prepare("SELECT service_code, assigned_bps, observed_bps, flat_discount_idr, is_offered, verification_state FROM tenant_discount_rules WHERE tenant_id = ?").bind(tenantId).all<{ service_code: string; assigned_bps: number; observed_bps: number | null; flat_discount_idr: number | null; is_offered: number | null; verification_state: "belum_diterapkan" | "sesuai" | "selisih" }>(),
   ])
   if (!prefs.ok) return refused()
-  const ruleOf = new Map(rules.results.map((r) => [r.service_code, { assignedBps: r.assigned_bps, observedBps: r.observed_bps, state: r.verification_state }]))
+  const ruleOf = new Map(rules.results.map((r) => [r.service_code, { assignedBps: r.assigned_bps, observedBps: r.observed_bps, flatDiscountIdr: r.flat_discount_idr, offered: r.is_offered === null ? null : r.is_offered === 1, state: r.verification_state }]))
   return mergeCouriers(catalog, prefs.value).map((c) => ({ ...c, services: c.services.map((s) => ({ ...s, discount: ruleOf.get(s.serviceCode) ?? null })) }))
 }
 

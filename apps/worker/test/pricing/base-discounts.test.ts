@@ -2,7 +2,7 @@
 // flagged (previous value + time) and alerted once; the console shows it per courier and nothing else is written.
 import { env } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
-import { mockPublicBps, resetMock } from "../../src/mengantar/mock"
+import { mockFlat, mockPublicBps, resetMock } from "../../src/mengantar/mock"
 import { baseBpsOf, readBaseDiscounts, refreshBaseDiscounts } from "../../src/pricing/base-discounts"
 import { adminSession, ownerGet, ownerPost } from "../onboarding/helpers"
 
@@ -32,7 +32,7 @@ describe("Mengantar base discount monitor", () => {
     const rulesBefore = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(assigned_bps), 0) AS s FROM tenant_discount_rules").first()
     const t0 = Date.now()
     const first = await refreshBaseDiscounts(env, t0)
-    expect(first.routes).toBe(3)
+    expect(first.routes).toBe(4)
     expect(first.changed).toEqual([])
     const jne = (await readBaseDiscounts(env.DB)).find((b) => b.serviceCode === "JNE")!
     expect(jne).toMatchObject({ minBps: 2000, maxBps: 2000, changedAt: null })
@@ -46,6 +46,14 @@ describe("Mengantar base discount monitor", () => {
     expect((await refreshBaseDiscounts(env, t0 + 2000)).changed).toEqual([])
     expect((await readBaseDiscounts(env.DB)).find((b) => b.serviceCode === "SiCepat")!.changedAt).toBe(t0 + 1000)
     expect(await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(assigned_bps), 0) AS s FROM tenant_discount_rules").first()).toEqual(rulesBefore)
+  })
+
+  it("a flat rate is no discount: the percentage comes from the route without one (DEC-379)", async () => {
+    for (const k of ["SAP", "JNE"]) mockFlat.set(k, 100)
+    await refreshBaseDiscounts(env, 1000)
+    const base = await readBaseDiscounts(env.DB)
+    expect(base.find((b) => b.serviceCode === "Sap")).toMatchObject({ minBps: 2000, maxBps: 2000, label: "20" })
+    expect(base.find((b) => b.serviceCode === "JNE")).toMatchObject({ minBps: 2000, maxBps: 2000 })
   })
 
   it("a route that fails is skipped; all failing writes nothing", async () => {

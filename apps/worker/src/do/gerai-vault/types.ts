@@ -60,6 +60,12 @@ export interface ObservedRate {
   /** v2.0.0 extra promo (already netted in `estimatedSpecialPrice`). */
   discountExtra?: number | null
   discountExtraPercent?: number | null
+  /** Priced at the courier's flat rate: its discount is a fixed amount, never the account's percentage (DEC-379). */
+  flat?: boolean
+  /** Rupiah taken off a flat rate; from `observeRates` also when the row itself is a normal rate of another route. */
+  flatDiscountIdr?: number | null
+  /** Only from `observeRates`: false when every test route refused the service, unset when a route gave no answer. */
+  offered?: boolean
   codFee: number | null
   estimatedPrice: number | null
   estimatedSpecialPrice: number | null

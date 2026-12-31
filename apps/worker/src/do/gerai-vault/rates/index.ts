@@ -4,6 +4,7 @@ import { publicClient } from "../../../mengantar/factory"
 import { canonicalEta } from "../customer-display"
 import { choosePickupSlot, pickupHour, reservedSlots } from "../pickup/slot"
 import { isKeyRejected } from "../core/refusals"
+import { isFlatRate, NORMAL_RATE_AREA_ID } from "../../../pricing/quote/engine"
 import type { ObservedRate, VaultRefusal } from "../types"
 import type { VaultHost } from "../core/host"
 
@@ -16,7 +17,8 @@ export const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.un
 /**
  * Probes `courier=all` estimates for discount verification & Mengantar sync.
  * Uses 1 kg first; in live Mengantar also runs a cross-area hub probe if any service was unsupported intra-area,
- * and a 10 kg probe whenever cargo discount fields were absent at 1 kg.
+ * a probe to an area without flat rates while a courier is unread or answered only its flat one (DEC-379), and a 10 kg probe
+ * whenever cargo discount fields were absent at 1 kg.
  */
 export async function observeRates(host: VaultHost, tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }> {
   const first = await host.estimateRates(tenantId, { originId: areaId, destinationId: areaId, courier: "all", weightKg: 1 })
@@ -34,7 +36,21 @@ export async function observeRates(host: VaultHost, tenantId: string, areaId: st
       ([k, r]) => !/cargo/i.test(k) && (r.unsupported || (r.discount === null && r.discountPercent === null)),
     )
 
+  // A flat rate says nothing about the account's percentage: its amount is kept, the rate is read on another route.
+  const cuts = new Map<string, number>()
+  const takeNormal = (rates: Record<string, ObservedRate>) => {
+    for (const [k, r] of Object.entries(rates)) {
+      if (r.flat && typeof r.flatDiscountIdr === "number" && !cuts.has(k)) cuts.set(k, r.flatDiscountIdr)
+      const cur = merged[k]
+      const unread = !cur || cur.unsupported || (cur.discount === null && cur.discountPercent === null)
+      const readable = !r.unsupported && (r.discount !== null || r.discountPercent !== null)
+      if (readable && (unread || (cur.flat && !r.flat))) merged[k] = r
+    }
+  }
+  takeNormal(first.value)
+
   let destId = areaId
+  let complete = true
   if (host.env.MENGANTAR_PUBLIC_ORIGIN !== "mock" && (hasRegularGap(merged) || hasCargoGap(merged))) {
     const key = await host.sellerKey(tenantId)
     if (key) {
@@ -51,20 +67,20 @@ export async function observeRates(host: VaultHost, tenantId: string, areaId: st
     }
     if (destId !== areaId && hasRegularGap(merged)) {
       const cross = await host.estimateRates(tenantId, { originId: areaId, destinationId: destId, courier: "all", weightKg: 1 })
-      if (cross.ok) {
-        for (const [k, r] of Object.entries(cross.value)) {
-          const cur = merged[k]
-          if (!cur || cur.unsupported || (cur.discount === null && cur.discountPercent === null)) {
-            if (!r.unsupported && (r.discount !== null || r.discountPercent !== null)) merged[k] = r
-          }
-        }
-      }
+      if (cross.ok) takeNormal(cross.value)
+      else complete = false
     }
+  }
+  if (hasRegularGap(merged) || Object.values(merged).some((r) => r.flat || r.unsupported)) {
+    const far = await host.estimateRates(tenantId, { originId: areaId, destinationId: NORMAL_RATE_AREA_ID, courier: "all", weightKg: 1 })
+    if (far.ok) takeNormal(far.value)
+    else complete = false
   }
 
   if (hasCargoGap(merged)) {
     const cargo = await host.estimateRates(tenantId, { originId: areaId, destinationId: destId, courier: "all", weightKg: 10 })
-    if (cargo.ok) {
+    if (!cargo.ok) complete = false
+    else {
       for (const [k, r] of Object.entries(cargo.value)) {
         if (!/cargo/i.test(k)) continue
         const hasCargoRate = !r.unsupported && (r.cargoDiscount !== null || (r.cargoDiscountPercent ?? null) !== null)
@@ -87,6 +103,7 @@ export async function observeRates(host: VaultHost, tenantId: string, areaId: st
       }
     }
   }
+  for (const [k, r] of Object.entries(merged)) merged[k] = { ...r, ...(cuts.has(k) ? { flatDiscountIdr: cuts.get(k) } : {}), ...(r.unsupported && !complete ? {} : { offered: !r.unsupported }) }
   return { ok: true, value: merged }
 }
 
@@ -112,6 +129,7 @@ export async function estimateRates(host: VaultHost, tenantId: string, q: { orig
   for (const [rawKey, r] of Object.entries(rates)) {
     const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
     const courier = courierOfService(k)
+    const flat = !/cargo/i.test(k) && isFlatRate(r)
     value[k] = {
       unsupported: r.unsupported === true,
       unsupportedCod: r.unsupported_cod === true,
@@ -121,6 +139,8 @@ export async function estimateRates(host: VaultHost, tenantId: string, q: { orig
       discountPercent: n(r.discountPercent),
       discountExtra: n(r.discountExtra),
       discountExtraPercent: n(r.discountExtraPercent),
+      flat,
+      flatDiscountIdr: flat ? (n(r.discount) ?? 0) + (n(r.discountExtra) ?? 0) : null,
       codFee: n(r.codFee),
       estimatedPrice: n(r.estimatedPrice),
       estimatedSpecialPrice: n(r.estimatedSpecialPrice),

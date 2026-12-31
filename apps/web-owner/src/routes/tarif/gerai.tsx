@@ -17,7 +17,7 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
 import { stepUp, takeDraft } from "../../lib/step-up"
-import { applyText, bpsText, recheckText, syncText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
+import { applyText, bpsText, readingNotes, recheckText, syncText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
 
 interface PartnerSchedule {
   masterDiscountBps: number
@@ -35,6 +35,8 @@ interface RuleItem {
   assigned_bps: number
   verification_state: "belum_diterapkan" | "sesuai" | "selisih"
   observed_bps: number | null
+  flat_discount_idr?: number | null
+  is_offered?: number | null
   observed_at: number | null
   cause: DiscountCause | null
   band: { defaultBps: number; minBps: number; maxBps: number }
@@ -110,7 +112,7 @@ export function TarifGeraiPage() {
       key: "assigned",
       header: "Diskon Gerai",
       align: "right",
-      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}{r.observed_at ? <span className="block">Dibaca {formatDate(r.observed_at)}</span> : null}</span></>,
+      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}{readingNotes(r).map((t) => <span key={t} className="block">{t}</span>)}{r.observed_at ? <span className="block">Dibaca {formatDate(r.observed_at)}</span> : null}</span></>,
     },
     {
       key: "margin",
@@ -132,6 +134,7 @@ export function TarifGeraiPage() {
       cell: (r) => (
         <div className="flex flex-col">
           <span>{bpsText(r.observed_bps)}</span>
+          {readingNotes(r).map((t) => <span key={t} className="text-xs text-muted-foreground">{t}</span>)}
           {r.observed_at ? <span className="text-xs text-muted-foreground">Dibaca {formatDate(r.observed_at)}</span> : null}
         </div>
       ),
@@ -244,6 +247,7 @@ export function TarifGeraiPage() {
                     <div className="font-medium">{bpsText(r.observed_bps)}</div>
                   </div>
                 </div>
+                {readingNotes(r).map((t) => <p key={t} className="text-xs text-muted-foreground tabular-nums">{t}</p>)}
                 {r.observed_at ? <p className="text-xs text-muted-foreground tabular-nums">Dibaca {formatDate(r.observed_at)}</p> : null}
                 <div className="flex items-center justify-between text-xs">
                   <DiscountBadge rule={r} />

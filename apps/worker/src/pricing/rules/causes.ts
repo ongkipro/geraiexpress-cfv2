@@ -3,7 +3,7 @@
 import { VERIFICATION_TOLERANCE_BPS, type VerificationState } from "@gx/domain/money"
 import { DEMO_TENANT_ID } from "../../demo/constants"
 
-export const DISCOUNT_CAUSES = ["akun_sendiri", "belum_terhubung", "belum_terbaca", "promo_ekstra", "lebih_rendah", "lebih_tinggi", "menunggu_cek"] as const
+export const DISCOUNT_CAUSES = ["akun_sendiri", "belum_terhubung", "tidak_dilayani", "belum_terbaca", "promo_ekstra", "lebih_rendah", "lebih_tinggi", "menunggu_cek"] as const
 export type DiscountCause = (typeof DISCOUNT_CAUSES)[number]
 /** Causes someone has to act on. The rest is right already, or the gerai's own agreement with Mengantar. */
 export const WORK_CAUSES: readonly DiscountCause[] = ["lebih_rendah", "belum_terbaca", "lebih_tinggi", "belum_terhubung"]
@@ -14,6 +14,8 @@ export interface CauseInput {
   onboarding_state: string | null
   assigned_bps: number
   observed_bps: number | null
+  /** 0: Mengantar refuses the service from the gerai's pickup point on every test route. */
+  is_offered: number | null
   /** Regular services only: a cargo discount is read without the promo, so a gap of the same size is a real one. */
   extra_promo_bps: number | null
 }
@@ -22,6 +24,7 @@ export interface CauseInput {
 export function discountCause(r: CauseInput): DiscountCause {
   if (r.onboarding_state === "byok_connected") return "akun_sendiri"
   if (r.onboarding_state !== "connected") return "belum_terhubung"
+  if (r.is_offered === 0) return "tidak_dilayani"
   if (r.observed_bps === null) return "belum_terbaca"
   const gap = r.observed_bps - r.assigned_bps
   const promo = r.extra_promo_bps ?? 0
@@ -54,9 +57,9 @@ export async function discountCounts(db: D1Database, opts: { overdueBefore?: num
   const rows = (
     await db
       .prepare(
-        `SELECT r.tenant_id, o.onboarding_state, r.assigned_bps, r.observed_bps, p.extra_promo_bps, COUNT(*) AS n FROM ${OPEN_RULES}
+        `SELECT r.tenant_id, o.onboarding_state, r.assigned_bps, r.observed_bps, r.is_offered, p.extra_promo_bps, COUNT(*) AS n FROM ${OPEN_RULES}
            AND (?1 IS NULL OR (r.verification_state = 'belum_diterapkan' AND r.requested_at < ?1))
-         GROUP BY r.tenant_id, o.onboarding_state, r.assigned_bps, r.observed_bps, p.extra_promo_bps`,
+         GROUP BY r.tenant_id, o.onboarding_state, r.assigned_bps, r.observed_bps, r.is_offered, p.extra_promo_bps`,
       )
       .bind(opts.overdueBefore ?? null)
       .all<CauseInput & { tenant_id: string; n: number }>()

@@ -120,7 +120,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", opts.publicPage ? PUBLIC_RATES_UNAVAILABLE_MESSAGE : PROVIDER_UNAVAILABLE_MESSAGE)
 
   const cards: QuoteCard[] = []
-  const observations: Array<{ serviceCode: string; bps: number }> = []
+  const observations: Array<{ serviceCode: string; bps: number; offered: true }> = []
   await Promise.all(
     services.map(async ({ entry, billable, weightKg, reason, weightAdvisory }) => {
       const base = {
@@ -167,7 +167,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       const p1 = priceOf(entry.service_class, row)
       if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
       // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
-      if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
+      // Nor is a flat rate: its fixed amount is no percentage of the account (DEC-379).
+      if (p1.observedBps !== null && !base.minipack && !row.flat) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps, offered: true })
       if (noBooking) return void cards.push(unavailable({ ...base, unavailableReason: noBooking }))
       // The courier's own cargo minimum, when the estimate states one (kg, compared with the weight Mengantar receives).
       if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `${CARGO_BELOW_MINIMUM}${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
@@ -222,8 +223,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   return { input, cards, medals: medals(cards, input.mode), quotedAt: now, expiresAt: now + QUOTE_TTL_MS }
 }
 
-function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "rawDiscount" | "assignedBps" | "effectiveCostIdr" | "flow">): QuoteCard {
-  return { ...base, available: false, nextPickupAt: null, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
+function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "rawDiscount" | "flatDiscountIdr" | "assignedBps" | "effectiveCostIdr" | "flow">): QuoteCard {
+  return { ...base, available: false, nextPickupAt: null, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, flatDiscountIdr: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
 }
 
 /** The weight the price is made of (PRICE-03): the kilograms sent to Mengantar, after the courier's rounding. */
@@ -276,7 +277,7 @@ export function cashierCard(c: QuoteCard) {
 
 /** Owner view adds cost, discount and the estimated margin (`👁` toggle in the UI). */
 export function ownerCard(c: QuoteCard) {
-  return { ...cashierCard(c), providerNetShippingIdr: c.N, observedBps: c.observedBps, assignedBps: c.assignedBps, effectiveGeraiCostIdr: c.effectiveCostIdr, estimatedProfitIdr: c.flow.outletMarginIdr }
+  return { ...cashierCard(c), providerNetShippingIdr: c.N, observedBps: c.observedBps, flatDiscountIdr: c.flatDiscountIdr, assignedBps: c.assignedBps, effectiveGeraiCostIdr: c.effectiveCostIdr, estimatedProfitIdr: c.flow.outletMarginIdr }
 }
 
 /**

@@ -41,7 +41,7 @@ it off the debit at once, so nothing is paid back later and the console never sa
 
 | Instrument | Owner | Beneficiary | Integer Formula |
 |---|---|---|---|
-| **1. Base Outlet Discount (`gerai_discount_bps`)** | **Super Admin** (per outlet × courier/service) | **Outlet** (lowers outlet shipping cost) | `assigned_bps` is the **requested** discount (≤ `max_discount_bps`, §2.1); the **effective** discount for cost is always `effective_bps = min(assigned_bps, provider_observed_bps)`, so a requested rate Mengantar has not applied yet never lowers cost (no subsidy, DEC-226/230). `gerai_shipping_cost_idr` (the **commercial estimate** `M`) = `provider_net_shipping_idr` when `assigned_bps >= provider_observed_bps`, else `publish_shipping_idr - floor(publish_shipping_idr * assigned_bps / 10000)`. |
+| **1. Base Outlet Discount (`gerai_discount_bps`)** | **Super Admin** (per outlet × courier/service) | **Outlet** (lowers outlet shipping cost) | `assigned_bps` is the **requested** discount (≤ `max_discount_bps`, §2.1); the cost of a shipment (`effective_gerai_cost_idr`, `Biaya Gerai`) is always `provider_net_shipping_idr`, what Mengantar takes, so a requested rate never changes it (no subsidy, DEC-226/230; DEC-379). `gerai_shipping_cost_idr` (the **commercial estimate** `M`) = `provider_net_shipping_idr` when `assigned_bps >= provider_observed_bps`, else `publish_shipping_idr - floor(publish_shipping_idr * assigned_bps / 10000)`. |
 | **2. Counter Packing Add-On (`packing_addon_idr`)** | **Gerai Admin** (shop cardboard/bubble catalog) | **Outlet 100%** (stays in shop cash drawer) | Added as an explicit receipt line item; never sent to Mengantar. |
 | **3. Counter Promo / Voucher (`promo_discount_idr`)** | **Gerai Admin** (outlet-funded only at launch; platform-funded campaigns are deferred until a settlement ledger exists) | **Walk-in Sender / Reseller** | Subtracted from the counter part only; capped so `counter_due_idr >= 0` **before** it is stored (`V <= P + I0 + K + S` for `none`, `V <= K + S` otherwise). Also carries the price difference the gerai owner chooses to bear for an INV already paid (spec 03 §1.1). |
 
@@ -105,7 +105,7 @@ it off the debit at once, so nothing is paid back later and the console never sa
 
   Observations are always recorded as-is; a state never rewrites provider data.
 - **Cause of an open rule** (`discountCause`, `pricing/rules/causes.ts`; read-only, first match wins): `akun_sendiri`
-  (`byok_connected`) → `belum_terhubung` (any state except `connected`) → `belum_terbaca` (`observed_bps` NULL) →
+  (`byok_connected`) → `belum_terhubung` (any state except `connected`) → `tidak_dilayani` (`is_offered = 0`, no work) → `belum_terbaca` (`observed_bps` NULL) →
   `promo_ekstra` (regular services only: observed − assigned equals the courier's `extra_promo_bps`, above 0, within 1
   bp) → `lebih_rendah` → `lebih_tinggi` → `menunggu_cek` (equal, not verified yet). `promo_ekstra`, `akun_sendiri` and
   `menunggu_cek` are not work. One count (`discountCounts`: active gerai, active services, never the demo gerai) feeds
@@ -150,8 +150,19 @@ it off the debit at once, so nothing is paid back later and the console never sa
   create-order `403` with `status` `new_seller | insufficient | blocked` is explained with `deliveredRate` vs 82 % and
   hides COD Pos from quotes for 24 h (`tenant_courier_prefs.cod_blocked_*`); non-COD Pos stays available.
 - **Guards:** `min_discount_bps <= assigned_bps <= max_discount_bps` is the only validation on saving a rule. The requested value may differ
-  from what Mengantar currently gives in any state; cost always uses `effective_bps` (§2 table) and flows use `N`
-  (§3), so no subsidy is ever booked.
+  from what Mengantar currently gives in any state; cost and flows use `N` (§2 table,
+  §3), so no subsidy is ever booked.
+- **Flat rates are no discount (DEC-379):** on some routes JNE, SiCepat, SAP and AnterAja answer a flat rate
+  (`isFlat: true`, `discountPercent: 0`) with a fixed amount off (Rp 100 per kg for a regular seller), where the same
+  account gets 20 % on a normal rate. Such a row never sets `observed_bps`, neither from a check nor from a quote. The
+  checks read the percentage on a route without flat rates instead, and keep the amount for 1 kg in
+  `flat_discount_idr` (`NULL` = none seen), shown beside the percentage in the console, `Pengaturan › Ekspedisi` and the
+  owner's cost line of a quote. An answer without the flag counts as flat at 0 % with an amount. A service with only a
+  flat rate on every test route keeps its last value and says `Hanya tarif flat di rute uji`.
+- **Not served (DEC-379):** `is_offered = 0` when Mengantar refuses a service from the gerai's pickup point on every test
+  route (own area, a hub, the far route, all answered). The percentage it declares for such a service (J&T ECO 10 %) is
+  stored as observed; the cause is `tidak_dilayani`, which nobody has to act on. A check or a quote that finds a price
+  sets it back to `1`; a route without an answer changes nothing.
 - **Adopt from Mengantar (`Tarik & Terapkan dari Mengantar`, DEC-255 amends DEC-233):** for a gerai with a connected
   seller key, Super Admin can read the live per-service discount from that gerai's Mengantar account and adopt it
   (`POST /api/owner/tarif/gerai/:tenantId/tarik-mengantar`, `owner_recent` + reason, 6 per minute per admin, audit
@@ -259,7 +270,7 @@ in the POS, OpenAPI (`POST /api/v1/quotes`, `/shipments`) and MCP tools.
 Reconciliation check for every COD row: `seller credit − sender payable = P − N = 2.400` (outlet shipping spread).
 In production `F` differs per mode because `COD_AMOUNT` differs; unit tests (TASK-107) cover both this fixture and a
 per-mode fee fixture. Second fixture for a rule not yet applied at Mengantar (DEC-230): assigned `2500 bps` (requested 25 %) while
-Mengantar still gives `2000 bps` → `M = 9.000`, `effective_bps = 2000`, cost and flows still use `N = 9.600`;
+Mengantar still gives `2000 bps` → `M = 9.000`, cost and flows still use `N = 9.600`;
 `Estimasi Laba` shows `5.400`, the rule shows `Belum diterapkan`, and `Selisih tarif` shows `M − N = −600` as
 information only (never booked).
 

@@ -40,6 +40,8 @@ export interface RuleRow {
   verification_state: VerificationState
   observed_bps: number | null
   observed_at: number | null
+  flat_discount_idr: number | null
+  is_offered: number | null
   next_check_at: number | null
   check_step: number
   alerted_at: number | null
@@ -48,7 +50,7 @@ export interface RuleRow {
 }
 
 /** Every column the code reads; `cashback_bps` is retired (DEC-325) and stays in D1 only. */
-export const RULE_COLS = ["tenant_id", "service_code", "courier_code", "service_class", "assigned_bps", "effective_from", "apply_channel", "requested_at", "request_sent_at", "applied_at", "verified_at", "verification_state", "observed_bps", "observed_at", "next_check_at", "check_step", "alerted_at", "updated_at", "updated_by"] as const
+export const RULE_COLS = ["tenant_id", "service_code", "courier_code", "service_class", "assigned_bps", "effective_from", "apply_channel", "requested_at", "request_sent_at", "applied_at", "verified_at", "verification_state", "observed_bps", "observed_at", "flat_discount_idr", "is_offered", "next_check_at", "check_step", "alerted_at", "updated_at", "updated_by"] as const
 const ruleCols = (alias = "") => RULE_COLS.map((c) => alias + c).join(", ")
 
 export async function platformPolicy(db: D1Database): Promise<PlatformPolicy> {
@@ -197,7 +199,7 @@ export async function markRequested(env: Env, input: { keys: Array<{ tenantId: s
   const asked = new Map(input.keys.map((k) => [`${String(k?.tenantId)}|${String(k?.serviceCode)}`, [String(k?.tenantId), String(k?.serviceCode)]]))
   const rows = (
     await env.DB.prepare(
-      `SELECT r.tenant_id, r.service_code, r.updated_at, r.assigned_bps, r.observed_bps, r.request_sent_at, o.onboarding_state, p.extra_promo_bps FROM ${OPEN_RULES}
+      `SELECT r.tenant_id, r.service_code, r.updated_at, r.assigned_bps, r.observed_bps, r.is_offered, r.request_sent_at, o.onboarding_state, p.extra_promo_bps FROM ${OPEN_RULES}
          AND (r.tenant_id, r.service_code) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))`,
     )
       .bind(JSON.stringify([...asked.values()]))
@@ -242,7 +244,7 @@ export interface RequestRow extends CauseInput {
 export async function requestList(env: Env) {
   const [rows, counts] = await Promise.all([
     env.DB.prepare(
-      `SELECT r.tenant_id, t.name AS tenant_name, t.slug, r.service_code, r.service_class, c.display_name, r.courier_code, r.assigned_bps, r.observed_bps, r.observed_at,
+      `SELECT r.tenant_id, t.name AS tenant_name, t.slug, r.service_code, r.service_class, c.display_name, r.courier_code, r.assigned_bps, r.observed_bps, r.is_offered, r.observed_at,
               r.verification_state, r.requested_at, r.request_sent_at, o.onboarding_state, o.seller_id, p.extra_promo_bps
        FROM ${OPEN_RULES}
        ORDER BY r.requested_at, t.name, c.sort_order LIMIT ${REQUEST_LIST_LIMIT}`,
@@ -256,6 +258,7 @@ export async function requestList(env: Env) {
 const CAUSE_LABEL: Record<RequestRow["cause"], string> = {
   akun_sendiri: "Akun sendiri",
   belum_terhubung: "Gerai belum terhubung",
+  tidak_dilayani: "Tidak dilayani di titik jemput",
   belum_terbaca: "Belum pernah terbaca",
   promo_ekstra: "Termasuk promo ekstra",
   lebih_rendah: "Lebih rendah",
@@ -524,16 +527,33 @@ export async function applyDefaultBandToTenant(
   return { tenantId: input.tenantId, updated: changes.length, unchanged, changes }
 }
 
-/** Observed discount per service class (regular: `discountPercent` or `discount/price`; cargo: `cargoDiscount/cargoPrice` or percent). */
+/** Observed discount per service class (regular: `discountPercent` or `discount/price`, null on a flat rate; cargo: `cargoDiscount/cargoPrice` or percent). */
 export function observedBpsOf(
   serviceClass: "regular" | "cargo",
   rate: Pick<
     ObservedRate,
-    "price" | "discount" | "discountPercent" | "discountExtra" | "discountExtraPercent" | "cargoPrice" | "cargoDiscount" | "cargoDiscountPercent" | "cargoDiscountExtra" | "cargoDiscountExtraPercent"
+    "price" | "discount" | "discountPercent" | "discountExtra" | "discountExtraPercent" | "cargoPrice" | "cargoDiscount" | "cargoDiscountPercent" | "cargoDiscountExtra" | "cargoDiscountExtraPercent" | "flat"
   >,
 ): number | null {
-  return serviceClass === "cargo" ? observedCargoBps(rate) : observedRegularBps(rate)
+  if (serviceClass === "cargo") return observedCargoBps(rate)
+  return rate.flat ? null : observedRegularBps(rate)
 }
+
+/**
+ * What a probe (`observeRates`) says about one service. A service refused on every route still carries the percentage
+ * Mengantar declares for it (J&T ECO: 10 %): that is the account's figure, there is no price to compare it with.
+ */
+function readingOf(serviceClass: "regular" | "cargo", rate: ObservedRate | undefined): { bps: number | null; flatIdr?: number | null; offered?: boolean } {
+  if (!rate) return { bps: null }
+  const flatIdr = flatOf(serviceClass, rate)
+  if (!rate.unsupported) return { bps: observedBpsOf(serviceClass, rate), flatIdr, offered: true }
+  if (rate.offered !== false) return { bps: null, flatIdr }
+  const pct = serviceClass === "cargo" ? (rate.cargoDiscountPercent ?? 0) + (rate.cargoDiscountExtraPercent ?? 0) : (rate.discountPercent ?? 0) + (rate.discountExtraPercent ?? 0)
+  return { bps: pct > 0 && pct <= 100 ? Math.round(pct * 100) : null, flatIdr, offered: false }
+}
+
+/** The flat-rate amount of a probe (`observeRates`) for one service; undefined = the probe did not answer it. */
+const flatOf = (serviceClass: "regular" | "cargo", rate: ObservedRate | undefined) => (rate && !rate.unsupported && serviceClass === "regular" ? (rate.flatDiscountIdr ?? null) : undefined)
 
 /**
  * Apply one estimate's observations to the gerai's rules (scheduled check, immediate onboarding check, or a quote):
@@ -543,7 +563,7 @@ export function observedBpsOf(
  *   discounts never raise false `selisih` alarms, while still alerting if Cargo exceeds the ceiling or drifts later.
  * - All other observations follow spec 02 §2.1 strictly without rewriting `assigned_bps`.
  */
-export async function recordObservations(env: Env, batch: { tenantId: string; observed: Array<{ serviceCode: string; bps: number | null }>; now: number; scheduled: boolean }): Promise<Map<string, VerificationState>> {
+export async function recordObservations(env: Env, batch: { tenantId: string; observed: Array<{ serviceCode: string; bps: number | null; /** Undefined: not read, the stored amount stays. */ flatIdr?: number | null; /** Undefined: not told; a value from a quote means it is. */ offered?: boolean }>; now: number; scheduled: boolean }): Promise<Map<string, VerificationState>> {
   const states = new Map<string, VerificationState>()
   if (!batch.observed.length) return states
   const [rules, policy] = await Promise.all([
@@ -553,7 +573,7 @@ export async function recordObservations(env: Env, batch: { tenantId: string; ob
   const byService = new Map(rules.results.map((r) => [r.service_code, r]))
   const writes = batch.observed.flatMap((o) => {
     const rule = byService.get(o.serviceCode)
-    return rule ? [observationWrite(env, rule, policy, { tenantId: batch.tenantId, serviceCode: o.serviceCode, observedBps: o.bps, now: batch.now, scheduled: batch.scheduled })] : []
+    return rule ? [observationWrite(env, rule, policy, { tenantId: batch.tenantId, serviceCode: o.serviceCode, observedBps: o.bps, flatIdr: o.flatIdr, offered: o.offered, now: batch.now, scheduled: batch.scheduled })] : []
   })
   if (!writes.length) return states
   const res = await env.DB.batch(writes.map((w) => w.stmt))
@@ -567,7 +587,7 @@ export async function recordObservations(env: Env, batch: { tenantId: string; ob
 
 type ObservationWrite = { rule: RuleRow; stmt: D1PreparedStatement; next: VerificationState }
 
-function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input: { tenantId: string; serviceCode: string; observedBps: number | null; now: number; scheduled: boolean }): ObservationWrite {
+function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input: { tenantId: string; serviceCode: string; observedBps: number | null; flatIdr?: number | null; offered?: boolean; now: number; scheduled: boolean }): ObservationWrite {
   const autoAdoptCargo =
     rule.service_class === "cargo" &&
     rule.updated_by === "system" &&
@@ -586,11 +606,11 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
        SET assigned_bps = ?1, observed_bps = ?1, observed_at = ?2, verified_at = ?2,
            applied_at = COALESCE(applied_at, ?2), verification_state = 'sesuai',
            effective_from = CASE WHEN assigned_bps != ?1 THEN ?2 ELSE effective_from END,
-           next_check_at = ?3, check_step = ?4, alerted_at = NULL, request_sent_at = NULL,
+           next_check_at = ?3, check_step = ?4, alerted_at = NULL, request_sent_at = NULL, is_offered = COALESCE(?8, is_offered),
            updated_at = MAX(updated_at + 1, ?2)
        WHERE tenant_id = ?5 AND service_code = ?6 AND updated_at = ?7 AND updated_by = 'system' AND verified_at IS NULL AND verification_state != 'sesuai'`,
     )
-      .bind(input.observedBps, input.now, nextDaily, nextStep, input.tenantId, input.serviceCode, rule.updated_at)
+      .bind(input.observedBps, input.now, nextDaily, nextStep, input.tenantId, input.serviceCode, rule.updated_at, input.offered === undefined ? null : Number(input.offered))
     return { rule, stmt, next: "sesuai" }
   }
 
@@ -618,10 +638,12 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
     `UPDATE tenant_discount_rules SET verification_state = ?1, observed_bps = COALESCE(?2, observed_bps), observed_at = CASE WHEN ?2 IS NULL THEN observed_at ELSE ?3 END,
        verified_at = CASE WHEN ?4 THEN ?3 ELSE verified_at END, applied_at = CASE WHEN ?4 AND applied_at IS NULL THEN ?3 ELSE applied_at END,
        next_check_at = ?5, check_step = ?6, alerted_at = CASE WHEN ?7 THEN NULL ELSE alerted_at END,
-       request_sent_at = CASE WHEN ?11 THEN NULL ELSE request_sent_at END
+       request_sent_at = CASE WHEN ?11 THEN NULL ELSE request_sent_at END,
+       flat_discount_idr = CASE WHEN ?12 THEN ?13 ELSE flat_discount_idr END,
+       is_offered = COALESCE(?14, is_offered)
      WHERE tenant_id = ?8 AND service_code = ?9 AND updated_at = ?10`,
   )
-    .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, announceAgain ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at, newRequest ? 1 : 0)
+    .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, announceAgain ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at, newRequest ? 1 : 0, input.flatIdr === undefined ? 0 : 1, input.flatIdr ?? null, input.offered === undefined ? null : Number(input.offered))
   return { rule, stmt, next }
 }
 
@@ -632,7 +654,7 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
  */
 export async function announceMismatches(env: Env, now: number): Promise<void> {
   const rows = (
-    await env.DB.prepare(`SELECT r.tenant_id, r.service_code, r.assigned_bps, r.observed_bps, o.onboarding_state, p.extra_promo_bps FROM ${OPEN_RULES} AND r.verification_state = 'selisih' AND r.alerted_at IS NULL`).all<CauseInput & { tenant_id: string; service_code: string }>()
+    await env.DB.prepare(`SELECT r.tenant_id, r.service_code, r.assigned_bps, r.observed_bps, r.is_offered, o.onboarding_state, p.extra_promo_bps FROM ${OPEN_RULES} AND r.verification_state = 'selisih' AND r.alerted_at IS NULL`).all<CauseInput & { tenant_id: string; service_code: string }>()
   ).results.map((r) => ({ ...r, cause: discountCause(r) }))
   // A gerai that is not connected has no discount to read yet: its registration is reported on its own, and its rules
   // stay unannounced so that a gap found after it connects is still told.
@@ -679,15 +701,13 @@ export async function verifyTenantDiscountsNow(env: Env, tenantId: string, now: 
   if (!areaId) return { observed: 0 }
   const ratesRes = await vault.observeRates(tenantId, areaId).catch(() => null)
   if (!ratesRes?.ok) return { observed: 0 }
-  const observed: Array<{ serviceCode: string; bps: number }> = []
+  const observed: Array<{ serviceCode: string; bps: number | null; flatIdr?: number | null; offered?: boolean }> = []
   for (const rule of rulesRes.results) {
-    const rate = ratesRes.value[rule.service_code]
-    const bps = rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null
-    if (bps === null) continue
-    observed.push({ serviceCode: rule.service_code, bps })
+    const read = readingOf(rule.service_class, ratesRes.value[rule.service_code])
+    if (read.bps !== null || read.offered === false) observed.push({ serviceCode: rule.service_code, ...read })
   }
   await recordObservations(env, { tenantId, observed, now, scheduled: false })
-  return { observed: observed.length }
+  return { observed: observed.filter((o) => o.bps !== null).length }
 }
 
 /** Why a check could not read a service, in the operator's words. */
@@ -697,6 +717,8 @@ const UNREAD_REASON: Record<string, string> = {
   PROVIDER_ERROR: "Mengantar belum menjawab",
   NO_AREA: "Titik jemput belum diatur",
   NOT_OFFERED: "Layanan tidak ditawarkan di rute uji",
+  NOT_SERVED: "Tidak dilayani di titik jemput",
+  FLAT_ONLY: "Hanya tarif flat di rute uji",
 }
 const unreadReason = (code: string) => UNREAD_REASON[code] ?? "Data gerai sedang diperbarui"
 /** Gerai the verifier may read: active, and never the demo gerai (its rates are simulated). */
@@ -755,13 +777,12 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
         else refused = r?.refused ?? "TENANT_NOT_READY"
       }
       const seen = rules.map((rule) => {
-        const rate = rates?.[rule.service_code]
-        return { serviceCode: rule.service_code, bps: rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null }
+        return { serviceCode: rule.service_code, ...readingOf(rule.service_class, rates?.[rule.service_code]) }
       })
       await recordObservations(env, { tenantId: t.tenant_id, observed: seen, now, scheduled: true })
       observed += seen.filter((o) => o.bps !== null).length
       for (const [i, rule] of rules.entries()) {
-        if (seen[i]!.bps === null && rule.display_name) unread.push({ tenantId: t.tenant_id, serviceCode: rule.service_code, name: rule.display_name, reason: unreadReason(rates ? "NOT_OFFERED" : refused) })
+        if (seen[i]!.bps === null && rule.display_name) unread.push({ tenantId: t.tenant_id, serviceCode: rule.service_code, name: rule.display_name, reason: unreadReason(!rates ? refused : seen[i]!.offered === false ? "NOT_SERVED" : rates[rule.service_code]?.flat ? "FLAT_ONLY" : "NOT_OFFERED") })
       }
       tenants++
     } catch {
@@ -843,7 +864,14 @@ export async function syncDiscountsFromMengantar(
 
   for (const rule of rulesRes.results) {
     const rate = ratesRes.value[rule.service_code]
-    const observedBps = rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null
+    const read = readingOf(rule.service_class, rate)
+    const observedBps = read.bps
+    if (rate) {
+      stmts.push(
+        env.DB.prepare("UPDATE tenant_discount_rules SET flat_discount_idr = CASE WHEN ?1 THEN ?2 ELSE flat_discount_idr END, is_offered = COALESCE(?3, is_offered) WHERE tenant_id = ?4 AND service_code = ?5")
+          .bind(read.flatIdr === undefined ? 0 : 1, read.flatIdr ?? null, read.offered === undefined ? null : Number(read.offered), input.tenantId, rule.service_code),
+      )
+    }
     if (observedBps === null || !Number.isSafeInteger(observedBps) || observedBps < 0 || observedBps > 10_000) {
       skipped++
       continue
