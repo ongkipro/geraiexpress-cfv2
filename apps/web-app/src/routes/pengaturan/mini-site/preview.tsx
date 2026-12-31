@@ -117,19 +117,20 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
               {/* Soft tinted hero */}
               <div className="flex flex-col gap-2 px-3.5 py-4" style={{ backgroundColor: palette.tint }}>
                 {openText ? (
-                  <span className={cn("inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", st?.open ? "bg-safe-bg text-safe" : "bg-warn-bg text-warn")}>
+                  <span className={cn("inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", "bg-white", st?.open ? "text-safe" : "text-warn")}>
                     <span aria-hidden className="size-1.5 rounded-full bg-current" />
                     {openText}
                   </span>
                 ) : null}
                 <p className="text-base leading-snug font-bold text-slate-950">
-                  {situs.tagline || "Cek ongkir sebelum kirim"}
+                  Kirim paket dari {outletName}
                 </p>
+                {situs.tagline ? <p className="text-xs text-slate-600">{situs.tagline}</p> : null}
                 {situs.cutoff ? (
                   <p className="flex items-start gap-1.5 text-xs font-medium text-slate-900">
                     <ClockIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" style={{ color: palette.ac }} />
                     <span>
-                      Berangkat hari ini sebelum <mark className="rounded bg-[#FFE66B] px-1 font-bold text-slate-950">{fmtTime(situs.cutoff)} {situs.zone}</mark>
+                      Diantar <mark className="rounded bg-[#FFE66B] px-1 font-bold text-slate-950">sebelum {fmtTime(situs.cutoff)} {situs.zone}</mark>, berangkat hari itu juga
                     </span>
                   </p>
                 ) : null}
@@ -137,7 +138,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                   <p className="text-xs font-semibold text-slate-950">Cek Ongkir</p>
                   <div className="mt-2 h-8 rounded-lg bg-[#eff2fb] px-2.5 py-1.5 text-xs text-[#5B6A80]">Kecamatan tujuan…</div>
                   <div className="mt-2 h-8 rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold text-white" style={{ backgroundColor: palette.ac }}>
-                    Lihat Ongkir
+                    Hitung Ongkir
                   </div>
                 </div>
               </div>

@@ -1151,14 +1151,22 @@ export const GUIDES: Guide[] = [
     title: "Situs gerai untuk pelanggan Anda",
     who: "Pelanggan",
     intro: "Setiap gerai punya halaman publik di namagerai.geraimitra.com untuk mengurangi antrean ketik alamat di loket.",
-    synonyms: ["minisite", "kirim dari rumah", "qr", "link gerai", "website gerai", "lacak pelanggan", "antrean"],
+    synonyms: ["minisite", "kirim dari rumah", "qr", "link gerai", "website gerai", "lacak pelanggan", "antrean", "jam buka", "foto gerai", "spam"],
     parts: [
+      {
+        title: "Atur isi situs",
+        steps: [
+          s(`Pemilik membuka ${b("Pengaturan › Situs Gerai")}, lalu mengisi yang perlu saja: warna, foto, jam buka, layanan, dan tanya jawab.`),
+          s(`Lihat contohnya, lalu tekan ${b("Simpan")}. Bagian yang kosong tidak tampil di situs.`),
+        ],
+        shot: shot("situs-1-atur", "Kartu Tampilan di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
+      },
       {
         title: "Cek ongkir di situs gerai",
         steps: [
-          s(`Pelanggan mengisi kecamatan, berat, dan tab ${b("Reguler")} atau ${b("Kargo")}, lalu melihat tarif dan tombol ${b("Buka Peta")}.`),
+          s(`Pelanggan mengisi kecamatan dan berat, lalu menekan ${b("Hitung Ongkir")}. Barang besar? Buka ${b("Paket besar?")} untuk ukuran dan Kargo.`),
         ],
-        shot: shot("minisite-1-cek-ongkir", "Halaman depan situs gerai: formulir cek ongkir, daftar ekspedisi, jam buka, dan tombol Buka Peta", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
+        shot: shot("minisite-1-cek-ongkir", "Halaman depan situs gerai: status buka, jam batas antar, dan formulir cek ongkir", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
       },
       {
         title: "Kirim dari Rumah",
@@ -1178,6 +1186,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Pasang alamat situs gerai di bio WhatsApp, nota, dan spanduk depan toko.",
+      "Ada kode palsu? Buka Kiriman, tab Draf QR, lalu tekan Tandai Spam. Nomor itu tidak bisa membuat kode online selama 90 hari, tetapi tetap bisa dilayani di loket.",
       "Lupa alamatnya? Buka menu profil di pojok kanan atas lalu ketuk Halaman Publik Gerai.",
       "Ingin memakai domain sendiri? Lihat panduan Domain Sendiri. Muncul record TXT saat memasang domain? Salin ke DNS domain lalu tekan Periksa Lagi; jangan ubah record email.",
     ],

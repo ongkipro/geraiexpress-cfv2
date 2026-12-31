@@ -142,7 +142,7 @@ export function TampilanSection({
   }
 
   return (
-    <SectionCard icon={PaletteIcon} title="Tampilan" description="Warna, kalimat singkat, dan foto tempat gerai Anda.">
+    <SectionCard icon={PaletteIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("color") || k.startsWith("tagline") || k.startsWith("photos")), filled: Boolean(situs.tagline) || situs.photos.length > 0 }} title="Tampilan" description="Warna, kalimat singkat, dan foto tempat gerai Anda.">
       <div className="flex flex-col gap-5">
         <Field data-invalid={fields.color ? true : undefined}>
           <FieldLabel>Warna situs</FieldLabel>
@@ -179,7 +179,7 @@ export function TampilanSection({
             onChange={(e) => patch({ tagline: e.target.value || null })}
             aria-invalid={fields.tagline ? true : undefined}
           />
-          {fields.tagline ? <FieldError>{fields.tagline}</FieldError> : <FieldDescription>Opsional. Tampil besar di bagian atas situs.</FieldDescription>}
+          {fields.tagline ? <FieldError>{fields.tagline}</FieldError> : <FieldDescription>Tampil di bawah nama gerai.</FieldDescription>}
         </Field>
 
         <Field data-invalid={fields.photos ? true : undefined}>
@@ -249,7 +249,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
   }
 
   return (
-    <SectionCard icon={ClockIcon} title="Jam & Lokasi" description="Jadwal buka harian, tanggal libur, batas kirim, patokan, dan tautan ulasan Google Maps.">
+    <SectionCard icon={ClockIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("zone") || k.startsWith("hours") || k.startsWith("closedDates") || k.startsWith("cutoff") || k.startsWith("landmark") || k.startsWith("mapsLink")), filled: situs.hours !== null }} title="Jam & Lokasi" description="Jadwal buka harian, tanggal libur, batas kirim, patokan, dan tautan ulasan Google Maps.">
       <div className="flex flex-col gap-5">
         <Field data-invalid={fields.zone ? true : undefined}>
           <FieldLabel>Zona waktu</FieldLabel>
@@ -439,7 +439,7 @@ export function LayananSection({ situs, fields, patch, packing }: SectionProps &
     patch({ services: keys.filter((x) => next.includes(x)) })
   }
   return (
-    <SectionCard icon={SparklesIcon} title="Layanan" description="Centang layanan yang memang tersedia di gerai Anda.">
+    <SectionCard icon={SparklesIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("services")), filled: situs.services.length > 0 }} title="Layanan" description="Centang layanan yang memang tersedia di gerai Anda.">
       <div className="flex flex-col gap-5">
         <div className="grid gap-1 @sm:grid-cols-2">
           {keys.map((k) => (
@@ -498,7 +498,7 @@ export function InfoFaqSection({ situs, fields, patch }: SectionProps) {
   }
 
   return (
-    <SectionCard icon={HelpCircleIcon} title="Info & Tanya Jawab" description="Pengumuman sementara dan jawaban singkat atas pertanyaan yang sering muncul.">
+    <SectionCard icon={HelpCircleIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("notice") || k.startsWith("faq")), filled: situs.faq.length > 0 || situs.notice !== null }} title="Info & Tanya Jawab" description="Pengumuman sementara dan jawaban singkat atas pertanyaan yang sering muncul.">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <Field data-invalid={fields["notice.text"] ? true : undefined}>
@@ -624,7 +624,7 @@ export function InfoFaqSection({ situs, fields, patch }: SectionProps) {
 
 export function SosialSection({ situs, fields, patch }: SectionProps) {
   return (
-    <SectionCard icon={Share2Icon} title="Sosial" description="Opsional. Tampilkan akun media sosial gerai di bawah informasi lokasi.">
+    <SectionCard icon={Share2Icon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("instagram") || k.startsWith("tiktok")), filled: Boolean(situs.instagram || situs.tiktok) }} title="Sosial" description="Opsional. Tampilkan akun media sosial gerai di bawah informasi lokasi.">
       <div className="grid gap-4 @sm:grid-cols-2">
         <Field data-invalid={fields.instagram ? true : undefined}>
           <FieldLabel htmlFor="situs-ig">Instagram</FieldLabel>
@@ -655,7 +655,7 @@ export function BookingSection({
   onUnblock: (id: string) => void
 }) {
   return (
-    <SectionCard icon={ShieldBanIcon} title="Kirim dari Rumah" description="Atur penerimaan kode QR dari pelanggan dan daftar nomor yang diblokir.">
+    <SectionCard icon={ShieldBanIcon} fold={{ invalid: false, filled: false }} title="Kirim dari Rumah" description="Atur penerimaan kode QR dari pelanggan dan daftar nomor yang diblokir.">
       <div className="flex flex-col gap-5">
         <ToggleRow
           id="situs-booking"

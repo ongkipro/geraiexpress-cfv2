@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, ChevronRightIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
+import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert"
 import { Badge } from "../ui/badge"
@@ -65,7 +65,10 @@ export function SectionCard({
   id,
   icon: Icon,
   tone = "primary",
+  fold,
 }: {
+  /** Phones: the header opens and closes the section. `invalid` (a refused field inside) opens it; `filled` says so on a closed one. */
+  fold?: { invalid: boolean; filled: boolean }
   icon?: LucideIcon
   /** Colour of the icon tile; blue unless the section is about something with a colour of its own. */
   tone?: Tone
@@ -81,21 +84,30 @@ export function SectionCard({
   id?: string
 }) {
   const headingId = id ? `${id}-judul` : undefined
+  const [open, setOpen] = useState(false)
+  if (fold?.invalid && !open) setOpen(true)
+  const folded = fold !== undefined && !open
   // A closed optional card is its header alone.
   const hasBody = children !== null && children !== undefined && children !== false
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className={cn("bg-brand-tint py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]", inlineAction && !description && "items-center")}>
+      <CardHeader className={cn("bg-brand-tint py-3 md:py-3.5", hasBody && "border-b border-slate-200/70", folded && "max-md:grid-rows-1 max-md:gap-0 max-md:border-b-0", fold && "relative max-md:pr-12", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]", inlineAction && !description && "items-center")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", TILE[tone])}><Icon className="size-4" /></span> : null}
             {title}
           </h2>
         </CardTitle>
-        {description ? <CardDescription>{description}</CardDescription> : null}
+        {description ? <CardDescription className={cn(folded && "max-md:hidden")}>{description}</CardDescription> : null}
+        {fold ? (
+          <button type="button" aria-expanded={open} aria-label={typeof title === "string" ? title : undefined} onClick={() => setOpen((v) => !v)} className="absolute inset-0 flex min-h-11 items-center justify-end gap-2 rounded-t-[inherit] px-4 text-xs font-medium text-safe outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:hidden">
+            {folded && fold.filled ? <><span aria-hidden className="size-1.5 rounded-full bg-current" />Terisi</> : null}
+            <ChevronDownIcon aria-hidden className={cn("size-4 text-slate-500 transition-transform", open && "rotate-180")} />
+          </button>
+        ) : null}
         {action ? <CardAction className={inlineAction ? cn("col-start-2 row-start-1 mt-0 justify-self-end", description ? "row-span-2" : "-my-2 self-center sm:@[25rem]/card-header:row-span-1") : undefined}>{action}</CardAction> : null}
       </CardHeader>
-      {hasBody ? <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent> : null}
+      {hasBody ? <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0", folded && "max-md:hidden")}>{children}</CardContent> : null}
       {footer ? <CardFooter>{footer}</CardFooter> : null}
     </Card>
   )

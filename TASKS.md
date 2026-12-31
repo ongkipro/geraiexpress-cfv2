@@ -215,7 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
-- **TASK-876 (gerai site set up by its owner, booking rules against spam, owner 2026-12-31, DEC-387, R2, tenant migration `0030`) — IN WORK 2026-12-31.** Data, API and rules done; interface by agy.
+- **TASK-876 (gerai site set up by its owner, booking rules against spam, owner 2026-12-31, DEC-387, R2, tenant migration `0030`) — BUILT 2026-12-31.** Interface by agy (Gemini), data, rules and integration by Claude.
 - **TASK-877 (homepage hero follows the clock in Jakarta, owner 2026-12-31, DEC-388, R1, no migration) — BUILT 2026-12-31.**
 - **TASK-875 (guides clearer and more interactive, owner 2026-12-31, DEC-386, R1, no migration) — BUILT, LIVE 2026-12-31:** picture tiles,
   folding sidebar, tick list, jumps between parts, `Sudah Paham`.

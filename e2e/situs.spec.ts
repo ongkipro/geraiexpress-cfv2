@@ -105,3 +105,73 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
   await shot("lacak")
   expect(errors.filter((x) => !/422/.test(x))).toEqual([])
 })
+
+// The same, by hand and without stubs: the owner's page saves, the site shows it, a spam code is marked and its number let in again.
+test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuka blokir", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-atur")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Atur", password: "atur-e2e-kuat-123" } })
+  const tenant = `a${Date.now().toString(36)}${info.project.name.slice(0, 1)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Kenanga", connect: true } })).status()).toBe(201)
+  const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
+  const open = async (name: string) => { if (page.viewportSize()!.width < 768) await page.getByRole("button", { name, exact: true }).click() }
+
+  await page.goto(`${APP}/pengaturan/mini-site`)
+  await expect(page.getByText("0 dari 8 terisi")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("atur-awal.png"), fullPage: true })
+  await open("Tampilan")
+  await page.getByRole("radio", { name: "Ungu" }).click()
+  await page.getByLabel("Kalimat singkat").fill("Kirim paket dekat rumah")
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "depan.png", mimeType: "image/png", buffer: picture([210, 200, 236]) })
+  await expect(page.getByText("Foto utama")).toBeVisible()
+  await open("Layanan")
+  await page.getByRole("checkbox", { name: "Bantu packing" }).check()
+  await open("Sosial")
+  await page.getByLabel("Instagram").fill("bukan nama akun")
+  await page.getByRole("button", { name: "Simpan", exact: true }).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Isi nama akun saja, contoh geraianda." })).toBeVisible()
+  await page.getByLabel("Instagram").fill("@geraikenanga.contoh")
+  await page.getByRole("button", { name: "Simpan", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Simpan", exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText("4 dari 8 terisi")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("atur-isi.png"), fullPage: true })
+
+  await page.goto(`${site}/?baru=1`)
+  for (const words of ["Kirim paket dekat rumah", "Bantu packing", "@geraikenanga.contoh"]) await expect(page.getByText(words).first()).toBeVisible()
+  await expect(page.locator('img[src^="/foto/1"]')).toBeVisible()
+  await expect(page.locator(".btn.pri").first()).toHaveCSS("background-color", "rgb(109, 40, 217)")
+
+  const book = async (street: string) => {
+    await page.goto(`${site}/kirim`)
+    await page.getByLabel("Nama pengirim").fill("Pengirim Contoh")
+    await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
+    await page.getByLabel("Nama penerima").fill("Rina Contoh")
+    await page.getByLabel("No. HP penerima").fill("085712348821")
+    await page.getByLabel("Kecamatan penerima").fill("tebet")
+    await page.getByRole("button", { name: /Tebet Barat/ }).click()
+    await page.getByLabel("Alamat lengkap").fill(street)
+    await page.getByLabel("Isi paket").fill("Pakaian")
+    await page.getByRole("button", { name: "Buat Kode QR" }).click()
+    await page.waitForLoadState()
+  }
+  await book("Jl. Contoh No. 1")
+  const inv = page.url().split("/").pop()!.toUpperCase()
+  await page.goto(`${APP}/kiriman?tab=draf-qr`)
+  await page.getByRole("button", { name: `Tandai Spam INV ${inv}` }).filter({ visible: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Ya, Tandai Spam" }).click()
+  await expect(page.getByRole("button", { name: `Tandai Spam INV ${inv}` })).toHaveCount(0)
+  await book("Jl. Contoh No. 2")
+  await expect(page.getByText("Nomor ini belum bisa membuat kode online.")).toBeVisible()
+  await page.goto(`${APP}/pengaturan/mini-site`)
+  await expect(page.getByText("4 dari 8 terisi")).toBeVisible()
+  await open("Kirim dari Rumah")
+  await expect(page.getByText(/7890/)).toBeVisible()
+  await page.getByRole("button", { name: "Buka Blokir" }).click()
+  await expect(page.getByText("Belum ada nomor yang diblokir.")).toBeVisible()
+  await book("Jl. Contoh No. 3")
+  await expect(page).toHaveURL(/\/kirim\/[a-z0-9]{7}$/)
+})

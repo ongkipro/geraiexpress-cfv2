@@ -98,7 +98,7 @@ function DnsTable({ rows }: { rows: DnsRow[] }) {
 export function QrPoster({ outletName, host }: { outletName: string; host: string }) {
   const [size, setSize] = useState<PosterSize>("A4")
   return (
-    <SectionCard icon={QrCodeIcon} title="Poster QR loket" description="Tempel di loket agar pelanggan bisa membuka situs gerai dengan kamera HP.">
+    <SectionCard icon={QrCodeIcon} fold={{ invalid: false, filled: false }} title="Poster QR loket" description="Tempel di loket agar pelanggan bisa membuka situs gerai dengan kamera HP.">
       <div className="flex flex-wrap items-center gap-3">
         <ChoiceGroup label="Ukuran poster" value={size} onValueChange={setSize} choices={[{ value: "A4" as const, label: "A4" }, { value: "A5" as const, label: "A5" }]} />
         <Button type="button" variant="outline" onClick={() => printSvgHtml(posterSvg({ outletName, host, size }), POSTER_SIZE_MM[size], `Poster QR ${outletName}`)}>

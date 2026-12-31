@@ -305,7 +305,7 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
   sebelum dipotret — termasuk di dalam pratinjau label SVG `data:image/svg+xml` — dengan pemeriksaan *fail-closed*
   sesudah penyamaran (AGENTS "Example data policy").
 - **Sorotan:** bagian di luar kontrol yang ditunjuk diredupkan satu lapis biru; tombol yang membuka formulir selalu punya gambarnya sendiri.
-- **Ponsel:** semua 66 gambar memiliki versi layar 390 px (`<nama>-hp.webp`, 2×) lewat `<picture>` (`max-width:700px`);
+- **Ponsel:** semua 67 gambar memiliki versi layar 390 px (`<nama>-hp.webp`, 2×) lewat `<picture>` (`max-width:700px`);
   layar desktop yang dikecilkan ke ponsel tidak terbaca. Layar ponsel yang lebih panjang dari 1.400 px CSS dibingkai
   pada pita yang memuat semua penanda langkahnya, dan `capture.mjs` gagal bila ada penanda jatuh di luar gambar atau
   menutupi teks/kontrol.
@@ -336,7 +336,7 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
 ### 7.4 Gate
 
 `apps/worker/test/brand/brand.test.ts` blok `brand /panduan user guide`: 32 panduan dan indeksnya, penomoran
-langkah bersambung, 66 gambar dengan atribut lengkap dan pasangan sumber ponsel `-hp.webp`, aturan bahasa awam, serta
+langkah bersambung, 67 gambar dengan atribut lengkap dan pasangan sumber ponsel `-hp.webp`, aturan bahasa awam, serta
 tautan masuk. `e2e/brand.spec.ts` menguji indeks, tautan lama, filter peran/cari, lightbox `<dialog>`, cetak, dan gambar termuat tanpa
 overflow. `check-page.mjs` 0 fail 0 warn; `ui-audit check` 0 fail; render 1440 dan 390 tanpa geser horizontal, tanpa
 galat konsol, tanpa gambar rusak.

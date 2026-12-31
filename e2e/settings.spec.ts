@@ -664,6 +664,17 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
     await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toHaveCount(1)
   }
 
+  // Phones: every section is folded until it is opened.
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.getByRole("radio", { name: "Hijau" })).toBeHidden()
+    for (const name of ["Tampilan", "Jam & Lokasi", "Info & Tanya Jawab", "Kirim dari Rumah"]) {
+      const head = page.getByRole("button", { name, exact: true })
+      expect((await head.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await head.click()
+      await expect(head).toHaveAttribute("aria-expanded", "true")
+    }
+  }
+
   // Edit colour + tagline → live preview & completeness update before save.
   await page.getByRole("radio", { name: "Hijau" }).click()
   await page.getByLabel("Kalimat singkat").fill("Kirim cepat & bantu packing")

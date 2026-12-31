@@ -32,6 +32,23 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+### Isi yang diatur pemilik (DEC-387, menggantikan gambar di atas)
+
+`Pengaturan › Situs Gerai` (Pemilik) with a live phone preview beside the form (`xl` and up) or behind `Lihat Contoh`. On phones every section is folded,
+says `Terisi` with a dot when it holds something, and opens by itself when a field in it is refused. Nothing the owner left empty is on the site, not even as a heading.
+
+| Section | Holds | On the site |
+|---|---|---|
+| Tampilan | colour (6 presets, each AA on white and on its tint), one line, up to 3 photos | hero band, logo tile, buttons, photos |
+| Jam & Lokasi | zone, hours per day, days off, same-day cutoff, landmark, Maps link | `Buka sampai …` / `Tutup, buka …`, week list, `Diantar sebelum 16.00 WIB, berangkat hari itu juga` in the yellow marker, `Lihat Ulasan` |
+| Layanan | 8 ticks, courier logos, packing prices | tiles with icons |
+| Info & Tanya Jawab | notice with an end date, up to 6 questions | ribbon under the header, folded answers |
+| Sosial | Instagram, TikTok | links beside the location |
+| Kirim dari Rumah | on/off, blocked numbers | off: the menu entry and the form go, the counter's address stays |
+
+Phones get a fixed bar (`Ongkir · Kirim · Lacak · Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
+A masked (dropship) tracking page carries none of this. Booking limits: spec 05 §2.2. `Tandai Spam` sits beside `Proses di Loket` in `Kiriman › Draf QR`.
+
 ### Page 2 Flow — `Kirim dari Rumah` (form at `<slug>.geraimitra.com/kirim`, QR card at `/kirim/8k4m2p7`)
 1. Visitor selects `Non-COD / COD`, fills sender details (and optional dropship store name), recipient name/phone/subdistrict/street, item description, and estimated weight in `gram` (`default: 1000`) or `kg`.
 2. Passing Turnstile immediately issues the unified short **`INV` slug (`INV 8K4M2P7`)** with a large scannable QR card + **`[ Kirim ke WA Saya ]`** and **`[ Lacak Paket ]`**; saving the image is a hint (`Simpan gambar: tekan lama pada QR lalu pilih Simpan, atau ambil tangkapan layar.`), not a button.
