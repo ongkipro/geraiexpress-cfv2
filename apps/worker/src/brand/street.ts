@@ -58,7 +58,7 @@ export const DAYS: Day[] = [
     key: "malam",
     name: "Malam",
     title: "Kas dicocokkan",
-    text: "Cocokkan uang di laci dengan catatan Mengantar.",
+    text: "Cocokkan laci dengan catatan Mengantar.",
     act: "Cocokkan kas",
   },
 ]
@@ -111,11 +111,18 @@ ${lamps}
 <g class="at sore sb sb-ok"><rect x="424" y="504" width="166" height="36" rx="10" fill="#15803d"/><text x="507" y="527">✓ Surat Jalan</text></g>
 </svg>`
 
-export const renderHero = (app: string) => `<section class="hero" data-day="pagi" data-open="1" aria-labelledby="h-title">
+/**
+ * The shop lives by the clock in Jakarta (TASK-877): pagi 05-11, siang 11-15, sore 15-18, malam 18-05. Set before the first
+ * paint, so an evening visitor never sees the morning flash by; the page itself is cached and always says pagi.
+ */
+const NOW_SCRIPT = `<script>(function(){var h=document.currentScript.parentNode;h.gxPart=function(d){var j=d.getUTCHours();return j<5||j>17?"malam":j<11?"pagi":j<15?"siang":"sore"};h.gxNow=function(){return new Date(Date.now()+252e5)};h.setAttribute("data-day",h.gxPart(h.gxNow()))})()</script>`
+
+export const renderHero = (app: string) => `<section class="hero" data-day="pagi" data-open="1" aria-labelledby="h-title">${NOW_SCRIPT}
 <div class="skies" aria-hidden="true"><i class="s-pagi"></i><i class="s-siang"></i><i class="s-sore"></i><i class="s-malam"></i></div>
 <div class="h-dots" aria-hidden="true"></div>
 <div class="wrap h-grid">
 <div class="h-copy">
+<p class="h-now" id="h-now"></p>
 <h1 id="h-title">Buka agen multi ekspedisi di toko Anda</h1>
 <p>Satu meja kasir, sembilan ekspedisi. Untung dari diskon ongkir <span class="mk">sampai 25%.</span></p>
 </div>
@@ -183,10 +190,25 @@ export const HERO_SCRIPT = `<script>
   var pk=h.querySelector('[data-tk="p"]');
   function act(p){if(pk)pk.setAttribute("data-pose",p)}
   function people(){h.querySelectorAll("image[data-href]").forEach(function(m){m.setAttribute("href",m.getAttribute("data-href"));m.removeAttribute("data-href")})}
-  function setDay(b,focus){people();var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.siang?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
+  function show(b,focus){var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.siang?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
+  function setDay(b,focus){mine=true;people();show(b,focus)}
+  // The clock line, and the scene that follows it until the visitor touches the hero. Office hours start at 08.00: the shutter goes up by itself.
+  var mine=false,nowEl=document.getElementById("h-now"),HR=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"],BL=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  function two(n){return(n<10?"0":"")+n}
+  function tick(){
+    var d=h.gxNow(),k=h.gxPart(d),t=two(d.getUTCHours())+"."+two(d.getUTCMinutes());
+    if(nowEl)nowEl.innerHTML="<span>Selamat "+k+".</span> "+HR[d.getUTCDay()]+", "+d.getUTCDate()+" "+BL[d.getUTCMonth()]+" "+d.getUTCFullYear()+", <b>"+t+" WIB</b>";
+    if(!mine){
+      if(h.getAttribute("data-day")!==k||day(k).getAttribute("aria-pressed")!=="true")show(day(k),false);
+      if(k==="pagi"&&d.getUTCHours()>7&&!st.pagi)setTimeout(function(){if(!mine&&!st.pagi)setOpen(true,true)},900);
+    }
+    setTimeout(tick,6e4-Date.now()%6e4+50);
+  }
+  i.addEventListener("input",function(){mine=true});
   i.addEventListener("input",paint);i.addEventListener("blur",function(){i.scrollLeft=0});paint();addEventListener("pageshow",paint);
   function day(k){return h.querySelector('[data-d="'+k+'"]')}
   ORDER.forEach(function(k,n){go[k].addEventListener("click",function(){
+    mine=true;
     if(!st[k])return WORK[k]();
     if(k==="malam")reset();
     var next=ORDER[(n+1)%4];setDay(day(next),false);go[next].focus({preventScroll:true});say(line[next].textContent);
@@ -204,7 +226,7 @@ export const HERO_SCRIPT = `<script>
       if(next>=0){e.preventDefault();setDay(days[next],true)}
     });
   });
-  reset();
+  reset();tick();
   if(document.readyState==="complete")setTimeout(people,800);else addEventListener("load",function(){setTimeout(people,800)});
 })();
 </script>`
@@ -297,6 +319,8 @@ html:not(.js) .at.label{transform:none;opacity:1}
 .h-field .cta{min-height:46px;border-radius:11px;padding:0 14px;font-size:.9375rem}@media(max-width:349px){.h-field{grid-template-columns:1fr}}
 .h-note,.h-url{margin:7px 0 0;padding-left:2px;font-size:.875rem;line-height:1.35;font-weight:550}
 .h-url{display:none;overflow-wrap:anywhere}.h-url b{font-family:var(--mono);font-weight:650;color:var(--h-ink)}.hero.named .h-url{display:block}.hero.named .h-note{display:none}
+.h-copy>.h-now{margin:0 0 6px;max-width:none;min-height:1.5em;font-size:.875rem;line-height:1.5;color:var(--h-text);font-variant-numeric:tabular-nums}.h-now b{font-weight:700;color:var(--h-ink);white-space:nowrap}
+html:not(.js) .h-copy>.h-now{display:none}@media(max-width:349px){.h-now span{display:none}}@media(min-width:960px){.h-copy>.h-now{font-size:1rem;margin-bottom:12px}}
 .h-days{position:relative;z-index:1;background:var(--ground);transition:background-color .7s ease}
 .h-days .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:10px;padding-bottom:14px}
 .hd{display:contents}
@@ -314,7 +338,7 @@ html:not(.js) .hd-go{display:none}html:not(.js) .hd>button{grid-area:auto}html:n
 html:not(.js) .h-days .wrap{grid-template-columns:1fr}
 html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;order:0}
 /* Below 960 px the picture takes the height that is left on the small viewport (svh: the browser bars are out), so title, gerai, steps and form share one screen. */
-@media(max-width:959px){.hero{--side:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}.gerai{width:auto;height:clamp(148px,calc(100vh - 432px),96vw);height:clamp(148px,calc(100svh - 432px),96vw)}
+@media(max-width:959px){.hero{--side:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}.gerai{width:auto;height:clamp(148px,calc(100vh - 460px),96vw);height:clamp(148px,calc(100svh - 460px),96vw)}
 .h-grid{display:contents}.h-scene{margin-top:auto;padding-top:4px}.h-copy,.h-form{margin-left:var(--side);margin-right:var(--side)}.h-copy{margin-top:auto;padding-top:24px}@supports(height:1svh){.h-copy{padding-top:clamp(8px,calc(100svh - 624px),24px)}}.js .h-form{order:1;margin:0 var(--side) 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
 @media(min-width:768px) and (max-width:959px){.hero{--side:max(32px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}}
 /* A phone on its side: words and form on the left, the gerai on the right, the steps below. The script keeps the same limits. */

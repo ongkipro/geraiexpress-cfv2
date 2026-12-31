@@ -12,7 +12,8 @@ Primary-Worker: `42b901fd-cc83-49db-abf2-c122ca55b121`
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
 - **Checkpoint 2026-12-31:** everything up to TASK-875 is in production (discount rules follow the Mengantar account DEC-379, `/status`
   DEC-380, demo DEC-381, Dashboard Gerai DEC-382, `Aktifkan akun Mengantar` DEC-383). Guides DEC-384
-  and DEC-386, borders DEC-385. Nothing waits for a release.
+  and DEC-386, borders DEC-385. **Waits for a release:** TASK-877 (hero follows the clock, DEC-388).
+  **In work:** TASK-876, the gerai site set up by its owner (DEC-387, tenant migration 30): data on `task-876-situs-data`, interface by agy on `task-876-situs-ui`.
 - **Watch next:** the daily discount check: SAP must read 20 % (30 % for special accounts), not 1,42 %; one gerai read 30 % on 2026-12-31, ten follow until 2027-01-01 13.00 WIB, one has no next check; the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
   small real order (balance before and after, then cancelled).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`

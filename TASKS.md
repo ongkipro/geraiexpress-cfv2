@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-877 (homepage hero follows the clock in Jakarta, owner 2026-12-31, DEC-388, R1, no migration) — BUILT 2026-12-31.**
 - **TASK-875 (guides clearer and more interactive, owner 2026-12-31, DEC-386, R1, no migration) — BUILT, LIVE 2026-12-31:** picture tiles,
   folding sidebar, tick list, jumps between parts, `Sudah Paham`.
 - **TASK-874 (softer borders on the public site, mini-site and app, owner 2026-12-31, DEC-385, R1, no migration) — BUILT, LIVE 2026-12-31:**

@@ -1,6 +1,38 @@
 import { expect, test } from "./fixtures"
 import { APP, isPhone } from "./helpers"
 
+// TASK-877: the hero follows the clock in Jakarta. Every test starts at 07.00 WIB, before the shop opens, unless it sets its own time.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-31T07:00:00+07:00"))
+})
+
+test("hero: jam WIB 24 jam, suasana dan loket ikut jam, pilihan pengunjung menang", async ({ page }) => {
+  const apex = APP.replace("app.", "")
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  const hero = page.locator(".hero")
+  const at = async (time: string, day: string, line: string) => {
+    await page.clock.setFixedTime(new Date(time))
+    await page.goto(`${apex}/`)
+    await expect(hero, time).toHaveAttribute("data-day", day)
+    await expect(page.locator(`.hero [data-d="${day}"]`)).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator("#h-now")).toHaveText(line)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+  // The browser's own zone does not matter: 17.30 UTC is half past midnight in Jakarta, already the next year.
+  await at("2026-12-31T17:30:00Z", "malam", "Selamat malam. Jumat, 1 Jan 2027, 00.30 WIB")
+  await at("2026-12-31T04:59:00+07:00", "malam", "Selamat malam. Kamis, 31 Des 2026, 04.59 WIB")
+  await at("2026-12-31T11:00:00+07:00", "siang", "Selamat siang. Kamis, 31 Des 2026, 11.00 WIB")
+  await at("2026-12-31T17:59:00+07:00", "sore", "Selamat sore. Kamis, 31 Des 2026, 17.59 WIB")
+  await at("2026-12-31T07:59:00+07:00", "pagi", "Selamat pagi. Kamis, 31 Des 2026, 07.59 WIB")
+  await expect(page.locator('.hero [data-act="pagi"]')).toHaveText("Buka loket")
+  await at("2026-12-31T08:00:00+07:00", "pagi", "Selamat pagi. Kamis, 31 Des 2026, 08.00 WIB")
+  await expect(hero).toHaveAttribute("data-open", "1")
+  await page.locator('.hero [data-d="malam"]').click()
+  await expect(hero).toHaveAttribute("data-day", "malam")
+  expect(errors).toEqual([])
+})
+
 // TASK-502: brand site — nav, `Coba Simulasi Kasir` opens the demo without login, choosing a courier fills the
 // receipt; `Daftar Gerai` goes to the app sign-up.
 test("Brand site: simulasi kasir tanpa login, Daftar Gerai ke app", async ({ page }) => {
@@ -153,6 +185,7 @@ test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi
   await nojs.close()
   const still = await browser.newContext({ reducedMotion: "reduce" })
   const sp = await still.newPage()
+  await sp.clock.setFixedTime(new Date("2026-12-31T07:00:00+07:00"))
   await sp.goto(`${APP.replace("app.", "")}/`)
   expect(await sp.locator(".shut").evaluate((el) => [getComputedStyle(el).animationName, new DOMMatrix(getComputedStyle(el).transform).m42])).toEqual(["none", -410])
   await expect(sp.locator('[data-act="pagi"]')).toHaveText("Lanjut") // already open, so the button leads on
@@ -505,9 +538,16 @@ test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua uk
     expect(m.hero, at).toBeGreaterThanOrEqual(height - 1)
     expect(m.cta, at).toBeLessThanOrEqual(height)
     expect(m.ox, at).toBe(0)
+    if (width < 641) {
+      // The last line stays on the first screen in every part of the day: any of them can be the one that opens.
+      for (const d of ["siang", "sore", "malam", "pagi"]) {
+        await page.locator(`.hero [data-d="${d}"]`).click()
+        expect(await page.evaluate(() => document.querySelector(".h-note")!.getBoundingClientRect().bottom + scrollY), `${at} ${d}`).toBeLessThanOrEqual(height)
+      }
+    }
     if (width < 641 && height >= 664) {
       // The words neither stick to the header nor leave a hole above the gerai.
-      const g = await page.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); return { top: r(".h-copy h1").top - r(".hdr").bottom, gap: r(".gerai").top - r(".h-copy p").bottom } })
+      const g = await page.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); return { top: r("#h-now").top - r(".hdr").bottom, gap: r(".gerai").top - r(".h-copy h1 + p").bottom } })
       expect(g.top, at).toBeGreaterThanOrEqual(23)
       expect(g.gap, at).toBeLessThanOrEqual(g.top)
     }
@@ -562,6 +602,7 @@ test("Brand DEC-342: langkah di loket berganti gambar, paket berpindah tangan, b
 
   const still = await browser.newContext({ reducedMotion: "reduce", viewport: page.viewportSize()! })
   const sp = await still.newPage()
+  await sp.clock.setFixedTime(new Date("2026-12-31T07:00:00+07:00"))
   await sp.goto(`${apex}/`)
   const sf = sp.locator("[data-flow]").first()
   await sf.scrollIntoViewIfNeeded()

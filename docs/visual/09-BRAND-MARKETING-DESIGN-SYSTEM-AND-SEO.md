@@ -263,6 +263,13 @@ sampai footer, menu ponsel terbuka, `/biaya-dan-paket`, mini-site `/` dan `/kiri
 galat konsol/CSP; mutasi merah tercatat di `docs/evidence/DEC-247/` (rilis A) dan `docs/evidence/DEC-247B/` (rilis B:
 halaman dalam, simulasi, mini-site, logo kurir dan validasi di aplikasi).
 
+### 6.6 Hero mengikuti jam WIB (DEC-388)
+
+Satu baris di atas judul: `Selamat pagi. Kamis, 31 Des 2026, 09.00 WIB` (24 jam, waktu Jakarta di mana pun pengunjung berada). Suasana awal mengikuti
+jam itu: pagi 05–11, siang 11–15, sore 15–18, malam 18–05. Mulai 08.00 loket terbuka sendiri; sebelum itu pengunjung menekan `Buka loket`. Selama belum
+disentuh, suasana ikut berganti; begitu pengunjung menekan atau mengetik, pilihannya yang berlaku. Diatur sebelum halaman dilukis, tanpa JavaScript tetap pagi
+tanpa baris jam. Baris terakhir hero tetap di layar pertama pada 360×640 di keempat suasana.
+
 ## 7. `/panduan` — panduan pengguna bergambar
 
 Halaman ke-11 di `geraiexpress.com`, dibuat atas permintaan pemilik (2026-11-25). Pembaca: pemilik gerai dan kasir
