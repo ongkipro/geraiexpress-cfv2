@@ -156,7 +156,7 @@ describe("booking rules", () => {
     expect((await data<{ situs: { booking: boolean } }>(await appGet("/settings/situs", t.cookie))).situs.booking).toBe(false)
     expect((await send(t.base)).status).toBe(403)
     const r = await t.vault.createMinisiteDraft(t.tenantId, { cod: false, senderName: "Ibu Siti", senderPhone: "081234567890", senderStore: null, recipientName: "Rina", recipientPhone: "085799998821", recipientAreaId: DEST, recipientAreaLabel: "Tebet", recipientStreet: "Jl. Tebet Raya 1", content: "Baju", weightGram: 1000, codGoodsIdr: 0 }, "a")
-    expect(JSON.stringify(r)).toContain("sedang ditutup")
+    expect(JSON.stringify(r)).toContain("menerima paket langsung di loket")
   })
   it("a claimed code is not spam; bookings can be switched off", async () => {
     const t = await site("situstutup")
@@ -164,6 +164,6 @@ describe("booking rules", () => {
     await post(`/minisite-drafts/${slug}/claim`, t.cookie, {})
     expect((await post(`/minisite-drafts/${slug}/spam`, t.cookie, {})).status).toBe(409)
     expect((await post("/settings/situs", t.cookie, { booking: false })).status).toBe(200)
-    expect(await (await send(t.base, { content: "Tas" })).text()).toContain("sedang ditutup")
+    expect(await (await send(t.base, { content: "Tas" })).text()).toContain("menerima paket langsung di loket")
   })
 })

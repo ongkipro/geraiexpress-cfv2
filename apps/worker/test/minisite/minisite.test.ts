@@ -43,7 +43,7 @@ describe("mini-site", () => {
   it("PRICE-01: `15.000` gram is 15 kg on both forms, `1.500` kg is 1,5 kg", async () => {
     const t = await site("msberat")
     const ask = async (weight: string, unit: string) => {
-      const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight, unit, ...OK })
+      const r = await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight, unit, ...OK })
       expect(r.status, `${weight} ${unit}`).toBe(200)
       const h = await r.text()
       return { prices: pricesOf(h), link: /&amp;weight=(\d+)"/.exec(h)![1] }
@@ -62,7 +62,7 @@ describe("mini-site", () => {
   it("PRICE-02 and PRICE-03: every courier the counter sells is listed at its price, with the billed weight and the goods-value note", async () => {
     const t = await site("mslengkap")
     await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE tenant_outlets SET latitude = -6.9, longitude = 107.6 WHERE is_default = 1"))
-    const ask = async (b: Record<string, string>) => (await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK, ...b })).text()
+    const ask = async (b: Record<string, string>) => (await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK, ...b })).text()
     const counter = async (b: Record<string, unknown>) => ((await (await post("/quotes", t.cookie, { destinationAreaId: DEST, mode: "none", weightGram: 1000, ...b })).json()) as { data: { cards: Array<{ serviceCode: string; name: string; available: boolean; unavailableReason: string | null; publishShippingIdr: number; serviceClass: string }> } }).data.cards
     const h = await ask({})
     const sold = (await counter({ declaredValueIdr: 750_000 })).filter((c) => c.available && c.serviceClass === "regular")
@@ -89,7 +89,7 @@ describe("mini-site", () => {
   it("PRICE-06: an unread courier is never called unserved, and nobody reads about Mengantar or the gerai's key, on the page and in the public MCP", async () => {
     const t = await site("mstarifputus")
     // JNE (divisor 4000) goes at 2 kg and the others at 1 kg, so this parcel needs two estimates.
-    const page = async () => { const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "30", widthCm: "20", heightCm: "12", ...OK }); return { status: r.status, h: await r.text() } }
+    const page = async () => { const r = await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "30", widthCm: "20", heightCm: "12", ...OK }); return { status: r.status, h: await r.text() } }
     const mcp = async () => ((await (await exports.default.fetch(`${t.base}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.77" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "quote_public_shipping_rates", arguments: { destination_area_id: DEST, weight_gram: 1000, length_cm: 30, width_cm: 20, height_cm: 12 } } }) })).json()) as { result: { isError: boolean; structuredContent: unknown } }).result
     const whole = await page()
     expect(whole.h).toContain('class="best">Termurah')
@@ -133,14 +133,14 @@ describe("mini-site", () => {
       return h.slice(h.indexOf('<div class="card"')).split(/<label|<fieldset/)[0]!
     }
     const ask = { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g" }
-    const refused = await top("/", ask)
+    const refused = await top("/ongkir", ask)
     expect(refused).toContain('<div class="card" id="hasil">')
     expect(refused).toContain('<p class="err" role="alert">Verifikasi keamanan gagal.')
     // An area typed but not chosen is marked at its field, in the same card.
-    expect(await top("/", { ...ask, destId: "", ...OK })).toContain('<div class="card" id="hasil">')
+    expect(await top("/ongkir", { ...ask, destId: "", ...OK })).toContain('<div class="card" id="hasil">')
     // A refused field says so at the top as well: the browser lands there.
-    expect(await top("/", { ...ask, destId: "", ...OK })).toContain("Periksa kembali isian yang ditandai.")
-    const priced = await (await postForm(`${t.base}/`, { ...ask, ...OK })).text()
+    expect(await top("/ongkir", { ...ask, destId: "", ...OK })).toContain("Periksa kembali isian yang ditandai.")
+    const priced = await (await postForm(`${t.base}/ongkir`, { ...ask, ...OK })).text()
     expect(priced.match(/id="hasil"/g)).toHaveLength(1)
     expect(priced).toContain('<div class="out" id="hasil"><h2>Ongkir Reguler ke Tebet</h2>')
     expect(await top("/kirim", { ...DRAFT, "cf-turnstile-response": "" })).toContain("Verifikasi keamanan gagal.")
@@ -149,7 +149,7 @@ describe("mini-site", () => {
 
   it("SITE-04: the hint names the gerai's own counter fee, or only packing", async () => {
     const t = await site("msbiaya")
-    const ask = async () => (await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK })).text()
+    const ask = async () => (await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK })).text()
     const off = await ask()
     expect(off).toContain("Belum termasuk packing bila dipilih.")
     expect(off).not.toContain("biaya layanan loket")
@@ -167,7 +167,7 @@ describe("mini-site", () => {
   it("SITE-03: the store name is asked and stored only while the gerai can print it", async () => {
     const t = await site("mstoko")
     const stored = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ s: string | null }>("SELECT sender_store AS s FROM minisite_drafts ORDER BY created_at, rowid").toArray().map((r) => r.s))
-    const page = async () => (await get(`${t.base}/kirim`)).text()
+    const page = async () => (await get(`${t.base}/kirim/isi`)).text()
     expect(await page()).not.toMatch(/senderStore|Nama toko/)
     // An old open page still posts it.
     expect((await postForm(`${t.base}/kirim`, DRAFT)).status).toBe(303)
@@ -241,36 +241,40 @@ describe("mini-site", () => {
     expect(home.status).toBe(200)
     expect(home.headers.get("set-cookie")).toBeNull()
     const h = await home.text()
-    expect(h).toContain("<h1>msongkir</h1>")
+    expect(h).toContain('<strong class="bname">msongkir</strong>')
     expect(h).toContain("Didukung jaringan resmi GeraiExpress")
     expect(h).toContain("--field:#eff2fb")
     expect(h).toContain("--field-edge:#7c86a8")
     expect(h).not.toMatch(/#7b879c/i)
     // A gerai that set nothing still has a complete page, from its own data (DEC-387); no masking advert (SITE-06, DEC-231).
-    expect(/<ol class="how">([\s\S]*?)<\/ol>/.exec(h)?.[1]?.match(/<li><b>/g)).toHaveLength(3)
+    expect(/<ol class="how[^"]*">([\s\S]*?)<\/ol>/.exec(h)?.[1]?.match(/<li>/g)).toHaveLength(3)
     expect(h).toContain("Kirim COD")
     expect(h).not.toContain("Bayar pakai QRIS")
     expect(h).toContain("<summary>Bagaimana cara melacak paket?</summary>")
     expect(h).not.toMatch(/dropshipper|atas nama toko|Cocok untuk olshop/i)
+    // DEC-389: a profile, no form and no word about the online booking, even where it is switched on.
+    const main = /<main>([\s\S]*)<\/main>/.exec(h)![1]!
+    expect(main).not.toMatch(/<form|<input|Kirim dari Rumah/)
+    const calc = await (await get(`${t.base}/ongkir`)).text()
     // DEC-250: no raw <select> on the mini-site; the unit is a gram | kg radio toggle with the same `unit` field.
-    expect(h).not.toMatch(/<select[ >]/)
+    expect(calc).not.toMatch(/<select[ >]/)
     // Sol R1: a persistent selected indicator in forced-colors mode.
-    expect(h).toContain(".seg.unit label:has(input:checked){outline:3px solid SelectedItem;outline-offset:-3px;background:SelectedItem;color:SelectedItemText;forced-color-adjust:none}.seg.unit label:has(input:focus-visible){outline:2px solid CanvasText;outline-offset:3px}}")
-    expect(h).toContain('<fieldset><legend>Satuan</legend><div class="seg unit"><label><input type="radio" name="unit" value="g" checked> gram</label><label><input type="radio" name="unit" value="kg"> kg</label></div></fieldset>')
-    expect((await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g" })).status).toBe(422)
-    const q = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg", "cf-turnstile-response": "ok" })
+    expect(calc).toContain(".seg.unit label:has(input:checked){outline:3px solid SelectedItem;outline-offset:-3px;background:SelectedItem;color:SelectedItemText;forced-color-adjust:none}.seg.unit label:has(input:focus-visible){outline:2px solid CanvasText;outline-offset:3px}}")
+    expect(calc).toContain('<fieldset><legend>Satuan</legend><div class="seg unit"><label><input type="radio" name="unit" value="g" checked> gram</label><label><input type="radio" name="unit" value="kg"> kg</label></div></fieldset>')
+    expect((await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g" })).status).toBe(422)
+    const q = await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg", "cf-turnstile-response": "ok" })
     const body = await q.text()
     expect(q.status).toBe(200)
     expect(body).toContain('<input type="radio" name="unit" value="kg" checked> kg')
     expect(body).toMatch(/J&amp;T Express[\s\S]*Rp 12\.500/)
     // DEC-251D: the result hands the destination and weight to Kirim dari Rumah, which prefills only valid values.
-    expect(body).toContain(`<a class="btn pri" href="/kirim?destId=${DEST}&amp;destLabel=Tebet&amp;weight=1000">Isi Alamat dari Rumah</a>`)
-    const pre = await (await get(`${t.base}/kirim?destId=${DEST}&destLabel=Tebet%20Barat&weight=2500`)).text()
+    expect(body).toContain(` href="/kirim/isi?destId=${DEST}&amp;destLabel=Tebet&amp;weight=1000">Isi Alamat dari Rumah</a>`)
+    const pre = await (await get(`${t.base}/kirim/isi?destId=${DEST}&destLabel=Tebet%20Barat&weight=2500`)).text()
     expect(pre).toContain('value="Tebet Barat"')
     expect(pre).toContain(`name="recipientId" value="${DEST}"`)
     expect(pre).toContain('name="weight" type="text" value="2500"')
     for (const bad of [`destId=${DEST.toUpperCase()}&destLabel=X&weight=9`, `destId=x"onmouseover=1&destLabel=Tebet&weight=100001`, `destId=${DEST}&destLabel=&weight=1e3`]) {
-      const h = await (await get(`${t.base}/kirim?${bad}`)).text()
+      const h = await (await get(`${t.base}/kirim/isi?${bad}`)).text()
       expect(h).toContain('name="recipientId" value=""')
       expect(h).toContain('name="weight" type="text" value="1000"')
       expect(h).not.toContain("onmouseover")
@@ -280,6 +284,8 @@ describe("mini-site", () => {
     expect(body.replace(/<style>[\s\S]*?<\/style>/, "")).not.toMatch(/laba|margin|biaya gerai/i)
     expect(await (await get(`${t.base}/robots.txt`)).text()).toContain("Disallow: /lacak")
     expect(await (await get(`${t.base}/sitemap.xml`)).text()).toContain(`<loc>https://msongkir.geraimitra.localhost/</loc>`)
+    // Pages cached before the move still post to `/`.
+    expect((await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg", "cf-turnstile-response": "ok" })).status).toBe(200)
   })
 
   it("QR pre-booking: 48 h draft → card with QR → counter claim keeps the INV → issue → anonymous tracking has 0 PII", async () => {
@@ -305,7 +311,7 @@ describe("mini-site", () => {
     const claimedPage = await claimed.text()
     expect(claimedPage).toContain("Sedang diproses gerai")
     expect(claimedPage).toContain("R*** K******")
-    expect(claimedPage).toContain("<h1>Lacak Paket</h1>")
+    expect(claimedPage).toContain('<strong class="bname">Cek Resi</strong>')
     // The QR card (it names the outlet and asks to bring the parcel) is only for an open pre-booking.
     const usedCard = async () => {
       const r = await exports.default.fetch(`${t.base}/kirim/${slug}`, { headers: { "cf-connecting-ip": ip() }, redirect: "manual" })
@@ -398,9 +404,9 @@ describe("mini-site", () => {
     expect(unlock.status).toBe(200)
     for (const h of [await masked.text(), await unlock.text()]) {
       expect(h).toContain(`INV ${slug.toUpperCase()}`)
-      expect(h).toContain("<h1>Lacak Paket</h1>")
+      expect(h).toContain('<strong class="bname">Cek Resi</strong>')
       expect(h).toContain('<span class="mark mono" aria-hidden="true">#</span>')
-      expect(h).toContain("<title>Lacak Paket</title>")
+      expect(h).toContain("<title>Cek Resi</title>")
       for (const x of OUTLET) expect(h, x).not.toContain(x)
     }
     // Nor its slug on the own domain, before or after a refused human check.
@@ -410,7 +416,7 @@ describe("mini-site", () => {
       expect(h).toContain('name="last4"')
       expect(h).not.toContain("msmasked")
     }
-    expect(await (await get(`${t.base}/`)).text()).toContain("<h1>Gerai Berkah Jaya</h1>")
+    expect(await (await get(`${t.base}/`)).text()).toContain('<strong class="bname">Gerai Berkah Jaya</strong>')
   })
 
   it("PRD-02: Draf QR lists a pre-booking before the counter saves it, once after, and only while it can be opened", async () => {
@@ -492,8 +498,8 @@ describe("mini-site", () => {
     const gone = async (base: string, code: string) => { const x = await get(`${base}/kirim/${code}`); return { status: x.status, robots: x.headers.get("x-robots-tag"), body: await x.text() } }
     const never = await gone(t.base, "2345678")
     expect(never).toMatchObject({ status: 404, robots: "noindex" })
-    expect(never.body).toContain("<h2>Kode tidak ditemukan atau sudah lewat 48 jam</h2>")
-    expect(never.body).toContain('<a class="btn pri" href="/kirim">Isi Data Lagi</a>')
+    expect(never.body).toContain("<h1>Kode tidak ditemukan atau sudah lewat 48 jam</h1>")
+    expect(never.body).toContain('<a class="btn pri" href="/kirim/isi">Isi Data Lagi</a>')
     expect(never.body).not.toContain("2345678")
     expect((await gone(other.base, slug)).body).toBe((await gone(other.base, "2345678")).body)
     // A malformed code stays the plain 404.

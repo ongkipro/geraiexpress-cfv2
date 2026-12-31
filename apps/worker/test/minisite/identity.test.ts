@@ -134,7 +134,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect((await post("/settings/profile", t.cookie, { ...PROFILE, logoMediaId: logoId, latitude: "-6.9456", longitude: "107.5703" })).status).toBe(200)
     const home = await page("/")
     const img = `${origin}/logo?v=${logoId.slice(0, 8)}`
-    expect(home).toContain('<meta name="description" content="Bandingkan ongkir J&amp;T, JNE, SiCepat dan ekspedisi lain dari Gerai Berkah Jaya, Coblong, Kota Bandung. Reguler dan Kargo, isi kecamatan tujuan dan berat paket.">')
+    expect(home).toContain('<meta name="description" content="Gerai Berkah Jaya melayani kirim paket di Coblong, Kota Bandung lewat JNE, SiCepat, SAP Express dan 6 ekspedisi lain. Bisa COD dan Kargo.">')
     expect(home).toContain(`<meta property="og:url" content="${origin}/"><meta property="og:site_name" content="Gerai Berkah Jaya"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="Logo Gerai Berkah Jaya">`)
     expect(ld(home)).toEqual([
       {
@@ -143,13 +143,18 @@ describe("mini-site identity (DEC-247)", () => {
       },
       { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: "Gerai Berkah Jaya", url: `${origin}/`, inLanguage: "id" },
     ])
-    expect(home).toContain("<title>Cek Ongkir &amp; Kirim Paket di Coblong, Kota Bandung - Gerai Berkah Jaya</title>")
+    expect(home).toContain("<title>Gerai Berkah Jaya - Jasa Kirim Paket di Coblong, Kota Bandung</title>")
+    const ongkir = await page("/ongkir")
+    expect(ongkir).toContain("<title>Cek Ongkir Pengiriman dari Coblong, Kota Bandung</title>")
+    expect(ongkir).toContain('<meta name="description" content="Cek ongkir pengiriman dari Coblong, Kota Bandung di Gerai Berkah Jaya: JNE, SiCepat')
+    // The site's name belongs to its front page only.
+    expect(ongkir).not.toContain('"@type":"WebSite"')
     const kirim = await page("/kirim")
-    expect(kirim).toContain("lalu tunjukkan ke kasir Gerai Berkah Jaya, Coblong, Kota Bandung. Tidak perlu antre mengetik alamat.")
+    expect(kirim).toContain("Siapkan data paket sebelum ke Gerai Berkah Jaya, Coblong, Kota Bandung.")
     expect(kirim).toContain(`<meta property="og:url" content="${origin}/kirim">`)
     expect(size(home)).toBeLessThan(35 * 1024)
     // Tracking pages and the answer to an unknown code never carry it.
-    for (const p of ["/lacak", "/lacak?q=2345678", "/kirim/2345678"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
+    for (const p of ["/lacak", "/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
     // Nothing the gerai left empty is made up, and the platform's picture is never used.
     await setOutlet(t, "UPDATE tenant_outlets SET whatsapp = NULL, logo_media_id = NULL, latitude = NULL, longitude = NULL, street_address = NULL, subdistrict_name = NULL WHERE is_default = 1")
     const bare = await page("/")
@@ -157,8 +162,8 @@ describe("mini-site identity (DEC-247)", () => {
     // Without photo and logo: a neutral picture in the gerai's colour, never as a picture of the business itself.
     expect(bare).toContain(`<meta property="og:image" content="${origin}/bagikan/biru.jpg"><meta property="og:image:alt" content="Paket di loket pengiriman">`)
     expect((await get(`${t.base}/bagikan/hitam.jpg`)).status).toBe(404)
-    expect(bare).toContain("<title>Cek Ongkir - Gerai Berkah Jaya</title>")
-    expect(bare).toContain("dan ekspedisi lain dari Gerai Berkah Jaya. Reguler")
+    expect(bare).toContain("<title>Gerai Berkah Jaya - Jasa Kirim Paket</title>")
+    expect(bare).toContain("Gerai Berkah Jaya melayani kirim paket lewat JNE")
     // A hostile name stays text in every tag.
     const evil = `</script><script>alert(1)</script>"><img src=x onerror=alert(2)>`
     await setOutlet(t, "UPDATE tenant_outlets SET name = ? WHERE is_default = 1", evil)
@@ -177,7 +182,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect(h).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=-6.9456,107.5703" target="_blank" rel="noopener">Petunjuk Arah</a>')
     expect(h).toContain("<p>Jl. Merdeka No. 45, Dago, Coblong, Kota Bandung</p><p>Buka 08.00–21.00</p>")
     // Header line under the name: kecamatan + kota.
-    expect(h).toContain("<h1>Gerai Berkah Jaya</h1><small>Coblong, Kota Bandung</small>")
+    expect(h).toContain('<strong class="bname">Gerai Berkah Jaya</strong><small>Coblong, Kota Bandung</small>')
     const icon = /<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/.exec(h)![1]!
     expect(icon).toBe(favicon("Gerai Berkah Jaya").replace(/'/g, "&#39;"))
     expect(decodeURIComponent(icon.replace("data:image/svg+xml,", ""))).toContain(">G</text>")
@@ -208,9 +213,9 @@ describe("mini-site identity (DEC-247)", () => {
 
   it("Cek Ongkir: Reguler/Kargo choice + optional P×L×T; cargo only from 5 kg; courier logos on results", async () => {
     const t = await site("msidkargo")
-    const h = await (await get(`${t.base}/`)).text()
+    const h = await (await get(`${t.base}/ongkir`)).text()
     for (const x of ['name="svc" value="regular" checked', 'name="svc" value="cargo"', 'id="lengthCm" name="lengthCm"', 'id="widthCm" name="widthCm"', 'id="heightCm" name="heightCm"', "Kargo (mulai 5 kg, Non-COD)"]) expect(h).toContain(x)
-    const q = (b: Record<string, string>) => postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", unit: "kg", "cf-turnstile-response": "ok", ...b })
+    const q = (b: Record<string, string>) => postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", unit: "kg", "cf-turnstile-response": "ok", ...b })
     const light = await (await q({ weight: "1", svc: "cargo" })).text()
     expect(light).toContain("Kargo untuk paket mulai 5 kg")
     const cargo = await q({ weight: "6", svc: "cargo" })
@@ -257,7 +262,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect(await spaced.text()).toContain("Isi panjang, lebar dan tinggi (1–300 cm) atau kosongkan semuanya.")
     const twice = new URLSearchParams({ destId: DEST, destLabel: "Tebet", unit: "kg", "cf-turnstile-response": "ok", weight: "1", svc: "regular", lengthCm: "20", widthCm: "40", heightCm: "30" })
     twice.append("lengthCm", "bad")
-    const dup = await exports.default.fetch(`${t.base}/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip() }, body: twice, redirect: "manual" })
+    const dup = await exports.default.fetch(`${t.base}/ongkir`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip() }, body: twice, redirect: "manual" })
     expect(dup.status).toBe(422)
     const dupHtml = await dup.text()
     expect(dupHtml).toContain("Isi panjang, lebar dan tinggi (1–300 cm) atau kosongkan semuanya.")
@@ -267,14 +272,14 @@ describe("mini-site identity (DEC-247)", () => {
     twice2.delete("lengthCm")
     twice2.append("lengthCm", "bad")
     twice2.append("lengthCm", "20")
-    const dup2 = await exports.default.fetch(`${t.base}/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip() }, body: twice2, redirect: "manual" })
+    const dup2 = await exports.default.fetch(`${t.base}/ongkir`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip() }, body: twice2, redirect: "manual" })
     expect(dup2.status).toBe(422)
     expect(await dup2.text()).not.toContain("Ongkir Reguler ke")
   })
 
   it("/kirim: COD price field is always in the HTML (no-JS) and toggled by the inline COD script", async () => {
     const t = await site("msidcod")
-    const k = await (await get(`${t.base}/kirim`)).text()
+    const k = await (await get(`${t.base}/kirim/isi`)).text()
     expect(k).toMatch(/<div id="codBox"><label for="codGoods">Harga barang COD \(Rp\)<\/label><input id="codGoods" name="codGoods"/)
     expect(k).toContain('name="cod" value="0" checked')
     expect(k).toContain(COD_SCRIPT)
@@ -290,11 +295,13 @@ describe("mini-site identity (DEC-247)", () => {
     expect((await post("/settings/profile", t.cookie, PROFILE)).status).toBe(200)
     const r = await postForm(`${t.base}/kirim`, { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14", content: "Pakaian", weight: "1000", "cf-turnstile-response": "ok" })
     const slug = /\/kirim\/([a-z0-9]{7})$/.exec(r.headers.get("location")!)![1]!
-    const quote = postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg", svc: "regular", "cf-turnstile-response": "ok" })
+    const quote = postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg", svc: "regular", "cf-turnstile-response": "ok" })
     const pages: Array<[string, Promise<Response>]> = [
       ["/", get(`${t.base}/`)],
-      ["POST /", quote],
+      ["/ongkir", get(`${t.base}/ongkir`)],
+      ["POST /ongkir", quote],
       ["/kirim", get(`${t.base}/kirim`)],
+      ["/kirim/isi", get(`${t.base}/kirim/isi`)],
       ["/lacak", get(`${t.base}/lacak`)],
       [`/lacak?q=${slug}`, get(`${t.base}/lacak?q=${slug.toUpperCase()}`)],
     ]
@@ -306,15 +313,17 @@ describe("mini-site identity (DEC-247)", () => {
       const h = await res.text()
       const header = /<header class="hdr">([\s\S]*?)<\/header>/.exec(h)![1]!
       expect(header, name).not.toMatch(/wa\.me|WhatsApp/)
-      expect(header, name).toContain('<a class="btn pri send" href="/kirim">Kirim Paket</a>')
+      expect(header, name).toMatch(/<a class="btn soft send" href="https:\/\/www\.google\.com\/maps[^"]*" target="_blank" rel="noopener">.*Petunjuk Arah<\/a>/)
       expect(header, name).toContain('id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a>')
-      const visit = /<section class="sec" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
+      const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
       expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a><\/div>/)
       const menu = /<nav class="mnav" id="mnav"[^>]*>([\s\S]*?)<\/nav>/.exec(h)![1]!
-      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<small>Tanya gerai langsung<\/small><\/a>$/)
-      expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(2)
+      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<small>Tanya langsung<\/small><\/a>$/)
+      // The front page also has it in the address card.
+      expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(name === "/" ? 3 : 2)
       expect(size(h), name).toBeLessThan(35 * 1024)
-      expect(h, name).toContain(VALIDATION_SCRIPT)
+      if (name !== "/" && name !== "/kirim") expect(h, name).toContain(VALIDATION_SCRIPT)
+      else expect(h, name).not.toContain("<form")
       expect(h, name).toContain(MENU_SCRIPT)
     }
     // The QR card's own WA action ("Kirim ke WA Saya") is its only WA link: no gerai chat in the card or the menu.
@@ -330,17 +339,17 @@ describe("mini-site identity (DEC-247)", () => {
   it("footer attribution: shown on the tenant zone, omitted on a custom domain (pure white-label)", async () => {
     const t = await site("msidfoot")
     const zone = await (await get(`${t.base}/`)).text()
-    expect(zone).toContain("<footer><div class=\"wrap\"><span>Didukung jaringan resmi GeraiExpress</span>")
+    expect(zone).toContain("<div class=\"wrap\"><div><span>Didukung jaringan resmi GeraiExpress</span>")
     await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, created_at, activated_at) VALUES ('kirim.tokoberkah.id', ?1, 'custom', 'primary', 'active', 1, 1)").bind(t.tenantId).run()
     hostCache.clear()
     for (const p of ["/", "/kirim", "/lacak"]) {
       const res = await get(`http://kirim.tokoberkah.id${p}`)
       expect(res.status, p).toBe(200)
       const h = await res.text()
-      expect(h, p).toContain("<h1>msidfoot</h1>")
+      expect(h, p).toContain('<strong class="bname">msidfoot</strong>')
       expect(h, p).not.toContain("Didukung jaringan resmi GeraiExpress")
       expect(h, p).not.toMatch(/GeraiExpress/)
-      expect(h, p).toContain('<footer><div class="wrap"><span>msidfoot</span>')
+      expect(h, p).toContain('<div class="wrap"><div><span>msidfoot</span>')
     }
   })
 
@@ -350,19 +359,19 @@ describe("mini-site identity (DEC-247)", () => {
     hostCache.clear()
     const own = "http://kirim.tokowidget.id"
     const zone = "http://msidwidget.geraimitra.localhost"
-    const quote = await postForm(`${own}/`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg" })
+    const quote = await postForm(`${own}/ongkir`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg" })
     expect(quote.status).toBe(422)
     const q = await quote.text()
     expect(q).toContain("Verifikasi keamanan gagal")
     expect(q).toContain(`<div data-ts-alt><p`)
-    expect(q).toContain(`href="${zone}/"`)
+    expect(q).toContain(`href="${zone}/ongkir"`)
     const draft = await postForm(`${own}/kirim`, { recipientId: DEST, recipientLabel: "Tebet", weight: "1500", senderName: "Ibu Contoh", senderPhone: "081200001111", recipientStreet: "Jalan Rahasia 9" })
     expect(draft.status).toBe(422)
     const href = /data-ts-alt>.*?href="([^"]+)"/.exec(await draft.text())?.[1]?.replaceAll("&amp;", "&")
-    expect(href).toBe(`${zone}/kirim?destId=${DEST}&destLabel=Tebet&weight=1500`)
+    expect(href).toBe(`${zone}/kirim/isi?destId=${DEST}&destLabel=Tebet&weight=1500`)
     // Before any failure the way out is there but hidden; the tenant zone never shows it.
-    expect(await (await get(`${own}/`)).text()).toContain("<div data-ts-alt hidden>")
-    expect(await (await postForm(`${t.base}/`, { destId: DEST, weight: "1", unit: "kg" })).text()).not.toContain("data-ts-alt>")
+    expect(await (await get(`${own}/ongkir`)).text()).toContain("<div data-ts-alt hidden>")
+    expect(await (await postForm(`${t.base}/ongkir`, { destId: DEST, weight: "1", unit: "kg" })).text()).not.toContain("data-ts-alt>")
     // The real widget reveals it by itself when it cannot run on this hostname.
     expect(turnstile("0xKEY", `${zone}/`)).toContain('data-error-callback="gxTsError"')
     expect(TURNSTILE_SCRIPT("0xKEY").indexOf("function gxTsError")).toBeLessThan(TURNSTILE_SCRIPT("0xKEY").indexOf("api.js"))
@@ -370,11 +379,11 @@ describe("mini-site identity (DEC-247)", () => {
 
   it("Indonesian validation: the public forms are constraint-validated and the net speaks Indonesian", async () => {
     const t = await site("msidval")
-    const home = await (await get(`${t.base}/`)).text()
-    expect(home).toMatch(/<form method="post" action="\/#hasil">/)
+    const home = await (await get(`${t.base}/ongkir`)).text()
+    expect(home).toMatch(/<form method="post" action="\/ongkir#hasil">/)
     expect(home).toMatch(/id="destText" name="destText" type="text" value="" data-area="dest" autocomplete="off" required/)
-    const kirim = await (await get(`${t.base}/kirim`)).text()
-    expect(kirim).toMatch(/<form method="post" action="\/kirim">/)
+    const kirim = await (await get(`${t.base}/kirim/isi`)).text()
+    expect(kirim).toMatch(/<form method="post" action="\/kirim\/isi">/)
     for (const x of ['id="senderName" name="senderName" type="text" value="" autocomplete="name" required minlength="2"', 'id="content" name="content" type="text" value="" required minlength="3" maxlength="60"', 'id="recipientText" name="recipientText" type="text" value="" data-area="recipient" autocomplete="off" required']) expect(kirim).toContain(x)
     expect(await (await get(`${t.base}/lacak`)).text()).toMatch(/<input id="q" name="q" type="text" value="" required maxlength="40"/)
     for (const h of [home, kirim]) expect(h).not.toContain("novalidate")
@@ -471,7 +480,7 @@ describe("mini-site identity (DEC-247)", () => {
       expect(h, key).toContain("https://instagram.com/gerai.berkah")
       expect(h, key).toContain("https://www.tiktok.com/@gerai_berkah")
       expect(h, key).toContain("Layanan di gerai ini")
-      expect(h, key).toContain('href="#lokasi"')
+      expect(h, key).toContain('id="lokasi"')
       expect(h, key).toContain('href="/kirim"')
     }
 
@@ -493,13 +502,14 @@ describe("mini-site identity (DEC-247)", () => {
     // booking: false removes every Kirim entry from header, phone menu and bottom bar.
     const closedBooking = render({ ...baseOutlet, situs: { ...FULL_SITUS, booking: false } }, { now: thursdayOpen })
     expect(closedBooking).not.toContain('href="/kirim"')
+    expect(closedBooking).toContain('href="/#lokasi"')
 
     // ADR-0005 masked tracking strips theme colour, notice, hours, landmark, reviews, social, WA and bottom-bar Lokasi.
     const masked = render(baseOutlet, { masked: true, now: thursdayOpen })
-    for (const leak of [`--ac:${SITUS_COLORS.hijau.ac}`, `--tint:${SITUS_COLORS.hijau.tint}`, "Tutup setengah hari", "Sebelah Apotek", "Lihat Ulasan", "instagram.com", "tiktok.com", "wa.me", 'href="#lokasi"', "08.00–20.00"]) {
+    for (const leak of [`--ac:${SITUS_COLORS.hijau.ac}`, `--tint:${SITUS_COLORS.hijau.tint}`, "Tutup setengah hari", "Sebelah Apotek", "Lihat Ulasan", "instagram.com", "tiktok.com", "wa.me", 'href="/#lokasi"', "08.00–20.00"]) {
       expect(masked, leak).not.toContain(leak)
     }
     expect(masked).toContain('content="#EFF6FF"')
-    expect(masked).toContain("<h1>Lacak Paket</h1>")
+    expect(masked).toContain('<strong class="bname">Cek Resi</strong>')
   })
 })

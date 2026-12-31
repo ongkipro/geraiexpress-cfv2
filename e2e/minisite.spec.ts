@@ -1,10 +1,16 @@
-import type { Locator } from "@playwright/test"
+import type { APIRequestContext, Locator } from "@playwright/test"
 import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
-// TASK-501: a customer fills `Kirim dari Rumah` on the gerai mini-site, gets the INV QR; the counter opens that INV
+async function enableBooking(api: APIRequestContext, h: Record<string, string>) {
+  const cur = ((await (await api.get(`${APP}/api/app/settings/situs`, { headers: h })).json()) as { data: { situs: Record<string, unknown> } }).data.situs
+  const r = await api.post(`${APP}/api/app/settings/situs`, { headers: h, data: { ...cur, booking: true } })
+  expect(r.status(), await r.text()).toBe(200)
+}
+
+// TASK-501, TASK-878: a customer reads the `/kirim` brief, fills `/kirim/isi`, gets the INV QR; the counter opens that INV
 // (prefilled quote), issues it under the same code; the public tracking page shows only initials.
-test("Mini-site: QR dari rumah → kasir buka INV yang sama → lacak tanpa data pribadi", async ({ page, context, request }) => {
+test("Mini-site: brief → QR dari rumah → kasir buka INV yang sama → lacak tanpa data pribadi", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-mini")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -13,10 +19,14 @@ test("Mini-site: QR dari rumah → kasir buka INV yang sama → lacak tanpa data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Mini", password: "mini-e2e-kuat-123" } })
   const tenant = `m${Date.now().toString(36)}`
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Mini", connect: true } })).status()).toBe(201)
+  await enableBooking(api, h)
   const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
 
   await page.goto(`${site}/kirim`)
-  await expect(page.getByRole("heading", { name: "Kirim dari Rumah" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Kirim dari Rumah" })).toBeVisible()
+  await expect(page.locator("main form")).toHaveCount(0)
+  await page.getByRole("link", { name: "Mulai Isi Data" }).click()
+  await expect(page).toHaveURL(`${site}/kirim/isi`)
   await page.getByLabel("Nama pengirim").fill("Ibu Siti Nisa")
   await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
   await page.getByLabel("Nama penerima").fill("Rina Kartika")
@@ -52,13 +62,13 @@ test("Mini-site: QR dari rumah → kasir buka INV yang sama → lacak tanpa data
 
   // A code without a record says so (never made and expired read the same) and leads back to the form.
   expect((await page.goto(`${site}/kirim/2345678`))!.status()).toBe(404)
-  await expect(page.getByRole("heading", { name: "Kode tidak ditemukan atau sudah lewat 48 jam" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Kode tidak ditemukan atau sudah lewat 48 jam" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   const again = page.getByRole("link", { name: "Isi Data Lagi" })
   expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: test.info().outputPath("kode-tidak-ditemukan.png"), fullPage: true })
   await again.click()
-  await expect(page).toHaveURL(`${site}/kirim`)
+  await expect(page).toHaveURL(`${site}/kirim/isi`)
 })
 
 // SITE-03: a gerai that offers Dropship Toko asks for the store; opening that QR at the counter starts on that label.
@@ -71,10 +81,11 @@ test("Mini-site: nama toko hanya ditanyakan bila bisa dicetak, dan kasir langsun
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Toko", password: "toko-e2e-kuat-123" } })
   const tenant = `t${Date.now().toString(36)}`
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Toko", connect: true, masking: true } })).status()).toBe(201)
+  await enableBooking(api, h)
   const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
   const store = page.locator('input[name="senderStore"]')
 
-  await page.goto(`${site}/kirim`)
+  await page.goto(`${site}/kirim/isi`)
   await expect(page.getByLabel("Nama pengirim")).toBeVisible()
   await expect(store).toHaveCount(0)
   expect((await api.post(`${APP}/api/app/settings/masking`, { headers: h, data: { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" } })).status()).toBe(200)
@@ -102,9 +113,7 @@ test("Mini-site: nama toko hanya ditanyakan bila bisa dicetak, dan kasir langsun
   await page.screenshot({ path: test.info().outputPath("kasir-toko.png"), fullPage: true })
 })
 
-// DEC-247 §2.2/§2.4: the borderless white-label mini-site — the gerai's own logo, Buka Peta, the enabled-courier
-// strip, Reguler/Kargo + P×L×T quote with courier logos, the COD field without a reload, the courier logo on /lacak,
-// and Indonesian constraint validation; no console/page/CSP errors and no horizontal overflow on any viewport.
+// DEC-247 §2.2/§2.4, DEC-389: profile front page, `/ongkir` calculator, `/kirim` brief, `/kirim/isi` form, `/lacak`.
 const ORIGIN_AREA = "5fc62f5df8f44b34aa4c0d8c"
 const DEST_AREA = "5fc64714f8f44b34aa4cdd60"
 
@@ -118,6 +127,7 @@ test("Mini-site: alasan penolakan dan ongkir langsung terlihat, daftar kecamatan
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Tolak", password: "tolak-e2e-kuat-1" } })
   const tenant = `r${Date.now().toString(36)}`
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Tolak", connect: true } })).status()).toBe(201)
+  await enableBooking(api, h)
   const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
   const inSight = (l: Locator) =>
     expect(async () => {
@@ -136,7 +146,7 @@ test("Mini-site: alasan penolakan dan ongkir langsung terlihat, daftar kecamatan
   }
 
   await page.route(/\/area\?/, (r) => r.fulfill({ json: { items: Array.from({ length: 100 }, (_, i) => ({ id: DEST_AREA, label: `Kecamatan Contoh ${i + 1}, Kota Contoh` })) } }))
-  await page.goto(`${site}/`)
+  await page.goto(`${site}/ongkir`)
   await page.getByLabel("Kecamatan tujuan").fill("contoh")
   const list = page.locator("ul.ac")
   await expect(list.getByRole("button")).toHaveCount(100)
@@ -147,12 +157,12 @@ test("Mini-site: alasan penolakan dan ongkir langsung terlihat, daftar kecamatan
   // The form kept its values: the next try gives the prices, and their heading is in sight too.
   await page.getByRole("button", { name: "Hitung Ongkir" }).click()
   await inSight(page.getByRole("heading", { name: "Ongkir Reguler ke Kecamatan Contoh 100, Kota Contoh" }))
-  await page.goto(`${site}/kirim`)
+  await page.goto(`${site}/kirim/isi`)
   await refused("Buat Kode QR")
   await page.screenshot({ path: test.info().outputPath("kirim-ditolak.png") })
 })
 
-test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa muat ulang, lacak berlogo, validasi Indonesia", async ({ page, context, request }) => {
+test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /ongkir kargo + volume, brief & handoff 302, COD, lacak berlogo, validasi Indonesia", async ({ page, context, request }) => {
   test.setTimeout(150_000)
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
@@ -168,6 +178,7 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Berkah", password: "berkah-e2e-kuat-1" } })
   const tenant = `b${Date.now().toString(36)}`
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Berkah Jaya", connect: true } })).status()).toBe(201)
+  await enableBooking(api, h)
   const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
 
   // A synthetic PNG logo (rendered here), the outlet profile with a pin, and SPX switched off for this gerai.
@@ -180,22 +191,22 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   expect((await api.post(`${APP}/api/app/settings/profile`, { headers: h, data: profile })).status()).toBe(200)
   expect((await api.post(`${APP}/api/app/settings/couriers/spx`, { headers: h, data: { enabled: false } })).status()).toBe(200)
 
-  // Home: the gerai's own logo, Buka Peta at the pin, the strip of its enabled couriers.
+  // Home (`/`): profile only, own logo, Petunjuk Arah, strip of enabled couriers, zero form fields, zero Kirim dari Rumah in main.
   await page.goto(`${site}/`)
-  await expect(page.getByRole("heading", { level: 1, name: "Gerai Berkah Jaya" })).toBeVisible()
+  await expect(page.locator("h1")).toHaveCount(1)
+  await expect(page.getByRole("heading", { level: 1, name: "Kirim paket di Coblong, Kota Bandung" })).toBeVisible()
   await expect(page.getByAltText("Logo Gerai Berkah Jaya")).toBeVisible()
   await loaded("img.mark")
-  await expect(page.getByRole("link", { name: "Petunjuk Arah" })).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=-6.8915,107.6107")
+  await expect(page.locator("#lokasi").getByRole("link", { name: "Petunjuk Arah" })).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=-6.8915,107.6107")
   await expect(page.locator("#lokasi")).toContainText("Buka setiap hari 08.00–21.00")
   await expect(page.locator("header .brand small")).toHaveText("Coblong, Kota Bandung")
-  // Link preview and LocalBusiness: the gerai's own name, place and public logo.
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /dari Gerai Berkah Jaya, Coblong, Kota Bandung\./)
+  await expect(page.locator("footer")).toContainText("Jl. Merdeka No. 45, Coblong, Kota Bandung")
+  await expect(page.locator("main form, main input, .cf-turnstile")).toHaveCount(0)
+  await expect(page.locator("main")).not.toContainText(/Kirim dari Rumah/i)
   await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Gerai Berkah Jaya")
   const shared = new URL((await page.locator('meta[property="og:image"]').getAttribute("content"))!)
   expect((await request.get(`${site}${shared.pathname}${shared.search}`)).headers()["content-type"]).toBe("image/png")
-  expect(JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!)).toMatchObject({ "@type": "LocalBusiness", name: "Gerai Berkah Jaya", telephone: "+6281234560045" })
-  // Owner 2026-11-18 (DEC-247B): no WhatsApp in the header; WA beside Buka Peta in the Lokasi card, and as the last,
-  // secondary row of the phone menu. Desktop shows [Kirim Paket], phones [Menu].
+  expect(JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!)).toMatchObject({ "@type": "LocalBusiness", name: "Gerai Berkah Jaya", telephone: "+6281234560045" })
   await expect(page.locator('header a[href*="wa.me"]')).toHaveCount(0)
   await expect(page.locator("header")).not.toContainText("WhatsApp")
   const visitWa = page.locator('#lokasi a[href^="https://wa.me/"]')
@@ -205,21 +216,23 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   const wide = (page.viewportSize()?.width ?? 0) >= 960
   const menuBtn = page.getByRole("button", { name: "Buka menu" })
   if (wide) {
-    await expect(page.locator("header").getByRole("link", { name: "Kirim Paket" })).toBeVisible()
+    await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
+    await expect(page.locator("header").getByRole("link", { name: "Kirim Paket" })).toHaveCount(0)
     await expect(page.locator("nav.bbar")).toBeHidden()
     await expect(menuBtn).toBeHidden()
-    await expect(page.locator("header nav.tabs")).toBeVisible()
+    expect(await page.locator("header nav.tabs a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi", "Kirim dari Rumah"])
   } else {
-    await expect(page.locator("header").getByRole("link", { name: "Kirim Paket" })).toBeHidden()
+    await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeHidden()
     const bbar = page.locator("nav.bbar a")
     await expect(bbar).toHaveCount(4)
+    expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Kirim"])
     for (const a of await bbar.all()) expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const menu = page.locator("#mnav")
     await expect(menu).toBeHidden()
     await menuBtn.click()
     await expect(menu).toBeVisible()
     await expect(page.getByRole("button", { name: "Tutup menu" })).toHaveAttribute("aria-expanded", "true")
-    await expect(menu.getByRole("link", { name: /^Lacak Paket/ })).toBeVisible()
+    await expect(menu.getByRole("link", { name: /^Cek Resi/ })).toBeVisible()
     const last = menu.locator("a").last()
     await expect(last).toHaveClass("mwa")
     await expect(last).toHaveAttribute("href", "https://wa.me/6281234560045")
@@ -227,7 +240,6 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
     expect(await overflow()).toBe(0)
     await page.keyboard.press("Escape")
     await expect(menu).toBeHidden()
-    // Sol R1 P2: the trigger is exposed as a button, so Space opens and closes it too (no page scroll).
     await expect(menuBtn).toBeFocused()
     const y = await page.evaluate(() => scrollY)
     await page.keyboard.press(" ")
@@ -247,16 +259,18 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   for (const src of await strip.evaluateAll((els) => els.map((i) => (i as HTMLImageElement).getAttribute("src")))) await loaded(`ul.strip img[src="${src}"]`)
   expect(await overflow()).toBe(0)
 
-  // DEC-250: no raw <select> left on the public mini-site; `Satuan` is a gram | kg pill toggle (gram by default).
+  // `/ongkir`: calculator with zero raw <select>, forced-colors toggle, folded P×L×T & Kargo, and handoff to `/kirim/isi`.
+  await page.goto(`${site}/ongkir`)
+  await expect(page.locator("h1")).toHaveCount(1)
+  await expect(page.locator(".from-line")).toContainText("Dari:")
+  await expect(page.locator(".from-line a")).toHaveText("Petunjuk Arah")
   await expect(page.locator("select")).toHaveCount(0)
   await expect(page.getByRole("group", { name: "Satuan" }).getByRole("radio", { name: "gram", exact: true })).toBeChecked()
-  // Sol R1: forced colors keep a persistent selected indicator (system colors), not just author colors.
   await page.emulateMedia({ forcedColors: "active" })
   const picked = await page.locator(".seg.unit label:has(input:checked)").evaluate((el) => { const c = getComputedStyle(el); return [c.outlineStyle, c.outlineWidth] })
   expect(picked).toEqual(["solid", "3px"])
   const other = await page.locator(".seg.unit label:not(:has(input:checked))").evaluate((el) => getComputedStyle(el).outlineWidth)
   expect(other).toBe("1px")
-  // Sol R2: Tab into the checked radio shows a distinct outer focus ring; Tab out keeps the selection indicator.
   const pickedLabel = page.locator(".seg.unit label:has(input:checked)")
   const ring = () => pickedLabel.evaluate((el) => { const c = getComputedStyle(el); return [c.outlineStyle, c.outlineWidth, c.outlineOffset, c.backgroundColor] })
   const idle = await ring()
@@ -270,7 +284,6 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await expect(page.getByRole("radio", { name: "gram", exact: true })).not.toBeFocused()
   expect(await ring()).toEqual(idle)
   await page.emulateMedia({ forcedColors: "none" })
-  // Cek Ongkir: P×L×T & Kargo start folded under `Paket besar?`; opening it reveals them.
   const fold = page.locator("details.fold")
   await expect(fold).not.toHaveAttribute("open", "")
   await fold.locator("summary").click()
@@ -297,36 +310,44 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await expect(page.getByRole("heading", { name: /^Ongkir Reguler ke Tebet Barat/ })).toBeVisible()
   await expect(page.getByText(/dihitung \d+ kg/).first()).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("cek-ongkir.png"), fullPage: true })
-  // J&T Express and J&T ECO both carry the J&T logo.
   await expect(page.locator('.rates img[src="/couriers/jt.svg"]').first()).toBeVisible()
   expect(await overflow()).toBe(0)
-  // DEC-251D: `Isi Alamat dari Rumah` carries the district and the weight into the pre-booking form.
+  // DEC-251D / DEC-389: `Isi Alamat dari Rumah` goes directly to `/kirim/isi`, and `GET /kirim` with valid handoff 302s there too.
   const actual = await page.locator("#weight").inputValue()
-  await page.getByRole("link", { name: "Isi Alamat dari Rumah" }).click()
-  await expect(page).toHaveURL(/\/kirim\?destId=[0-9a-f]{24}&destLabel=.+&weight=\d+$/)
+  const handoffLink = page.getByRole("link", { name: "Isi Alamat dari Rumah" })
+  await expect(handoffLink).not.toHaveClass(/\bpri\b/)
+  await handoffLink.click()
+  await expect(page).toHaveURL(/\/kirim\/isi\?destId=[0-9a-f]{24}&destLabel=.+&weight=\d+$/)
   await expect(page.locator("#recipientText")).toHaveValue(/Tebet Barat/)
   await expect(page.locator("#recipientId")).toHaveValue(/^[0-9a-f]{24}$/)
   expect(await page.locator("#weight").inputValue()).toBe(String(Math.round(Number(actual.replace(",", ".")) * 1000)))
   expect(await overflow()).toBe(0)
+  const redir = await request.get(`${site}/kirim?destId=${DEST_AREA}&destLabel=Tebet+Barat&weight=1500`, { maxRedirects: 0 })
+  expect(redir.status()).toBe(302)
+  expect(redir.headers().location).toContain("/kirim/isi?destId=")
+  // Backward-compat: cached forms posting to `/` still get the calculator response.
+  const compatQuote = await request.post(`${site}/`, { form: { destId: DEST_AREA, destLabel: "Tebet Barat", weight: "1000", unit: "g", "cf-turnstile-response": "dev-token" } })
+  expect(compatQuote.status()).toBe(200)
+  expect(await compatQuote.text()).toContain("Ongkir Reguler ke Tebet Barat")
 
-  // Indonesian constraint validation on Cek Ongkir: an empty Kecamatan never shows the browser's English bubble.
-  await page.goto(`${site}/`)
+  // Indonesian constraint validation on `/ongkir`: an empty Kecamatan never shows the browser's English bubble.
+  await page.goto(`${site}/ongkir`)
   await page.getByRole("button", { name: "Hitung Ongkir" }).click()
   expect(await page.locator("#destText").evaluate((i: HTMLInputElement) => i.validationMessage)).toBe("Kolom Kecamatan tujuan wajib diisi.")
   await page.getByLabel("Berat paket").fill("satu")
   expect(await page.locator("#weight").evaluate((i: HTMLInputElement) => (i.reportValidity(), i.validationMessage))).toBe("Isi berat dengan angka, contoh 1000 atau 1,5.")
-  await expect(page).toHaveURL(`${site}/`)
+  await expect(page).toHaveURL(`${site}/ongkir`)
 
-  // Kirim dari Rumah: empty submit → Indonesian message on the first field; too short → Indonesian minimum.
-  await page.goto(`${site}/kirim`)
+  // `/kirim/isi`: empty submit → Indonesian message on the first field; too short → Indonesian minimum.
+  await page.goto(`${site}/kirim/isi`)
   await page.getByRole("button", { name: "Buat Kode QR" }).click()
   expect(await page.locator("#senderName").evaluate((i: HTMLInputElement) => i.validationMessage)).toBe("Kolom Nama pengirim wajib diisi.")
   await page.getByLabel("Isi paket").fill("ab")
   expect(await page.locator("#content").evaluate((i: HTMLInputElement) => (i.reportValidity(), i.validationMessage))).toBe("Minimal 3 karakter.")
-  await expect(page).toHaveURL(`${site}/kirim`)
+  await expect(page).toHaveURL(`${site}/kirim/isi`)
 
-  // /kirim: COD reveals the goods price at once, without a reload; Non-COD hides it again.
-  await page.goto(`${site}/kirim`)
+  // `/kirim/isi`: COD reveals the goods price at once, without a reload; Non-COD hides it again.
+  await page.goto(`${site}/kirim/isi`)
   const cod = page.getByLabel("Harga barang COD (Rp)")
   await expect(cod).toBeHidden()
   await page.evaluate(() => ((window as unknown as { __same: number }).__same = 1))
@@ -338,14 +359,14 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await expect(cod).toBeHidden()
   expect(await overflow()).toBe(0)
 
-  // /lacak: an empty required search never shows the browser's English bubble.
+  // `/lacak`: an empty required search never shows the browser's English bubble.
   await page.goto(`${site}/lacak`)
-  await page.getByRole("button", { name: "Lacak", exact: true }).click()
+  await expect(page.locator("h1")).toHaveCount(1)
+  await page.getByRole("button", { name: "Cek Resi", exact: true }).click()
   expect(await page.locator("#q").evaluate((i: HTMLInputElement) => i.validationMessage)).toBe("Kolom Nomor INV atau resi wajib diisi.")
   await expect(page).toHaveURL(`${site}/lacak`)
   await page.locator("#q").fill("X")
   expect(await page.locator("#q").evaluate((i: HTMLInputElement) => i.validationMessage)).toBe("")
-  // Sol R1 P2: ownership follows the setter — the page's own error with the net's exact words survives typing.
   expect(
     await page.locator("#q").evaluate((i: HTMLInputElement) => {
       i.value = ""
@@ -360,7 +381,7 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
     }),
   ).toEqual(["Kolom Nomor INV atau resi wajib diisi.", "Kolom Nomor INV atau resi wajib diisi."])
 
-  // An issued J&T INV (QR draft → counter API): /lacak shows the courier logo beside the privacy-safe stepper.
+  // An issued J&T INV (QR draft via backward-compat POST `/kirim` → counter API): `/lacak` shows the courier logo.
   const draft = await request.post(`${site}/kirim`, { form: { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST_AREA, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14", content: "Pakaian", weight: "1000", "cf-turnstile-response": "dev-token" }, maxRedirects: 0 })
   expect(draft.status()).toBe(303)
   const slug = draft.headers().location!.split("/").pop()!
@@ -369,19 +390,21 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await api.post(`${APP}/api/app/contacts/senders/${claim.senderId}/verify-wa`, { headers: h, data: {} })
   expect((await api.post(`${APP}/api/app/shipments/${slug}/parties`, { headers: h, data: { senderId: claim.senderId, recipientId: claim.recipientId, content: "Pakaian", prohibitedAck: true } })).status()).toBe(200)
   expect((await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).ok()).toBe(true)
-  // /kirim: 3-part progress strip stays visible and highlights as fields are filled.
-  await page.goto(`${site}/kirim`)
+  // `/kirim/isi`: 3-part progress strip stays visible and highlights as fields are filled.
+  await page.goto(`${site}/kirim/isi`)
   await expect(page.locator(".kprog a")).toHaveCount(3)
   await page.getByLabel("Nama pengirim").fill("Ibu Siti Nisa")
   await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
   await expect(page.locator('.kprog a[data-p="1"]')).toHaveClass(/done/)
-  // No sideways scroll even at 320 px.
+  // No sideways scroll and >= 16 px side padding even at 320 px.
   const origVp = page.viewportSize()!
   await page.setViewportSize({ width: 320, height: 740 })
-  await page.goto(`${site}/`)
-  expect(await overflow()).toBe(0)
-  await page.goto(`${site}/kirim`)
-  expect(await overflow()).toBe(0)
+  for (const route of ["/", "/ongkir", "/kirim", "/kirim/isi", "/lacak"]) {
+    await page.goto(`${site}${route}`)
+    expect(await overflow(), route).toBe(0)
+    const pad = await page.locator("main .wrap").first().evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))
+    expect(pad, route).toBeGreaterThanOrEqual(16)
+  }
   await page.setViewportSize(origVp)
   await page.goto(`${site}/lacak?q=${slug.toUpperCase()}`)
   await expect(page.locator(".trk")).toContainText("J&T Express")
@@ -389,14 +412,13 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await loaded(".trk img")
   await expect(page.getByRole("list", { name: "Tahap pengiriman" })).toBeVisible()
   await expect(page.locator("body")).not.toContainText("Rina")
-  // The Lokasi card's WA asks about this INV; still nothing in the header.
   await expect(page.locator('#lokasi a[href^="https://wa.me/"]')).toHaveAttribute("href", /text=Halo%20Gerai%20Berkah%20Jaya/)
   await expect(page.locator('header a[href*="wa.me"]')).toHaveCount(0)
   expect(await overflow()).toBe(0)
   expect(errors).toEqual([])
 })
 
-test("Mini-site DEC-387: /kirim tampil 3 bagian tanpa JavaScript", async ({ browser, context, request }) => {
+test("Mini-site DEC-387/DEC-389: profil, brief, /ongkir, dan /kirim/isi 3 bagian jalan tanpa JavaScript", async ({ browser, context, request }) => {
   const email = uniqueEmail("e2e-nojs")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -405,17 +427,25 @@ test("Mini-site DEC-387: /kirim tampil 3 bagian tanpa JavaScript", async ({ brow
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Nojs", password: "nojs-e2e-kuat-1" } })
   const tenant = `n${Date.now().toString(36)}`
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Nojs", connect: true } })).status()).toBe(201)
+  await enableBooking(api, h)
   const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
   const ctx = await browser.newContext({ javaScriptEnabled: false })
   const np = await ctx.newPage()
+  await np.goto(`${site}/`)
+  await expect(np.locator("main form")).toHaveCount(0)
+  await expect(np.getByRole("heading", { name: "Tentang gerai" })).toBeVisible()
+  await expect(np.getByRole("button", { name: "Salin Alamat" })).toHaveCount(0)
+  await np.goto(`${site}/ongkir`)
+  await expect(np.locator("details.fold summary")).toContainText("Paket besar?")
   await np.goto(`${site}/kirim`)
+  await expect(np.locator("main form")).toHaveCount(0)
+  await expect(np.getByRole("link", { name: "Mulai Isi Data" })).toHaveAttribute("href", "/kirim/isi")
+  await np.goto(`${site}/kirim/isi`)
   await expect(np.locator(".kprog a")).toHaveCount(3)
   await expect(np.locator("fieldset.kpart")).toHaveCount(3)
   await expect(np.getByLabel("Nama pengirim")).toBeVisible()
   await expect(np.getByLabel("Alamat lengkap")).toBeVisible()
   await expect(np.getByLabel("Isi paket")).toBeVisible()
   await expect(np.getByText("Gratis. Kode berlaku 48 jam, bayar di kasir saat paket ditimbang.")).toBeVisible()
-  await np.goto(`${site}/`)
-  await expect(np.locator("details.fold summary")).toContainText("Paket besar?")
   await ctx.close()
 })

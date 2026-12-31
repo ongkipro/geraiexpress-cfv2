@@ -12,8 +12,9 @@ function picture(rgb: [number, number, number], w = 1200, h = 750): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk("IEND", Buffer.alloc(0))])
 }
 
-// TASK-876 (DEC-387): what the owner sets is what a customer sees; what is not set is not on the page.
-test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode dibatasi per nomor", async ({ page, context, request }, info) => {
+// TASK-876, TASK-878 (DEC-387, DEC-389): `/` is a short profile without forms or Kirim dari Rumah in its body;
+// `/ongkir` holds the calculator; `/kirim` is the brief; `/kirim/isi` holds the form.
+test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, form di /kirim/isi, booking bisa ditutup", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-situs")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -25,12 +26,32 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
   const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
   const shot = (name: string, fullPage = true) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage })
   const flat = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  const oneH1 = async () => expect(await page.locator("h1").count()).toBe(1)
 
   await page.goto(site)
+  await oneH1()
+  await expect(page.getByRole("heading", { level: 1, name: /^Kirim paket (di |dari )/ })).toBeVisible()
+  await expect(page.locator("main form, main input, .cf-turnstile")).toHaveCount(0)
+  await expect(page.locator("main")).not.toContainText(/Kirim dari Rumah/i)
+  await expect(page.locator("main")).not.toContainText(/Hal yang sering ditanyakan|Pilih yang paling cocok/i)
+  await expect(page.locator('.hero-media figure.ilust img[src^="/gambar/loket-"]')).toBeVisible()
+  expect(await page.locator('.hero-media figure.ilust img[src^="/gambar/loket-"]').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator(".hero-media figure.ilust figcaption")).toHaveText("Ilustrasi")
+  expect((await page.locator('script[type="application/ld+json"]').allTextContents()).join("\n")).not.toContain("/gambar/")
+  expect(await page.locator(".hero-band").getByRole("link", { name: "Petunjuk Arah" }).count()).toBeLessThanOrEqual(1)
+  await expect(page.locator(".shortcuts").getByRole("link", { name: /^Cek Ongkir/ })).toHaveAttribute("href", "/ongkir")
+  await expect(page.locator(".shortcuts").getByRole("link", { name: /^Cek Resi/ })).toHaveAttribute("href", "/lacak")
   await expect(page.getByText("Jam buka mingguan")).toHaveCount(0)
-  // Nothing set yet: services, steps and questions come from the gerai's own data; nothing is claimed without proof.
-  for (const name of ["Layanan di gerai ini", "Cara kirim", "Tanya Jawab"]) await expect(page.getByRole("heading", { name })).toBeVisible()
+  for (const name of ["Layanan di gerai ini", "Cara kirim", "Tentang gerai", "Tanya Jawab"]) await expect(page.getByRole("heading", { name })).toBeVisible()
   await expect(page.getByText("Bayar pakai QRIS")).toHaveCount(0)
+  // Check untouched default booking flag (integrator switches DEFAULT_SITUS.booking to false).
+  const initSitus = ((await (await api.get(`${APP}/api/app/settings/situs`, { headers: h })).json()) as { data: { situs: { booking: boolean } } }).data.situs
+  if (!initSitus.booking) {
+    await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
+    await page.goto(`${site}/kirim`)
+    await expect(page.getByRole("heading", { level: 1, name: "Kirim langsung di gerai" })).toBeVisible()
+    await page.goto(site)
+  }
   await flat()
   await shot("kosong")
 
@@ -42,37 +63,136 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
   }
   const day = { open: "00:00", close: "24:00" }
   const content = {
-    color: "hijau", tagline: "Kirim paket tanpa antre", notice: { text: "Jumat tutup sebentar pukul 11.30 sampai 13.00.", until: null }, zone: "WIB",
+    color: "hijau", tagline: "Kirim paket tanpa antre", about: null, notice: { text: "Jumat tutup sebentar pukul 11.30 sampai 13.00.", until: null }, zone: "WIB",
     hours: [day, day, day, day, day, day, day], closedDates: [], cutoff: "16:00", landmark: "Seberang minimarket", services: ["packing", "cod", "kargo", "qris", "parkir"], photos,
-    faq: [{ q: "Bisa bantu packing?", a: "Bisa. Pilih kardus atau bubble wrap di gerai." }], instagram: "@geraimelati.contoh", tiktok: null, mapsLink: "https://maps.app.goo.gl/contoh123", showPacking: true, showCouriers: true, booking: true,
+    faq: [{ q: "Bisa bantu packing?", a: "Bisa. Pilih kardus atau bubble wrap di gerai." }], instagram: "@geraimelati.contoh", tiktok: null, mapsLink: "https://maps.app.goo.gl/contoh123", showPacking: true, showCouriers: true, booking: false,
   }
   const save = async (data: object) => { const r = await api.post(`${APP}/api/app/settings/situs`, { headers: h, data }); expect(r.status(), await r.text()).toBe(200) }
+  // Test the normal state (booking: false) FIRST (work-4.md).
   await save(content)
 
   const errors: string[] = []
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()))
   await page.goto(`${site}/?baru=1`)
+  await oneH1()
   for (const words of ["Kirim paket tanpa antre", "Jumat tutup sebentar", "sebelum 16.00 WIB", "Seberang minimarket", "@geraimelati.contoh"]) await expect(page.getByText(words).first()).toBeVisible()
+  await expect(page.locator("mark.mk")).toHaveCount(1)
+  await expect(page.locator("mark.mk")).toHaveText("Seberang minimarket")
+  await expect(page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" })).toHaveAttribute("href", "https://maps.app.goo.gl/contoh123")
+  await expect(page.locator(".hero-band").getByRole("link", { name: "Petunjuk Arah" })).toHaveCount(1)
   await expect(page.locator(".state.open").first()).toBeVisible()
+  await expect(page.locator('img[src^="/gambar/loket-"]')).toHaveCount(0)
   await expect(page.locator('img[src^="/foto/"]')).toHaveCount(3)
+  await expect(page.locator("#tentang img[src^=\"/foto/\"]")).toHaveCount(2)
   expect(await page.locator('img[src^="/foto/"]').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200)
+  await expect(page.locator("main form, main input")).toHaveCount(0)
+  await expect(page.locator("main")).not.toContainText(/Kirim dari Rumah/i)
+  await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
   await expect(page.locator("html")).not.toContainText("GeraiExpress by")
-  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!) as { openingHoursSpecification: unknown[]; sameAs: string[] }
+  // Verify section order (work-3.md).
+  const order = await page.locator("main section h2").evaluateAll((els) => els.map((x) => x.textContent?.trim()))
+  expect(order).toEqual([
+    "Ekspedisi di gerai ini",
+    "Layanan di gerai ini",
+    "Cara kirim",
+    "Tentang gerai",
+    "Tanya Jawab",
+    "Jam buka",
+    "Lokasi & Jam Buka",
+  ])
+  // Salin Alamat progressive enhancement.
+  const copyBtn = page.getByRole("button", { name: "Salin Alamat" })
+  await expect(copyBtn).toBeVisible()
+  await copyBtn.click().catch(() => {})
+  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!) as { openingHoursSpecification: unknown[]; sameAs: string[] }
   expect(data.openingHoursSpecification).toHaveLength(7)
-  const manifest = (await (await api.get(`${site}/manifest.webmanifest`)).json()) as { name: string; theme_color: string }
-  expect(manifest).toMatchObject({ name: "Gerai Melati Jaya", theme_color: "#15703A" })
+  const manifestOff = (await (await api.get(`${site}/manifest.webmanifest`)).json()) as { name: string; theme_color: string; shortcuts: Array<{ url: string }> }
+  expect(manifestOff).toMatchObject({ name: "Gerai Melati Jaya", theme_color: "#15703A" })
+  expect(manifestOff.shortcuts.map((x) => x.url)).toEqual(["/ongkir", "/lacak"])
+  const sitemapOff = await (await api.get(`${site}/sitemap.xml`)).text()
+  expect(sitemapOff).toContain("/ongkir")
+  expect(sitemapOff).not.toContain("/kirim")
   await flat()
-  if (isPhone(info)) for (const b of await page.locator(".bbar a").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (isPhone(info)) {
+    const bbar = page.locator(".bbar a")
+    await expect(bbar).toHaveCount(4)
+    expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Lokasi"])
+    await expect(bbar.nth(3)).toHaveAttribute("href", "/#lokasi")
+    for (const b of await bbar.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  } else if (page.viewportSize()!.width >= 960) {
+    expect(await page.locator("header nav.tabs a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi"])
+  }
   await shot("beranda")
   await shot("layar-pertama", false)
 
+  await page.goto(`${site}/ongkir?tutup=1`)
+  await oneH1()
+  await expect(page.getByRole("heading", { level: 1, name: /^Cek ongkir pengiriman/ })).toBeVisible()
+  await expect(page.locator("h1")).not.toContainText("Gerai Melati Jaya")
+  await expect(page.locator("main")).not.toContainText("Harga publik, dari")
+  await expect(page.locator(".from-line")).toContainText("Dari:")
+  await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
+  if (isPhone(info)) {
+    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    for (const loc of [page.locator("#destText"), page.locator("#weight"), page.getByRole("button", { name: "Hitung Ongkir" })]) {
+      const box = (await loc.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(bbarTop)
+    }
+  }
+  await flat()
+  await shot("ongkir")
+
+  await page.goto(`${site}/lacak?tutup=1`)
+  await oneH1()
+  await expect(page.getByRole("heading", { level: 1, name: "Cek resi" })).toBeVisible()
+  await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
+  await shot("lacak")
+
+  await page.goto(`${site}/kirim?tutup=1`)
+  await expect(page.locator("form")).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Kirim langsung di gerai" })).toBeVisible()
+  await page.goto(`${site}/kirim/isi?tutup=1`)
+  await expect(page.locator("form")).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Kirim langsung di gerai" })).toBeVisible()
+  const closedPost = await request.post(`${site}/kirim/isi`, { form: { senderName: "Ibu Contoh" } })
+  expect(closedPost.status()).toBe(403)
+  await shot("tutup")
+
+  // Switch booking ON to verify brief, /kirim/isi, QR booking, limits, manifest & sitemap.
+  await save({ ...content, booking: true })
+  const manifest = (await (await api.get(`${site}/manifest.webmanifest`)).json()) as { shortcuts: Array<{ url: string }> }
+  expect(manifest.shortcuts.map((x) => x.url)).toEqual(["/ongkir", "/lacak", "/kirim"])
+  const sitemap = await (await api.get(`${site}/sitemap.xml`)).text()
+  expect(sitemap).toContain("/ongkir")
+  expect(sitemap).toContain("/kirim")
+  expect(sitemap).not.toContain("/kirim/isi")
+  await page.goto(`${site}/?buka=1`)
+  if (isPhone(info)) {
+    const bbar = page.locator(".bbar a")
+    await expect(bbar).toHaveCount(4)
+    expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Kirim"])
+  } else if (page.viewportSize()!.width >= 960) {
+    expect(await page.locator("header nav.tabs a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi", "Kirim dari Rumah"])
+  }
+
   await page.goto(`${site}/kirim`)
+  await oneH1()
+  await expect(page.getByRole("heading", { level: 1, name: "Kirim dari Rumah" })).toBeVisible()
+  await expect(page.locator(".from-line")).toContainText("Dari:")
+  await expect(page.locator("main form, main input")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Yang perlu disiapkan" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Mulai Isi Data" })).toHaveAttribute("href", "/kirim/isi")
+  await flat()
+  await shot("kirim-brief")
+
+  await page.goto(`${site}/kirim/isi`)
+  await oneH1()
   await flat()
   // Phones zoom into a field below 16 px; an invalid `font` shorthand once left every field and button at 13 px.
   for (const size of await page.locator("form input:not([type=hidden],[type=radio]), form textarea, form .btn").evaluateAll((all) => all.map((x) => parseFloat(getComputedStyle(x).fontSize)))) expect(size).toBeGreaterThanOrEqual(isPhone(info) ? 16 : 15)
   await shot("kirim")
   const book = async (street: string) => {
-    await page.goto(`${site}/kirim`)
+    await page.goto(`${site}/kirim/isi`)
     await page.getByLabel("Nama pengirim").fill("Ibu Contoh")
     await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
     await page.getByLabel("Nama penerima").fill("Rina Contoh")
@@ -87,6 +207,7 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
   await book("Jl. Contoh No. 1")
   const first = page.url()
   expect(first).toMatch(/\/kirim\/[a-z0-9]{7}$/)
+  await oneH1()
   await flat()
   await shot("kode")
   await book("Jl. Contoh No. 1")
@@ -97,14 +218,6 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
   await expect(page.getByText("Nomor ini belum bisa membuat kode baru.")).toBeVisible()
   await expect(page.getByLabel("Alamat lengkap")).toHaveValue("Jl. Contoh No. 4")
   await shot("ditolak")
-
-  await save({ ...content, booking: false })
-  await page.goto(`${site}/kirim?tutup=1`)
-  await expect(page.locator("form")).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: "Kirim langsung di gerai" })).toBeVisible()
-  await shot("tutup")
-  await page.goto(`${site}/lacak`)
-  await shot("lacak")
   expect(errors.filter((x) => !/422/.test(x))).toEqual([])
 })
 
@@ -146,6 +259,9 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await page.getByRole("button", { name: "Simpan", exact: true }).click()
   await expect(page.getByRole("alert").filter({ hasText: "Isi nama akun saja, contoh geraianda." })).toBeVisible()
   await page.getByLabel("Instagram").fill("@geraikenanga.contoh")
+  await open("Kirim dari Rumah")
+  const bookingSw = page.getByRole("switch", { name: "Terima Kirim dari Rumah" })
+  if (!(await bookingSw.isChecked())) await bookingSw.click()
   await page.getByRole("button", { name: "Simpan", exact: true }).click()
   await expect(page.getByRole("button", { name: "Simpan", exact: true })).toHaveCount(0)
   await page.reload()
@@ -158,9 +274,9 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await expect(page.locator(".btn.pri").first()).toHaveCSS("background-color", "rgb(109, 40, 217)")
 
   const book = async (street: string) => {
-    await page.goto(`${site}/kirim`)
+    await page.goto(`${site}/kirim/isi`)
     // The form never touches the edge of the screen.
-    expect((await page.locator(".stage").first().boundingBox())!.x).toBeGreaterThanOrEqual(16)
+    expect((await page.locator(".card").first().boundingBox())!.x).toBeGreaterThanOrEqual(16)
     await page.getByLabel("Nama pengirim").fill("Pengirim Contoh")
     await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
     await page.getByLabel("Nama penerima").fill("Rina Contoh")

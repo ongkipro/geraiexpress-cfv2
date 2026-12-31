@@ -68,7 +68,7 @@ export function book(host: VaultHost, tenantId: string, v: Parsed, phoneHash: st
   const { sql } = host.storage
   const no = (form: string) => ({ ok: false as const, errors: { form } })
   return host.storage.transactionSync(() => {
-    if (!situsOf(sql).booking) return no(`Kirim dari Rumah sedang ditutup. ${COUNTER}`)
+    if (!situsOf(sql).booking) return no(`Gerai ini menerima paket langsung di loket. ${COUNTER}`)
     // Codes that lapsed since the last alarm count now, not hours later.
     countMissed(sql, now)
     purgeDrafts(sql, now)
