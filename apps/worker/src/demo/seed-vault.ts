@@ -3,6 +3,7 @@
 // Book 2 Mengantar mirror invoices + discrepancies, 4 pickup manifests, 3 bulk batches, returns, claims, shifts,
 // 24 notifications, 5 tickets).
 // All people, stores, addresses, and phone numbers are synthetic (AGENTS.md Example Data Policy: redacted 08xx-xxxx-NNNN).
+import { parseSitus } from "@gx/domain/situs"
 import { encryptString } from "../crypto/aead"
 import { DEFAULT_UNBOXING_REMARK } from "../do/gerai-vault/settings"
 import { upsertTicket } from "../do/gerai-vault/tickets"
@@ -327,6 +328,8 @@ export async function seedDemoVault(
     "notification_reads",
     "notifications",
     "packing_items",
+    "situs_settings",
+    "booking_numbers",
     "tenant_courier_prefs",
     "tenant_outlets",
     "tenant_business_profiles",
@@ -387,6 +390,19 @@ export async function seedDemoVault(
   for (const [id, name, price, order] of packings) {
     sql.exec("INSERT INTO packing_items (id, name, price_idr, is_active, sort_order, updated_at) VALUES (?, ?, ?, 1, ?, ?)", id, name, price, order, now - 45 * DAY)
   }
+
+  // Situs Gerai filled in, so the demo shows what an owner can set (no photos: the demo has none of its own).
+  const day = { open: "08:00", close: "20:00" }
+  const situs = parseSitus({
+    color: "biru", tagline: "Kirim paket tanpa antre", hours: [day, day, day, day, day, day, { open: "09:00", close: "15:00" }], cutoff: "16:00", landmark: "Seberang minimarket",
+    services: ["packing", "cod", "kargo", "cetak_resi", "titip_resi", "qris", "parkir"], showPacking: true,
+    faq: [
+      { q: "Bisa bantu packing?", a: "Bisa. Pilih bubble wrap, kardus, atau kayu di gerai." },
+      { q: "Perlu bawa apa?", a: "Paket dan kode QR dari Kirim dari Rumah. Kasir tinggal menimbang." },
+    ],
+  })
+  if (!situs.ok) throw new Error("demo situs content is invalid")
+  sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?, ?, ?)", tenantId, JSON.stringify(situs.value), now)
 
   for (const code of ["JNE", "JT", "SiCepat", "Sap", "iDexpress", "lion", "anteraja", "pos", "spx"]) {
     sql.exec("INSERT INTO tenant_courier_prefs (tenant_id, courier_code, enabled, pickup_mode, updated_at, updated_by) VALUES (?, ?, 1, 'scheduled_pickup', ?, ?)", tenantId, code, now - 45 * DAY, actorId)

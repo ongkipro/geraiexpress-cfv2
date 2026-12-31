@@ -255,6 +255,8 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   // 6. Evidence, uploaded files, undelivered webhooks, and the current Mengantar key and webhook address.
   missing("audit_logs", "id")
   missing("media_objects", "id")
+  // A number marked as spam since stays marked.
+  missing("booking_numbers", "phone_hash")
   missing("webhook_inbox", "event_key", (r) => r.state === "received")
   // A customer display closed after the restore point must not open again; the counter opens a new one.
   sql.exec("UPDATE customer_display_sessions SET revoked_at = ? WHERE revoked_at IS NULL", now)

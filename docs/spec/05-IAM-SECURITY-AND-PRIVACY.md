@@ -78,6 +78,23 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 
 ---
 
+### 2.2 Booking rules of `Kirim dari Rumah` (DEC-387)
+
+The rules sit in the tenant object (`do/gerai-vault/situs`), so the form and the public MCP tool meet the same ones. They come after Turnstile
+(form), 5 bookings per hour per network and the 48-hour life of a code. "Open" = not brought to the counter and not expired.
+
+| Rule | Value |
+|---|---|
+| Number the gerai never shipped for | 3 open codes |
+| Number it has shipped for | 20 open codes |
+| Number with 3 lapsed codes in 30 days | 1 open code, until one of its parcels comes |
+| All new numbers of one gerai together | 40 open codes; the owner gets one notice a day |
+| `Tandai Spam` (owner, Kasir) | removes the number's open codes and refuses it online for 90 days; the owner can lift it; the counter still serves it |
+| The same details sent again | the code that is already open, no new row |
+| Bookings switched off by the owner | refused |
+
+A refusal says to come to the gerai or write on WhatsApp. It never says why a number is refused or whether it is known.
+
 ## 3. Public Tracking Privacy Benchmark (Anti-COD WhatsApp Scam)
 
 Competitor reviews document widespread fraud where COD buyers receive scam WhatsApp transfer requests because public tracking endpoints expose recipient names, phones, or street addresses.

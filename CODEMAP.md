@@ -57,7 +57,7 @@ infra/partner-relay/*
 | `*` | 15 |
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
-| `apps/worker/src/do/gerai-vault/*` | 31 |
+| `apps/worker/src/do/gerai-vault/*` | 32 |
 | `apps/web-app/src/*` | 12 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 18 |
@@ -68,7 +68,7 @@ infra/partner-relay/*
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 32 |
+| `packages/*/src/*` | 33 |
 | `packages/db/migrations/*` | 2 |
 | `scripts/*` | 10 |
 | `scripts/ci/*` | 7 |
@@ -236,6 +236,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/rates](apps/worker/src/do/gerai-vault/rates): live Mengantar estimates for one gerai, the discount probe (own area, hub, a route without flat rates, 10 kg; says when a service is not offered at the pickup point) and the no-pickup rule (`Pickup tidak tercover`).
 - [apps/worker/src/do/gerai-vault/webhook](apps/worker/src/do/gerai-vault/webhook): webhook setup, both ingests (the gerai's own URL and the shared partner URL), the `webhook_inbox` and its sweep.
 - [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): mini-site data projected inside the object: public tracking carries initials and district + city; the full recipient name only for a delivered INV after the 4-digit phone gate (5 wrong → 15 min lock).
+- [apps/worker/src/do/gerai-vault/situs](apps/worker/src/do/gerai-vault/situs): Situs Gerai content of the owner, its photos, and the booking rules of `Kirim dari Rumah` against spam (spec 05 §2.2).
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.
 - [apps/worker/src/do/gerai-vault/settings](apps/worker/src/do/gerai-vault/settings): settings forms with Indonesian field errors; NPWP encrypted.
 - [apps/worker/src/do/gerai-vault/backup](apps/worker/src/do/gerai-vault/backup): daily logical export to R2 (kept 35 days, `stream.ts` writes it in pieces) on top of DO point-in-time recovery; restore only into an empty object. `actions.ts`: export, read-back and drill.
@@ -385,6 +386,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/claims](packages/domain/src/claims): claim deadline per courier (batas waktu klaim); a courier without a published window gets no countdown. `weight-appeal.ts`: deadlines of a weight appeal (banding selisih berat).
 - [packages/domain/src/masking](packages/domain/src/masking): three-way identity masking presets: what a label prints for a masked sender, and which sends use the daily quota (ADR-0005).
 - [packages/domain/src/contacts](packages/domain/src/contacts): phone normalisation to `08…`, address sanity, text cleaning, the one rule for a gerai's name (registration and Profil), recipient COD risk badge.
+- [packages/domain/src/situs](packages/domain/src/situs): content contract of the gerai site: colour presets, services, limits, parsing, open now, booking limits.
 - [packages/domain/src/bulk](packages/domain/src/bulk): RFC 4180 CSV parsing and row validation for `Paket Massal` (BOM, `;` from Excel ID locale).
 - [packages/domain/src/period](packages/domain/src/period): Asia/Jakarta calendar-day ranges.
 - [packages/domain/src/pickup](packages/domain/src/pickup): same-day pickup cut-off per courier (WIB hour); the slot actually booked is chosen in the vault's `pickup/slot.ts`.

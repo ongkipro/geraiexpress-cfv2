@@ -159,6 +159,7 @@ Exposes 5 strictly public, tenant-scoped tools: `get_gerai_outlet_info`, `search
   rates do not contain, and `note` says so. Prices equal the mini-site and the counter; cost and margin are never sent.
 - `create_public_prebooking_inv` keeps `sender_store` only while the gerai offers `Dropship Toko`; otherwise the store is
   not stored and the answer carries `note`. A store name with a link is refused (`INVALID_PREBOOKING`), as on the form.
+  The booking rules of spec 05 §2.2 apply here too.
 
 ---
 
