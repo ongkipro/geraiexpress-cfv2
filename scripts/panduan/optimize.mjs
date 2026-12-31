@@ -14,8 +14,9 @@ const merge = args.includes("--merge")
 const positional = args.filter((a) => a !== "--merge")
 const [desk, phone] = positional
 const out = positional[2] ?? "apps/web-app/public/panduan"
-const QUALITY = 0.84
-const MAX_PHONE_PX = 2800 // 1400 CSS px at 2×: taller than this is worth a second look
+const QUALITY = 0.82
+const MAX_PHONE_PX = 2800 // 1400 CSS px at 2×: taller than this fails closed so framing is fixed at the source
+const MAX_PHONE_KB = 140 // keeps any guide page's initial phone picture <= 150 KB
 mkdirSync(out, { recursive: true })
 
 function listPngs(dir, isPhone) {
@@ -40,6 +41,8 @@ const browser = await chromium.launch({ channel: "chrome", args: ["--password-st
 const page = await browser.newPage()
 const sizes = merge ? JSON.parse(readFileSync("apps/worker/src/brand/panduan-shots.json", "utf8")) : {}
 let total = 0
+const tallPhones = []
+const heavyPhones = []
 for (const [dir, maxH, isPhone] of [[desk, 0, false], [phone, MAX_PHONE_PX, true]]) {
   for (const f of listPngs(dir, isPhone)) {
     const png = readFileSync(`${dir}/${f}`).toString("base64")
@@ -59,11 +62,21 @@ for (const [dir, maxH, isPhone] of [[desk, 0, false], [phone, MAX_PHONE_PX, true
     const stem = f.replace(/\.png$/, "")
     writeFileSync(`${out}/${stem}.webp`, Buffer.from(r.data, "base64"))
     const size = statSync(`${out}/${stem}.webp`).size
+    const kb = size / 1024
     total += size
     sizes[stem] = { w: r.w, h: r.h }
-    console.log(`${stem.padEnd(36)} ${String(r.w).padStart(4)}×${String(r.h).padEnd(4)} ${String(Math.round(size / 1024)).padStart(4)} KB${r.cut ? "  (TALL: check the framing in capture.mjs)" : ""}`)
+    if (r.cut) tallPhones.push(`${stem} (${r.h} px)`)
+    if (isPhone && kb > MAX_PHONE_KB) heavyPhones.push(`${stem} (${Math.round(kb)} KB)`)
+    console.log(`${stem.padEnd(36)} ${String(r.w).padStart(4)}×${String(r.h).padEnd(4)} ${String(Math.round(kb)).padStart(4)} KB${r.cut ? "  (TALL > 2800 px!)" : ""}${isPhone && kb > MAX_PHONE_KB ? "  (HEAVY > 140 KB!)" : ""}`)
   }
 }
 await browser.close()
 writeFileSync("apps/worker/src/brand/panduan-shots.json", `${JSON.stringify(sizes, null, 2)}\n`)
 console.log(`total ${Math.round(total / 1024)} KB, ${Object.keys(sizes).length} files in ${out}`)
+if (tallPhones.length) {
+  console.error(`ERROR: phone shots taller than ${MAX_PHONE_PX} px (1400 CSS px @2x): ${tallPhones.join(", ")}`)
+  process.exitCode = 1
+}
+if (heavyPhones.length) {
+  console.warn(`WARN: phone shots heavier than ${MAX_PHONE_KB} KB: ${heavyPhones.join(", ")}`)
+}

@@ -353,7 +353,7 @@ function Manifest({ batch }: { batch: string }) {
         {!open ? <AnchorButton href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener">Cetak Surat Jalan</AnchorButton> : null}
       </PageTitle>
       {open ? (
-        <Panel as="form" onSubmit={scan} className="mb-4 flex flex-wrap items-end gap-2 md:p-4">
+        <Panel as="form" onSubmit={scan} className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end md:p-4">
           <Field className="min-w-0 flex-1">
             <FieldLabel htmlFor="scan">Pindai barcode resi atau QR INV</FieldLabel>
             <Input id="scan" ref={input} autoFocus autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Arahkan pemindai ke barcode" />

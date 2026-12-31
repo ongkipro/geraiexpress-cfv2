@@ -49,7 +49,7 @@ const { ticket } = await o.call("/auth/signup/verify", { otpId, code: (await mai
 await o.call("/auth/signup/complete", { ticket, name: "Bu Ani Wijaya", password })
 // The slug shows in the screenshots (`berkahjaya.geraimitra.com`): keep it readable. It must be free, so a second
 // run needs a fresh --persist-to folder or `GX_SLUG=<other>`.
-const { slug } = await o.call("/dev/seed-tenant", { slug: process.env.GX_SLUG ?? "berkahjaya", name: "Berkah Jaya Cell", connect: true, masking: true })
+const { slug } = await o.call("/dev/seed-tenant", { slug: process.env.GX_SLUG ?? "berkahjaya", name: "Berkah Jaya Cell", connect: true, masking: true, pro: true })
 
 // Set realistic synthetic hours + pickup pin (Coblong, Bandung) and allow Kasir COD payout so `cod-3-cairkan` can be
 // captured as Kasir with zero cost/margin figures on screen.
