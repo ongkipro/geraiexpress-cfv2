@@ -1,0 +1,209 @@
+// Situs Gerai content (TASK-876, DEC-387): what a gerai owner sets in Pengaturan › Situs Gerai and the public page
+// shows. One contract for the form, the API and the page: keys, limits, parsing and the "open now" rule.
+import { cleanText } from "../contacts"
+
+/** Accent presets, never a free colour: white text on `ac`, and `ac` on `tint`, are both at least 4.5:1. */
+export const SITUS_COLORS = {
+  biru: { label: "Biru", ac: "#0B4FE3", dark: "#083CB3", tint: "#EFF6FF" },
+  hijau: { label: "Hijau", ac: "#15703A", dark: "#0F552B", tint: "#EAF7EF" },
+  merah: { label: "Merah", ac: "#B91C1C", dark: "#8F1414", tint: "#FEF1F1" },
+  oranye: { label: "Oranye", ac: "#A9440A", dark: "#833307", tint: "#FFF3EA" },
+  ungu: { label: "Ungu", ac: "#6D28D9", dark: "#5319AE", tint: "#F4EFFE" },
+  tosca: { label: "Tosca", ac: "#0F6B72", dark: "#0A5157", tint: "#E9F6F7" },
+} as const
+export type SitusColor = keyof typeof SITUS_COLORS
+
+/** Services an owner may tick. Nothing is ticked for them: the page only says what the gerai says it does. */
+export const SITUS_SERVICES = {
+  packing: "Bantu packing",
+  jemput: "Jemput paket ke rumah",
+  cod: "Kirim COD",
+  kargo: "Kargo barang besar",
+  cetak_resi: "Cetak resi",
+  titip_resi: "Terima paket yang sudah ada resinya",
+  qris: "Bayar pakai QRIS",
+  parkir: "Parkir mudah",
+} as const
+export type SitusService = keyof typeof SITUS_SERVICES
+
+export const SITUS_ZONES = { WIB: "Asia/Jakarta", WITA: "Asia/Makassar", WIT: "Asia/Jayapura" } as const
+export type SitusZone = keyof typeof SITUS_ZONES
+
+export const SITUS_LIMITS = { tagline: 60, notice: 120, landmark: 80, photos: 3, faq: 6, question: 80, answer: 240, closedDates: 10 } as const
+
+/** Monday first. `null` = closed that day. Times are `HH:MM` in the gerai's own zone; `24:00` = until midnight. */
+export type SitusDay = { open: string; close: string } | null
+export interface Situs {
+  color: SitusColor
+  tagline: string | null
+  /** Shown until the end of `until` (gerai's zone); without a date until the owner clears it. */
+  notice: { text: string; until: string | null } | null
+  zone: SitusZone
+  /** Null = not set: the page falls back to the free text of Profil Gerai and shows no open/closed state. */
+  hours: SitusDay[] | null
+  /** Days off, `YYYY-MM-DD`. */
+  closedDates: string[]
+  /** Parcels brought before this time leave the same day. */
+  cutoff: string | null
+  landmark: string | null
+  services: SitusService[]
+  /** `media_objects` ids, purpose `photo`; the first is the main picture. */
+  photos: string[]
+  faq: Array<{ q: string; a: string }>
+  instagram: string | null
+  tiktok: string | null
+  /** Google Maps link of the gerai, where people read and write reviews. */
+  mapsLink: string | null
+  /** Show the prices of the active packing items. */
+  showPacking: boolean
+  showCouriers: boolean
+  /** `Kirim dari Rumah` accepts new bookings. */
+  booking: boolean
+}
+
+export const DEFAULT_SITUS: Situs = {
+  color: "biru", tagline: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: [], photos: [], faq: [],
+  instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: true,
+}
+
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+const realDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s
+const empty = (x: unknown) => x === undefined || x === null || (typeof x === "string" && !x.trim())
+const has = <T extends object>(o: T, k: unknown): k is keyof T => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k)
+
+/** A Google Maps link and nothing else: the page prints it as a link of the gerai. */
+export function mapsLink(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 400) return null
+  let u: URL
+  try {
+    u = new URL(raw.trim())
+  } catch {
+    return null
+  }
+  if (u.protocol !== "https:" || u.username || u.password || u.port) return null
+  const ok = ["maps.app.goo.gl", "g.page", "maps.google.com"].includes(u.hostname) || (["www.google.com", "google.com", "www.google.co.id", "google.co.id"].includes(u.hostname) && u.pathname.startsWith("/maps"))
+  return ok ? u.toString() : null
+}
+
+/** `@nama`, `nama` or the profile link → `nama`. */
+export function socialHandle(raw: unknown, host: "instagram.com" | "tiktok.com"): string | null {
+  if (typeof raw !== "string") return null
+  const s = raw.trim().replace(/^https?:\/\/(?:www\.)?/i, "")
+  const h = (s.toLowerCase().startsWith(`${host}/`) ? s.slice(host.length + 1).split(/[/?#]/)[0]! : s).replace(/^@/, "")
+  return /^[A-Za-z0-9._]{2,30}$/.test(h) ? h : null
+}
+
+export function parseSitus(b: Record<string, unknown>): { ok: true; value: Situs } | { ok: false; errors: Record<string, string> } {
+  const e: Record<string, string> = {}
+  const v: Situs = structuredClone(DEFAULT_SITUS)
+  const text = (key: string, raw: unknown, max: number, message: string): string | null => {
+    if (empty(raw)) return null
+    const t = cleanText(raw, max)
+    if (!t) e[key] = message
+    return t
+  }
+  if (has(SITUS_COLORS, b.color)) v.color = b.color
+  else if (!empty(b.color)) e.color = "Pilih warna dari daftar."
+  if (has(SITUS_ZONES, b.zone)) v.zone = b.zone
+  else if (!empty(b.zone)) e.zone = "Pilih WIB, WITA, atau WIT."
+  v.tagline = text("tagline", b.tagline, SITUS_LIMITS.tagline, `Maksimal ${SITUS_LIMITS.tagline} huruf, tanpa tautan.`)
+  v.landmark = text("landmark", b.landmark, SITUS_LIMITS.landmark, `Maksimal ${SITUS_LIMITS.landmark} huruf, tanpa tautan.`)
+  const n = (b.notice ?? {}) as Record<string, unknown>
+  const notice = text("notice.text", n.text, SITUS_LIMITS.notice, `Maksimal ${SITUS_LIMITS.notice} huruf, tanpa tautan.`)
+  if (!empty(n.until) && !realDate(n.until)) e["notice.until"] = "Tanggal tidak valid."
+  v.notice = notice ? { text: notice, until: realDate(n.until) ? n.until : null } : null
+  if (b.hours != null) {
+    if (!Array.isArray(b.hours) || b.hours.length !== 7) e.hours = "Isi jam buka untuk tujuh hari."
+    else {
+      v.hours = b.hours.map((d: { open?: unknown; close?: unknown } | null, i) => {
+        if (d === null) return null
+        const open = d?.open, close = d?.close
+        if (typeof open !== "string" || !TIME.test(open) || typeof close !== "string" || !(TIME.test(close) || close === "24:00")) e[`hours.${i}`] = "Isi jam buka dan jam tutup."
+        else if (close <= open) e[`hours.${i}`] = "Jam tutup harus setelah jam buka."
+        return { open: String(open), close: String(close) }
+      })
+    }
+  }
+  if (!empty(b.cutoff)) {
+    if (typeof b.cutoff === "string" && TIME.test(b.cutoff)) v.cutoff = b.cutoff
+    else e.cutoff = "Isi jam, contoh 16:00."
+  }
+  const list = (key: string, raw: unknown, max: number, message: string): unknown[] => {
+    if (raw == null) return []
+    if (Array.isArray(raw) && raw.length <= max) return raw
+    e[key] = message
+    return []
+  }
+  const off = list("closedDates", b.closedDates, SITUS_LIMITS.closedDates, `Maksimal ${SITUS_LIMITS.closedDates} tanggal libur.`)
+  if (!off.every(realDate)) e.closedDates = "Tanggal libur tidak valid."
+  else v.closedDates = [...new Set(off)].sort()
+  const services = list("services", b.services, Object.keys(SITUS_SERVICES).length, "Pilih layanan dari daftar.")
+  if (!services.every((s) => has(SITUS_SERVICES, s))) e.services = "Pilih layanan dari daftar."
+  else v.services = (Object.keys(SITUS_SERVICES) as SitusService[]).filter((k) => services.includes(k))
+  const photos = list("photos", b.photos, SITUS_LIMITS.photos, `Maksimal ${SITUS_LIMITS.photos} foto.`)
+  if (!photos.every((p) => typeof p === "string" && /^[0-9a-f-]{36}$/.test(p))) e.photos = "Foto tidak ditemukan. Unggah ulang."
+  else v.photos = [...new Set(photos as string[])]
+  v.faq = list("faq", b.faq, SITUS_LIMITS.faq, `Maksimal ${SITUS_LIMITS.faq} pertanyaan.`).map((raw, i) => {
+    const x = (raw ?? {}) as { q?: unknown; a?: unknown }
+    const q = cleanText(x.q, SITUS_LIMITS.question), a = cleanText(x.a, SITUS_LIMITS.answer)
+    if (!q) e[`faq.${i}.q`] = `Isi pertanyaan, maksimal ${SITUS_LIMITS.question} huruf tanpa tautan.`
+    if (!a) e[`faq.${i}.a`] = `Isi jawaban, maksimal ${SITUS_LIMITS.answer} huruf tanpa tautan.`
+    return { q: q ?? "", a: a ?? "" }
+  })
+  for (const [k, host] of [["instagram", "instagram.com"], ["tiktok", "tiktok.com"]] as const) {
+    if (empty(b[k])) continue
+    v[k] = socialHandle(b[k], host)
+    if (!v[k]) e[k] = "Isi nama akun saja, contoh geraianda."
+  }
+  if (!empty(b.mapsLink)) {
+    v.mapsLink = mapsLink(b.mapsLink)
+    if (!v.mapsLink) e.mapsLink = "Tempel tautan dari Google Maps."
+  }
+  v.showPacking = b.showPacking === true
+  v.showCouriers = b.showCouriers !== false
+  v.booking = b.booking !== false
+  return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: v }
+}
+
+/** The stored text; anything unreadable is the default, never a broken public page. */
+export function readSitus(json: string | null | undefined): Situs {
+  try {
+    const r = parseSitus(JSON.parse(json ?? "{}") as Record<string, unknown>)
+    return r.ok ? r.value : structuredClone(DEFAULT_SITUS)
+  } catch {
+    return structuredClone(DEFAULT_SITUS)
+  }
+}
+
+export const SITUS_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"] as const
+
+/** Date, weekday (Monday = 0) and `HH:MM` in the gerai's zone. */
+export function localNow(zone: SitusZone, now: number): { date: string; day: number; time: string } {
+  const shifted = new Date(now + { WIB: 7, WITA: 8, WIT: 9 }[zone] * 3600_000).toISOString()
+  return { date: shifted.slice(0, 10), day: (new Date(`${shifted.slice(0, 10)}T00:00:00Z`).getUTCDay() + 6) % 7, time: shifted.slice(11, 16) }
+}
+
+export type OpenState = { open: true; until: string } | { open: false; next: { inDays: number; day: number; at: string } | null }
+
+/** Open now, or when it opens next (within 14 days, days off skipped). Null while no hours are set. */
+export function openState(s: Pick<Situs, "hours" | "closedDates" | "zone">, now: number): OpenState | null {
+  if (!s.hours) return null
+  const t = localNow(s.zone, now)
+  for (let i = 0; i < 14; i++) {
+    const day = (t.day + i) % 7
+    const h = s.hours[day]
+    if (!h || s.closedDates.includes(new Date(Date.parse(t.date) + i * 86_400_000).toISOString().slice(0, 10))) continue
+    if (i > 0 || t.time < h.open) return { open: false, next: { inDays: i, day, at: h.open } }
+    if (t.time < h.close) return { open: true, until: h.close }
+  }
+  return { open: false, next: null }
+}
+
+/** The notice while it is still valid. */
+export const activeNotice = (s: Pick<Situs, "notice" | "zone">, now: number): string | null => (s.notice && (!s.notice.until || localNow(s.zone, now).date <= s.notice.until) ? s.notice.text : null)
+
+/**
+ * Booking limits of `Kirim dari Rumah` (codes still open: not brought to the counter, not older than 48 hours).
+ * A number the gerai has shipped for before may hold more; a number that let three codes lapse in 30 days, one.
+ */
+export const BOOKING_LIMITS = { newNumber: 3, knownNumber: 20, afterMissed: 1, missedCount: 3, missedDays: 30, newNumbersPerGerai: 40, blockedDays: 90 } as const
