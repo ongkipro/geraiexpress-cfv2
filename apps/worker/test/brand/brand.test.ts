@@ -694,15 +694,15 @@ describe("brand site DEC-247", () => {
   })
 })
 
-// `/panduan` (index) and `/panduan/<id>` (30 light pages): index holds no steps or large pictures, every guide page
-// meets SEO/breadcrumb/JSON-LD/CSP rules, step numbers match screenshot markers, and all 62 WebP pairs are valid.
+// `/panduan` (index) and `/panduan/<id>` (32 light pages): index holds no steps or large pictures, every guide page
+// meets SEO/breadcrumb/JSON-LD/CSP rules, step numbers match screenshot markers, and all 66 WebP pairs are valid.
 describe("brand /panduan user guide catalogue", () => {
   const html = (p: string) => get(p).then((r) => r.text())
 
-  it("index is lightweight: no steps, no figures, 6 popular jobs, 5 groups (only first open on phone), 30 everyday items", async () => {
+  it("index is lightweight: no steps, no figures, 6 popular jobs, 5 groups (only first open on phone), 32 everyday items", async () => {
     const { ORDERED_GUIDES, POPULAR_IDS, GROUPS } = await import("../../src/brand/panduan")
     const h = await html("/panduan")
-    expect(ORDERED_GUIDES).toHaveLength(30)
+    expect(ORDERED_GUIDES).toHaveLength(32)
     expect(GROUPS).toHaveLength(5)
     expect(POPULAR_IDS).toHaveLength(6)
     expect(h).not.toContain("<figure")
@@ -823,7 +823,7 @@ describe("brand /panduan user guide catalogue", () => {
     }
   })
 
-  it("all 62 screenshots across 30 guides: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and phone source", async () => {
+  it("all 66 screenshots across 32 guides: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and phone source", async () => {
     const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
     const seen = new Set<string>()
     let narrowCount = 0
@@ -844,7 +844,7 @@ describe("brand /panduan user guide catalogue", () => {
       for (const w of wide) expect(w, g.id).toBeGreaterThan(480)
       expect(h.match(/<div class="gpair side">/g)?.length ?? 0, g.id).toBe(narrow.length)
     }
-    expect(seen.size).toBe(62)
+    expect(seen.size).toBe(66)
     expect(narrowCount).toBeGreaterThan(1)
     const first = await get([...seen][0]!)
     expect([200, 404]).toContain(first.status)

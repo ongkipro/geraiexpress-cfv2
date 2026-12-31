@@ -380,7 +380,7 @@ html:not(.js) .gtools,html:not(.js) .glight,html:not(.js) .gprint-btn,html:not(.
 .gwho i{width:7px;height:7px;border-radius:999px;background:currentColor;flex-shrink:0}
 .guide h1{margin:0;max-width:26ch;font-size:clamp(1.5rem,1.2rem + 1.3vw,2.15rem);line-height:1.2}
 .gintro{margin:0;color:var(--body);font-size:1.0625rem;max-width:66ch;line-height:1.55}
-.gneed{margin-top:4px;padding:14px 18px;border-radius:16px;background:var(--tile);box-shadow:inset 4px 0 0 var(--action);max-width:760px;width:100%}
+.gneed{margin-top:4px;padding:14px 18px;border-radius:16px;background:var(--tile);max-width:760px;width:100%}
 .gneed p{margin:0 0 6px;font-weight:700;font-size:1rem;color:var(--ink)}
 .gneed ul,.gtips ul{margin:0;padding-left:1.2em;display:grid;gap:6px;color:var(--body)}
 .gpart{display:grid;gap:14px}
@@ -404,7 +404,7 @@ html:not(.js) .gtools,html:not(.js) .glight,html:not(.js) .gprint-btn,html:not(.
 .gshot a:hover .gzoom,.gshot a:focus-visible .gzoom{opacity:1}
 @media(max-width:700px){.gshot{justify-items:stretch}.gshot img,.gshot.narrow img{width:100%;max-width:100%;max-height:none}.gzoom{right:12px;bottom:12px}}
 .gshot figcaption{font-size:.875rem;color:var(--body);max-width:60ch;line-height:1.45}
-.gtips{padding:16px 20px;border-radius:16px;background:#FFF7ED;box-shadow:inset 4px 0 0 #C2410C;max-width:760px;width:100%}
+.gtips{padding:16px 20px;border-radius:16px;background:#FFF7ED;max-width:760px;width:100%}
 .gtips h3{margin:0 0 8px;font-size:1.0625rem;color:var(--ink)}
 .gsrc{margin:0;font-size:.9375rem;color:var(--body);max-width:760px}.gsrc a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .gfoot{display:grid;gap:14px;padding-top:20px;border-top:var(--hairline);max-width:760px}

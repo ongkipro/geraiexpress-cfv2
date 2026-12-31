@@ -40,7 +40,7 @@ const GUIDES: Guide[] = [
   {
     id: "mengantar",
     title: "Masuk Seller Web Mengantar & Top-up Saldo",
-    anchor: "persiapan",
+    anchor: "aktifkan-mengantar",
     steps: [
       "Buka Pengaturan › Mengantar lalu tekan Buka Mengantar, kemudian masuk memakai email akun Mengantar yang Anda daftarkan.",
       "Bila akun dibuat otomatis oleh GeraiExpress dan belum punya kata sandi, tekan Lupa Password di Mengantar untuk membuat kata sandi.",

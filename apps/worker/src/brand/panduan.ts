@@ -142,6 +142,37 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "aktifkan-mengantar",
+    nav: "Aktifkan Mengantar",
+    ask: "Cara aktifkan akun Mengantar dan verifikasi",
+    menu: "Aktifkan akun Mengantar",
+    titleStem: "Panduan Aktifkan Akun Mengantar Gerai Baru",
+    description: "Buat kata sandi Mengantar lewat Lupa Password, kirim data verifikasi identitas, lalu tekan Periksa Akun agar dashboard gerai Anda terbuka.",
+    title: "Mengaktifkan akun Mengantar",
+    who: "Pemilik",
+    intro: "Layar ini tampil saat pertama masuk. Resi, saldo, dan pencairan COD memakai akun Mengantar gerai Anda.",
+    synonyms: ["kyc", "verifikasi akun", "verifikasi identitas", "password mengantar", "sandi mengantar", "lupa password", "dashboard terkunci", "tidak bisa masuk mengantar"],
+    need: ["Email akun Mengantar yang diisi saat mendaftar", "Data identitas pemilik"],
+    parts: [
+      {
+        steps: [
+          s(`Tekan ${b("Buka Mengantar")}, lalu ${b("Lupa Password")} di halaman masuknya. Isi email yang tertulis di layar.`),
+          s(`Buka tautan di email dan buat kata sandi. Setelah bisa masuk, centang ${b("Saya sudah bisa masuk ke Mengantar")}.`),
+          s(`Lengkapi verifikasi identitas di akun Mengantar. Setelah dikirim, centang ${b("Data verifikasi sudah saya kirim")}.`),
+          s(`Tekan ${b("Periksa Akun")}. Dashboard terbuka setelah Mengantar membenarkan kedua langkah.`),
+        ],
+        shot: shot("aktif-1-mengantar", "Layar Aktifkan akun Mengantar: tombol Buka Mengantar, dua kotak centang, dan tombol Periksa Akun", "Kata sandi GeraiExpress tidak berlaku di Mengantar."),
+      },
+    ],
+    tips: [
+      "Tautan di email berlaku sekitar 30 menit. Tidak masuk? Cek folder Spam atau Promosi.",
+      "Kata sandi Mengantar minimal 8 karakter: huruf besar, huruf kecil, dan angka.",
+      "Verifikasi cukup sudah dikirim. Anda tidak perlu menunggu disetujui untuk membuka dashboard.",
+      "Muncul “Nanti, buka dashboard”? Tombol itu membuka dashboard sampai hari berganti.",
+      "Email salah? Tekan Email salah atau butuh bantuan di layar itu.",
+    ],
+  },
+  {
     id: "persiapan",
     nav: "Persiapan pertama",
     ask: "Apa saja yang disiapkan setelah gerai aktif",
@@ -440,10 +471,17 @@ export const GUIDES: Guide[] = [
     synonyms: ["pengirim", "customer baru", "verifikasi wa", "dropship", "whatsapp", "pelanggan baru"],
     parts: [
       {
-        title: "Simpan pengirim baru",
+        title: "Buka formulir pengirim",
         steps: [
-          s(`Tekan ${b("Pengirim Baru")}. Pilih ${b("Umum")}, atau ${b("Dropship")} (nama toko hanya tercetak di label bila fitur ini sudah aktif untuk gerai Anda dan dinyalakan di ${b("Pengaturan › Label & Privasi")}).`),
-          s(`Isi ${b("Nama pengirim")} (atau ${b("Nama pengirim asli")} untuk Dropship) dan ${b("Nomor WhatsApp")}.`),
+          s(`Buka ${b("Buat Kiriman › Kiriman Satuan")}, lalu tekan ${b("Pengirim Baru")} di kartu Pengirim.`),
+        ],
+        shot: shot("kontak-0-buka-pengirim", "Kartu Pengirim di Kiriman Satuan dengan tombol Pengirim Baru", "Pelanggan lama cukup dipilih dari daftar di bawahnya."),
+      },
+      {
+        title: "Isi dan simpan",
+        steps: [
+          s(`Pilih ${b("Umum")}, atau ${b("Dropship")} (nama toko hanya tercetak di label bila fitur ini sudah aktif untuk gerai Anda dan dinyalakan di ${b("Pengaturan › Label & Privasi")}). Isi ${b("Nama pengirim")} (${b("Nama pengirim asli")} untuk Dropship).`),
+          s(`Isi ${b("Nomor WhatsApp")} pengirim yang aktif.`),
           s(`Tekan ${b("Simpan")} (di HP: ${b("Simpan & pakai")}). Alamat pengirim bersifat opsional.`),
         ],
         shot: shot("kontak-1-pengirim-baru", "Formulir pengirim baru: pilihan Umum atau Dropship, nama pengirim, nomor WhatsApp, dan tombol Simpan", "Di komputer terbuka sebagai jendela; di HP terbuka di dalam kartu."),
@@ -459,8 +497,44 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Tanda WhatsApp terverifikasi di loket langsung aktif setelah konfirmasi.",
-      "Menambah Penerima Baru serupa: isi nama, nomor HP, ketik Kecamatan, pilih kelurahan, lalu tulis alamat jalan.",
-      "Ubah nomor HP atau lihat riwayat paket di Kontak › Data Pengirim atau Data Penerima.",
+      "Ubah nomor HP atau lihat riwayat paket di Kontak › Data Pengirim.",
+    ],
+  },
+  {
+    id: "penerima-baru",
+    nav: "Penerima baru",
+    ask: "Cara tambah penerima baru dan alamatnya",
+    menu: "Kiriman Satuan › Penerima Baru",
+    titleStem: "Panduan Tambah Penerima Baru dan Alamat Kirim",
+    description: "Tambah penerima baru di loket: isi nama dan nomor HP, pilih kecamatan dan kelurahan, kode pos terisi otomatis, lalu tulis alamat lengkapnya.",
+    title: "Menambah penerima baru",
+    who: "Kasir",
+    intro: "Alamat yang lengkap membuat paket tidak salah tujuan. Penerima tersimpan untuk kiriman berikutnya.",
+    synonyms: ["penerima", "alamat tujuan", "alamat pembeli", "kecamatan", "kelurahan", "kode pos", "pembeli baru"],
+    need: ["Nama dan nomor HP penerima", "Kecamatan, kelurahan, dan alamat jalan"],
+    parts: [
+      {
+        title: "Buka formulir penerima",
+        steps: [
+          s(`Buka ${b("Buat Kiriman › Kiriman Satuan")}, lalu tekan ${b("Penerima Baru")} di kartu Penerima.`),
+        ],
+        shot: shot("penerima-0-buka", "Kartu Penerima di Kiriman Satuan dengan tombol Penerima Baru", "Penerima lama cukup dipilih dari daftar di bawahnya."),
+      },
+      {
+        title: "Isi dan simpan",
+        steps: [
+          s(`Isi ${b("Nama penerima")} dan ${b("Nomor HP penerima")}.`),
+          s(`Ketik ${b("Kecamatan")}, pilih dari daftar, lalu pilih ${b("Kelurahan / desa")}. Kode pos terisi otomatis.`),
+          s(`Tulis ${b("Alamat lengkap")}: nama jalan, nomor rumah, dan RT/RW. Isi ${b("Patokan")} bila ada.`),
+          s(`Tekan ${b("Simpan")} (di HP: ${b("Simpan & pakai")}). Penerima langsung terpilih untuk kiriman ini.`),
+        ],
+        shot: shot("penerima-0-formulir", "Formulir penerima baru: nama, nomor HP, kecamatan, kelurahan, alamat lengkap, dan tombol Simpan", "Di komputer terbuka sebagai jendela; di HP terbuka di dalam kartu."),
+      },
+    ],
+    tips: [
+      "Kecamatan tidak muncul? Ketik minimal 3 huruf, lalu cocokkan kota dan provinsinya.",
+      "Kode pos berbeda? Tekan Ubah kode pos.",
+      "Ubah data atau lihat riwayat paket di Kontak › Data Penerima.",
     ],
   },
   {
@@ -1190,7 +1264,7 @@ export const GUIDES: Guide[] = [
           s(`Angka kecil pada ikon lonceng menunjukkan jumlah pemberitahuan yang belum dibaca.`),
           s(`Ketuk baris notifikasi untuk langsung membuka kiriman atau pengaturan yang dimaksud.`),
         ],
-        shot: shot("notifikasi-1-daftar", "Halaman Notifikasi GeraiExpress saat belum ada pemberitahuan baru", "Kabar penting akan muncul otomatis di sini saat ada aktivitas."),
+        shot: shot("notifikasi-1-daftar", "Halaman Notifikasi: baris kabar paket yang bisa diketuk dan tombol Tandai Semua Dibaca", "Titik biru berarti kabar itu belum dibaca."),
       },
     ],
     tips: [
@@ -1207,8 +1281,8 @@ export const POPULAR_IDS: string[] = ["kirim", "cod", "cek-ongkir", "cek-resi", 
 
 /** Five groups on `/panduan` and inside the desktop sidebar index. Only the first starts open on phone. */
 export const GROUPS: Array<{ id: string; label: string; ids: string[] }> = [
-  { id: "mulai", label: "Mulai dari sini", ids: ["daftar", "persiapan", "mengenal"] },
-  { id: "paket", label: "Terima & kirim paket", ids: ["cek-ongkir", "kirim", "cod", "cod-fiktif", "pengirim-baru", "massal", "cetak", "cetak-massal"] },
+  { id: "mulai", label: "Mulai dari sini", ids: ["daftar", "aktifkan-mengantar", "persiapan", "mengenal"] },
+  { id: "paket", label: "Terima & kirim paket", ids: ["cek-ongkir", "kirim", "cod", "cod-fiktif", "pengirim-baru", "penerima-baru", "massal", "cetak", "cetak-massal"] },
   { id: "masalah", label: "Kurir, lacak & masalah", ids: ["bayar-batal", "pickup", "lacak", "cek-resi", "retur", "kendala", "tiket", "banding-berat"] },
   { id: "kas", label: "Kas & pelanggan", ids: ["shift-kas", "keuangan", "layar-pelanggan", "kontak-penerima"] },
   { id: "atur", label: "Pengaturan & situs gerai", ids: ["ekspedisi-aktif", "packing", "privasi-label", "situs-gerai", "domain-sendiri", "keamanan-akun", "notifikasi"] },
@@ -1292,7 +1366,6 @@ export function renderPanduanIndex(): string {
 </section>
 <div class="gempty hidden" id="panduan-empty"><p>Tidak ada panduan yang cocok dengan pencarian Anda.</p><button type="button" class="cta sm soft" id="panduan-reset">Tampilkan semua panduan</button></div>
 <div class="ggrps" id="ggrps">${groupsHtml}</div>
-<p class="gidx-foot">Setiap panduan ada di halaman sendiri agar ringan dibuka di HP. Tidak ada gambar besar di halaman ini.</p>
 </div></section>`
 }
 

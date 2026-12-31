@@ -802,11 +802,11 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
   await page.getByRole("button", { name: "Pelanggan", exact: true }).click()
   await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(1)
   await page.getByRole("button", { name: /^Semua/ }).click()
-  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(30)
+  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(32)
   await page.getByLabel("Cari pertanyaan atau topik panduan").fill("tidak-akan-pernah-ada-xyz")
   await expect(page.locator("#panduan-empty")).toBeVisible()
   await page.getByRole("button", { name: "Tampilkan semua panduan" }).click()
-  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(30)
+  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(32)
 
   // Sideways scroll check at 360 and current viewport.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

@@ -876,6 +876,33 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.goto(`${APP}/kasir`)
     await tall(page, 1700)
     await settle(page)
+    for (const [stem, side, name] of [["kontak-0-buka-pengirim", "pihak-senders", /Pengirim Baru/i], ["penerima-0-buka", "pihak-recipients", /Penerima Baru/i]])
+      await shot(page, stem, { clip: card(page, side), marks: [{ n: 1, loc: card(page, side).getByRole("button", { name }), pad: 4, side: "l" }] })
+    // The recipient form first: it is closed again without saving.
+    await card(page, "pihak-recipients").getByRole("button", { name: /Penerima Baru/i }).click()
+    const rbox = PHONE ? card(page, "pihak-recipients") : page.getByRole("dialog")
+    await rbox.getByLabel("Nama penerima").fill("Bu Ratna Dewi")
+    await rbox.getByLabel("Nomor HP penerima").fill("081366668888")
+    await rbox.getByLabel("Kecamatan", { exact: true }).fill("tebet")
+    await page.getByRole("option", { name: /Kec\. Tebet|Tebet/ }).first().click()
+    await rbox.getByLabel("Kelurahan / desa").waitFor()
+    await page.getByRole("option", { name: /Tebet Barat/ }).first().click()
+    await rbox.getByText(/Kode pos \d{5}/).waitFor()
+    await rbox.getByLabel("Alamat lengkap").fill("Jl. Tebet Raya No. 12, RT 03/RW 05, sebelah apotek")
+    await settle(page, 500)
+    await shot(page, "penerima-0-formulir", {
+      clip: rbox,
+      margin: PHONE ? 10 : 0,
+      marks: [
+        { n: 2, loc: [rbox.getByLabel("Nama penerima"), rbox.getByLabel("Nomor HP penerima")] },
+        { n: 3, loc: [rbox.getByLabel("Kecamatan", { exact: true }), rbox.getByLabel("Kelurahan / desa")] },
+        { n: 4, loc: rbox.getByLabel("Alamat lengkap") },
+        { n: 5, loc: rbox.getByRole("button", { name: /^Simpan/ }) },
+      ],
+    })
+    await page.goto(`${APP}/kasir`)
+    await tall(page, 1700)
+    await settle(page)
     await card(page, "pihak-senders").getByRole("button", { name: /Pengirim Baru/i }).click()
     // DEC-260 (TASK-725): desktop uses a dialog; phones unfold the form inline inside the Pengirim card.
     const box = PHONE ? card(page, "pihak-senders") : page.getByRole("dialog")
@@ -889,9 +916,9 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
       clip: box,
       margin: PHONE ? 10 : 0,
       marks: [
-        { n: 1, loc: nameField },
-        { n: 2, loc: phoneField, side: "br" },
-        { n: 3, loc: saveBtn },
+        { n: 2, loc: nameField },
+        { n: 3, loc: phoneField, side: "br" },
+        { n: 4, loc: saveBtn },
       ],
     })
     // Save the unverified sender so the counter WhatsApp verification box appears on the Pengirim card.
@@ -903,8 +930,8 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await shot(page, "kontak-2-verifikasi", {
       clip: card(page, "pihak-senders"),
       marks: [
-        { n: 4, loc: sendTest, pad: 4, side: "tl" },
-        { n: 5, loc: confirmWa, pad: 4, side: "br" },
+        { n: 5, loc: sendTest, pad: 4, side: "tl" },
+        { n: 6, loc: confirmWa, pad: 4, side: "br" },
       ],
     })
     await normal(page)
@@ -1182,13 +1209,18 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
   })
 
   await section("tiket", async () => {
+    // One made-up ticket, so the list shows what a ticket looks like.
+    const { slug } = await issue("JT")
+    await post("/tickets", { slug, type: "order", category: "StuckProgress", message: "Paket belum bergerak sejak kemarin, mohon dibantu cek posisinya." })
     await page.goto(`${APP}/tiket`)
     await tall(page, 1500, WN)
     await page.getByRole("button", { name: /Buat Tiket/ }).first().waitFor()
     await settle(page, 500)
     await shot(page, "tiket-1-daftar", {
-      clip: [main(page).locator("h1").first(), main(page).locator('[data-slot="card"]').first().or(main(page))],
+      clip: [main(page).locator("h1").first(), page.getByRole("region", { name: "Daftar tiket" }).getByRole("tablist"), page.getByRole("region", { name: "Daftar tiket" }).getByRole("listitem").first()],
       marks: [
+        // The phone has no room for this badge beside the tabs.
+        ...(PHONE ? [] : [{ n: 4, loc: page.getByRole("tab", { name: /Perlu Dibalas/ }), pad: 4, side: "tl" }]),
         { n: 1, loc: page.getByRole("button", { name: /Buat Tiket/ }).first(), pad: 4, side: "l", label: "Buat tiket" },
       ],
     })
@@ -1219,7 +1251,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await settle(page, 500)
     await shot(page, "notifikasi-1-daftar", {
       clip: await content(page),
-      marks: [],
+      marks: [{ n: 3, loc: main(page).locator('[data-slot="card"] li').first(), pad: 4, side: "tr", label: "Ketuk kabar" }],
     })
     await normal(page)
   })
@@ -1279,6 +1311,34 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
 {
   const { ctx, page } = await open()
   await login(page, st.ownerEmail)
+
+  await section("aktif-1-mengantar", async () => {
+    // The local gerai has no Partner record, so what Mengantar still asks for is stubbed (DEC-383).
+    await page.route("**/api/app/workspace", async (r) => {
+      const res = await r.fetch()
+      const json = await res.json()
+      json.data.hints.mengantarAccount = { email: "berkahjaya@contoh.test", password: false, kyc: "unverified", shipped: false }
+      await r.fulfill({ response: res, json })
+    })
+    await page.goto(`${APP}/`)
+    await tall(page, 1500, WN)
+    const gate = page.getByRole("region", { name: "Aktifkan akun Mengantar" })
+    await gate.waitFor()
+    await gate.getByText("Saya sudah bisa masuk ke Mengantar").click()
+    await gate.getByText("Data verifikasi sudah saya kirim").click()
+    await settle(page, 500)
+    await shot(page, "aktif-1-mengantar", {
+      clip: [gate],
+      marks: [
+        { n: 1, loc: gate.getByRole("link", { name: /Buka Mengantar/ }), pad: 4, side: "tr" },
+        { n: 2, loc: [gate.getByRole("checkbox").nth(0), gate.getByText("Saya sudah bisa masuk ke Mengantar")], pad: 6, side: "r" },
+        { n: 3, loc: [gate.getByRole("checkbox").nth(1), gate.getByText("Data verifikasi sudah saya kirim")], pad: 6, side: "r" },
+        { n: 4, loc: gate.getByRole("button", { name: "Periksa Akun" }), pad: 4, side: PHONE ? "br" : "tr" },
+      ],
+    })
+    await normal(page)
+    await page.unroute("**/api/app/workspace")
+  })
 
   await section("siap-0-profil", async () => {
     await page.goto(`${APP}/pengaturan/profil`)

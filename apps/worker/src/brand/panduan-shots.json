@@ -244,8 +244,8 @@
     "h": 275
   },
   "tiket-1-daftar": {
-    "w": 852,
-    "h": 1443
+    "w": 800,
+    "h": 365
   },
   "akun-1-masuk-hp": {
     "w": 780,
@@ -492,7 +492,39 @@
     "h": 618
   },
   "tiket-1-daftar-hp": {
-    "w": 780,
-    "h": 2600
+    "w": 772,
+    "h": 818
+  },
+  "aktif-1-mengantar": {
+    "w": 700,
+    "h": 578
+  },
+  "aktif-1-mengantar-hp": {
+    "w": 776,
+    "h": 1660
+  },
+  "kontak-0-buka-pengirim": {
+    "w": 366,
+    "h": 338
+  },
+  "kontak-0-buka-pengirim-hp": {
+    "w": 772,
+    "h": 724
+  },
+  "penerima-0-buka": {
+    "w": 366,
+    "h": 382
+  },
+  "penerima-0-buka-hp": {
+    "w": 772,
+    "h": 836
+  },
+  "penerima-0-formulir": {
+    "w": 576,
+    "h": 637
+  },
+  "penerima-0-formulir-hp": {
+    "w": 768,
+    "h": 1988
   }
 }
