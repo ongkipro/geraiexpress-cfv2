@@ -100,12 +100,17 @@ Diperbarui 14.05 WIB                                                            
   Mengantar has answered), **Menunggu orang lain** (claims with Mengantar; owner only, so Kasir has two columns). They
   stand side by side only when the card is at least 53rem wide; a narrow window or enlarged text stacks them. An empty
   column says `Tidak ada` in one muted line. When every column is empty the card shows one line, `Semua beres.`, and the button `Buat Kiriman`.
+- **`Aktifkan akun Mengantar` (owner only, DEC-383)**: for a Partner-registered gerai this screen takes the place of every page
+  until Mengantar reports a password and a sent verification (KYC `pending` or `verified`); `/bantuan`, `/akun` and
+  `/pengaturan/mengantar` stay open. The owner ticks both steps, then `Periksa Akun` asks Mengantar (`POST
+  /settings/mengantar/account-check`, 6 per 10 minutes). `Nanti, buka dashboard` holds until the next WIB day and is shown only
+  when the gerai has resi, Mengantar did not answer, or only the verification is missing. Not for Kasir, own-key or demo.
 - **New gerai (owner only)**: until the first resi is ever issued (any period; a later cancel does not bring it back),
   `Persiapan kiriman pertama` sits under `Perlu dikerjakan`, or takes its place while no queue is open, so an unprepared
   gerai never reads `Semua beres`. Five rows: Mengantar connected · pickup address · Mengantar balance (Non-COD) · test
   print · first resi. A row is ticked only when the server knows it is done; an unknown (`NULL`) balance says
   `Saldo belum diketahui`, never Rp 0, and the test print is a link that is never ticked. An unverified KYC outcome is
-  one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
+  one information line in this card. The card waits while the Mengantar setup callout is shown; that callout then
   stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
 - Figures: one row, not tiles, in exact rupiah. The dates shown are those of the answer (the server resolves `Hari ini`).
   When a refresh fails the last answer stays, with its time and `Coba lagi`.
