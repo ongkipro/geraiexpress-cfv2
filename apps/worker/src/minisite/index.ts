@@ -663,7 +663,16 @@ async function sharePicture(env: Env, url: URL, key: string): Promise<Response> 
   return new Response(res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } })
 }
 
+/** The demo gerai has a made-up address: no search engine may list it as a real counter. */
 export async function handleMinisite(request: Request, env: Env, c: Ctx): Promise<Response> {
+  const res = await route(request, env, c)
+  if (!isDemoTenantSlug(c.tenantSlug)) return res
+  const demo = new Response(res.body, res)
+  demo.headers.set("x-robots-tag", "noindex")
+  return demo
+}
+
+async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/+$/, "") || "/"
   const m = request.method
