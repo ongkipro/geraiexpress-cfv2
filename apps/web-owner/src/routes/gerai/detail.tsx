@@ -39,6 +39,7 @@ interface GeraiDetail {
   masking_enabled: number
   masking_daily_quota: number | null
   custom_domain_enabled: number
+  api_enabled: number
   approved_at: number | null
   onboarding_state: string | null
   seller_id: string | null
@@ -323,6 +324,10 @@ export function GeraiDetailPage() {
               <li className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span className="flex flex-col"><span className="text-sm font-medium">Domain sendiri (Pro)</span><span className="text-xs text-muted-foreground">{data.custom_domain_enabled ? "Diizinkan" : "Tidak diizinkan"}</span></span>
                 <ReasonAction label={data.custom_domain_enabled ? "Cabut izin domain sendiri" : "Izinkan domain sendiri"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/custom-domain`} extra={{ enabled: !data.custom_domain_enabled }} onDone={reload} target={data.name} hint="Mencabut izin tidak menghapus domain yang sudah aktif; hapus lewat tab Domain Mitra." />
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex flex-col"><span className="text-sm font-medium">API &amp; MCP</span><span className="text-xs text-muted-foreground">{data.api_enabled ? "Aktif" : "Nonaktif"}</span></span>
+                <ReasonAction label={data.api_enabled ? "Nonaktifkan API" : "Aktifkan API"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/api`} extra={{ enabled: !data.api_enabled }} onDone={reload} target={data.name} hint={data.api_enabled ? "Semua kunci API gerai ini langsung berhenti, tetapi tidak dihapus." : "Pemilik gerai bisa membuat kunci di Pengaturan › API & MCP."} />
               </li>
               <li className="flex flex-wrap items-center justify-between gap-3 pt-3">
                 <span className="flex flex-col"><span className="text-sm font-medium">{data.status === "suspended" ? "Gerai dibekukan" : "Bekukan gerai"}</span><span className="text-xs text-muted-foreground">{data.status === "suspended" ? "Situs gerai dan ruang kerja sedang ditutup." : "Membekukan menutup situs gerai dan ruang kerja dalam 30 detik."}</span></span>

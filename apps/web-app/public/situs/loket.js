@@ -29,9 +29,9 @@
       id.value = lb.value = ""; clearTimeout(tm); const qv = bx.value.trim(), g = ++gn; if (qv.length < 3) return hd()
       tm = setTimeout(async () => {
         try {
-          mg("Mencari wilayah\u2026"); const r = await fetch("/area?q=" + encodeURIComponent(qv)), j = r.ok ? await r.json() : 0
+          mg("Mencari wilayah\u2026"); const r = await fetch("/area?q=" + encodeURIComponent(qv) + (bx.dataset.area === "dest" ? "&per=kecamatan" : "")), j = r.ok ? await r.json() : 0
           if (g !== gn) return; if (!j) throw 0
-          ls.replaceChildren(); bs = []; hl = -1; if (!j.items?.length) return mg("Wilayah tidak ditemukan. Coba ketik nama kecamatan atau kode pos.")
+          ls.replaceChildren(); bs = []; hl = -1; if (!j.items?.length) return mg("Wilayah tidak ditemukan. Coba ketik nama kecamatannya.")
           j.items.forEach((a) => {
             const item = c("li"), b = c("button"); b.type = "button"; b.textContent = a.label
             b.onclick = () => { id.value = a.id; lb.value = bx.value = a.label; id.dispatchEvent(new Event("change", { bubbles: true })); hd() }

@@ -44,6 +44,7 @@ const ACTION_LABEL: Record<string, string> = {
   "tenant.unsuspend": "Gerai diaktifkan kembali",
   "tenant.masking": "Izin masking diubah",
   "tenant.custom_domain": "Izin domain sendiri diubah",
+  "tenant.api": "API gerai diubah",
   "tenant.onboarding_retry": "Pendaftaran seller diulang",
   "tenant.registration_correct": "Data akun Mengantar diperbaiki pemilik",
   "tenant.dashboard.read": "Dashboard gerai dibuka",

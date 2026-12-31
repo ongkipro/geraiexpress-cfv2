@@ -126,7 +126,7 @@ test("Pengaturan: rail tetap diam saat form digulir dan bisa digulir sendiri", a
   const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Rail", password: "rail-e2e-kuat-1" } })
-  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `r${Date.now().toString(36)}`, name: "Gerai Rail", connect: true } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `r${Date.now().toString(36)}`, name: "Gerai Rail", connect: true, api: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/pengaturan/label-privasi`)
   await expect(page.getByRole("heading", { name: "Label & Privasi", level: 1 })).toBeVisible()

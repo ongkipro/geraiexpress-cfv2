@@ -13,7 +13,7 @@ export interface Workspace {
   badges: { kiriman: number; notifications: number; tiket?: number }
   /** `mengantarSetup: "byok"`: the owner must paste their own Mengantar API key before the gerai can ship (TASK-740);
    *  `"correct"`: Mengantar refused the seller phone or email. */
-  hints: { mengantarWebhook: string | null; sandboxTools?: boolean; mengantarSetup?: "byok" | "correct" | null; mengantarAccount?: MengantarAccountStep | null }
+  hints: { mengantarWebhook: string | null; sandboxTools?: boolean; mengantarSetup?: "byok" | "correct" | null; mengantarAccount?: MengantarAccountStep | null; api?: boolean }
   demo?: boolean
   tenants: Array<{ id: string; name: string; slug: string }>
 }

@@ -13,6 +13,8 @@ export interface ApiKeyPrincipal {
   tenantSlug: string
   scopes: Set<Scope>
   dailyIssueCapIdr: number | null
+  /** Super Admin turned the API of this gerai on (DEC-392); a valid key of a gerai without it opens nothing. */
+  apiEnabled: boolean
 }
 
 const TOKEN_RE = /^gx_live_[A-Za-z0-9_-]{43}$/
@@ -21,6 +23,9 @@ export function newApiToken(): string {
   const b = crypto.getRandomValues(new Uint8Array(32))
   return `gx_live_${btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`
 }
+
+/** Said to the owner and to a caller with a valid key while Super Admin has not turned the API on (DEC-392). */
+export const API_OFF_MESSAGE = "API belum aktif untuk gerai ini. Hubungi tim GeraiExpress lewat menu Bantuan untuk mengaktifkan."
 
 export const hashApiToken = (pepper: string, token: string) => sha256Hex(`${pepper}:api-key:${token}`)
 
@@ -36,13 +41,14 @@ export async function authenticate(env: Env, request: Request, now: number): Pro
   const m = /^Bearer\s+(\S+)$/.exec(h)
   if (!m || !TOKEN_RE.test(m[1]!)) return null
   const row = await env.DB.prepare(
-    `SELECT k.id, k.tenant_id, k.scopes_json, k.daily_issue_cap_idr, k.last_used_at, t.slug FROM tenant_api_keys k JOIN tenants t ON t.id = k.tenant_id
+    `SELECT k.id, k.tenant_id, k.scopes_json, k.daily_issue_cap_idr, k.last_used_at, t.slug, t.api_enabled FROM tenant_api_keys k JOIN tenants t ON t.id = k.tenant_id
      WHERE k.token_hash = ? AND k.revoked_at IS NULL AND t.status = 'active'`,
   )
     .bind(await hashApiToken(env.AUTH_SESSION_PEPPER, m[1]!))
-    .first<{ id: string; tenant_id: string; scopes_json: string; daily_issue_cap_idr: number | null; last_used_at: number | null; slug: string }>()
+    .first<{ id: string; tenant_id: string; scopes_json: string; daily_issue_cap_idr: number | null; last_used_at: number | null; slug: string; api_enabled: number }>()
   if (!row || isDemoTenantId(row.tenant_id)) return null
-  if (!row.last_used_at || now - row.last_used_at > 60_000) await env.DB.prepare("UPDATE tenant_api_keys SET last_used_at = ? WHERE id = ?").bind(now, row.id).run()
-  return { keyId: row.id, tenantId: row.tenant_id, tenantSlug: row.slug, scopes: new Set(JSON.parse(row.scopes_json) as Scope[]), dailyIssueCapIdr: row.daily_issue_cap_idr }
+  const apiEnabled = row.api_enabled === 1
+  if (apiEnabled && (!row.last_used_at || now - row.last_used_at > 60_000)) await env.DB.prepare("UPDATE tenant_api_keys SET last_used_at = ? WHERE id = ?").bind(now, row.id).run()
+  return { keyId: row.id, tenantId: row.tenant_id, tenantSlug: row.slug, scopes: new Set(JSON.parse(row.scopes_json) as Scope[]), dailyIssueCapIdr: row.daily_issue_cap_idr, apiEnabled }
 }
 

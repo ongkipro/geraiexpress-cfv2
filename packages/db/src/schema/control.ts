@@ -17,6 +17,7 @@ export const tenants = sqliteTable("tenants", {
   maskingDailyQuota: integer("masking_daily_quota"),
   tierCode: text("tier_code", { enum: ["silver", "gold", "platinum", "titanium"] }).notNull().default("silver"),
   customDomainEnabled: integer("custom_domain_enabled").notNull().default(0),
+  apiEnabled: integer("api_enabled").notNull().default(0),
   ownerUserId: text("owner_user_id"),
   createdAt: integer("created_at").notNull(),
   approvedAt: integer("approved_at"),

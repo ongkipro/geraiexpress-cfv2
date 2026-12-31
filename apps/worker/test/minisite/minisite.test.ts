@@ -46,7 +46,7 @@ describe("mini-site", () => {
       const r = await postForm(`${t.base}/ongkir`, { destId: DEST, destLabel: "Tebet", weight, unit, ...OK })
       expect(r.status, `${weight} ${unit}`).toBe(200)
       const h = await r.text()
-      return { prices: pricesOf(h), link: /&amp;weight=(\d+)"/.exec(h)![1] }
+      return { prices: pricesOf(h), link: /isi\?weight=(\d+)"/.exec(h)![1] }
     }
     const plain = await ask("15000", "g")
     expect(plain).toMatchObject({ prices: { "J&amp;T Express": 187_500 }, link: "15000" })
@@ -268,7 +268,7 @@ describe("mini-site", () => {
     expect(body).toContain('<input type="radio" name="unit" value="kg" checked> kg')
     expect(body).toMatch(/J&amp;T Express[\s\S]*Rp 12\.500/)
     // DEC-251D: the result hands the destination and weight to Kirim dari Rumah, which prefills only valid values.
-    expect(body).toContain(` href="/kirim/isi?destId=${DEST}&amp;destLabel=Tebet&amp;weight=1000">Isi Alamat dari Rumah</a>`)
+    expect(body).toContain(` href="/kirim/isi?weight=1000">Isi Alamat dari Rumah</a>`)
     const pre = await (await get(`${t.base}/kirim/isi?destId=${DEST}&destLabel=Tebet%20Barat&weight=2500`)).text()
     expect(pre).toContain('value="Tebet Barat"')
     expect(pre).toContain(`name="recipientId" value="${DEST}"`)

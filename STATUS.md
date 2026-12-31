@@ -12,7 +12,7 @@ Primary-Worker: `42b901fd-cc83-49db-abf2-c122ca55b121`
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
 - **Checkpoint 2026-12-31:** everything up to TASK-875 is in production (discount rules follow the Mengantar account DEC-379, `/status`
   DEC-380, demo DEC-381, Dashboard Gerai DEC-382, `Aktifkan akun Mengantar` DEC-383). Guides DEC-384
-  and DEC-386, borders DEC-385. **Waits for a release:** TASK-878 (gerai front page as an interactive counter, booking off by default, DEC-389; one spacing scale, DEC-390; guide pictures of the new front page come last), TASK-877 (hero follows the clock, DEC-388; on staging) and TASK-876 (gerai site set up by its owner,
+  and DEC-386, borders DEC-385. **Waits for a release:** TASK-880 (public Cek Ongkir per kecamatan, DEC-391; gerai API off until Super Admin turns it on, DEC-392, control `0033`), TASK-878 (gerai front page as an interactive counter, booking off by default, DEC-389; one spacing scale, DEC-390; guide pictures of the new front page come last), TASK-877 (hero follows the clock, DEC-388; on staging) and TASK-876 (gerai site set up by its owner,
   booking rules, DEC-387; tenant migration `0030`: after it a Worker from before schema 30 refuses the gerai).
 - **Watch next:** the daily discount check: SAP must read 20 % (30 % for special accounts), not 1,42 %; one gerai read 30 % on 2026-12-31, ten follow until 2027-01-01 13.00 WIB, one has no next check; the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
   small real order (balance before and after, then cancelled).

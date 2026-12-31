@@ -290,7 +290,7 @@ const CAPABILITIES: Array<[string, string]> = [
   ["Layar Pelanggan dengan QRIS", "Layar kedua di meja kasir menampilkan total tagihan dan QRIS gerai kepada pelanggan."],
   ["Buku alamat pelanggan langganan", "Kontak pengirim dan penerima tersimpan, sehingga data pelanggan langganan terisi dari pencarian nama atau nomor HP."],
   ["Riwayat COD penerima", "Saat memilih penerima di Kiriman Satuan, riwayat kiriman COD terkirim dan retur di gerai Anda tampil sebagai bahan pertimbangan."],
-  ["API toko <code>/api/v1</code> &amp; konektor MCP", "Kunci API berbatas kuota harian dan titik akses MCP untuk cek tarif dan draf kiriman otomatis."],
+  ["API toko <code>/api/v1</code> &amp; konektor MCP", "Untuk cek tarif dan draf kiriman otomatis, dengan kuota harian. Diaktifkan atas permintaan gerai."],
 ]
 /** Ids are the anchors other pages link to. */
 const FITUR_STEPS: FlowStep[] = [

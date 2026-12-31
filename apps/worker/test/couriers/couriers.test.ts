@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { searchAreas } from "../../src/couriers/areas"
+import { byDistrict, searchAreas } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
@@ -93,5 +93,19 @@ describe("area search cache (KV only caches area search)", () => {
     const liveEnv = { ...env, GX_ENV: "production" as const, MENGANTAR_PUBLIC_ORIGIN: "https://api-public.mengantar.com" as const, MENGANTAR_PUBLIC_READ_KEY: undefined }
     await expect(searchAreas(liveEnv, "coblong")).rejects.toMatchObject({ status: 503, code: "AREA_SEARCH_UNAVAILABLE" })
     expect(await env.CACHE_KV.get("area:v2:coblong")).toBeNull()
+  })
+})
+
+describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
+  const a = (id: string, subdistrict: string, district: string | null, city: string, province: string) => ({ id, label: "", postalCode: "1", subdistrict, district, city, province })
+  it("one row per kecamatan, no kelurahan or kode pos, the kecamatan that was typed first", () => {
+    const rows = byDistrict(
+      [a("1", "TEBET", "PASAR X", "KAB. CONTOH", "DI YOGYAKARTA"), a("2", "TEBET BARAT", "TEBET", "JAKARTA SELATAN", "DKI JAKARTA"), a("3", "TEBET TIMUR", "TEBET", "JAKARTA SELATAN", "DKI JAKARTA"), a("4", "X", null, "Y", "Z")],
+      " tebet ",
+    )
+    expect(rows).toEqual([{ id: "2", label: "Tebet, Jakarta Selatan, DKI Jakarta" }, { id: "1", label: "Pasar X, Kab. Contoh, DI Yogyakarta" }])
+  })
+  it("the same kecamatan name in two kabupaten stays two rows", () => {
+    expect(byDistrict([a("1", "A", "SUKODONO", "SIDOARJO", "JAWA TIMUR"), a("2", "B", "SUKODONO", "SRAGEN", "JAWA TENGAH")], "sukodono")).toHaveLength(2)
   })
 })

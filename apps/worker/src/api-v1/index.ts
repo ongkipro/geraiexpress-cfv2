@@ -20,7 +20,7 @@ import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
 import type { NoResiCode } from "../do/gerai-vault/dispatch/cause"
 import { primaryHost } from "../hostnames/service"
 import { periodFromParams, previousOf, resolvePreset } from "@gx/domain/period"
-import { authenticate, type ApiKeyPrincipal, type Scope } from "./keys"
+import { API_OFF_MESSAGE, authenticate, type ApiKeyPrincipal, type Scope } from "./keys"
 
 export type { Route }
 
@@ -1060,6 +1060,7 @@ export const routeOf = (method: Route["method"], path: string) => ROUTES.find((r
 export async function gate(env: Env, request: Request): Promise<{ key: ApiKeyPrincipal } | { res: Response }> {
   const key = await authenticate(env, request, Date.now())
   if (!key) return { res: fail(401, "UNAUTHENTICATED", "Kunci API tidak valid atau sudah dicabut.", {}, { "www-authenticate": 'Bearer realm="geraiexpress"' }) }
+  if (!key.apiEnabled) return { res: fail(403, "API_DISABLED", API_OFF_MESSAGE) }
   const ip = ipGroup(clientIp(request) ?? "x")
   const { success } = env.RATE_LIMITER ? await env.RATE_LIMITER.limit({ key: `v1:${key.keyId}:${ip}` }) : { success: true }
   if (!success) return { res: fail(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.", {}, { "retry-after": "60" }) }

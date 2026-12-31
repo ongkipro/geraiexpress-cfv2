@@ -1,6 +1,6 @@
 // Create and revoke the gerai's API and MCP keys.
 import { AppError, ok } from "../../http/envelope"
-import { hashApiToken, newApiToken, parseScopes, SCOPES } from "../../api-v1/keys"
+import { API_OFF_MESSAGE, hashApiToken, newApiToken, parseScopes, SCOPES } from "../../api-v1/keys"
 import { confirmPassword } from "../../auth/account"
 import { DEMO_READ_ONLY_MESSAGE, isDemoTenantId } from "../../demo/constants"
 import { type Route, now, body } from "./context"
@@ -15,6 +15,8 @@ export function mountApiKeys(r: Route): void {
   r("POST", "/api-keys", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     if (isDemoTenantId(m.tenantId)) throw new AppError(403, "DEMO_READ_ONLY", DEMO_READ_ONLY_MESSAGE)
+    const on = await c.env.DB.prepare("SELECT api_enabled FROM tenants WHERE id = ?").bind(m.tenantId).first<{ api_enabled: number }>()
+    if (on?.api_enabled !== 1) throw new AppError(403, "API_DISABLED", API_OFF_MESSAGE)
     const b = await body(c)
     const name = typeof b.name === "string" ? b.name.replace(/\s+/g, " ").trim() : ""
     const scopes = parseScopes(b.scopes)

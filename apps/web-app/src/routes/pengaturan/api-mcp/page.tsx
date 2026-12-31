@@ -47,7 +47,14 @@ const SCOPE_HINT: Record<string, string> = {
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "Belum pernah")
 
+/** Off until Super Admin turns it on (DEC-392); an old link says so instead of showing a form that is refused. */
 export function ApiMcpPage() {
+  if (useWorkspace().hints.api !== true)
+    return <SettingsLayout title="API & MCP"><EmptyState title="API belum aktif" body="Hubungi tim GeraiExpress lewat menu Bantuan bila gerai Anda perlu menghubungkan toko online atau asisten AI." /></SettingsLayout>
+  return <ApiKeys />
+}
+
+function ApiKeys() {
   const w = useWorkspace()
   const cacheKey = `api-keys:${w.tenant.id}`
   const [d, setD] = useState<{ items: Key[]; scopes: string[] } | null>(() => readSettingsCache<{ items: Key[]; scopes: string[] }>(cacheKey))

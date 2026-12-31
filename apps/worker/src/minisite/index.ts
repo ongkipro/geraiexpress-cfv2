@@ -18,7 +18,7 @@ import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { PublicTrack } from "../do/gerai-vault"
 import { parseDraft } from "../do/gerai-vault/minisite"
-import { searchAreas } from "../couriers/areas"
+import { byDistrict, searchAreas } from "../couriers/areas"
 import { hit } from "../auth/throttle"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { ipHash } from "../http/request"
@@ -266,7 +266,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
                       if (best?.tercepat === x.serviceCode) tags.push('<span class="best">Tercepat</span>')
                       return `<li><span class="clogo">${courierImg(x.courierCode, true)}</span><span class="rn">${e(x.name.startsWith(x.courierName.split(" ")[0]!) ? x.name : `${x.courierName} · ${x.name}`)}<span class="tag">${tags.join(" · ")}</span></span><span class="num">${rp(x.P)}</span></li>`
                     })
-                    .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. ${notIncludedNote(s.outlet.counterFeeIdr)}${ask ? ` ${ask}` : ""}${incomplete ? ` ${RATES_INCOMPLETE_NOTE}` : ""} Harga akhir dihitung ulang di kasir saat paket ditimbang.</p>${s.outlet.situs.booking === true ? `<div class="row"><a class="btn soft" href="/kirim/isi?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>` : ""}`
+                    .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. ${notIncludedNote(s.outlet.counterFeeIdr)}${ask ? ` ${ask}` : ""}${incomplete ? ` ${RATES_INCOMPLETE_NOTE}` : ""} Harga akhir dihitung ulang di kasir saat paket ditimbang.</p>${s.outlet.situs.booking === true ? `<div class="row"><a class="btn soft" href="/kirim/isi?weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>` : ""}`
                 : `<p class="err">${tooLight ? "Kargo untuk paket mulai 5 kg (berat asli atau berat volume). Pilih Reguler untuk paket lebih ringan." : belowMin ? "Berat paket masih di bawah batas minimal kargo untuk rute ini. Pilih Reguler untuk paket ini." : "Belum ada ekspedisi yang melayani rute ini dari gerai."}</p>`
             }</div>`
           } catch (err) {
@@ -692,7 +692,9 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
     const lim = await hit(env.DB, `ms-area:${ip}`, 60, 60_000, Date.now())
     if (!lim.allowed) return Response.json({ items: [] }, { status: 429 })
     try {
-      return Response.json({ items: (await searchAreas(env, url.searchParams.get("q") ?? "")).items }, { headers: { "cache-control": "public, max-age=3600" } })
+      const q = url.searchParams.get("q") ?? ""
+      const { items } = await searchAreas(env, q)
+      return Response.json({ items: url.searchParams.get("per") === "kecamatan" ? byDistrict(items, q) : items }, { headers: { "cache-control": "public, max-age=3600" } })
     } catch (err) {
       const status = err instanceof AppError ? err.status : 502
       const message = err instanceof AppError ? err.userMessage : "Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi."
