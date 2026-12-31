@@ -510,6 +510,15 @@ async function courierLogo(env: Env, url: URL, path: string): Promise<Response> 
 
 // ---- Router ----------------------------------------------------------------------------------------------------
 
+/** Neutral share picture in the gerai's colour, for a gerai without photo and logo (`scripts/og-gerai`). */
+const SHARE_PATH = /^\/bagikan\/([a-z]+)\.jpg$/
+async function sharePicture(env: Env, url: URL, key: string): Promise<Response> {
+  if (!Object.hasOwn(SITUS_COLORS, key)) return notFoundHtml(true)
+  const res = await env.ASSETS.fetch(new Request(new URL(`/app/og-gerai/${key}.jpg`, url.origin)))
+  if (res.status !== 200) return notFoundHtml(true)
+  return new Response(res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } })
+}
+
 export async function handleMinisite(request: Request, env: Env, c: Ctx): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname.replace(/\/+$/, "") || "/"
@@ -530,6 +539,8 @@ export async function handleMinisite(request: Request, env: Env, c: Ctx): Promis
   }
   const place = /^\/foto\/([1-3])$/.exec(path)
   if (place && (m === "GET" || m === "HEAD")) return photo(env, c, Number(place[1]), m)
+  const share = SHARE_PATH.exec(path)
+  if (share && (m === "GET" || m === "HEAD")) return sharePicture(env, url, share[1]!)
   if (path === "/manifest.webmanifest" && m === "GET") return manifest(env, c)
   if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, m)
   if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)

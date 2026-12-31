@@ -154,7 +154,9 @@ describe("mini-site identity (DEC-247)", () => {
     await setOutlet(t, "UPDATE tenant_outlets SET whatsapp = NULL, logo_media_id = NULL, latitude = NULL, longitude = NULL, street_address = NULL, subdistrict_name = NULL WHERE is_default = 1")
     const bare = await page("/")
     expect(ld(bare)).toEqual([{ "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/` }, expect.objectContaining({ "@type": "WebSite", name: "Gerai Berkah Jaya" })])
-    expect(bare).not.toContain("og:image")
+    // Without photo and logo: a neutral picture in the gerai's colour, never as a picture of the business itself.
+    expect(bare).toContain(`<meta property="og:image" content="${origin}/bagikan/biru.jpg"><meta property="og:image:alt" content="Paket di loket pengiriman">`)
+    expect((await get(`${t.base}/bagikan/hitam.jpg`)).status).toBe(404)
     expect(bare).toContain("<title>Cek Ongkir - Gerai Berkah Jaya</title>")
     expect(bare).toContain("dan ekspedisi lain dari Gerai Berkah Jaya. Reguler")
     // A hostile name stays text in every tag.
