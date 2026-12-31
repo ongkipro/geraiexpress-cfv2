@@ -388,21 +388,27 @@ describe("mini-site", () => {
     await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `dl-${slug}`, source: "webhook", rawCategory: "DELIVERED", mapped: "delivered", eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
     // The header's kecamatan line is outlet identity; the body's origin district (spec 05 §3) is not and stays.
     const OUTLET = ["Gerai Berkah Jaya", "Jl. Merdeka", "google.com/maps", "wa.me/62812", "/logo?v=", 'id="lokasi"', "<small>Coblong, Kota Bandung</small>", "Chat WhatsApp Gerai"]
-    // Ordinary (outlet-branded) label: the outlet identity is part of the page.
-    const plain = await (await get(`${t.base}/lacak?q=${slug}`)).text()
+    // Ordinary (outlet-branded) label: the outlet identity is part of the page and never flagged masked.
+    const plainRes = await get(`${t.base}/lacak?q=${slug}`)
+    expect(plainRes.headers.get("x-gx-masked")).toBeNull()
+    const plain = await plainRes.text()
+    expect(plain).not.toContain('data-masked="1"')
     for (const x of OUTLET.filter((x) => x !== "/logo?v=")) expect(plain, x).toContain(x)
     expect(plain).toContain('<span class="mark mono" aria-hidden="true">GB</span>')
     // On the gerai's own domain the 4-digit gate links to the tenant-zone page (Turnstile way out).
     await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, created_at, activated_at, probe_ok_at) VALUES ('kirim.tokonetral.id', ?1, 'custom', 'primary', 'active', 1, 1, 1)").bind(t.tenantId).run()
     const own = "http://kirim.tokonetral.id"
     expect(await (await get(`${own}/lacak?q=${slug}`)).text()).toContain(`href="http://msmasked.geraimitra.localhost/lacak?q=${slug.toUpperCase()}"`)
-    // Dropship label: nothing of the outlet, on the result and on the unlock response.
+    // Dropship label: nothing of the outlet, on the result and on the unlock response; flagged for `/` redirect (ADR-0005).
     await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET mask_preset = 'dropship_toko' WHERE slug = ?", slug))
     const masked = await get(`${t.base}/lacak?q=${slug}`)
     expect(masked.status).toBe(200)
+    expect(masked.headers.get("x-gx-masked")).toBe("1")
     const unlock = await postForm(`${t.base}/lacak/${slug}/buka`, { last4: "8821", "cf-turnstile-response": "ok" })
     expect(unlock.status).toBe(200)
+    expect(unlock.headers.get("x-gx-masked")).toBe("1")
     for (const h of [await masked.text(), await unlock.text()]) {
+      expect(h).toContain('data-masked="1"')
       expect(h).toContain(`INV ${slug.toUpperCase()}`)
       expect(h).toContain('<strong class="bname">Cek Resi</strong>')
       expect(h).toContain('<span class="mark mono" aria-hidden="true">#</span>')

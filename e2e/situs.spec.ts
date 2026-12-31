@@ -39,8 +39,17 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator(".hero-media figure.ilust figcaption")).toHaveText("Ilustrasi")
   expect((await page.locator('script[type="application/ld+json"]').allTextContents()).join("\n")).not.toContain("/gambar/")
   expect(await page.locator(".hero-band").getByRole("link", { name: "Petunjuk Arah" }).count()).toBeLessThanOrEqual(1)
-  await expect(page.locator(".shortcuts").getByRole("link", { name: /^Cek Ongkir/ })).toHaveAttribute("href", "/ongkir")
-  await expect(page.locator(".shortcuts").getByRole("link", { name: /^Cek Resi/ })).toHaveAttribute("href", "/lacak")
+  const sw = page.locator(".loket-sw")
+  await expect(sw.getByRole("tab", { name: "Datang ke Gerai" })).toHaveAttribute("aria-selected", "true")
+  await expect(sw.getByRole("tab", { name: "Cek Ongkir" })).toHaveAttribute("href", "/ongkir")
+  await expect(sw.getByRole("tab", { name: "Cek Resi" })).toHaveAttribute("href", "/lacak")
+  if (isPhone(info)) {
+    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const card = (await page.locator(".addr-card").boundingBox())!
+    const dir = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
+    expect(card.y + card.height).toBeLessThanOrEqual(bbarTop)
+    expect(dir.y + dir.height).toBeLessThanOrEqual(bbarTop)
+  }
   await expect(page.getByText("Jam buka mingguan")).toHaveCount(0)
   for (const name of ["Layanan di gerai ini", "Cara kirim", "Tentang gerai", "Tanya Jawab"]) await expect(page.getByRole("heading", { name })).toBeVisible()
   await expect(page.getByText("Bayar pakai QRIS")).toHaveCount(0)
@@ -114,6 +123,11 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   expect(sitemapOff).not.toContain("/kirim")
   await flat()
   if (isPhone(info)) {
+    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const card = (await page.locator(".addr-card").boundingBox())!
+    const dir = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
+    expect(card.y + card.height).toBeLessThanOrEqual(bbarTop)
+    expect(dir.y + dir.height).toBeLessThanOrEqual(bbarTop)
     const bbar = page.locator(".bbar a")
     await expect(bbar).toHaveCount(4)
     expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Lokasi"])
@@ -168,6 +182,11 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   expect(sitemap).not.toContain("/kirim/isi")
   await page.goto(`${site}/?buka=1`)
   if (isPhone(info)) {
+    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const card = (await page.locator(".addr-card").boundingBox())!
+    const dir = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
+    expect(card.y + card.height).toBeLessThanOrEqual(bbarTop)
+    expect(dir.y + dir.height).toBeLessThanOrEqual(bbarTop)
     const bbar = page.locator(".bbar a")
     await expect(bbar).toHaveCount(4)
     expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Kirim"])
@@ -304,4 +323,138 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await expect(page.getByText("Belum ada nomor yang diblokir.")).toBeVisible()
   await book("Jl. Contoh No. 3")
   await expect(page).toHaveURL(/\/kirim\/[a-z0-9]{7}$/)
+})
+
+// TASK-878 round 4: Pattern B "Papan loket" interactive switch, weight slider + growing parcel, stale quote,
+// offline error handling, Cek Resi in-panel, ADR-0005 masked dropship redirect, courier services, hours fold, photo snap.
+test("Situs Gerai: papan loket interaktif (switch, slider, harga lama, offline, masked redirect, sentuh bawah)", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-loket")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Loket", password: "loket-e2e-kuat-123" } })
+  const tenant = `l${Date.now().toString(36)}${info.project.name.slice(0, 1)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Papan Loket", connect: true, masking: true } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/settings/masking`, { headers: h, data: { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" } })).status()).toBe(200)
+  const photos: string[] = []
+  for (const rgb of [[196, 214, 240], [240, 214, 180], [190, 224, 204]] as Array<[number, number, number]>) {
+    const up = await api.post(`${APP}/api/app/media?purpose=photo`, { headers: { origin: APP, "content-type": "image/png" }, data: picture(rgb) })
+    expect(up.status()).toBe(201)
+    photos.push(((await up.json()) as { data: { id: string } }).data.id)
+  }
+  const day = { open: "08:00", close: "20:00" }
+  const curSitus = ((await (await api.get(`${APP}/api/app/settings/situs`, { headers: h })).json()) as { data: { situs: Record<string, unknown> } }).data.situs
+  expect((await api.post(`${APP}/api/app/settings/situs`, { headers: h, data: { ...curSitus, hours: [day, day, day, day, day, day, null], photos, booking: true } })).status()).toBe(200)
+  const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
+  const DEST = "5fc64714f8f44b34aa4cdd60"
+
+  const issue = async (preset: "standar_gerai" | "dropship_toko", content: string, store?: string) => {
+    const r = await request.post(`${site}/kirim`, { form: { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", ...(store ? { senderStore: store } : {}), recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14", content, weight: "1000", "cf-turnstile-response": "dev-token" }, maxRedirects: 0 })
+    expect(r.status()).toBe(303)
+    const slug = r.headers().location!.split("/").pop()!
+    const claim = ((await (await api.post(`${APP}/api/app/minisite-drafts/${slug}/claim`, { headers: h, data: {} })).json()) as { data: { senderId: string; recipientId: string } }).data
+    expect((await api.post(`${APP}/api/app/quotes/freeze`, { headers: h, data: { slug, destinationAreaId: DEST, weightGram: 1000, mode: "none", serviceCode: "JT" } })).status()).toBe(201)
+    await api.post(`${APP}/api/app/contacts/senders/${claim.senderId}/verify-wa`, { headers: h, data: {} })
+    expect((await api.post(`${APP}/api/app/shipments/${slug}/parties`, { headers: h, data: { senderId: claim.senderId, recipientId: claim.recipientId, content, prohibitedAck: true, maskPreset: preset } })).status()).toBe(200)
+    expect((await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).ok()).toBe(true)
+    return slug.toUpperCase()
+  }
+  const plainInv = await issue("standar_gerai", "Pakaian")
+  const maskedInv = await issue("dropship_toko", "Sepatu", "Toko Hijab Nisa")
+
+  let quotePosts = 0
+  page.on("request", (req) => { if (req.method() === "POST" && new URL(req.url()).pathname === "/ongkir") quotePosts++ })
+
+  await page.goto(`${site}/`)
+  await expect(page.locator("h1")).toHaveCount(1)
+  const sw = page.getByRole("tablist", { name: "Pilihan layanan loket" })
+  const tabDatang = sw.getByRole("tab", { name: "Datang ke Gerai" })
+  const tabOngkir = sw.getByRole("tab", { name: "Cek Ongkir" })
+  const tabResi = sw.getByRole("tab", { name: "Cek Resi" })
+  const swY0 = (await sw.boundingBox())!.y
+
+  // Below-the-fold touches: opening hours fold, courier logo services, photo scroll-snap on phones.
+  await expect(page.locator(".hrs-fold .hrs")).toBeHidden()
+  await page.locator(".hrs-fold > summary").click()
+  await expect(page.locator(".hrs-fold .hrs")).toBeVisible()
+  await page.locator("ul.strip button.cbtn").first().click()
+  await expect(page.locator("#eksp-info")).toBeVisible()
+  await expect(page.locator("#eksp-info .svc-pills span").first()).toContainText(/Reguler|Kargo/)
+  await expect(page.locator("#eksp-info")).not.toContainText(/Rp\s|\bhari\b/i)
+  if (isPhone(info)) {
+    const snap = await page.locator(".photos-sub.n2").evaluate((el) => getComputedStyle(el).scrollSnapType)
+    expect(snap).toContain("x")
+  }
+  await page.evaluate(() => window.scrollTo(0, 0))
+
+  // Arrow-key navigation & Back button & switch position stability.
+  await tabDatang.focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(tabOngkir).toHaveAttribute("aria-selected", "true")
+  await expect(tabOngkir).toBeFocused()
+  await expect(page.locator("#panel-ongkir #weight")).toBeVisible()
+  expect(Math.abs((await sw.boundingBox())!.y - swY0)).toBeLessThanOrEqual(2)
+  await page.keyboard.press("End")
+  await expect(tabResi).toHaveAttribute("aria-selected", "true")
+  await expect(page.locator("#panel-resi #q")).toBeVisible()
+  await expect(page.locator("h1")).toHaveCount(1)
+  await page.keyboard.press("Home")
+  await expect(tabDatang).toHaveAttribute("aria-selected", "true")
+  await page.goBack()
+  await expect(tabResi).toHaveAttribute("aria-selected", "true")
+  await page.goBack()
+  await expect(tabOngkir).toHaveAttribute("aria-selected", "true")
+
+  // Weight slider ↔ number field two-way sync + SVG parcel scaling + ZERO POST while moving slider.
+  const range = page.locator("#lw-r")
+  const pkg = page.locator("#l-pkg")
+  const scaleOf = () => pkg.evaluate((el) => Number((/scale\(([\d.]+)\)/.exec(el.getAttribute("style") || "")?.[1]) ?? "1"))
+  const s1 = await scaleOf()
+  await range.fill("8")
+  await range.dispatchEvent("input")
+  await expect(page.locator("#panel-ongkir #weight")).toHaveValue("8000")
+  expect(await scaleOf()).toBeGreaterThan(s1)
+  await page.locator("#panel-ongkir").getByRole("radio", { name: "kg", exact: true }).check()
+  await page.locator("#panel-ongkir #weight").fill("3")
+  await expect(range).toHaveValue("3")
+  expect(quotePosts).toBe(0)
+
+  // Quote opens in-panel, cheapest marked yellow, outdated on weight change + Hitung Ulang.
+  await page.locator("#panel-ongkir #destText").fill("tebet")
+  await page.locator("#panel-ongkir .ac").getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ongkir" }).click()
+  await expect(page.locator("#panel-ongkir .loket-res .rates li").first()).toBeVisible()
+  expect(quotePosts).toBe(1)
+  await expect(page.locator('#panel-ongkir .rates li[data-cheapest="1"] mark.mk')).toBeVisible()
+  await range.fill("5")
+  await range.dispatchEvent("input")
+  await expect(page.locator("#panel-ongkir .loket-res")).toHaveAttribute("data-stale", "1")
+  await expect(page.locator("#panel-ongkir .stale-note")).toBeVisible()
+  await expect(page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ulang" })).toBeVisible()
+  expect(quotePosts).toBe(1)
+  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ulang" }).click()
+  await expect(page.locator("#panel-ongkir .stale-note")).toHaveCount(0)
+  expect(quotePosts).toBe(2)
+
+  // Offline error inside panel shows way-out link to full `/ongkir`.
+  await page.route(`${site}/ongkir`, (r) => r.request().method() === "POST" ? r.abort("failed") : r.continue())
+  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ongkir" }).click()
+  await expect(page.locator("#panel-ongkir .way-out a")).toHaveAttribute("href", "/ongkir")
+  await page.unroute(`${site}/ongkir`)
+
+  // Ordinary tracking renders inside `#panel-resi` without leaving `/`.
+  await tabResi.click()
+  await page.locator("#panel-resi #q").fill(plainInv)
+  await page.locator("#panel-resi").getByRole("button", { name: "Cek Resi" }).click()
+  await expect(page.locator("#panel-resi .loket-res")).toContainText(`INV ${plainInv}`)
+  await expect(page).toHaveURL(/\/#panel=resi$/)
+
+  // Masked dropship shipment (ADR-0005) redirects to `/lacak?q=` under neutral `Cek Resi` chrome.
+  await page.locator("#panel-resi #q").fill(maskedInv)
+  await page.locator("#panel-resi").getByRole("button", { name: "Cek Resi" }).click()
+  await expect(page).toHaveURL(new RegExp(`/lacak\\?q=${maskedInv}$`))
+  await expect(page.locator("header .bname")).toHaveText("Cek Resi")
+  await expect(page.locator("body")).not.toContainText("Gerai Papan Loket")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 })
