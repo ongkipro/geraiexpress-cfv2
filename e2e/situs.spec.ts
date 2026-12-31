@@ -92,7 +92,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator(".state.open").first()).toBeVisible()
   await expect(page.locator('img[src^="/gambar/loket-"]')).toHaveCount(0)
   await expect(page.locator('img[src^="/foto/"]')).toHaveCount(3)
-  await expect(page.locator("#tentang img[src^=\"/foto/\"]")).toHaveCount(2)
+  await expect(page.locator("#suasana img[src^=\"/foto/\"]")).toHaveCount(2)
   expect(await page.locator('img[src^="/foto/"]').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200)
   await expect(page.locator("main form, main input")).toHaveCount(0)
   await expect(page.locator("main")).not.toContainText(/Kirim dari Rumah/i)
@@ -103,6 +103,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   expect(order).toEqual([
     "Ekspedisi di gerai ini",
     "Layanan di gerai ini",
+    "Suasana gerai",
     "Cara kirim",
     "Tentang gerai",
     "Tanya Jawab",

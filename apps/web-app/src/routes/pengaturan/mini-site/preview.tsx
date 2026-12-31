@@ -324,7 +324,19 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 </div>
               ) : null}
 
-              {/* 5. Cara kirim */}
+              {/* 5. Suasana gerai */}
+              {shownPhotos.length > 1 ? (
+                <div className="px-3.5 pt-3.5 text-xs">
+                  <p className="font-semibold text-slate-950">Suasana gerai</p>
+                  <div className={cn("mt-1 grid gap-1.5", shownPhotos.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
+                    {shownPhotos.slice(1, 3).map((src, i) => (
+                      <img key={src} src={src} alt={`Foto ${i + 2}`} className="aspect-[3/2] w-full rounded-lg bg-slate-100 object-cover" />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* 6. Cara kirim */}
               <div className="px-3.5 py-3.5 text-xs">
                 <p className="font-semibold text-slate-950">Cara kirim</p>
                 <ol className="mt-2 flex flex-col gap-2">
@@ -337,22 +349,14 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 </ol>
               </div>
 
-              {/* 6. Tentang gerai */}
+              {/* 7. Tentang gerai */}
               <div className="flex flex-col gap-2 px-3.5 py-3.5 text-xs" style={{ backgroundColor: palette.tint }}>
                 <p className="font-semibold text-slate-950">Tentang gerai</p>
                 <p className="leading-relaxed text-slate-600">{aboutText}</p>
-                {shownPhotos.length > 1 ? (
-                  <div className={cn("mt-1 grid gap-1.5", shownPhotos.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
-                    {shownPhotos.slice(1, 3).map((src, i) => (
-                      <img key={src} src={src} alt={`Foto ${i + 2}`} className="aspect-[3/2] w-full rounded-lg bg-slate-100 object-cover" />
-                    ))}
-                  </div>
-                ) : (
-                  <figure className="relative mt-1 overflow-hidden rounded-lg bg-slate-100">
-                    <img src="/situs/packing-640.webp" alt="Ilustrasi: petugas membungkus paket" width={640} height={427} className="aspect-[3/2] w-full object-cover" />
-                    <figcaption className="absolute bottom-1.5 left-1.5 rounded-full bg-slate-900/75 px-2 py-0.5 text-xs font-semibold text-white">Ilustrasi</figcaption>
-                  </figure>
-                )}
+                <figure className="relative mt-1 overflow-hidden rounded-lg bg-slate-100">
+                  <img src="/situs/packing-640.webp" alt="Ilustrasi: petugas membungkus paket" width={640} height={427} className="aspect-[3/2] w-full object-cover" />
+                  <figcaption className="absolute bottom-1.5 left-1.5 rounded-full bg-slate-900/75 px-2 py-0.5 text-xs font-semibold text-white">Ilustrasi</figcaption>
+                </figure>
               </div>
 
               {/* 7. Harga packing & 8. Tanya Jawab + Jam Buka */}

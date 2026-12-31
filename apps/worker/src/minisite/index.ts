@@ -184,9 +184,11 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
     : `<div class="wrap"><section class="sec" aria-labelledby="cara"><div class="cara-grid"><div><h2 id="cara">Cara kirim</h2>${howList}</div>${ilustImg("serah", "Ilustrasi: pelanggan menyerahkan paket di loket", { cls: "cara-ilust", sizes: "(min-width:860px) 460px,1px" })}</div></section></div>`
   const otherPhotos = safePhotos.slice(1)
   const aboutText = situsAbout(situs, { name: o.name, place: kec, couriers: couriers.map((x) => x.name), kargo: facts.kargo })
-  const aboutMedia = otherPhotos.length
-    ? `<div class="photos-sub n${otherPhotos.length}">${otherPhotos.map((src, i) => `<img src="${e(src)}" alt="Foto ${e(o.name)} ${i + 2}" width="800" height="500" loading="lazy">`).join("")}</div>`
-    : ilustImg("packing", "Ilustrasi: petugas membungkus paket", { cls: "about-ilust", sizes: "(min-width:820px) 480px,1px" })
+  // The gerai's own photos are what a visitor recognises on arrival: their own section, right after the services.
+  const gallery = otherPhotos.length
+    ? `<div class="wrap"><section class="sec" id="suasana" aria-labelledby="suasana-h"><h2 id="suasana-h">Suasana gerai</h2><div class="photos-sub n${otherPhotos.length}">${otherPhotos.map((src, i) => `<img src="${e(src)}" alt="Foto ${e(o.name)} ${i + 2}" width="800" height="500" loading="lazy">`).join("")}</div></section></div>`
+    : ""
+  const aboutMedia = ilustImg("packing", "Ilustrasi: petugas membungkus paket", { cls: "about-ilust", sizes: "(min-width:820px) 480px,1px" })
   const about = `<div class="band-tint"><div class="wrap"><section class="sec" id="tentang" aria-labelledby="tentang-h"><div class="about-grid"><div class="about-copy"><h2 id="tentang-h">Tentang gerai</h2><p>${e(aboutText)}</p></div>${aboutMedia}</div></section></div></div>`
   const packing = situs.showPacking && o.packing.length
     ? `<div class="wrap"><section class="sec" aria-labelledby="pack-h"><h2 id="pack-h">Harga packing</h2><ul class="plist" data-n="${o.packing.length}">${o.packing.map((it) => `<li><span>${e(it.name)}</span><span class="num">${rp(it.priceIdr)}</span></li>`).join("")}</ul></section></div>`
@@ -201,7 +203,7 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
     : ""
   return html(
     env,
-    page({ ...s, noForm: true, hideVisitHours: Boolean(weekHours) }, hero, LOKET_SCRIPT, strip + services + how + about + packing + faqAndHours),
+    page({ ...s, noForm: true, hideVisitHours: Boolean(weekHours) }, hero, LOKET_SCRIPT, strip + services + gallery + how + about + packing + faqAndHours),
     200,
     couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store",
   )
