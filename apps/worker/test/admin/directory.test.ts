@@ -201,11 +201,11 @@ describe("Detail Gerai: Kesiapan kirim", () => {
     const run = (q: string, ...b: unknown[]) => runInDurableObject(vaultFor(env, t.tenantId), (_i, s) => void s.storage.sql.exec(q, ...b))
     const read = async () => (await data<{ readiness: Record<string, unknown> }>("/gerai/siapkirim", admin)).readiness
     // No outlet and no settings row yet.
-    expect(await read()).toEqual({ pickup: false, pinpoint: false, dropshipper: "off", score: "unknown" })
+    expect(await read()).toEqual({ pickup: false, pinpoint: false, dropshipper: "off", score: "unknown", refusals: [] })
     await run("INSERT INTO tenant_settings (tenant_id, updated_at) VALUES (?, 1) ON CONFLICT(tenant_id) DO NOTHING", t.tenantId)
     await run("INSERT INTO tenant_outlets (id, tenant_id, name, is_default, mengantar_area_id, street_address, pic_phone, created_at, updated_at) VALUES ('o1', ?, 'Utama', 1, 'area-1', 'Jl. Contoh Rahasia 9', '6281200009999', 1, 1)", t.tenantId)
     mockLog.length = 0
-    expect(await read()).toEqual({ pickup: true, pinpoint: false, dropshipper: "off", score: "unknown" })
+    expect(await read()).toEqual({ pickup: true, pinpoint: false, dropshipper: "off", score: "unknown", refusals: [] })
     for (const col of ["mengantar_area_id", "street_address", "pic_phone"]) {
       await run(`UPDATE tenant_outlets SET ${col} = NULL WHERE is_default = 1`)
       expect((await read()).pickup, col).toBe(false)
@@ -215,7 +215,7 @@ describe("Detail Gerai: Kesiapan kirim", () => {
     await run("UPDATE tenant_settings SET mengantar_dropshipper_sync = 1, mengantar_dropshipper_state = NULL")
     const score = (phone: string, state: string, at: number) => run("INSERT INTO receiver_score_cache (phone, state, fetched_at) VALUES (?, ?, ?)", phone, state, at)
     await score("628120001", "ok", 1)
-    expect(await read()).toEqual({ pickup: true, pinpoint: true, dropshipper: "on", score: "on" })
+    expect(await read()).toEqual({ pickup: true, pinpoint: true, dropshipper: "on", score: "on", refusals: [] })
     await run("UPDATE tenant_settings SET mengantar_dropshipper_state = 'disabled'")
     await score("628120002", "forbidden", 2)
     expect(await read()).toMatchObject({ dropshipper: "refused", score: "off" })

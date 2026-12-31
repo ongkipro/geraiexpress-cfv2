@@ -172,7 +172,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/labels](apps/worker/src/labels): `LabelData` from an issued shipment's immutable snapshots (masking already resolved).
 - [apps/worker/src/webhooks](apps/worker/src/webhooks): `hooks.` ingest: `ingest.ts` (token hash → D1 route → tenant object verifies and stores the raw body in one transaction → Queue), `partner.ts` (one URL for Partner sellers, DEC-271), `settings.ts` (the backend of `Pengaturan › Mengantar`), `verify.ts` (signature).
 - [apps/worker/src/mengantar](apps/worker/src/mengantar): client factory (env + Super Admin D1 overrides): `mock` locally, sandbox on staging, Partner via relay on production; `mock.ts` is the in-process fake.
-- [apps/worker/src/onboarding](apps/worker/src/onboarding): `/daftar` → Mengantar seller provisioning through the Partner API (`service.ts`, also slug rules), seller KYC and verification status read daily (`seller-status.ts`), API-key change by emailed code (`key-change.ts`, DEC-203/264/268/269/271).
+- [apps/worker/src/onboarding](apps/worker/src/onboarding): `/daftar` → Mengantar seller provisioning through the Partner API (`service.ts`, also slug rules), seller KYC and verification status read daily and on `Periksa Akun` (`seller-status.ts`), API-key change by emailed code (`key-change.ts`, DEC-203/264/268/269/271).
 - [apps/worker/src/analytics](apps/worker/src/analytics): Beranda figures and the `Perlu dikerjakan` counts (`actionsOf`): SQL over the tenant's own tables with WIB bounds; `Estimasi Laba` and `Laba Kas` are never summed.
 - [apps/worker/src/status](apps/worker/src/status): `Status Operasional` verdict (setup vs problem) and the first-shipment steps, pure over gathered inputs, no PII.
 - [apps/worker/src/notifications](apps/worker/src/notifications): in-app notifications stored in the tenant object; links must be same-origin app paths.
@@ -246,7 +246,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src](apps/web-app/src): source root; Bahasa Indonesia copy only, desk-scale contract (DEC-239).
 - [apps/web-app/src/main.tsx](apps/web-app/src/main.tsx), [apps/web-app/src/app.tsx](apps/web-app/src/app.tsx): boot: no English browser validation bubble reaches an operator (DEC-247); query client and router.
 - [apps/web-app/src/index.css](apps/web-app/src/index.css), [apps/web-app/src/styles](apps/web-app/src/styles): Tailwind entry and `theme.css` (light-only palette, DEC-222; colour by meaning, status tones and the `gx-stabilo` marker, DEC-365), shared with the owner SPA.
-- [apps/web-app/src/shell](apps/web-app/src/shell): `app-shell.tsx` (sidebar menus, breadcrumb, command palette entries), notification bell and `?` keyboard shortcuts, page states, `workspace.ts` (session already projected by role, `Ukuran Teks` font size). Six menu keys, eight entries (DEC-241/DEC-275).
+- [apps/web-app/src/shell](apps/web-app/src/shell): `app-shell.tsx` (sidebar menus, breadcrumb, command palette entries), `mengantar-account.tsx` (`Aktifkan akun Mengantar`), notification bell and `?` keyboard shortcuts, page states, `workspace.ts` (session already projected by role, `Ukuran Teks` font size). Six menu keys, eight entries (DEC-241/DEC-275).
 - [apps/web-app/src/hooks](apps/web-app/src/hooks): mobile and tablet breakpoints, visual viewport for the on-screen keyboard, today's WIB day for a page left open past midnight, and the scroll keys of the page inside the still frame.
 
 ### Helpers — `src/lib`

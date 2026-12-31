@@ -348,6 +348,25 @@ test("Dashboard Gerai: opens from Detail Gerai, shows the gerai's figures, offer
   expect(errors).toEqual([])
 })
 
+test("Detail Gerai: refused orders show Mengantar's own reason; none, no card", async ({ page, request }, info) => {
+  await signIn(page, request)
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: {} })).status()).toBe(201)
+  // Read once per minute-limit: this test does not ask for the return address.
+  await page.route("**/api/owner/gerai/demo/alamat-retur", (r) => r.abort())
+  await page.goto(`${OWNER}/gerai/demo`)
+  await expect(page.getByRole("heading", { name: "Koneksi Mengantar" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Order ditolak Mengantar" })).toHaveCount(0)
+  const json = (await page.evaluate(() => fetch("/api/owner/gerai/demo").then((r) => r.json()))) as { data: { readiness: Record<string, unknown> } }
+  json.data.readiness.refusals = [{ at: AT, slug: "k7p2qxa", courier: "SAP", code: "ORDER_REJECTED", reason: 'HTTP_400 Error in orders | {"orders[…].service":"is not enabled for this account"}' }]
+  await page.route("**/api/owner/gerai/demo", (r) => r.fulfill({ json }))
+  await page.reload()
+  const card = page.getByRole("region", { name: "Order ditolak Mengantar" })
+  await expect(card.getByText("INV K7P2QXA")).toBeVisible()
+  await expect(card.getByText("is not enabled for this account")).toBeVisible()
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("tolak.png") })
+})
+
 test("Detail Gerai: a failed reload after an action keeps the page, says so and can be tried again", async ({ page, request }, info) => {
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))

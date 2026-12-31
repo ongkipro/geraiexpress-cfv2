@@ -275,7 +275,9 @@ export type TicketsValue =
   | { url: string; fileName: string; fileType: string; size: number }
 
 
-export type ShippingReadiness = { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown" }
+export type ShippingReadiness = { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown"; refusals: OrderRefusal[] }
+/** A refused create-order as Mengantar worded it: redacted, without the receiver's name. */
+export type OrderRefusal = { at: number; slug: string; courier: string; code: string; reason: string }
 export type VaultRefusal = "TENANT_MISMATCH" | "TENANT_NOT_PROVISIONED" | "TENANT_NOT_READY"
 export type WebhookRefusal = VaultRefusal | VerifyFailure | "UNKNOWN_TOKEN"
 

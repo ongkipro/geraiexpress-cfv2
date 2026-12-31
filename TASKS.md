@@ -215,6 +215,11 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-873 (activation of the Mengantar account, owner 2026-12-31, DEC-383, R2, no migration) — BUILT 2026-12-31:** password and
+  verification at Mengantar, checked with Mengantar before the workspace opens.
+- **TASK-872 (refused orders in Detail Gerai, R2, no migration) — BUILT 2026-12-31:** trigger: one gerai's order refused with a reason
+  no rule knows; Super Admin now reads the newest five in Mengantar's own words, redacted, without the receiver's name.
+  **Open:** the reason of 2026-12-31 15.08 WIB is not read yet (alert `issue_failed_streak`, or this card after the release).
 - **TASK-871 (Dashboard Gerai in the console, owner 2026-12-31, DEC-382, R2, no migration) — BUILT 2026-12-31:**
   `/gerai/:slug/dashboard`, read only, audited, without customer names.
 - **TASK-870 (demo account always current, new app pictures on `/fitur`, owner 2026-12-31, DEC-381, R1, no migration) — BUILT 2026-12-31:**

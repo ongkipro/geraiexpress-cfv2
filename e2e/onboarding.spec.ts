@@ -228,6 +228,17 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.reload()
   await expect(page.getByText("Webhook aktif", { exact: true })).toBeVisible()
 
+  // DEC-383: the rest of the workspace opens once Mengantar reports a password and a sent verification.
+  await page.goto(`${APP}/pengaturan/ekspedisi`)
+  const gate = page.getByRole("region", { name: "Aktifkan akun Mengantar" })
+  await gate.getByText("Saya sudah bisa masuk ke Mengantar").click()
+  await gate.getByText("Data verifikasi sudah saya kirim").click()
+  await gate.getByRole("button", { name: "Periksa Akun" }).click()
+  await expect(gate.getByText(/Belum lengkap: kata sandi Mengantar belum dibuat/)).toBeVisible()
+  expect((await page.context().request.post(`${APP}/api/app/dev/mock-verification`, { headers: { origin: APP, "content-type": "application/json" }, data: {} })).status()).toBe(200)
+  await gate.getByRole("button", { name: "Periksa Akun" }).click()
+  await expect(gate).toHaveCount(0)
+
   // TASK-206: courier toggles save instantly with a confirmation and survive a reload.
   await page.goto(`${APP}/pengaturan/ekspedisi`)
   await page.getByRole("switch", { name: "Aktifkan J&T Express" }).click()

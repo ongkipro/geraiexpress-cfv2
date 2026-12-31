@@ -90,6 +90,7 @@ A closed endpoint answers `404`. All are `POST /api/app/dev/*` unless a full pat
 | Endpoint | Open when |
 |---|---|
 | `seed-tenant` | `GX_ENV = local` |
+| `mock-verification` | `GX_ENV = local` with the Mengantar mock |
 | `mock-invoices`, `provider-status` | `GX_ENV = local` and the mock Mengantar origin |
 | `ticket-reply` | `local` or `staging`, and the mock Mengantar origin |
 | `simulate-status` | `local` and `staging` by name (Mengantar sandbox, gerai owner only); any other `GX_ENV`, unset included, answers 404 (DEC-329) |

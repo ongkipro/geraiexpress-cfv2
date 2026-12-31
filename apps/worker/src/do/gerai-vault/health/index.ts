@@ -1,7 +1,7 @@
 // Operator health (TASK-602, OBSERVABILITY.md) and `Status Operasional` (DEC-244): read-only counts, no PII, no amount.
 import { redactString } from "@gx/telemetry"
 import { stuckBatches } from "../bulk"
-import type { HealthSnapshot, ConsoleHealth } from "../types"
+import type { HealthSnapshot, ConsoleHealth, OrderRefusal } from "../types"
 
 const CLAIM_DUE_MS = 3 * 86_400_000
 
@@ -39,6 +39,25 @@ export function healthSnapshot(sql: SqlStorage, now: number): HealthSnapshot {
     issuesBaselineHourly: week / (7 * 24),
     stuckBatches: stuckBatches(sql, now),
   }
+}
+
+/**
+ * The newest refused creates of the last 14 days for Detail Gerai (TASK-872): the counter is told the reason is recorded
+ * for the admin, so the admin has to see it. Only answers of Mengantar (`HTTP_`), not our own closing notes. Validation
+ * errors name the order by its receiver (`orders[<name>]`): the name is dropped.
+ */
+export function orderRefusals(sql: SqlStorage, now: number): OrderRefusal[] {
+  return sql
+    .exec<{ at: number; slug: string; courier: string; error: string }>(
+      `SELECT j.updated_at AS at, j.slug, s.courier_code AS courier, j.error FROM dispatch_journal j JOIN shipments s ON s.slug = j.slug
+        WHERE j.op = 'create_order' AND j.state = 'failed' AND instr(j.error, 'HTTP_') > 0 AND j.updated_at >= ? ORDER BY j.updated_at DESC, j.rowid DESC LIMIT 5`,
+      now - 14 * 86_400_000,
+    )
+    .toArray()
+    .map(({ error, ...r }) => {
+      const code = /^([A-Z][A-Z0-9_]+): /.exec(error)?.[1] ?? "ORDER_REJECTED"
+      return { ...r, code, reason: redactString(error.replace(/^[A-Z][A-Z0-9_]+: /, "").replace(/orders\[[^\]]*(\]|$)/g, "orders[…]")).slice(0, 240) }
+    })
 }
 
 /**
