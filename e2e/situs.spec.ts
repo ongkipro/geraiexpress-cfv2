@@ -94,7 +94,7 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
   await book("Jl. Contoh No. 2")
   await book("Jl. Contoh No. 3")
   await book("Jl. Contoh No. 4")
-  await expect(page.getByText("Nomor ini masih punya kode yang belum dibawa ke gerai.")).toBeVisible()
+  await expect(page.getByText("Nomor ini belum bisa membuat kode baru.")).toBeVisible()
   await expect(page.getByLabel("Alamat lengkap")).toHaveValue("Jl. Contoh No. 4")
   await shot("ditolak")
 
@@ -129,6 +129,13 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await page.getByLabel("Kalimat singkat").fill("Kirim paket dekat rumah")
   await page.locator('input[type="file"]').first().setInputFiles({ name: "depan.png", mimeType: "image/png", buffer: picture([210, 200, 236]) })
   await expect(page.getByText("Foto utama")).toBeVisible()
+  // Edits wait while the owner looks at another page.
+  await page.getByRole("link", { name: "Semua Pengaturan" }).or(page.getByRole("link", { name: /^Profil Gerai/ })).filter({ visible: true }).first().click()
+  await expect(page.getByRole("button", { name: "Simpan", exact: true })).toHaveCount(0)
+  await page.goBack()
+  await expect(page.getByRole("button", { name: "Simpan", exact: true })).toBeVisible()
+  await open("Tampilan")
+  await expect(page.getByLabel("Kalimat singkat")).toHaveValue("Kirim paket dekat rumah")
   await open("Layanan")
   // Already ticked from the gerai's couriers; adding one keeps it.
   await expect(page.getByRole("checkbox", { name: "Kirim COD" })).toBeChecked()
@@ -152,6 +159,8 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
 
   const book = async (street: string) => {
     await page.goto(`${site}/kirim`)
+    // The form never touches the edge of the screen.
+    expect((await page.locator(".stage").first().boundingBox())!.x).toBeGreaterThanOrEqual(16)
     await page.getByLabel("Nama pengirim").fill("Pengirim Contoh")
     await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
     await page.getByLabel("Nama penerima").fill("Rina Contoh")
@@ -170,7 +179,7 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await page.getByRole("alertdialog").getByRole("button", { name: "Ya, Tandai Spam" }).click()
   await expect(page.getByRole("button", { name: `Tandai Spam INV ${inv}` })).toHaveCount(0)
   await book("Jl. Contoh No. 2")
-  await expect(page.getByText("Nomor ini belum bisa membuat kode online.")).toBeVisible()
+  await expect(page.getByText("Nomor ini belum bisa membuat kode baru.")).toBeVisible()
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByText("5 dari 8 terisi")).toBeVisible()
   await open("Kirim dari Rumah")

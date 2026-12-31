@@ -3,7 +3,7 @@
 import { BOOKING_LIMITS, parseSitus, readSitus, type Situs } from "@gx/domain/situs"
 import { addNotification } from "../notifications"
 import { allocateSlug } from "../slug"
-import { insertDraft, type DraftRow, type parseDraft } from "../minisite"
+import { insertDraft, purgeDrafts, type DraftRow, type parseDraft } from "../minisite"
 import type { VaultHost } from "../core/host"
 
 type Refused = { ok: false; error: { status: number; code: string; message: string; fields?: Record<string, string> } }
@@ -14,7 +14,7 @@ export const situsOf = (sql: SqlStorage): Situs => readSitus(sql.exec<{ j: strin
 
 /** The photos that can be served, in the owner's order: only images uploaded as `photo` by this gerai. */
 export const situsPhotos = (sql: SqlStorage, tenantId: string, s: Situs = situsOf(sql)): Array<{ id: string; key: string; contentType: string }> =>
-  s.photos.flatMap((id) => sql.exec<{ id: string; key: string; contentType: string }>("SELECT id, r2_key AS key, content_type AS contentType FROM media_objects WHERE id = ? AND tenant_id = ? AND purpose = 'photo' AND content_type LIKE 'image/%'", id, tenantId).toArray())
+  s.photos.flatMap((id) => sql.exec<{ id: string; key: string; contentType: string }>("SELECT id, r2_key AS key, content_type AS contentType FROM media_objects WHERE id = ? AND tenant_id = ? AND purpose = 'photo' AND content_type IN ('image/png','image/jpeg','image/webp')", id, tenantId).toArray())
 
 const packingOf = (sql: SqlStorage) => sql.exec<{ name: string; priceIdr: number }>("SELECT name, price_idr AS priceIdr FROM packing_items WHERE is_active = 1 ORDER BY sort_order, name").toArray()
 
@@ -56,6 +56,8 @@ export function writeSitus(host: VaultHost, tenantId: string, actorId: string, b
 
 // ---- Booking rules ---------------------------------------------------------------------------------------------
 
+/** One sentence for a full, a lapsed and a blocked number: whoever types a number learns nothing about it. A known number is never cut back, since anyone can type it. */
+const NUMBER_REFUSED = "Nomor ini belum bisa membuat kode baru. Bawa dulu paket yang sudah punya kode, atau datang langsung ke gerai."
 const COUNTER = "Silakan datang langsung ke gerai atau hubungi lewat WhatsApp."
 
 /**
@@ -67,8 +69,11 @@ export function book(host: VaultHost, tenantId: string, v: Parsed, phoneHash: st
   const no = (form: string) => ({ ok: false as const, errors: { form } })
   return host.storage.transactionSync(() => {
     if (!situsOf(sql).booking) return no(`Kirim dari Rumah sedang ditutup. ${COUNTER}`)
-    const n = sql.exec<{ missed: number; missed_since: number | null; blocked_until: number | null }>("SELECT missed, missed_since, blocked_until FROM booking_numbers WHERE phone_hash = ?", phoneHash).toArray()[0]
-    if (n?.blocked_until && n.blocked_until > now) return no(`Nomor ini belum bisa membuat kode online. ${COUNTER}`)
+    // Codes that lapsed since the last alarm count now, not hours later.
+    countMissed(sql, now)
+    purgeDrafts(sql, now)
+    const n = sql.exec<{ missed: number; blocked_until: number | null }>("SELECT missed, blocked_until FROM booking_numbers WHERE phone_hash = ?", phoneHash).toArray()[0]
+    if (n?.blocked_until && n.blocked_until > now) return no(NUMBER_REFUSED)
     const twin = sql
       .exec<DraftRow>(
         `SELECT * FROM minisite_drafts WHERE phone_hash = ? AND claimed_at IS NULL AND expires_at > ? AND cod = ? AND sender_name = ? AND COALESCE(sender_store, '') = ? AND recipient_name = ? AND recipient_phone = ?
@@ -79,8 +84,11 @@ export function book(host: VaultHost, tenantId: string, v: Parsed, phoneHash: st
     if (twin) return { ok: true as const, value: twin }
     const known = sql.exec("SELECT 1 FROM sender_contacts c JOIN shipments s ON s.sender_contact_id = c.id WHERE c.true_phone = ? AND s.dispatch_state <> 'draft' LIMIT 1", v.sender_phone).toArray().length > 0
     const open = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts WHERE phone_hash = ? AND claimed_at IS NULL AND expires_at > ?", phoneHash, now).one().n
-    const missed = n && n.missed >= BOOKING_LIMITS.missedCount && (n.missed_since ?? 0) > now - BOOKING_LIMITS.missedDays * DAY
-    if (open >= (missed ? BOOKING_LIMITS.afterMissed : known ? BOOKING_LIMITS.knownNumber : BOOKING_LIMITS.newNumber)) return no("Nomor ini masih punya kode yang belum dibawa ke gerai. Bawa dulu paketnya, lalu buat kode baru.")
+    // `countMissed` has already forgotten counts older than 30 days.
+    const missed = n && n.missed >= BOOKING_LIMITS.missedCount
+    if (open >= (known ? BOOKING_LIMITS.knownNumber : missed ? BOOKING_LIMITS.afterMissed : BOOKING_LIMITS.newNumber)) return no(NUMBER_REFUSED)
+    if (!known && sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts WHERE known = 0 AND ip_hash = ? AND claimed_at IS NULL AND expires_at > ?", ipHash, now).one().n >= BOOKING_LIMITS.newNumbersPerNetwork)
+      return no(`Terlalu banyak kode dari jaringan ini. ${COUNTER}`)
     if (!known && sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts WHERE known = 0 AND claimed_at IS NULL AND expires_at > ?", now).one().n >= BOOKING_LIMITS.newNumbersPerGerai) {
       // One notice a day: the owner may switch bookings off or mark the numbers.
       addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Kode Kirim dari Rumah sedang penuh", body: `${BOOKING_LIMITS.newNumbersPerGerai} kode dari nomor baru belum dibawa ke gerai. Periksa Draf QR dan tandai yang spam.`, link: "/kiriman", dedupeKey: `booking-full:${Math.floor(now / DAY)}` }, now)
@@ -92,13 +100,13 @@ export function book(host: VaultHost, tenantId: string, v: Parsed, phoneHash: st
   })
 }
 
-/** Counts lapsed bookings against their number, and forgets numbers with nothing left to remember. Before `purgeDrafts`. */
+/** Counts lapsed bookings against their number (`missed_since` = the last one, so 30 days without a lapse start over), and forgets numbers with nothing left to remember. Before `purgeDrafts`. */
 export function countMissed(sql: SqlStorage, now: number): void {
   const since = now - BOOKING_LIMITS.missedDays * DAY
   for (const d of sql.exec<{ h: string; l: string; n: number }>("SELECT phone_hash AS h, substr(MAX(sender_phone), -4) AS l, COUNT(*) AS n FROM minisite_drafts WHERE phone_hash IS NOT NULL AND claimed_at IS NULL AND expires_at < ? GROUP BY phone_hash", now).toArray()) {
     sql.exec(
       `INSERT INTO booking_numbers (phone_hash, id, last4, missed, missed_since, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-       ON CONFLICT(phone_hash) DO UPDATE SET missed = CASE WHEN COALESCE(missed_since, 0) > ?6 THEN missed + ?4 ELSE ?4 END, missed_since = CASE WHEN COALESCE(missed_since, 0) > ?6 THEN missed_since ELSE ?5 END, updated_at = ?5`,
+       ON CONFLICT(phone_hash) DO UPDATE SET missed = CASE WHEN COALESCE(missed_since, 0) > ?6 THEN missed + ?4 ELSE ?4 END, missed_since = ?5, updated_at = ?5`,
       d.h, crypto.randomUUID(), d.l, d.n, now, since,
     )
   }
@@ -120,7 +128,7 @@ export function markSpam(host: VaultHost, tenantId: string, slug: string, phoneH
        ON CONFLICT(phone_hash) DO UPDATE SET blocked_until = ?4, blocked_by = ?5, updated_at = ?6`,
       phoneHashOf, crypto.randomUUID(), d.phone.slice(-4), now + BOOKING_LIMITS.blockedDays * DAY, actorId, now,
     )
-    sql.exec("DELETE FROM minisite_drafts WHERE claimed_at IS NULL AND (slug = ? OR phone_hash = ?)", slug, phoneHashOf)
+    sql.exec("DELETE FROM minisite_drafts WHERE claimed_at IS NULL AND (slug = ? OR phone_hash = ? OR sender_phone = ?)", slug, phoneHashOf, d.phone)
     host.audit(tenantId, now, "user", actorId, "minisite.spam", { slug })
     return { ok: true as const }
   })

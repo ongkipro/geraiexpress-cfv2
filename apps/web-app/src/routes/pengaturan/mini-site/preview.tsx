@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { activeNotice, localNow, mapsLink, openState, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, situsSteps, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
+import { useEffect, useState } from "react"
+import { activeNotice, cutoffToday, localNow, mapsLink, openState, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, situsSteps, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { AlertTriangleIcon, CalculatorIcon, ClockIcon, MapPinIcon, MessageCircleIcon, PackageIcon, SearchIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { CourierLogo } from "../../../components/admin/courier-logo"
@@ -38,11 +38,16 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
   const services = situsServices(situs, facts)
   const faq = situsFaq(situs, facts)
   const [tab, setTab] = useState<"ongkir" | "kirim" | "lacak">("ongkir")
-  const [now] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(t)
+  }, [])
   const palette = SITUS_COLORS[situs.color] ?? SITUS_COLORS.biru
   const local = localNow(situs.zone, now)
   const st = openState(situs, now)
-  const todayHours = situs.hours ? situs.hours[local.day] : null
+  const todayHours = situs.hours && !situs.closedDates.includes(local.date) ? situs.hours[local.day] : null
+  const cutoff = cutoffToday(situs, now)
   const upcomingOff = situs.closedDates.filter((d) => d >= local.date).length
   const notice = activeNotice(situs, now)
   const kec = districtOf(areaLabel)
@@ -70,13 +75,12 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
     <div className="flex flex-col gap-2.5" data-situs-preview>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">Contoh HP</span>
-        <div role="tablist" aria-label="Halaman contoh situs" className="inline-flex shrink-0 gap-0.5 rounded-lg bg-slate-200/70 p-0.5">
+        <div role="group" aria-label="Halaman contoh situs" className="inline-flex shrink-0 gap-0.5 rounded-lg bg-slate-200/70 p-0.5">
           {navTabs.map((t) => (
             <button
               key={t.id}
               type="button"
-              role="tab"
-              aria-selected={activeTab === t.id}
+              aria-pressed={activeTab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
                 "min-h-11 rounded-md px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8",
@@ -129,11 +133,11 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                   Kirim paket dari {outletName}
                 </p>
                 <p className="text-xs text-slate-600">{situsTagline(situs)}</p>
-                {situs.cutoff ? (
+                {cutoff ? (
                   <p className="flex items-start gap-1.5 text-xs font-medium text-slate-900">
                     <ClockIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" style={{ color: palette.ac }} />
                     <span>
-                      Diantar <mark className="rounded bg-[#FFE66B] px-1 font-bold text-slate-950">sebelum {fmtTime(situs.cutoff)} {situs.zone}</mark>, berangkat hari itu juga
+                      Diantar <mark className="rounded bg-[#FFE66B] px-1 font-bold text-slate-950">sebelum {fmtTime(cutoff)} {situs.zone}</mark>, berangkat hari itu juga
                     </span>
                   </p>
                 ) : null}

@@ -8,7 +8,7 @@
 //   GET  /couriers/<k>.svg courier logos from the app bundle (strict allow-list) — DEC-247
 //   GET  /robots.txt, /sitemap.xml
 // Tenant comes only from the classified host (never from the request). No cookies are set or read here.
-import { openState, SITUS_COLORS, situsFaq, situsServices, situsSteps, situsTagline, type Situs, type SitusFacts } from "@gx/domain/situs"
+import { cutoffToday, openState, SITUS_COLORS, situsFaq, situsServices, situsSteps, situsTagline, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { parseWeight } from "@gx/domain/weight"
 import { qrSvg } from "@gx/thermal-print"
 import { platformOf } from "../bulk/service"
@@ -36,7 +36,9 @@ const NOINDEX = '<meta name="robots" content="noindex">'
 
 /** Only production may be indexed: a staging or local copy of a gerai's site must never compete with the real one. A page
  *  whose own meta says noindex says the same here (visitor text is escaped, so only our markup can match). */
-const html = (env: Env, body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 && !body.includes(NOINDEX) ? "all" : "noindex" } })
+// `frame-ancestors`: no other site may show the gerai's forms inside its own page.
+const PAGE_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "content-security-policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'" }
+const html = (env: Env, body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { ...PAGE_HEADERS, "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 && !body.includes(NOINDEX) ? "all" : "noindex" } })
 
 /** On a gerai's own domain, the same page on its tenant-zone host (always covered by the Turnstile widget); null there. Both
  *  names come from the classified D1 host row, never from the request. */
@@ -174,10 +176,13 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
   }
   const radio = (name: string, value: string, label: string, on: boolean) => `<label><input type="radio" name="${name}" value="${value}"${on ? " checked" : ""}> ${label}</label>`
   const situs: Situs = s.outlet.situs
+  const offers = couriers.flatMap((x) => x.services)
+  const facts: SitusFacts = { packing: s.outlet.hasPacking, qris: s.outlet.hasQris, cod: offers.some((x) => x.cod), kargo: offers.some((x) => x.serviceClass === "cargo") }
   const now = s.now ?? Date.now()
   const st = openState(situs, now)
   const stateBadge = st ? `<span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span>` : ""
-  const cutoffLine = situs.cutoff ? `<p class="cutoff">${ICONS.clock}<span>Diantar <mark class="mk">sebelum ${formatTime(situs.cutoff)} ${situs.zone}</mark>, berangkat hari itu juga</span></p>` : ""
+  const cutoff = cutoffToday(situs, now)
+  const cutoffLine = cutoff ? `<p class="cutoff">${ICONS.clock}<span>Diantar <mark class="mk">sebelum ${formatTime(cutoff)} ${situs.zone}</mark>, berangkat hari itu juga</span></p>` : ""
   const largeOpen = Boolean(v.lengthCm || v.widthCm || v.heightCm || errors.dims || v.svc === "cargo")
   // The form posts to `#hasil`: the prices, or without them this card, whose top says why.
   const form = `<div class="stage"><div class="card"${result ? "" : ' id="hasil"'}><form method="post" action="/#hasil">
@@ -186,10 +191,10 @@ ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.val
 ${areaField("dest", "Kecamatan tujuan", v, errors.destinationAreaId)}
 <div class="grid2 pair"><div>${field("weight", "Berat paket", { value: v.weight, attrs: ' inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)?" data-msg-invalid="Isi berat dengan angka, contoh 1000 atau 1,5."', error: errors.weightGram })}</div>
 <fieldset><legend>Satuan</legend><div class="seg unit">${radio("unit", "g", "gram", v.unit !== "kg")}${radio("unit", "kg", "kg", v.unit === "kg")}</div></fieldset></div>
-<details class="fold"${largeOpen ? " open" : ""}><summary>Paket besar? <span>Ukuran &amp; Kargo</span></summary><div class="fold-body">
+<details class="fold"${largeOpen ? " open" : ""}><summary>Paket besar? <span>Ukuran${facts.kargo ? " &amp; Kargo" : ""}</span></summary><div class="fold-body">
 <fieldset><legend>Ukuran paket, P × L × T cm (opsional)</legend><div class="dims">${dimField("lengthCm", "Panjang (cm)", v)}<span aria-hidden="true">×</span>${dimField("widthCm", "Lebar (cm)", v)}<span aria-hidden="true">×</span>${dimField("heightCm", "Tinggi (cm)", v)}</div>
 ${errors.dims ? `<p class="err" role="alert">${e(errors.dims)}</p>` : `<p class="hint">Untuk paket besar tapi ringan: ongkir memakai berat volume bila lebih besar.</p>`}</fieldset>
-<fieldset><legend>Layanan</legend><div class="seg">${radio("svc", "regular", "Reguler", v.svc !== "cargo")}${radio("svc", "cargo", "Kargo (mulai 5 kg, Non-COD)", v.svc === "cargo")}</div></fieldset>
+${facts.kargo ? `<fieldset><legend>Layanan</legend><div class="seg">${radio("svc", "regular", "Reguler", v.svc !== "cargo")}${radio("svc", "cargo", "Kargo (mulai 5 kg, Non-COD)", v.svc === "cargo")}</div></fieldset>` : ""}
 </div></details>
 ${turnstile(s.turnstileSiteKey, altPage(env, c, "/"), refused)}
 <div class="row"><button class="btn pri" type="submit">Hitung Ongkir</button></div></form>
@@ -200,8 +205,6 @@ ${result}</div></div>`
   const photos = safePhotos.length
     ? `<section class="sec" aria-label="Foto gerai"><div class="photos n${safePhotos.length}">${safePhotos.map((src, i) => `<img src="${e(src)}" alt="Foto ${e(s.outlet.name)} ${i + 1}" width="800" height="500"${i === 0 ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"'} decoding="async">`).join("")}</div></section>`
     : ""
-  const offers = couriers.flatMap((x) => x.services)
-  const facts: SitusFacts = { packing: s.outlet.hasPacking, qris: s.outlet.hasQris, cod: offers.some((x) => x.cod), kargo: offers.some((x) => x.serviceClass === "cargo") }
   const services = servicesSection(situsServices(situs, facts))
   const strip = situs.showCouriers !== false && couriers.length
     ? `<section class="sec" aria-labelledby="eksp"><h2 id="eksp">Ekspedisi di gerai ini</h2><p>Pilih yang paling cocok untuk tujuan dan budget Anda.</p><ul class="strip">${couriers.map((x) => `<li>${courierImg(x.courierCode, false, 26)}</li>`).join("")}</ul></section>`
@@ -215,7 +218,7 @@ ${result}</div></div>`
   const faq = questions.length
     ? `<section class="sec" aria-labelledby="faq-h"><h2 id="faq-h">Tanya Jawab</h2><div class="faqs">${questions.map((it) => `<details class="faq-item"><summary>${e(it.q)}</summary><p>${e(it.a)}</p></details>`).join("")}</div></section>`
     : ""
-  return html(env, page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), photos + services + how + strip + packing + faq), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" ? "public, max-age=300" : "no-store")
+  return html(env, page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), photos + services + how + strip + packing + faq), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
 }
 
 // ---- Kirim dari Rumah -----------------------------------------------------------------------------------------
@@ -241,8 +244,8 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
     const st = openState(o.situs, s.now ?? Date.now())
     const where = [o.address, o.area].filter(Boolean).join(", ")
     const map = mapUrl(o)
-    const body = `<div class="stage"><div class="card"><h2>Kirim langsung di gerai</h2><p>Pemesanan online sedang ditutup sementara. Silakan bawa paket Anda langsung ke loket ${e(o.name)}.</p>${st ? `<p style="margin-top:10px"><span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span></p>` : ""}${where ? `<p style="margin-top:10px"><strong>${e(where)}</strong>${o.situs.landmark ? `<br><span class="hint">Patokan: ${e(o.situs.landmark)}</span>` : ""}</p>` : ""}${!st && o.openingHours ? `<p class="hint">Buka ${e(o.openingHours)}</p>` : ""}<div class="row">${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn soft" href="${e(wa(o.whatsapp))}" rel="noopener">Chat WhatsApp Gerai</a>` : ""}<a class="btn plain" href="/">Cek Ongkir</a></div></div></div>`
-    return html(env, page({ ...s, wa: false }, body))
+    const body = `<div class="stage"><div class="card"><h2>Kirim langsung di gerai</h2><p>Pemesanan online sedang ditutup sementara. Silakan bawa paket Anda langsung ke loket ${e(o.name)}.</p>${st ? `<p><span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span></p>` : ""}${where ? `<p><strong>${e(where)}</strong>${o.situs.landmark ? `<br><span class="hint">Patokan: ${e(o.situs.landmark)}</span>` : ""}</p>` : ""}${!st && o.openingHours ? `<p class="hint">Buka ${e(o.openingHours)}</p>` : ""}<div class="row">${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn soft" href="${e(wa(o.whatsapp))}" rel="noopener">Chat WhatsApp Gerai</a>` : ""}<a class="btn plain" href="/">Cek Ongkir</a></div></div></div>`
+    return html(env, page({ ...s, title: `Kirim Langsung di Gerai - ${o.name}`, description: `Bawa paket langsung ke ${o.name}. Kode online sedang ditutup.`, wa: false }, body), request.method === "POST" ? 403 : 200)
   }
   let v: Record<string, string> = { ...handoff(url.searchParams), cod: "0" }
   let errors: Record<string, string> = {}

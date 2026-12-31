@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { DEFAULT_SITUS, situsFaq, situsServices, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { ExternalLinkIcon, EyeIcon, EyeOffIcon, GlobeIcon } from "lucide-react"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
@@ -9,6 +9,7 @@ import { focusFirstInvalid } from "../../../lib/focus-invalid"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SaveBar, saveFailed, saveOk, SettingsLayout, writeSettingsCache, type SettingsView } from "../index/shared"
+import { clearDraft, readDraft, useDraft } from "../index/draft"
 import { AddDomain, DOMAIN_STATE, DomainStatus, QrPoster, type Domain, type DomainView } from "./domain-sections"
 import { SitusPreview, type PreviewCourier } from "./preview"
 import { BookingSection, InfoFaqSection, JamLokasiSection, LayananSection, SosialSection, TampilanSection, type BlockedNumber, type SitusPhoto } from "./situs-sections"
@@ -16,6 +17,8 @@ import { BookingSection, InfoFaqSection, JamLokasiSection, LayananSection, Sosia
 // Pengaturan › Situs Gerai (DEC-387, visual 08 §2.3): live phone preview, site content, booking rules, QR poster, and
 // custom domains. Domain and situs load independently so one failing (or pre-merge) never blocks the other.
 type SitusView = { situs: Situs; photos: SitusPhoto[]; packing: Array<{ name: string; priceIdr: number }>; hasQris: boolean; blocked: BlockedNumber[] }
+
+type SiteCourier = PreviewCourier & { cod: boolean; kargo: boolean }
 
 const completeness = (s: Situs, facts: SitusFacts) =>
   [
@@ -33,6 +36,7 @@ export function MiniSitePage() {
   const w = useWorkspace()
   const domainKey = `custom-domain:${w.tenant.id}`
   const situsKey = `situs:${w.tenant.id}`
+  const courierKey = `situs-couriers:${w.tenant.id}`
 
   const [dv, setDv] = useState<DomainView | null>(() => readSettingsCache<DomainView>(domainKey))
   const [dErr, setDErr] = useState<string | null>(null)
@@ -41,7 +45,12 @@ export function MiniSitePage() {
   const [dPending, setDPending] = useState(false)
 
   const [sv, setSv] = useState<SitusView | null>(() => readSettingsCache<SitusView>(situsKey))
-  const [form, setForm] = useState<Situs | null>(() => readSettingsCache<SitusView>(situsKey)?.situs ?? null)
+  // Edits stay when the owner opens another page and comes back (`useDraft`), and never hide what the server has since.
+  const [form, setForm] = useState<Situs | null>(() => readDraft<Situs>(situsKey) ?? readSettingsCache<SitusView>(situsKey)?.situs ?? null)
+  useDraft(situsKey, sv?.situs ?? null, form)
+  const base = useRef(sv?.situs ?? null)
+  const gen = useRef(0)
+  const [refusals, setRefusals] = useState(0)
   const [sErr, setSErr] = useState<string | null>(null)
   const [sFields, setSFields] = useState<Record<string, string>>({})
   const [sPending, setSPending] = useState(false)
@@ -50,7 +59,8 @@ export function MiniSitePage() {
   const [unblockErr, setUnblockErr] = useState<string | null>(null)
 
   const [profile, setProfile] = useState<SettingsView["profile"]>(() => readSettingsCache<SettingsView>(`settings:${w.tenant.id}`)?.profile ?? null)
-  const [couriers, setCouriers] = useState<Array<PreviewCourier & { cod: boolean; kargo: boolean }>>([])
+  const [couriers, setCouriers] = useState<SiteCourier[] | null>(() => readSettingsCache<SiteCourier[]>(courierKey))
+  const [cErr, setCErr] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
 
   const loadDomain = useCallback(() => {
@@ -65,55 +75,91 @@ export function MiniSitePage() {
       })
   }, [domainKey])
 
+  /** The server's content replaces the form unless the owner has edited it. */
+  const adopt = useCallback((next: Situs) => {
+    const was = JSON.stringify(base.current)
+    base.current = next
+    setForm((prev) => (prev === null || JSON.stringify(prev) === was ? next : prev))
+  }, [])
+
+  /** Adds, never replaces: a photo uploaded while saving is not in the answer yet. */
+  const addPhotos = useCallback((next: SitusPhoto[]) => setPhotos((prev) => [...new Map([...prev, ...next].map((p) => [p.id, p])).values()]), [])
+
   const loadSitus = useCallback(() => {
+    const mine = ++gen.current
     api<SitusView>("/settings/situs")
       .then((x) => {
+        // A save that finished meanwhile is newer than this answer.
+        if (mine !== gen.current) return
         writeSettingsCache(situsKey, x)
         setSErr(null)
         setSv(x)
-        setPhotos((prev) => {
-          const map = new Map(prev.map((p) => [p.id, p]))
-          for (const p of x.photos) map.set(p.id, p)
-          return [...map.values()]
-        })
-        setForm((prev) => prev ?? x.situs)
+        addPhotos(x.photos)
+        adopt(x.situs)
       })
       .catch((e) => {
         if (!readSettingsCache<SitusView>(situsKey)) {
           setSErr(e instanceof ApiError ? e.body.message : "Pengaturan isi situs belum dapat dimuat.")
         }
       })
-  }, [situsKey])
+  }, [situsKey, adopt, addPhotos])
+
+  const loadCouriers = useCallback(() => {
+    api<{ items: Array<{ courierCode: string; name: string; enabled: boolean; services: Array<{ serviceClass: string; cod: boolean }> }> }>("/settings/couriers")
+      .then((c) => {
+        const next = c.items.filter((i) => i.enabled).map((i) => ({ courierCode: i.courierCode, name: i.name, cod: i.services.some((s) => s.cod), kargo: i.services.some((s) => s.serviceClass === "cargo") }))
+        writeSettingsCache(courierKey, next)
+        setCouriers(next)
+        setCErr(false)
+      })
+      .catch(() => setCErr(!readSettingsCache<SiteCourier[]>(courierKey)))
+  }, [courierKey])
 
   useEffect(() => {
     loadDomain()
     loadSitus()
     api<SettingsView>("/settings").then((s) => setProfile(s.profile)).catch(() => undefined)
-    api<{ items: Array<{ courierCode: string; name: string; enabled: boolean; services: Array<{ serviceClass: string; cod: boolean }> }> }>("/settings/couriers")
-      .then((c) => setCouriers(c.items.filter((i) => i.enabled).map((i) => ({ courierCode: i.courierCode, name: i.name, cod: i.services.some((s) => s.cod), kargo: i.services.some((s) => s.serviceClass === "cargo") }))))
-      .catch(() => undefined)
-  }, [loadDomain, loadSitus])
+    loadCouriers()
+  }, [loadDomain, loadSitus, loadCouriers])
 
   useEffect(() => {
-    if (Object.keys(sFields).length) focusFirstInvalid(document.querySelector("main"))
-  }, [sFields])
+    if (refusals) focusFirstInvalid(document.querySelector("main"))
+  }, [refusals])
 
-  const patch = useCallback((p: Partial<Situs>) => setForm((prev) => (prev ? { ...prev, ...p } : prev)), [])
+  /** An edited part loses its old refusals: after a removed question they would stand beside another one. */
+  const patch = useCallback((p: Partial<Situs>) => {
+    setForm((prev) => (prev ? { ...prev, ...p } : prev))
+    setSFields((prev) => {
+      const kept = Object.entries(prev).filter(([k]) => !(k.split(".")[0]! in p))
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept)
+    })
+  }, [])
 
   async function saveSitus() {
     if (!form || sPending) return
+    const sent = form
+    gen.current++
     setSPending(true)
     setSFields({})
     try {
-      const next = await api<SitusView>("/settings/situs", { body: form })
+      const next = await api<SitusView>("/settings/situs", { body: sent })
+      gen.current++
+      base.current = next.situs
+      // Also when the owner has already left the page; newer typing keeps its draft.
+      if (readDraft<Situs>(situsKey) === sent) clearDraft(situsKey)
       writeSettingsCache(situsKey, next)
       setSv(next)
-      setPhotos(next.photos)
-      setForm(next.situs)
+      addPhotos(next.photos)
+      // What was typed while saving stays, still unsaved.
+      setForm((prev) => (prev === sent ? next.situs : prev))
       saveOk("Perubahan situs tersimpan.")
     } catch (e) {
       saveFailed(e instanceof ApiError ? e.body.message : "Gagal menyimpan situs. Coba lagi.")
-      if (e instanceof ApiError) setSFields(e.body.field_errors ?? {})
+      if (e instanceof ApiError) {
+        const refused = e.body.field_errors ?? {}
+        setSFields(refused)
+        if (Object.keys(refused).length) setRefusals((n) => n + 1)
+      }
     } finally {
       setSPending(false)
     }
@@ -125,8 +171,13 @@ export function MiniSitePage() {
     setUnblockErr(null)
     try {
       const next = await api<SitusView>("/settings/situs/unblock", { body: { id } })
-      writeSettingsCache(situsKey, next)
-      setSv(next)
+      // Only the list: a save of the content may be running beside this.
+      gen.current++
+      setSv((prev) => {
+        const now = { ...(prev ?? next), blocked: next.blocked }
+        writeSettingsCache(situsKey, now)
+        return now
+      })
       saveOk("Blokir nomor dibuka.")
     } catch (e) {
       setUnblockErr(e instanceof ApiError ? e.body.message : "Gagal membuka blokir. Coba lagi.")
@@ -159,9 +210,11 @@ export function MiniSitePage() {
   const primary = dv?.domains.find((d) => d.role === "primary") ?? dv?.domains[0] ?? null
   const tone = (d: Domain): StatusTone => (d.state === "active" ? "safe" : d.state === "pending" ? "warn" : "danger")
   const dirty = form !== null && sv !== null && JSON.stringify(form) !== JSON.stringify(sv.situs)
-  const facts: SitusFacts = { packing: Boolean(sv?.packing.length), qris: Boolean(sv?.hasQris), cod: couriers.some((c) => c.cod), kargo: couriers.some((c) => c.kargo) }
+  const facts: SitusFacts = { packing: Boolean(sv?.packing.length), qris: Boolean(sv?.hasQris), cod: Boolean(couriers?.some((c) => c.cod)), kargo: Boolean(couriers?.some((c) => c.kargo)) }
   const doneCount = completeness(form ?? DEFAULT_SITUS, facts)
-  const previewNode = form ? (
+  // Without the couriers the example and the count would say less than the site does.
+  const ready = couriers !== null
+  const previewNode = form && ready ? (
     <SitusPreview
       situs={form}
       outletName={profile?.name || w.tenant.name}
@@ -182,7 +235,7 @@ export function MiniSitePage() {
       title="Situs Gerai"
       description="Halaman cek ongkir, kirim dari rumah, dan lacak paket untuk pelanggan gerai Anda."
       actions={
-        form ? (
+        previewNode ? (
           <Button type="button" variant="outline" className="xl:hidden" aria-expanded={showPreview} onClick={() => setShowPreview((v) => !v)}>
             {showPreview ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
             {showPreview ? "Tutup Contoh" : "Lihat Contoh"}
@@ -190,7 +243,12 @@ export function MiniSitePage() {
         ) : null
       }
     >
-      {form ? (
+      {cErr ? (
+        <CalloutAlert title="Contoh situs belum bisa ditampilkan" action={<Button type="button" variant="outline" size="sm" onClick={loadCouriers}>Coba Lagi</Button>}>
+          Data ekspedisi gagal dimuat. Pengaturan di bawah tetap bisa diubah.
+        </CalloutAlert>
+      ) : null}
+      {form && ready ? (
         <div className="flex flex-col gap-1.5" aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
             <span>Kelengkapan situs</span>

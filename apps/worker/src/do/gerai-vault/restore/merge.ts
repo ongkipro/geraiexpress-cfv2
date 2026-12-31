@@ -257,6 +257,8 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   missing("media_objects", "id")
   // A number marked as spam since stays marked.
   missing("booking_numbers", "phone_hash")
+  for (const r of snap("booking_numbers"))
+    if (r.blocked_until !== null) sql.exec("UPDATE booking_numbers SET blocked_until = ?1, blocked_by = ?2 WHERE phone_hash = ?3 AND COALESCE(blocked_until, 0) < ?1", Number(r.blocked_until), r.blocked_by as string | null, String(r.phone_hash))
   missing("webhook_inbox", "event_key", (r) => r.state === "received")
   // A customer display closed after the restore point must not open again; the counter opens a new one.
   sql.exec("UPDATE customer_display_sessions SET revoked_at = ? WHERE revoked_at IS NULL", now)

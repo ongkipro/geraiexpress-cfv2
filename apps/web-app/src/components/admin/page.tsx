@@ -100,7 +100,7 @@ export function SectionCard({
         </CardTitle>
         {description ? <CardDescription className={cn(folded && "max-md:hidden")}>{description}</CardDescription> : null}
         {fold ? (
-          <button type="button" aria-expanded={open} aria-label={typeof title === "string" ? title : undefined} onClick={() => setOpen((v) => !v)} className="absolute inset-0 flex min-h-11 items-center justify-end gap-2 rounded-t-[inherit] px-4 text-xs font-medium text-safe outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:hidden">
+          <button type="button" aria-expanded={open} aria-label={typeof title === "string" ? title : undefined} aria-description={folded && fold.filled ? "Terisi" : undefined} onClick={() => setOpen((v) => !v)} className="absolute inset-0 flex min-h-11 items-center justify-end gap-2 rounded-t-[inherit] px-4 text-xs font-medium text-safe outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:hidden">
             {folded && fold.filled ? <><span aria-hidden className="size-1.5 rounded-full bg-current" />Terisi</> : null}
             <ChevronDownIcon aria-hidden className={cn("size-4 text-slate-500 transition-transform", open && "rotate-180")} />
           </button>

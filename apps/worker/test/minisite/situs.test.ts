@@ -6,7 +6,7 @@ import { BOOKING_LIMITS } from "@gx/domain/situs"
 import { countMissed } from "../../src/do/gerai-vault/situs"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
-import { checkoutGerai, post, DEST } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, DEST } from "../dispatch/helpers"
 import { APP, appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
@@ -64,7 +64,7 @@ describe("booking rules", () => {
     for (let i = 1; i < BOOKING_LIMITS.newNumber; i++) expect((await send(t.base, { content: `Baju ${i}` })).status).toBe(303)
     const over = await send(t.base, { content: "Baju lagi", senderPhone: "+62 812-3456-7890" })
     expect(over.status).toBe(422)
-    expect(await over.text()).toContain("Nomor ini masih punya kode")
+    expect(await over.text()).toContain("Nomor ini belum bisa membuat kode baru")
     expect((await send(t.base, { senderPhone: "081234567891" })).status).toBe(303)
   })
   it("new numbers share one ceiling per gerai and the owner is told once", async () => {
@@ -91,6 +91,46 @@ describe("booking rules", () => {
     expect((await send(t.base, { content: "Baju dua" })).status).toBe(422)
     expect((await post(`/minisite-drafts/${one.headers.get("location")!.split("/").pop()}/claim`, t.cookie, {})).status).toBe(200)
     for (let i = 0; i < 3; i++) expect((await send(t.base, { content: `Tas ${i}` })).status).toBe(303)
+  })
+  it("codes that lapsed since the last alarm count at once; 30 days run from the last one", async () => {
+    const t = await site("situslangsung")
+    for (let i = 0; i < 3; i++) await send(t.base, { content: `Baju ${i}` })
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE minisite_drafts SET expires_at = 1"))
+    expect((await send(t.base)).status).toBe(303)
+    expect((await send(t.base, { content: "Tas" })).status).toBe(422)
+    const day = 86_400_000, now = Date.now()
+    await runInDurableObject(t.vault, (_i, s) => {
+      const sql = s.storage.sql, left = () => sql.exec<{ missed: number }>("SELECT missed FROM booking_numbers").toArray()
+      sql.exec("UPDATE minisite_drafts SET expires_at = ?", now + 28 * day)
+      countMissed(sql, now + 29 * day)
+      sql.exec("DELETE FROM minisite_drafts")
+      countMissed(sql, now + 45 * day)
+      expect(left()).toEqual([{ missed: 4 }])
+      countMissed(sql, now + 60 * day)
+      expect(left()).toEqual([])
+    })
+  })
+  it("one network cannot use up the gerai's share, and a customer's own number is never cut back by somebody else", async () => {
+    const t = await site("situsjaringan")
+    const draft = (phone: string, content: string, ip: string) => t.vault.createMinisiteDraft(t.tenantId, { cod: false, senderName: "Ibu Siti", senderPhone: phone, senderStore: null, recipientName: "Rina", recipientPhone: "085799998821", recipientAreaId: DEST, recipientAreaLabel: "Tebet", recipientStreet: "Jl. Tebet Raya 1", content, weightGram: 1000, codGoodsIdr: 0 }, ip)
+    for (let i = 0; i < BOOKING_LIMITS.newNumbersPerNetwork; i++) expect((await draft(`0812000000${10 + i}`, "Baju", "a")).ok).toBe(true)
+    expect(JSON.stringify(await draft("081200000099", "Baju", "a"))).toContain("jaringan ini")
+    expect((await draft("081200000099", "Baju", "b")).ok).toBe(true)
+    // A sender the gerai has shipped for, whose number someone else let lapse.
+    await readyInv(t)
+    const phone = await runInDurableObject(t.vault, (_i, s) => {
+      s.storage.sql.exec("UPDATE shipments SET dispatch_state = 'issued'")
+      return s.storage.sql.exec<{ p: string }>("SELECT c.true_phone AS p FROM shipments s JOIN sender_contacts c ON c.id = s.sender_contact_id LIMIT 1").one().p
+    })
+    expect((await draft(phone, "Satu", "a")).ok).toBe(true)
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("INSERT INTO booking_numbers (phone_hash, id, last4, missed, missed_since, updated_at) SELECT phone_hash, 'x', '0000', 9, ?1, ?1 FROM minisite_drafts WHERE sender_phone = ?2", Date.now(), phone))
+    expect((await draft(phone, "Dua", "a")).ok).toBe(true)
+  })
+  it("the page tells browsers not to show it inside another site", async () => {
+    const t = await site("situsbingkai")
+    const r = await get(`${t.base}/`)
+    expect(r.headers.get("content-security-policy")).toContain("frame-ancestors 'none'")
+    expect(r.headers.get("x-content-type-options")).toBe("nosniff")
   })
   it("Tandai Spam removes the open codes of the number and blocks it until the owner lifts it", async () => {
     const t = await site("situsspam")

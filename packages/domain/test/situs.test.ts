@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, mapsLink, openState, parseSitus, readSitus, situsFaq, situsServices, socialHandle } from "../src/situs"
+import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsFaq, situsServices, socialHandle } from "../src/situs"
 
 const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0)
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05) }
@@ -37,6 +37,15 @@ describe("Situs Gerai content (TASK-876)", () => {
     const r = parseSitus({ color: "toString", tagline: "<b>x</b>", notice: { text: "Promo https://x.id", until: "2026-02-30" }, hours: [...week("20:00", "08:00")], services: ["emas"], photos: ["../logo"], faq: [{ q: "", a: "" }], mapsLink: "javascript:alert(1)", tiktok: "a b", cutoff: "25:00", closedDates: ["besok"] })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["closedDates", "color", "cutoff", "faq.0.a", "faq.0.q", "hours.0", "hours.1", "hours.2", "hours.3", "hours.4", "hours.5", "mapsLink", "notice.text", "notice.until", "photos", "services", "tagline", "tiktok"])
+  })
+  it("the same-day promise is made only while today's hours can keep it", () => {
+    const s = { cutoff: "16:00", hours: [...week("08:00", "20:00").slice(0, 5), { open: "08:00", close: "15:00" }, null], closedDates: ["2027-01-01"], zone: "WIB" as const }
+    const on = (d: string) => cutoffToday(s, at(`${d}T10:00:00+07:00`))
+    // Thursday; Friday off; Saturday closes at 15.00; Sunday closed.
+    expect([on("2026-12-31"), on("2027-01-01"), on("2027-01-02"), on("2027-01-03")]).toEqual(["16:00", null, null, null])
+    expect(cutoffToday({ ...s, hours: null }, 0)).toBe("16:00")
+    expect(cutoffToday({ ...s, hours: null }, at("2027-01-01T10:00:00+07:00"))).toBeNull()
+    expect(cutoffToday({ ...s, hours: week("17:00", "22:00") }, at("2026-12-31T10:00:00+07:00"))).toBeNull()
   })
   it("links: only Google Maps, only the account name", () => {
     expect(mapsLink("https://maps.app.goo.gl/abc")).toBe("https://maps.app.goo.gl/abc")

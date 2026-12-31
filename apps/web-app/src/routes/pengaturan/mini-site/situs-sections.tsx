@@ -19,6 +19,8 @@ export interface SitusPhoto { id: string; url: string }
 export interface BlockedNumber { id: string; phone: string; until: number }
 
 const PHOTO_MAX_BYTES = 2 * 1024 * 1024
+/** What a phone camera makes; it is made small here before it is sent. */
+const PHOTO_PICK_BYTES = 20 * 1024 * 1024
 const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const PHOTO_UPLOAD_FAILED = "Gagal mengunggah foto. Periksa koneksi lalu coba lagi."
 
@@ -117,11 +119,12 @@ export function TampilanSection({
     if (!f || uploading) return
     setUpErr(null)
     if (situs.photos.length >= SITUS_LIMITS.photos) return setUpErr(`Maksimal ${SITUS_LIMITS.photos} foto.`)
-    if (f.size > PHOTO_MAX_BYTES) return setUpErr("Ukuran foto maksimal 2 MB.")
+    if (f.size > PHOTO_PICK_BYTES) return setUpErr("Ukuran foto maksimal 20 MB.")
     if (f.type && !ALLOWED_PHOTO_TYPES.has(f.type)) return setUpErr("Foto harus berupa JPG, PNG, atau WEBP.")
     setUploading(true)
     try {
       const prepared = await shrinkPhoto(f)
+      if (prepared.blob.size > PHOTO_MAX_BYTES) return setUpErr("Foto ini tidak bisa diperkecil. Pilih foto lain.")
       const up = await fetch("/api/app/media?purpose=photo", {
         method: "POST",
         credentials: "same-origin",
@@ -200,11 +203,11 @@ export function TampilanSection({
                       <span className="text-xs font-semibold text-slate-900">{idx === 0 ? "Foto utama" : `Foto ${idx + 1}`}</span>
                       <div className="flex flex-wrap gap-1.5">
                         {idx > 0 ? (
-                          <Button type="button" variant="outline" size="sm" onClick={() => patch({ photos: [id, ...situs.photos.filter((x) => x !== id)] })}>
+                          <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => patch({ photos: [id, ...situs.photos.filter((x) => x !== id)] })}>
                             Jadikan Utama
                           </Button>
                         ) : null}
-                        <Button type="button" variant="outline" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ photos: situs.photos.filter((x) => x !== id) })}>
+                        <Button type="button" variant="outline" size="sm" disabled={uploading} className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ photos: situs.photos.filter((x) => x !== id) })}>
                           <Trash2Icon aria-hidden /> Hapus
                         </Button>
                       </div>
@@ -218,7 +221,7 @@ export function TampilanSection({
             <Button type="button" variant="outline" disabled={uploading || situs.photos.length >= SITUS_LIMITS.photos} onClick={() => fileRef.current?.click()}>
               <ImageUpIcon aria-hidden /> {uploading ? "Mengunggah…" : "Tambah Foto"}
             </Button>
-            <span className="text-xs text-muted-foreground">JPG, PNG, atau WEBP, maks. 2 MB.</span>
+            <span className="text-xs text-muted-foreground">JPG, PNG, atau WEBP. Ukurannya diperkecil otomatis.</span>
           </div>
           {upErr ? <FormAlert>{upErr}</FormAlert> : null}
           {fields.photos ? <FieldError>{fields.photos}</FieldError> : null}
@@ -230,6 +233,7 @@ export function TampilanSection({
 
 export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
   const [calOpen, setCalOpen] = useState(false)
+  const calRef = useRef<HTMLButtonElement>(null)
   const [now] = useState(() => Date.now())
   const today = localNow(situs.zone, now).date
   const maxDay = addYears(today, 1)
@@ -248,7 +252,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
   }
 
   return (
-    <SectionCard icon={ClockIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("zone") || k.startsWith("hours") || k.startsWith("closedDates") || k.startsWith("cutoff") || k.startsWith("landmark") || k.startsWith("mapsLink")), filled: situs.hours !== null }} title="Jam & Lokasi" description="Jadwal buka harian, tanggal libur, batas kirim, patokan, dan tautan ulasan Google Maps.">
+    <SectionCard icon={ClockIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("zone") || k.startsWith("hours") || k.startsWith("closedDates") || k.startsWith("cutoff") || k.startsWith("landmark") || k.startsWith("mapsLink")), filled: Boolean(situs.hours || situs.cutoff || situs.landmark || situs.mapsLink || situs.closedDates.length) }} title="Jam & Lokasi" description="Jadwal buka harian, tanggal libur, batas kirim, patokan, dan tautan ulasan Google Maps.">
       <div className="flex flex-col gap-5">
         <Field data-invalid={fields.zone ? true : undefined}>
           <FieldLabel>Zona waktu</FieldLabel>
@@ -267,7 +271,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
             <span className="text-sm font-medium text-slate-900">Jam buka per hari</span>
             {situs.hours ? (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={copyMonday}>
+                <Button type="button" variant="outline" size="sm" disabled={!situs.hours[0]} onClick={copyMonday}>
                   <CopyIcon aria-hidden /> Salin Senin ke semua hari
                 </Button>
                 <Button type="button" variant="outline" size="sm" onClick={() => patch({ hours: null })}>
@@ -353,8 +357,10 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={!calOpen && situs.closedDates.length >= SITUS_LIMITS.closedDates}
-              onClick={() => setCalOpen((o) => !o)}
+              className="aria-disabled:opacity-50"
+              aria-disabled={(!calOpen && situs.closedDates.length >= SITUS_LIMITS.closedDates) || undefined}
+              ref={calRef}
+              onClick={() => setCalOpen((o) => !o && situs.closedDates.length < SITUS_LIMITS.closedDates)}
               aria-expanded={calOpen}
             >
               <CalendarIcon aria-hidden /> {calOpen ? "Tutup Kalender" : "Tambah Tanggal Libur"}
@@ -373,6 +379,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
                       patch({ closedDates: [...situs.closedDates, day].sort() })
                     }
                     setCalOpen(false)
+                    calRef.current?.focus()
                   }}
                 />
               </Suspense>
@@ -498,6 +505,9 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
   // Editing one automatic question keeps the others: the whole list becomes the owner's.
   const faq = situsFaq(situs, facts)
   const [calOpen, setCalOpen] = useState(false)
+  // After a delete the focus leaves the row: a second Enter must not remove the next question.
+  const addRef = useRef<HTMLButtonElement>(null)
+  const calRef = useRef<HTMLButtonElement>(null)
   const [now] = useState(() => Date.now())
   const today = localNow(situs.zone, now).date
   const maxDay = addYears(today, 1)
@@ -541,6 +551,8 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
                 type="button"
                 variant="outline"
                 size="sm"
+                ref={calRef}
+                aria-label={notice.until ? `Tampil sampai ${fmtDate(notice.until)}` : undefined}
                 aria-expanded={calOpen}
                 aria-invalid={fields["notice.until"] ? true : undefined}
                 onClick={() => setCalOpen((o) => !o)}
@@ -564,6 +576,7 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
                     onPick={(day) => {
                       patch({ notice: { text: notice.text, until: day } })
                       setCalOpen(false)
+                      calRef.current?.focus()
                     }}
                   />
                 </Suspense>
@@ -576,7 +589,7 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-slate-900">Tanya jawab ({faq.length}/{SITUS_LIMITS.faq})</span>
-            <Button type="button" variant="outline" size="sm" disabled={faq.length >= SITUS_LIMITS.faq} onClick={() => addFaq("")}>
+            <Button type="button" variant="outline" size="sm" className="aria-disabled:opacity-50" ref={addRef} aria-disabled={faq.length >= SITUS_LIMITS.faq || undefined} onClick={() => addFaq("")}>
               <MessageSquareTextIcon aria-hidden /> Tambah Pertanyaan
             </Button>
           </div>
@@ -604,7 +617,7 @@ export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & {
                 <li key={i} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-700">Pertanyaan {i + 1}</span>
-                    <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ faq: faq.filter((_, j) => j !== i) })}>
+                    <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" aria-label={`Hapus pertanyaan ${i + 1}`} onClick={() => { patch({ faq: faq.filter((_, j) => j !== i) }); addRef.current?.focus() }}>
                       <Trash2Icon aria-hidden /> Hapus
                     </Button>
                   </div>

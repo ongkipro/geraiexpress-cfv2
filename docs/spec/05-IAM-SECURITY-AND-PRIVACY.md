@@ -87,13 +87,17 @@ The rules sit in the tenant object (`do/gerai-vault/situs`), so the form and the
 |---|---|
 | Number the gerai never shipped for | 3 open codes |
 | Number it has shipped for | 20 open codes |
-| Number with 3 lapsed codes in 30 days | 1 open code, until one of its parcels comes |
+| Unknown number with 3 lapsed codes, less than 30 days apart | 1 open code, until one of its parcels comes or 30 days pass without a lapse |
+| New numbers from one network | 10 open codes per gerai |
 | All new numbers of one gerai together | 40 open codes; the owner gets one notice a day |
 | `Tandai Spam` (owner, Kasir) | removes the number's open codes and refuses it online for 90 days; the owner can lift it; the counter still serves it |
 | The same details sent again | the code that is already open, no new row |
 | Bookings switched off by the owner | refused |
 
-A refusal says to come to the gerai or write on WhatsApp. It never says why a number is refused or whether it is known.
+A refusal says to come to the gerai or write on WhatsApp. A full, a lapsed and a blocked number get the same
+sentence, so typing somebody's number tells nothing about it. Nobody proves a number here, so lapsed codes never cut back a number the gerai has
+shipped for; someone who types a stranger's number can still use up its 3 online codes for 48 hours, and the counter serves that person as usual.
+Every page of the site refuses to be framed by another site (`frame-ancestors 'none'`).
 
 ## 3. Public Tracking Privacy Benchmark (Anti-COD WhatsApp Scam)
 

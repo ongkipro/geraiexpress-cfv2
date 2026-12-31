@@ -230,11 +230,19 @@ export function openState(s: Pick<Situs, "hours" | "closedDates" | "zone">, now:
   return { open: false, next: null }
 }
 
+/** The same-day promise, only while today's hours can keep it: not on a day off, nor when it opens later or closes earlier. */
+export function cutoffToday(s: Pick<Situs, "cutoff" | "hours" | "closedDates" | "zone">, now: number): string | null {
+  const t = localNow(s.zone, now), h = s.hours?.[t.day]
+  if (!s.cutoff || s.closedDates.includes(t.date)) return null
+  return !s.hours || (h && h.open < s.cutoff && h.close >= s.cutoff) ? s.cutoff : null
+}
+
 /** The notice while it is still valid. */
 export const activeNotice = (s: Pick<Situs, "notice" | "zone">, now: number): string | null => (s.notice && (!s.notice.until || localNow(s.zone, now).date <= s.notice.until) ? s.notice.text : null)
 
 /**
  * Booking limits of `Kirim dari Rumah` (codes still open: not brought to the counter, not older than 48 hours).
- * A number the gerai has shipped for before may hold more; a number that let three codes lapse in 30 days, one.
+ * A number the gerai has shipped for before may hold more. An unknown number that let three codes lapse, with less than
+ * 30 days between them, holds one. The network limit keeps one visitor from using up the share of the whole gerai.
  */
-export const BOOKING_LIMITS = { newNumber: 3, knownNumber: 20, afterMissed: 1, missedCount: 3, missedDays: 30, newNumbersPerGerai: 40, blockedDays: 90 } as const
+export const BOOKING_LIMITS = { newNumber: 3, knownNumber: 20, afterMissed: 1, missedCount: 3, missedDays: 30, newNumbersPerGerai: 40, newNumbersPerNetwork: 10, blockedDays: 90 } as const

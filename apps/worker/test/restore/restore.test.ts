@@ -500,16 +500,20 @@ describe("repair and release", () => {
     const admin = await superAdmin("qr@pulih.test")
     const display = "INSERT INTO customer_display_sessions (id, token_hash, created_by_user_id, state_json, state_updated_at, created_at, expires_at) VALUES ('d1', ?, 'k1', '{}', 1, 1, ?) RETURNING id"
     await rows(t.tenantId, display, "a".repeat(64), Date.now() + 3600_000)
+    await rows(t.tenantId, "INSERT INTO booking_numbers (phone_hash, id, last4, missed, missed_since, updated_at) VALUES ('h1', 'n1', '0000', 1, 1, 1) RETURNING id")
     const pitr = await fakePitr(t.tenantId)
     await pause()
     const at = await pitr.mark()
     await pause()
     await rows(t.tenantId, "UPDATE customer_display_sessions SET revoked_at = 5 RETURNING id")
+    // Marked as spam after the restore point, on a number the older copy already knows.
+    await rows(t.tenantId, "UPDATE booking_numbers SET blocked_until = 9000000000000, blocked_by = 'u1' RETURNING id")
     await rows(t.tenantId, "INSERT INTO inv_slugs (slug, purpose, created_at) VALUES ('abcdefg', 'minisite_qr', 1) RETURNING slug")
     await rows(t.tenantId, "INSERT INTO minisite_drafts (slug, tenant_id, cod, sender_name, sender_phone, recipient_name, recipient_phone, recipient_area_id, recipient_street, content, weight_gram, ip_hash, created_at, expires_at) VALUES ('abcdefg', ?, 0, 'A', '08', 'B', '08', 'x', 'Jl', 'Baju', 1000, 'h', 1, ?) RETURNING slug", t.tenantId, Date.now() + 3600_000)
     await holdAndRestore(admin, t, "plhqr", at)
     expect(await restoreCall(admin, "plhqr", "repair")).toMatchObject({ data: { state: "repaired" } })
     expect(await rows(t.tenantId, "SELECT slug FROM minisite_drafts")).toEqual([{ slug: "abcdefg" }])
+    expect(await rows(t.tenantId, "SELECT blocked_until FROM booking_numbers")).toEqual([{ blocked_until: 9000000000000 }])
     expect(await rows(t.tenantId, "SELECT id FROM customer_display_sessions WHERE revoked_at IS NULL")).toEqual([])
   })
 
