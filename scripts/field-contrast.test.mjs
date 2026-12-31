@@ -5,6 +5,7 @@ const css = readFileSync(new URL("../apps/web-app/src/styles/theme.css", import.
 const brandCss = readFileSync(new URL("../apps/worker/src/brand/styles.ts", import.meta.url), "utf8")
 const streetCss = readFileSync(new URL("../apps/worker/src/brand/street.ts", import.meta.url), "utf8")
 const miniCss = readFileSync(new URL("../apps/worker/src/minisite/html.ts", import.meta.url), "utf8")
+const situsSrc = readFileSync(new URL("../packages/domain/src/situs/index.ts", import.meta.url), "utf8")
 const tokenFrom = (src, name) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})\\b`, "i").exec(src)[1]
 const token = (name) => tokenFrom(css, name)
 const lum = (hex) => {
@@ -60,5 +61,25 @@ describe("fields stay findable and readable (AGENTS 3.6, DEC-371)", () => {
     for (const under of ["#ffffff", mt("field-invalid")]) expect(contrast(mt("danger"), under), `danger on ${under}`).toBeGreaterThanOrEqual(3)
     expect(contrast(mt("ac"), "#ffffff")).toBeGreaterThanOrEqual(3)
     for (const fill of ["field", "field-hover", "field-off", "field-invalid"]) expect(contrast(mt("ph"), mt(fill)), `ph on ${fill}`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("all six SITUS_COLORS presets, open/closed pills and yellow marker meet WCAG AA (DEC-387)", () => {
+    const mt = (n) => tokenFrom(miniCss, n)
+    const block = /export const SITUS_COLORS = \{([\s\S]*?)\} as const/.exec(situsSrc)[1]
+    const presets = [...block.matchAll(/(\w+):\s*\{\s*label:\s*"[^"]+",\s*ac:\s*"(#[0-9a-f]{6})",\s*dark:\s*"(#[0-9a-f]{6})",\s*tint:\s*"(#[0-9a-f]{6})"\s*\}/gi)]
+    expect(presets.length).toBe(6)
+    for (const [, key, ac, dark, tint] of presets) {
+      expect(contrast("#ffffff", ac), `${key} white on ac`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast("#ffffff", dark), `${key} white on dark`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(ac, "#ffffff"), `${key} ac on white`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(ac, mt("tile")), `${key} ac on tile`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(ac, tint), `${key} ac on tint`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(mt("field-edge"), tint), `${key} field-edge on tint`).toBeGreaterThanOrEqual(3)
+      expect(contrast(mt("ink"), tint), `${key} ink on tint`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(mt("body"), tint), `${key} body on tint`).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast(mt("open-fg"), mt("open-bg")), "open pill").toBeGreaterThanOrEqual(4.5)
+    expect(contrast(mt("closed-fg"), mt("closed-bg")), "closed pill").toBeGreaterThanOrEqual(4.5)
+    expect(contrast(mt("ink"), mt("mk")), "yellow marker").toBeGreaterThanOrEqual(4.5)
   })
 })
