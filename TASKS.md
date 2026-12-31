@@ -220,11 +220,11 @@ From three audits of the day (features, worker structure, supporting systems).
   an empty column and with its state under the name; Aturan Diskon shorter on phones, no table of dashes before the first
   check; no internal codes or runbook numbers on screen; the date field looks like the other fields.
 - **TASK-865 (every email redesigned: colour by meaning, fewer words, transparent wordmark, dark mode, owner 2026-12-31,
-  DEC-378, R1) — BUILT 2026-12-31.**
+  DEC-378, R1) — DONE 2026-12-31, in production.**
 - **TASK-864 (the public simulation prints with the product's own label and receipt renderer, owner 2026-12-31, DEC-377,
-  R1) — BUILT 2026-12-31.**
+  R1) — DONE 2026-12-31, in production.**
 - **TASK-863 (cashier simulation with an example shop, transactions and real resi formats; favicon without an outline,
-  owner 2026-12-31, DEC-376, R1) — BUILT 2026-12-31.**
+  owner 2026-12-31, DEC-376, R1) — DONE 2026-12-31, in production.**
 - **TASK-862 (a new gerai connects to Mengantar without the 15 minutes, owner 2026-12-31, DEC-375, R3) — DONE
   2026-12-31, in production:** longer wait for a registration in the relay and the Worker, a first retry after 2 minutes. The relay part
   was installed on Coolify 2026-12-31 (owner: "ya pasang dan sempurnakan"); the Worker part follows with the next release.
