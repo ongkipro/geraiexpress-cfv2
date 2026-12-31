@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { googleMapsPinUrl, isInIndonesia, parseCoordinate, parseLocationInput, validatePinpoint } from "../src/geo"
+import { googleMapsPinUrl, isInIndonesia, parseCoordinate, parseLocationInput, validatePinpoint, areaName } from "../src/geo"
 
 describe("geo pinpoint validation & smart parser", () => {
   it("treats blank and whitespace-only strings as null (never Null Island 0)", () => {
@@ -38,5 +38,14 @@ describe("geo pinpoint validation & smart parser", () => {
     expect(parseLocationInput("not a location")).toBeNull()
     expect(parseLocationInput("40.7128, -74.0060")).toBeNull() // outside Indonesia
     expect(googleMapsPinUrl(-6.9456, 107.5703)).toBe("https://www.google.com/maps/search/?api=1&query=-6.9456,107.5703")
+  })
+})
+
+describe("areaName", () => {
+  it("turns the provider's capitals into names people read, and leaves names already written alone", () => {
+    expect(areaName("LEBAK GEDE, COBLONG, BANDUNG, JAWA BARAT")).toBe("Lebak Gede, Coblong, Bandung, Jawa Barat")
+    expect(areaName("BUKIT KECIL, ILIR TIMUR II, PALEMBANG, DKI JAKARTA")).toBe("Bukit Kecil, Ilir Timur II, Palembang, DKI Jakarta")
+    expect(areaName("CATURTUNGGAL, DEPOK, SLEMAN, DI YOGYAKARTA")).toBe("Caturtunggal, Depok, Sleman, DI Yogyakarta")
+    expect([areaName("Dago, Coblong, Kota Bandung"), areaName(null)]).toEqual(["Dago, Coblong, Kota Bandung", null])
   })
 })

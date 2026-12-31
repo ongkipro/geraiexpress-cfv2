@@ -8,7 +8,7 @@ import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { publicTrack } from "../../src/do/gerai-vault/minisite"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
-import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
+import { checkoutGerai, openBooking, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 import { appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
@@ -18,6 +18,7 @@ beforeEach(() => {
 
 async function site(slug: string) {
   const t = await checkoutGerai(slug)
+  await openBooking(t)
   await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES (?1, ?2, 'platform_subdomain', 'active', 1, 1) ON CONFLICT DO NOTHING").bind(`${slug}.geraimitra.localhost`, t.tenantId).run()
   return { ...t, base: `http://${slug}.geraimitra.localhost:8787` }
 }

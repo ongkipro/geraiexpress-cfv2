@@ -233,7 +233,7 @@ export function MiniSitePage() {
   return (
     <SettingsLayout
       title="Situs Gerai"
-      description="Halaman cek ongkir, kirim dari rumah, dan lacak paket untuk pelanggan gerai Anda."
+      description="Profil gerai, cek ongkir, dan cek resi untuk pelanggan Anda."
       actions={
         previewNode ? (
           <Button type="button" variant="outline" className="xl:hidden" aria-expanded={showPreview} onClick={() => setShowPreview((v) => !v)}>
@@ -289,7 +289,7 @@ export function MiniSitePage() {
           ) : (
             <>
               <TampilanSection situs={form} fields={sFields} patch={patch} photos={photos} onPhotoAdded={(p) => setPhotos((prev) => [...prev.filter((x) => x.id !== p.id), p])} />
-              <JamLokasiSection situs={form} fields={sFields} patch={patch} />
+              <JamLokasiSection situs={form} fields={sFields} patch={patch} hasPin={!profile || profile.latitude != null} />
               <LayananSection situs={form} fields={sFields} patch={patch} packing={sv.packing} facts={facts} />
               <InfoFaqSection situs={form} fields={sFields} patch={patch} facts={facts} />
               <SosialSection situs={form} fields={sFields} patch={patch} />

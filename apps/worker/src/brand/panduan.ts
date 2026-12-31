@@ -1171,6 +1171,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Kirim dari Rumah",
         steps: [
+          s(`Fitur ini mati sejak awal. Jika ingin memakainya, nyalakan di ${b("Pengaturan › Situs Gerai › Kirim dari Rumah")}.`),
           s(`Pelanggan membuka ${b("Kirim dari Rumah")}, mengisi data pengirim, penerima, dan isi paket, lalu menekan ${b("Buat Kode QR")}.`),
         ],
         shot: shot("minisite-2-kirim-dari-rumah", "Formulir Kirim dari Rumah: data pengirim, penerima, isi paket, dan tombol Buat Kode QR", "Pelanggan mengetik alamat sendiri dari HP."),

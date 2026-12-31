@@ -6,7 +6,7 @@ import { BOOKING_LIMITS } from "@gx/domain/situs"
 import { countMissed } from "../../src/do/gerai-vault/situs"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
-import { checkoutGerai, post, readyInv, DEST } from "../dispatch/helpers"
+import { checkoutGerai, openBooking, post, readyInv, DEST } from "../dispatch/helpers"
 import { APP, appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
@@ -15,6 +15,7 @@ beforeEach(() => {
 })
 async function site(slug: string) {
   const t = await checkoutGerai(slug)
+  await openBooking(t)
   await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES (?1, ?2, 'platform_subdomain', 'active', 1, 1) ON CONFLICT DO NOTHING").bind(`${slug}.geraimitra.localhost`, t.tenantId).run()
   return { ...t, base: `http://${slug}.geraimitra.localhost:8787` }
 }
@@ -144,6 +145,14 @@ describe("booking rules", () => {
     expect(v.blocked.map((b) => b.phone)).toEqual(["08••••••7890"])
     expect((await post("/settings/situs/unblock", t.cookie, { id: v.blocked[0]!.id })).status).toBe(200)
     expect((await send(t.base)).status).toBe(303)
+  })
+  it("a gerai that set nothing takes no online bookings, on the site or over MCP", async () => {
+    const t = await site("situsbawaan")
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("DELETE FROM situs_settings"))
+    expect((await data<{ situs: { booking: boolean } }>(await appGet("/settings/situs", t.cookie))).situs.booking).toBe(false)
+    expect((await send(t.base)).status).toBe(403)
+    const r = await t.vault.createMinisiteDraft(t.tenantId, { cod: false, senderName: "Ibu Siti", senderPhone: "081234567890", senderStore: null, recipientName: "Rina", recipientPhone: "085799998821", recipientAreaId: DEST, recipientAreaLabel: "Tebet", recipientStreet: "Jl. Tebet Raya 1", content: "Baju", weightGram: 1000, codGoodsIdr: 0 }, "a")
+    expect(JSON.stringify(r)).toContain("sedang ditutup")
   })
   it("a claimed code is not spam; bookings can be switched off", async () => {
     const t = await site("situstutup")

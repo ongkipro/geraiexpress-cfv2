@@ -43,9 +43,9 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: (c) =>
       wrap(async () => {
-        const p = await vaultFor(c.env, c.tenantId).minisiteProfile(c.tenantId)
+        const [p, shell] = await Promise.all([vaultFor(c.env, c.tenantId).minisiteProfile(c.tenantId), vaultFor(c.env, c.tenantId).minisiteShell(c.tenantId)])
         if (!p.ok || !p.value) throw new AppError(404, "OUTLET_NOT_READY", "Gerai ini belum siap menerima pelanggan online.")
-        return { ...p.value, logoMediaId: undefined, pages: { cek_ongkir: `https://${c.host}/`, kirim_dari_rumah: `https://${c.host}/kirim`, lacak: `https://${c.host}/lacak` } }
+        return { ...p.value, logoMediaId: undefined, pages: { profil: `https://${c.host}/`, cek_ongkir: `https://${c.host}/ongkir`, ...(shell.ok && shell.value?.situs.booking ? { kirim_dari_rumah: `https://${c.host}/kirim` } : {}), lacak: `https://${c.host}/lacak` } }
       }),
   },
   {
@@ -87,7 +87,7 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
   {
     name: "create_public_prebooking_inv",
     title: "Buat kode QR kiriman",
-    description: "Create a 48-hour INV pre-booking; the customer shows the returned QR page at the outlet counter to weigh and pay. Limited per network and per day.",
+    description: "Create a 48-hour INV pre-booking; the customer shows the returned QR page at the outlet counter to weigh and pay. Works only where the outlet accepts online bookings (get_gerai_outlet_info then lists kirim_dari_rumah). Limited per network and per day.",
     input: z.object({
       sender_name: z.string().min(1).max(80),
       sender_phone: z.string().min(6).max(20),

@@ -9,7 +9,7 @@ import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
 import { DEFAULT_SITUS, SITUS_COLORS, type Situs, type SitusColor } from "@gx/domain/situs"
 import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
-import { checkoutGerai, DEST, ORIGIN, post } from "../dispatch/helpers"
+import { checkoutGerai, openBooking, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
 
 beforeEach(() => {
@@ -19,6 +19,7 @@ beforeEach(() => {
 
 async function site(slug: string) {
   const t = await checkoutGerai(slug)
+  await openBooking(t)
   await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES (?1, ?2, 'platform_subdomain', 'active', 1, 1) ON CONFLICT DO NOTHING").bind(`${slug}.geraimitra.localhost`, t.tenantId).run()
   return { ...t, base: `http://${slug}.geraimitra.localhost:8787` }
 }
@@ -33,7 +34,7 @@ async function upload(cookie: string, purpose: "logo" | "qris") {
   expect(r.status).toBe(201)
   return ((await r.json()) as { data: { id: string } }).data.id
 }
-const PROFILE = { name: "Gerai Berkah Jaya", areaId: ORIGIN, areaLabel: "Dago, Coblong, Kota Bandung", street: "Jl. Merdeka No. 45", whatsapp: "081234560045", openingHours: "08.00–21.00" }
+const PROFILE = { name: "Gerai Berkah Jaya", areaId: ORIGIN, areaLabel: "DAGO, COBLONG, KOTA BANDUNG", street: "Jl. Merdeka No. 45", whatsapp: "081234560045", openingHours: "08.00–21.00" }
 const setOutlet = (t: Awaited<ReturnType<typeof site>>, sql: string, ...args: unknown[]) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec(sql, ...args))
 const size = (s: string) => new TextEncoder().encode(s).byteLength
 
@@ -138,7 +139,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect(ld(home)).toEqual([
       {
         "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/`, image: img, logo: img, telephone: "+6281234560045",
-        address: { "@type": "PostalAddress", streetAddress: "Jl. Merdeka No. 45", addressLocality: "Coblong, Kota Bandung", addressCountry: "ID" }, geo: { "@type": "GeoCoordinates", latitude: -6.9456, longitude: 107.5703 },
+        address: { "@type": "PostalAddress", streetAddress: "Jl. Merdeka No. 45, Dago, Coblong", addressLocality: "Kota Bandung", addressCountry: "ID" }, hasMap: "https://www.google.com/maps/search/?api=1&query=-6.9456,107.5703", geo: { "@type": "GeoCoordinates", latitude: -6.9456, longitude: 107.5703 },
       },
     ])
     expect(home).toContain("<title>Cek Ongkir &amp; Kirim Paket di Coblong, Kota Bandung - Gerai Berkah Jaya</title>")
@@ -420,6 +421,7 @@ describe("mini-site identity (DEC-247)", () => {
       openingHours: null,
       address: "Jl. Merdeka No. 45",
       area: "Dago, Coblong, Kota Bandung",
+      postalCode: null,
       latitude: -6.8915,
       longitude: 107.6107,
       logoVersion: null,

@@ -394,11 +394,11 @@ export async function seedDemoVault(
   // Situs Gerai filled in, so the demo shows what an owner can set (no photos: the demo has none of its own).
   const day = { open: "08:00", close: "20:00" }
   const situs = parseSitus({
-    color: "biru", tagline: "Kirim paket tanpa antre", hours: [day, day, day, day, day, day, { open: "09:00", close: "15:00" }], cutoff: "16:00", landmark: "Seberang minimarket",
+    color: "biru", tagline: "Bandingkan ongkir 9 ekspedisi di satu loket", about: "Melayani kirim paket warga dan penjual online di sekitar Dago. Bisa bantu packing, terima COD, dan kirim barang besar lewat Kargo.", hours: [day, day, day, day, day, day, { open: "09:00", close: "15:00" }], cutoff: "16:00", landmark: "Seberang minimarket",
     services: ["packing", "cod", "kargo", "cetak_resi", "titip_resi", "qris", "parkir"], showPacking: true,
     faq: [
       { q: "Bisa bantu packing?", a: "Bisa. Pilih bubble wrap, kardus, atau kayu di gerai." },
-      { q: "Perlu bawa apa?", a: "Paket dan kode QR dari Kirim dari Rumah. Kasir tinggal menimbang." },
+      { q: "Perlu bawa apa?", a: "Paket, alamat lengkap, dan nomor HP penerima. Kasir menimbang dan mencetak resinya." },
     ],
   })
   if (!situs.ok) throw new Error("demo situs content is invalid")

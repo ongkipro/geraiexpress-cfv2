@@ -237,7 +237,7 @@ const PILLARS: Pillar[] = [
     label: "Kirim dari rumah",
     title: "Pelanggan mengisi alamat dari rumah, kasir cukup memindai QR",
     points: [
-      "Pelanggan mengisi data paket di situs gerai Anda lalu membawa QR <code>INV</code> ke loket dalam 48 jam.",
+      "Nyalakan di Pengaturan › Situs Gerai. Pelanggan mengisi data paket di situs gerai Anda lalu membawa QR <code>INV</code> ke loket dalam 48 jam.",
       "Kasir memindai QR, menimbang ulang, menerima pembayaran, lalu mencetak label.",
       "Kode yang sama dipakai untuk struk dan lacak paket, jadi tidak ada antrean mengetik alamat.",
     ],

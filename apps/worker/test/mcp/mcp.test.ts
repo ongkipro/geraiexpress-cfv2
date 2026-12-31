@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
-import { checkoutGerai, post, DEST } from "../dispatch/helpers"
+import { checkoutGerai, openBooking, post, DEST } from "../dispatch/helpers"
 import { APP, OWNER_PASSWORD } from "../webhooks/helpers"
 
 beforeEach(() => {
@@ -194,6 +194,7 @@ describe("contact update keeps omitted fields (final Carbon pass, M5 #8)", () =>
 describe("public mini-site MCP", () => {
   async function site(slug: string) {
     const t = await checkoutGerai(slug)
+    await openBooking(t)
     await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES (?1, ?2, 'platform_subdomain', 'active', 1, 1) ON CONFLICT DO NOTHING").bind(`${slug}.geraimitra.localhost`, t.tenantId).run()
     return { ...t, mcp: `http://${slug}.geraimitra.localhost:8787/mcp` }
   }

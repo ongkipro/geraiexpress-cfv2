@@ -1,6 +1,7 @@
 // Mini-site data inside the tenant object (TASK-501, DEC-207, spec 05 §3, visual 03). Public reads are projected
 // HERE, before anything leaves the object: anonymous tracking carries initials + city/district only — no phone,
 // street, COD amount, item or POD; the 4-digit recipient-phone gate unlocks the delivery name + note.
+import { areaName } from "@gx/domain/geo"
 import { normalizeSlug } from "@gx/domain/slug"
 import { cleanText, normalizePhone08, validStreet } from "@gx/domain/contacts"
 import { offeredPresets, type MaskPreset } from "@gx/domain/masking"
@@ -24,7 +25,7 @@ export function publicProfile(sql: SqlStorage): PublicProfile | null {
       "SELECT name, whatsapp, opening_hours, street_address, subdistrict_name, logo_media_id FROM tenant_outlets WHERE is_default = 1 LIMIT 1",
     )
     .toArray()[0]
-  return o ? { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: o.subdistrict_name, logoMediaId: o.logo_media_id } : null
+  return o ? { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: areaName(o.subdistrict_name), logoMediaId: o.logo_media_id } : null
 }
 
 /** Image types the public `/logo` route may serve (a `logo` upload can never be served as a PDF or anything else). */
@@ -34,7 +35,7 @@ const LOGO_TYPES = "('image/png','image/jpeg','image/webp')"
  * The mini-site page shell (DEC-247 §2.2): the public profile plus the outlet pin and whether a servable logo exists.
  * `logoVersion` (a prefix of the media id) only busts caches of `/logo`; the media id itself never leaves the object.
  */
-export type PublicShell = Omit<PublicProfile, "logoMediaId"> & { latitude: number | null; longitude: number | null; logoVersion: string | null
+export type PublicShell = Omit<PublicProfile, "logoMediaId"> & { postalCode: string | null; latitude: number | null; longitude: number | null; logoVersion: string | null
   /** The counter can print `atas nama toko` now (both masking switches on and the preset enabled). */
   dropship: boolean
   /** The gerai's own counter fee per parcel; null when it asks none. */
@@ -43,8 +44,8 @@ export type PublicShell = Omit<PublicProfile, "logoMediaId"> & { latitude: numbe
 
 export function publicShell(sql: SqlStorage, tenantId: string, maskingEnabled: boolean): PublicShell | null {
   const o = sql
-    .exec<{ name: string; whatsapp: string | null; opening_hours: string | null; street_address: string | null; subdistrict_name: string | null; latitude: number | null; longitude: number | null; logo_id: string | null }>(
-      `SELECT o.name, o.whatsapp, o.opening_hours, o.street_address, o.subdistrict_name, o.latitude, o.longitude, m.id AS logo_id
+    .exec<{ name: string; whatsapp: string | null; opening_hours: string | null; street_address: string | null; subdistrict_name: string | null; postal_code: string | null; latitude: number | null; longitude: number | null; logo_id: string | null }>(
+      `SELECT o.name, o.whatsapp, o.opening_hours, o.street_address, o.subdistrict_name, o.postal_code, o.latitude, o.longitude, m.id AS logo_id
        FROM tenant_outlets o LEFT JOIN media_objects m ON m.id = o.logo_media_id AND m.tenant_id = ? AND m.purpose = 'logo' AND m.content_type IN ${LOGO_TYPES}
        WHERE o.is_default = 1 LIMIT 1`,
       tenantId,
@@ -53,7 +54,7 @@ export function publicShell(sql: SqlStorage, tenantId: string, maskingEnabled: b
   if (!o) return null
   const fee = sql.exec<{ fee: number }>("SELECT counter_service_fee_default_idr AS fee FROM tenant_settings WHERE counter_service_fee_enabled = 1 AND counter_service_fee_default_idr > 0 LIMIT 1").toArray()[0]
   const dropship = offeredPresets(readSettings(sql, { maskingEnabled, dailyQuota: null })).includes("dropship_toko")
-  return { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: o.subdistrict_name, latitude: o.latitude, longitude: o.longitude, logoVersion: o.logo_id ? o.logo_id.slice(0, 8) : null, dropship, counterFeeIdr: fee?.fee ?? null, ...publicSitus(sql, tenantId) }
+  return { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: areaName(o.subdistrict_name), postalCode: o.postal_code, latitude: o.latitude, longitude: o.longitude, logoVersion: o.logo_id ? o.logo_id.slice(0, 8) : null, dropship, counterFeeIdr: fee?.fee ?? null, ...publicSitus(sql, tenantId) }
 }
 
 /** The outlet's own logo for the public `/logo` route: only a `logo`-purpose image of this tenant, else null. */

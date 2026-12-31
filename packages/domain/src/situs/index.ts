@@ -62,13 +62,13 @@ export interface Situs {
   /** Show the prices of the active packing items. */
   showPacking: boolean
   showCouriers: boolean
-  /** `Kirim dari Rumah` accepts new bookings. */
+  /** `Kirim dari Rumah` accepts new bookings. Off until the owner switches it on: strangers can fill it in (DEC-389). */
   booking: boolean
 }
 
 export const DEFAULT_SITUS: Situs = {
   color: "biru", tagline: null, about: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: null, photos: [], faq: null,
-  instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: true,
+  instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: false,
 }
 
 /** What the gerai's own data says it can do, read when the page is made: active couriers, active packing items, its QRIS picture. */
@@ -218,7 +218,7 @@ export function parseSitus(b: Record<string, unknown>): { ok: true; value: Situs
   }
   v.showPacking = b.showPacking === true
   v.showCouriers = b.showCouriers !== false
-  v.booking = b.booking !== false
+  v.booking = b.booking === true
   return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: v }
 }
 

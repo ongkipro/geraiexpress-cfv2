@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState, type ChangeEvent } from "react"
 import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, situsFaq, situsServices, type Situs, type SitusFacts, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
 import { CalendarIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
 import { LinkButton } from "../../../components/admin/link-button"
-import { CheckboxField, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
+import { CalloutAlert, CheckboxField, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -249,7 +249,7 @@ export function TampilanSection({
   )
 }
 
-export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
+export function JamLokasiSection({ situs, fields, patch, hasPin }: SectionProps & { hasPin: boolean }) {
   const [calOpen, setCalOpen] = useState(false)
   const calRef = useRef<HTMLButtonElement>(null)
   const [now] = useState(() => Date.now())
@@ -434,7 +434,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
         </Field>
 
         <Field data-invalid={fields.mapsLink ? true : undefined}>
-          <FieldLabel htmlFor="situs-maps">Tautan Google Maps (untuk ulasan)</FieldLabel>
+          <FieldLabel htmlFor="situs-maps">Tautan Google Maps gerai</FieldLabel>
           <Input
             id="situs-maps"
             type="url"
@@ -444,8 +444,12 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
             onChange={(e) => patch({ mapsLink: e.target.value || null })}
             aria-invalid={fields.mapsLink ? true : undefined}
           />
-          {fields.mapsLink ? <FieldError>{fields.mapsLink}</FieldError> : <FieldDescription>Menampilkan tombol Lihat Ulasan di halaman gerai.</FieldDescription>}
+          {fields.mapsLink ? <FieldError>{fields.mapsLink}</FieldError> : <FieldDescription>Dipakai tombol Petunjuk Arah dan Lihat Ulasan.</FieldDescription>}
         </Field>
+
+        {hasPin || situs.mapsLink ? null : (
+          <CalloutAlert title="Titik peta belum diisi">Petunjuk Arah hanya mencari teks alamat dan bisa salah tempat. Tempel tautan Google Maps di atas, atau isi titik peta di Profil Gerai.</CalloutAlert>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <p className="text-xs text-muted-foreground">Nama gerai, WhatsApp, alamat lengkap, dan logo diatur di Profil Gerai.</p>
@@ -704,7 +708,7 @@ export function BookingSection({
         <ToggleRow
           id="situs-booking"
           title="Terima Kirim dari Rumah"
-          description="Jika dimatikan, menu Kirim disembunyikan dan pelanggan diarahkan datang atau chat WhatsApp."
+          description="Pelanggan mengisi alamat sendiri dan membawa kode QR ke gerai. Siapa pun bisa mengisinya, jadi nyalakan hanya jika Anda memakainya."
           checked={situs.booking}
           onCheckedChange={(v) => patch({ booking: v })}
         />

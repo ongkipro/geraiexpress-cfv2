@@ -26,6 +26,9 @@ export async function checkoutGerai(slug: string) {
   return { ...t, sender, recipient }
 }
 
+/** `Kirim dari Rumah` is off until the owner switches it on (DEC-389). */
+export const openBooking = async (t: { cookie: string }) => expect((await appPost("/settings/situs", t.cookie, { booking: true })).status).toBe(200)
+
 /** Freezes a quote and fills parties; returns the INV slug ready to dispatch. */
 export async function readyInv(t: Awaited<ReturnType<typeof checkoutGerai>>, quote: Record<string, unknown> = {}) {
   const f = await appPost("/quotes/freeze", t.cookie, { destinationAreaId: DEST, weightGram: 1000, mode: "none", serviceCode: "JT", packingIdr: 3000, ...quote })

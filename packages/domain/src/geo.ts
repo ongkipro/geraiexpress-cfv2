@@ -100,3 +100,9 @@ export function parseLocationInput(raw: string): { lat: number; lng: number } | 
 export function googleMapsPinUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${round6(lat)},${round6(lng)}`
 }
+
+/** Area names arrive in capitals (`WARU, SIDOARJO, JAWA TIMUR`); public pages and search results show `Waru, Sidoarjo, Jawa Timur`. */
+export function areaName(label: string | null): string | null {
+  if (!label || /[a-z]/.test(label)) return label
+  return label.replace(/[A-Z]+/g, (w, at: number) => (/^(DKI|DI|D|I|II|III|IV|V|VI|VII|VIII|IX|X)$/.test(w) && !(w === "DI" && at > 0 && label[at - 2] !== ",") ? w : w[0] + w.slice(1).toLowerCase()))
+}

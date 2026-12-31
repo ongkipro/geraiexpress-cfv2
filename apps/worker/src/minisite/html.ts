@@ -24,6 +24,7 @@ export interface Outlet {
   openingHours: string | null
   address: string | null
   area: string | null
+  postalCode: string | null
   latitude: number | null
   longitude: number | null
   /** Cache-buster for `/logo`; null = no servable logo (monogram instead). */
@@ -236,6 +237,15 @@ export function district(area: string | null): string | null {
   return (parts.length >= 3 ? parts.slice(1, 3) : parts.slice(-2)).join(", ") || null
 }
 
+/** Schema.org address: kelurahan and kecamatan belong to the street line, the kota is the locality, the province the region. */
+function postalAddress(o: Pick<Outlet, "address" | "area" | "postalCode">): object | null {
+  const parts = (o.area ?? "").split(",").map((x) => x.trim()).filter(Boolean)
+  const [sub, city, region] = parts.length >= 3 ? [parts.slice(0, 2), parts[2], parts[3]] : [[], district(o.area), null]
+  const street = [o.address, ...sub].filter(Boolean).join(", ")
+  if (!street && !city) return null
+  return { "@type": "PostalAddress", ...(street ? { streetAddress: street } : {}), ...(city ? { addressLocality: city } : {}), ...(region ? { addressRegion: region } : {}), ...(o.postalCode ? { postalCode: o.postalCode } : {}), addressCountry: "ID" }
+}
+
 /** Mini-site host is on the platform tenant zone (`<slug>.geraimitra.com`), not a gerai's own custom domain. */
 export const onTenantZone = (host: string, zone: string) => host.split(":")[0]!.toLowerCase().endsWith(`.${zone.toLowerCase()}`)
 
@@ -270,7 +280,7 @@ function shareTags(s: Shell): string {
   const origin = new URL(s.canonical).origin
   const image = o.logoVersion ? `${origin}/logo?v=${encodeURIComponent(o.logoVersion)}` : null
   const at = pin(o)
-  const locality = district(o.area)
+  const address = postalAddress(o), map = o.situs.mapsLink ?? mapUrl(o)
   const instagram = socialHandle(o.situs.instagram, "instagram.com"), tiktok = socialHandle(o.situs.tiktok, "tiktok.com")
   const social = [instagram && `https://instagram.com/${instagram}`, tiktok && `https://www.tiktok.com/@${tiktok}`].filter(Boolean)
   const data = {
@@ -281,7 +291,8 @@ function shareTags(s: Shell): string {
     url: `${origin}/`,
     ...(image ? { image, logo: image } : {}),
     ...(o.whatsapp ? { telephone: `+${wa(o.whatsapp).slice("https://wa.me/".length)}` } : {}),
-    ...(o.address || locality ? { address: { "@type": "PostalAddress", ...(o.address ? { streetAddress: o.address } : {}), ...(locality ? { addressLocality: locality } : {}), addressCountry: "ID" } } : {}),
+    ...(address ? { address } : {}),
+    ...(map ? { hasMap: map } : {}),
     ...(at ? { geo: { "@type": "GeoCoordinates", ...at } } : {}),
     ...(o.situs.hours ? { openingHoursSpecification: o.situs.hours.flatMap((d, i) => (d ? [{ "@type": "OpeningHoursSpecification", dayOfWeek: SCHEMA_DAYS[i], opens: d.open, closes: d.close === "24:00" ? "23:59" : d.close }] : [])) } : {}),
     ...(o.situs.hours && o.situs.closedDates.length ? { specialOpeningHoursSpecification: o.situs.closedDates.map((d) => ({ "@type": "OpeningHoursSpecification", validFrom: d, validThrough: d, opens: "00:00", closes: "00:00" })) } : {}),
