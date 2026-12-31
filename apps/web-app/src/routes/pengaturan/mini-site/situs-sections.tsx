@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState, type ChangeEvent } from "react"
-import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, type Situs, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
+import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, situsFaq, situsServices, type Situs, type SitusFacts, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
 import { CalendarIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
 import { LinkButton } from "../../../components/admin/link-button"
 import { CheckboxField, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
@@ -39,7 +39,6 @@ const FAQ_EXAMPLES = [
   "Apakah bisa bantu packing?",
   "Sampai jam berapa kirim hari ini?",
   "Apakah bisa jemput paket?",
-  "Apakah melayani COD?",
   "Bisa titip paket yang sudah ada resi?",
   "Di mana lokasi parkir?",
 ]
@@ -432,18 +431,29 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
   )
 }
 
-export function LayananSection({ situs, fields, patch, packing }: SectionProps & { packing: Array<{ name: string; priceIdr: number }> }) {
+/** Says where the list comes from; once the owner changed it, one press brings the automatic one back. */
+function AutoNote({ auto, text, onReset }: { auto: boolean; text: string; onReset: () => void }) {
+  return auto ? (
+    <p className="rounded-lg bg-brand-tint px-3 py-2 text-xs text-slate-800">{text}</p>
+  ) : (
+    <Button type="button" variant="ghost" size="sm" className="self-start" onClick={onReset}>Pakai Isi Otomatis</Button>
+  )
+}
+
+export function LayananSection({ situs, fields, patch, packing, facts }: SectionProps & { packing: Array<{ name: string; priceIdr: number }>; facts: SitusFacts }) {
+  const services = situsServices(situs, facts)
   const keys = Object.keys(SITUS_SERVICES) as SitusService[]
   const toggleService = (k: SitusService, on: boolean) => {
-    const next = on ? [...new Set([...situs.services, k])] : situs.services.filter((x) => x !== k)
+    const next = on ? [...new Set([...services, k])] : services.filter((x) => x !== k)
     patch({ services: keys.filter((x) => next.includes(x)) })
   }
   return (
-    <SectionCard icon={SparklesIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("services")), filled: situs.services.length > 0 }} title="Layanan" description="Centang layanan yang memang tersedia di gerai Anda.">
+    <SectionCard icon={SparklesIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("services")), filled: services.length > 0 }} title="Layanan" description="Centang layanan yang memang tersedia di gerai Anda.">
       <div className="flex flex-col gap-5">
+        <AutoNote auto={situs.services === null} text="Terisi otomatis dari data gerai Anda. Centang atau lepas bila berbeda." onReset={() => patch({ services: null })} />
         <div className="grid gap-1 @sm:grid-cols-2">
           {keys.map((k) => (
-            <CheckboxField key={k} id={`svc-${k}`} checked={situs.services.includes(k)} onCheckedChange={(on) => toggleService(k, on)}>
+            <CheckboxField key={k} id={`svc-${k}`} checked={services.includes(k)} onCheckedChange={(on) => toggleService(k, on)}>
               {SITUS_SERVICES[k]}
             </CheckboxField>
           ))}
@@ -484,21 +494,23 @@ export function LayananSection({ situs, fields, patch, packing }: SectionProps &
   )
 }
 
-export function InfoFaqSection({ situs, fields, patch }: SectionProps) {
+export function InfoFaqSection({ situs, fields, patch, facts }: SectionProps & { facts: SitusFacts }) {
+  // Editing one automatic question keeps the others: the whole list becomes the owner's.
+  const faq = situsFaq(situs, facts)
   const [calOpen, setCalOpen] = useState(false)
   const [now] = useState(() => Date.now())
   const today = localNow(situs.zone, now).date
   const maxDay = addYears(today, 1)
   const notice = situs.notice ?? { text: "", until: null }
 
-  const setFaq = (i: number, p: Partial<{ q: string; a: string }>) => patch({ faq: situs.faq.map((x, j) => (j === i ? { ...x, ...p } : x)) })
+  const setFaq = (i: number, p: Partial<{ q: string; a: string }>) => patch({ faq: faq.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const addFaq = (q = "") => {
-    if (situs.faq.length >= SITUS_LIMITS.faq) return
-    patch({ faq: [...situs.faq, { q, a: "" }] })
+    if (faq.length >= SITUS_LIMITS.faq) return
+    patch({ faq: [...faq, { q, a: "" }] })
   }
 
   return (
-    <SectionCard icon={HelpCircleIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("notice") || k.startsWith("faq")), filled: situs.faq.length > 0 || situs.notice !== null }} title="Info & Tanya Jawab" description="Pengumuman sementara dan jawaban singkat atas pertanyaan yang sering muncul.">
+    <SectionCard icon={HelpCircleIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("notice") || k.startsWith("faq")), filled: faq.length > 0 || situs.notice !== null }} title="Info & Tanya Jawab" description="Pengumuman sementara dan jawaban singkat atas pertanyaan yang sering muncul.">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <Field data-invalid={fields["notice.text"] ? true : undefined}>
@@ -563,16 +575,17 @@ export function InfoFaqSection({ situs, fields, patch }: SectionProps) {
 
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium text-slate-900">Tanya jawab ({situs.faq.length}/{SITUS_LIMITS.faq})</span>
-            <Button type="button" variant="outline" size="sm" disabled={situs.faq.length >= SITUS_LIMITS.faq} onClick={() => addFaq("")}>
+            <span className="text-sm font-medium text-slate-900">Tanya jawab ({faq.length}/{SITUS_LIMITS.faq})</span>
+            <Button type="button" variant="outline" size="sm" disabled={faq.length >= SITUS_LIMITS.faq} onClick={() => addFaq("")}>
               <MessageSquareTextIcon aria-hidden /> Tambah Pertanyaan
             </Button>
           </div>
-          {situs.faq.length < SITUS_LIMITS.faq ? (
+          <AutoNote auto={situs.faq === null} text="Terisi otomatis. Ubah atau hapus bila jawabannya berbeda di gerai Anda." onReset={() => patch({ faq: null })} />
+          {faq.length < SITUS_LIMITS.faq ? (
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">Pilih contoh pertanyaan untuk langsung diisi jawabannya:</span>
               <div className="flex flex-wrap gap-1.5">
-                {FAQ_EXAMPLES.filter((q) => !situs.faq.some((f) => f.q === q)).map((q) => (
+                {FAQ_EXAMPLES.filter((q) => !faq.some((f) => f.q === q)).map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -585,13 +598,13 @@ export function InfoFaqSection({ situs, fields, patch }: SectionProps) {
               </div>
             </div>
           ) : null}
-          {situs.faq.length > 0 ? (
+          {faq.length > 0 ? (
             <ul className="flex flex-col gap-3">
-              {situs.faq.map((item, i) => (
+              {faq.map((item, i) => (
                 <li key={i} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-700">Pertanyaan {i + 1}</span>
-                    <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ faq: situs.faq.filter((_, j) => j !== i) })}>
+                    <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ faq: faq.filter((_, j) => j !== i) })}>
                       <Trash2Icon aria-hidden /> Hapus
                     </Button>
                   </div>

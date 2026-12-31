@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { DEFAULT_SITUS, type Situs } from "@gx/domain/situs"
+import { DEFAULT_SITUS, situsFaq, situsServices, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { ExternalLinkIcon, EyeIcon, EyeOffIcon, GlobeIcon } from "lucide-react"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { CalloutAlert, CopyField, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
@@ -15,17 +15,17 @@ import { BookingSection, InfoFaqSection, JamLokasiSection, LayananSection, Sosia
 
 // Pengaturan › Situs Gerai (DEC-387, visual 08 §2.3): live phone preview, site content, booking rules, QR poster, and
 // custom domains. Domain and situs load independently so one failing (or pre-merge) never blocks the other.
-type SitusView = { situs: Situs; photos: SitusPhoto[]; packing: Array<{ name: string; priceIdr: number }>; blocked: BlockedNumber[] }
+type SitusView = { situs: Situs; photos: SitusPhoto[]; packing: Array<{ name: string; priceIdr: number }>; hasQris: boolean; blocked: BlockedNumber[] }
 
-const completeness = (s: Situs) =>
+const completeness = (s: Situs, facts: SitusFacts) =>
   [
     Boolean(s.tagline),
     s.photos.length > 0,
     s.hours !== null,
     s.cutoff !== null,
     Boolean(s.landmark || s.mapsLink),
-    s.services.length > 0,
-    s.faq.length > 0,
+    situsServices(s, facts).length > 0,
+    situsFaq(s, facts).length > 0,
     Boolean(s.instagram || s.tiktok),
   ].filter(Boolean).length
 
@@ -50,7 +50,7 @@ export function MiniSitePage() {
   const [unblockErr, setUnblockErr] = useState<string | null>(null)
 
   const [profile, setProfile] = useState<SettingsView["profile"]>(() => readSettingsCache<SettingsView>(`settings:${w.tenant.id}`)?.profile ?? null)
-  const [couriers, setCouriers] = useState<PreviewCourier[]>([])
+  const [couriers, setCouriers] = useState<Array<PreviewCourier & { cod: boolean; kargo: boolean }>>([])
   const [showPreview, setShowPreview] = useState(false)
 
   const loadDomain = useCallback(() => {
@@ -89,8 +89,8 @@ export function MiniSitePage() {
     loadDomain()
     loadSitus()
     api<SettingsView>("/settings").then((s) => setProfile(s.profile)).catch(() => undefined)
-    api<{ items: Array<{ courierCode: string; name: string; enabled: boolean }> }>("/settings/couriers")
-      .then((c) => setCouriers(c.items.filter((i) => i.enabled).map((i) => ({ courierCode: i.courierCode, name: i.name }))))
+    api<{ items: Array<{ courierCode: string; name: string; enabled: boolean; services: Array<{ serviceClass: string; cod: boolean }> }> }>("/settings/couriers")
+      .then((c) => setCouriers(c.items.filter((i) => i.enabled).map((i) => ({ courierCode: i.courierCode, name: i.name, cod: i.services.some((s) => s.cod), kargo: i.services.some((s) => s.serviceClass === "cargo") }))))
       .catch(() => undefined)
   }, [loadDomain, loadSitus])
 
@@ -159,7 +159,8 @@ export function MiniSitePage() {
   const primary = dv?.domains.find((d) => d.role === "primary") ?? dv?.domains[0] ?? null
   const tone = (d: Domain): StatusTone => (d.state === "active" ? "safe" : d.state === "pending" ? "warn" : "danger")
   const dirty = form !== null && sv !== null && JSON.stringify(form) !== JSON.stringify(sv.situs)
-  const doneCount = completeness(form ?? DEFAULT_SITUS)
+  const facts: SitusFacts = { packing: Boolean(sv?.packing.length), qris: Boolean(sv?.hasQris), cod: couriers.some((c) => c.cod), kargo: couriers.some((c) => c.kargo) }
+  const doneCount = completeness(form ?? DEFAULT_SITUS, facts)
   const previewNode = form ? (
     <SitusPreview
       situs={form}
@@ -172,6 +173,7 @@ export function MiniSitePage() {
       photos={photos}
       packing={sv?.packing ?? []}
       couriers={couriers}
+      facts={facts}
     />
   ) : null
 
@@ -230,8 +232,8 @@ export function MiniSitePage() {
             <>
               <TampilanSection situs={form} fields={sFields} patch={patch} photos={photos} onPhotoAdded={(p) => setPhotos((prev) => [...prev.filter((x) => x.id !== p.id), p])} />
               <JamLokasiSection situs={form} fields={sFields} patch={patch} />
-              <LayananSection situs={form} fields={sFields} patch={patch} packing={sv.packing} />
-              <InfoFaqSection situs={form} fields={sFields} patch={patch} />
+              <LayananSection situs={form} fields={sFields} patch={patch} packing={sv.packing} facts={facts} />
+              <InfoFaqSection situs={form} fields={sFields} patch={patch} facts={facts} />
               <SosialSection situs={form} fields={sFields} patch={patch} />
               <BookingSection situs={form} patch={patch} blocked={sv.blocked} unblocking={unblocking} unblockErr={unblockErr} onUnblock={(id) => void unblock(id)} />
             </>

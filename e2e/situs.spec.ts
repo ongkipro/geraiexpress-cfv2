@@ -28,7 +28,9 @@ test("Situs Gerai: isi dari pemilik tampil di situs, booking bisa ditutup, kode 
 
   await page.goto(site)
   await expect(page.getByText("Jam buka mingguan")).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: "Layanan di gerai ini" })).toHaveCount(0)
+  // Nothing set yet: services, steps and questions come from the gerai's own data; nothing is claimed without proof.
+  for (const name of ["Layanan di gerai ini", "Cara kirim", "Tanya Jawab"]) await expect(page.getByRole("heading", { name })).toBeVisible()
+  await expect(page.getByText("Bayar pakai QRIS")).toHaveCount(0)
   await flat()
   await shot("kosong")
 
@@ -120,7 +122,7 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   const open = async (name: string) => { if (page.viewportSize()!.width < 768) await page.getByRole("button", { name, exact: true }).click() }
 
   await page.goto(`${APP}/pengaturan/mini-site`)
-  await expect(page.getByText("0 dari 8 terisi")).toBeVisible()
+  await expect(page.getByText("2 dari 8 terisi")).toBeVisible()
   await page.screenshot({ path: info.outputPath("atur-awal.png"), fullPage: true })
   await open("Tampilan")
   await page.getByRole("radio", { name: "Ungu" }).click()
@@ -128,7 +130,10 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await page.locator('input[type="file"]').first().setInputFiles({ name: "depan.png", mimeType: "image/png", buffer: picture([210, 200, 236]) })
   await expect(page.getByText("Foto utama")).toBeVisible()
   await open("Layanan")
+  // Already ticked from the gerai's couriers; adding one keeps it.
+  await expect(page.getByRole("checkbox", { name: "Kirim COD" })).toBeChecked()
   await page.getByRole("checkbox", { name: "Bantu packing" }).check()
+  await expect(page.getByRole("button", { name: "Pakai Isi Otomatis" })).toBeVisible()
   await open("Sosial")
   await page.getByLabel("Instagram").fill("bukan nama akun")
   await page.getByRole("button", { name: "Simpan", exact: true }).click()
@@ -137,11 +142,11 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await page.getByRole("button", { name: "Simpan", exact: true }).click()
   await expect(page.getByRole("button", { name: "Simpan", exact: true })).toHaveCount(0)
   await page.reload()
-  await expect(page.getByText("4 dari 8 terisi")).toBeVisible()
+  await expect(page.getByText("5 dari 8 terisi")).toBeVisible()
   await page.screenshot({ path: info.outputPath("atur-isi.png"), fullPage: true })
 
   await page.goto(`${site}/?baru=1`)
-  for (const words of ["Kirim paket dekat rumah", "Bantu packing", "@geraikenanga.contoh"]) await expect(page.getByText(words).first()).toBeVisible()
+  for (const words of ["Kirim paket dekat rumah", "Bantu packing", "Kirim COD", "Berapa ongkirnya?", "@geraikenanga.contoh"]) await expect(page.getByText(words).first()).toBeVisible()
   await expect(page.locator('img[src^="/foto/1"]')).toBeVisible()
   await expect(page.locator(".btn.pri").first()).toHaveCSS("background-color", "rgb(109, 40, 217)")
 
@@ -167,7 +172,7 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await book("Jl. Contoh No. 2")
   await expect(page.getByText("Nomor ini belum bisa membuat kode online.")).toBeVisible()
   await page.goto(`${APP}/pengaturan/mini-site`)
-  await expect(page.getByText("4 dari 8 terisi")).toBeVisible()
+  await expect(page.getByText("5 dari 8 terisi")).toBeVisible()
   await open("Kirim dari Rumah")
   await expect(page.getByText(/7890/)).toBeVisible()
   await page.getByRole("button", { name: "Buka Blokir" }).click()

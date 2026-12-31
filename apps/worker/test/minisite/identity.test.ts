@@ -428,6 +428,8 @@ describe("mini-site identity (DEC-247)", () => {
       situs: FULL_SITUS,
       photos: ["/foto/1?v=a1", "/foto/2?v=b2", "/foto/3?v=c3"],
       packing: [{ name: "Bubble wrap", priceIdr: 3000 }, { name: "Kardus sedang", priceIdr: 8000 }],
+      hasPacking: true,
+      hasQris: true,
     }
     // 2026-12-31 is Thursday (WIB 10:00).
     const thursdayOpen = Date.parse("2026-12-31T03:00:00Z")
@@ -447,7 +449,7 @@ describe("mini-site identity (DEC-247)", () => {
         },
         `<section class="hero-band"><div class="wrap hero"><div class="lead"></div></div></section>`,
         "",
-        servicesSection(o.situs.services),
+        servicesSection(o.situs.services!),
       )
 
     for (const key of Object.keys(SITUS_COLORS) as SitusColor[]) {

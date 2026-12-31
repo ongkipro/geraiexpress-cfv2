@@ -1157,7 +1157,7 @@ export const GUIDES: Guide[] = [
         title: "Atur isi situs",
         steps: [
           s(`Pemilik membuka ${b("Pengaturan › Situs Gerai")}, lalu mengisi yang perlu saja: warna, foto, jam buka, layanan, dan tanya jawab.`),
-          s(`Lihat contohnya, lalu tekan ${b("Simpan")}. Bagian yang kosong tidak tampil di situs.`),
+          s(`Lihat contohnya, lalu tekan ${b("Simpan")}. Layanan dan tanya jawab umum sudah terisi otomatis.`),
         ],
         shot: shot("situs-1-atur", "Kartu Tampilan di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
       },

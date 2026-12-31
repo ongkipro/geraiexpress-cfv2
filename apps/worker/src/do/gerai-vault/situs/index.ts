@@ -18,13 +18,16 @@ export const situsPhotos = (sql: SqlStorage, tenantId: string, s: Situs = situsO
 
 const packingOf = (sql: SqlStorage) => sql.exec<{ name: string; priceIdr: number }>("SELECT name, price_idr AS priceIdr FROM packing_items WHERE is_active = 1 ORDER BY sort_order, name").toArray()
 
+const hasQris = (sql: SqlStorage) => sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1 AND qris_media_id IS NOT NULL").toArray().length > 0
+
 /** What the public page may show beside the profile. Media ids stay inside: a photo is its place and a cache version. */
-export function publicSitus(sql: SqlStorage, tenantId: string): { situs: Situs; photos: string[]; packing: Array<{ name: string; priceIdr: number }> } {
+export function publicSitus(sql: SqlStorage, tenantId: string): { situs: Situs; photos: string[]; packing: Array<{ name: string; priceIdr: number }>; hasPacking: boolean; hasQris: boolean } {
   const s = situsOf(sql)
-  return { situs: { ...s, photos: [] }, photos: situsPhotos(sql, tenantId, s).map((p, i) => `/foto/${i + 1}?v=${p.id.slice(0, 8)}`), packing: s.showPacking ? packingOf(sql) : [] }
+  const packing = packingOf(sql)
+  return { situs: { ...s, photos: [] }, photos: situsPhotos(sql, tenantId, s).map((p, i) => `/foto/${i + 1}?v=${p.id.slice(0, 8)}`), packing: s.showPacking ? packing : [], hasPacking: packing.length > 0, hasQris: hasQris(sql) }
 }
 
-export type SitusView = { situs: Situs; photoIds: string[]; packing: Array<{ name: string; priceIdr: number }>; blocked: Array<{ id: string; phone: string; until: number }> }
+export type SitusView = { situs: Situs; photoIds: string[]; packing: Array<{ name: string; priceIdr: number }>; hasQris: boolean; blocked: Array<{ id: string; phone: string; until: number }> }
 
 export function situsView(sql: SqlStorage, tenantId: string, now: number): SitusView {
   const situs = situsOf(sql)
@@ -33,6 +36,7 @@ export function situsView(sql: SqlStorage, tenantId: string, now: number): Situs
     situs: { ...situs, photos: photoIds },
     photoIds,
     packing: packingOf(sql),
+    hasQris: hasQris(sql),
     blocked: sql.exec<{ id: string; last4: string; until: number }>("SELECT id, last4, blocked_until AS until FROM booking_numbers WHERE blocked_until > ? ORDER BY blocked_until DESC LIMIT 200", now).toArray().map((b) => ({ id: b.id, phone: `08••••••${b.last4}`, until: b.until })),
   }
 }

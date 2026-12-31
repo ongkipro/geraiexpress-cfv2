@@ -13,7 +13,7 @@ export const SITUS_COLORS = {
 } as const
 export type SitusColor = keyof typeof SITUS_COLORS
 
-/** Services an owner may tick. Nothing is ticked for them: the page only says what the gerai says it does. */
+/** Services an owner may tick. Until they choose, the page shows only what the gerai's own data proves (`situsServices`). */
 export const SITUS_SERVICES = {
   packing: "Bantu packing",
   jemput: "Jemput paket ke rumah",
@@ -33,6 +33,7 @@ export const SITUS_LIMITS = { tagline: 60, notice: 120, landmark: 80, photos: 3,
 
 /** Monday first. `null` = closed that day. Times are `HH:MM` in the gerai's own zone; `24:00` = until midnight. */
 export type SitusDay = { open: string; close: string } | null
+export type SitusFaq = { q: string; a: string }
 export interface Situs {
   color: SitusColor
   tagline: string | null
@@ -46,10 +47,12 @@ export interface Situs {
   /** Parcels brought before this time leave the same day. */
   cutoff: string | null
   landmark: string | null
-  services: SitusService[]
+  /** Null = never chosen: `situsServices` answers. `[]` = the owner wants none. */
+  services: SitusService[] | null
   /** `media_objects` ids, purpose `photo`; the first is the main picture. */
   photos: string[]
-  faq: Array<{ q: string; a: string }>
+  /** Null = never chosen: `situsFaq` answers. `[]` = the owner wants none. */
+  faq: SitusFaq[] | null
   instagram: string | null
   tiktok: string | null
   /** Google Maps link of the gerai, where people read and write reviews. */
@@ -62,9 +65,37 @@ export interface Situs {
 }
 
 export const DEFAULT_SITUS: Situs = {
-  color: "biru", tagline: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: [], photos: [], faq: [],
+  color: "biru", tagline: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: null, photos: [], faq: null,
   instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: true,
 }
+
+/** What the gerai's own data says it can do, read when the page is made: active couriers, active packing items, its QRIS picture. */
+export type SitusFacts = { packing: boolean; cod: boolean; kargo: boolean; qris: boolean }
+
+export const situsServices = (s: Pick<Situs, "services">, f: SitusFacts): SitusService[] =>
+  s.services ?? (["packing", "cod", "kargo", "qris"] as const).filter((k) => f[k])
+
+/** Common questions with answers that hold for every gerai because the application works that way. */
+export function situsFaq(s: Pick<Situs, "faq" | "booking">, f: SitusFacts): SitusFaq[] {
+  if (s.faq) return s.faq
+  return [
+    { q: "Berapa ongkirnya?", a: "Isi kecamatan tujuan dan berat paket di Cek Ongkir. Harga akhir mengikuti hasil timbang di gerai." },
+    ...(s.booking ? [{ q: "Harus isi data dari rumah dulu?", a: "Tidak wajib, bisa langsung datang. Kalau diisi dari rumah, tunjukkan kode QR di gerai dalam 48 jam." }] : []),
+    ...(f.cod ? [{ q: "Bisa COD?", a: "Bisa, untuk ekspedisi dan tujuan yang mendukung. Kasir membantu memilihkan." }] : []),
+    ...(f.kargo ? [{ q: "Bisa kirim barang besar?", a: "Bisa lewat layanan Kargo, mulai 5 kg dan tanpa COD." }] : []),
+    { q: "Bagaimana cara melacak paket?", a: "Buka Lacak Paket, lalu isi nomor resi atau nomor INV yang ada di struk." },
+  ]
+}
+
+/** The line under the name until the owner writes one. */
+export const situsTagline = (s: Pick<Situs, "tagline" | "booking">): string =>
+  s.tagline ?? (s.booking ? "Bandingkan ongkir, isi data dari rumah, lalu tinggal timbang dan bayar." : "Bandingkan ongkir banyak ekspedisi di satu tempat.")
+
+/** `Cara kirim`, three steps. */
+export const situsSteps = (booking: boolean): Array<{ t: string; d: string }> =>
+  booking
+    ? [{ t: "Isi data dari rumah", d: "Atau langsung datang ke gerai." }, { t: "Bawa paket", d: "Tunjukkan kode QR ke kasir." }, { t: "Timbang dan bayar", d: "Resi langsung jadi." }]
+    : [{ t: "Bawa paket ke gerai", d: "Siapkan alamat dan nomor HP penerima." }, { t: "Pilih ekspedisi", d: "Kasir membandingkan ongkirnya." }, { t: "Timbang dan bayar", d: "Resi langsung jadi." }]
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const realDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s
@@ -139,11 +170,11 @@ export function parseSitus(b: Record<string, unknown>): { ok: true; value: Situs
   else v.closedDates = [...new Set(off)].sort()
   const services = list("services", b.services, Object.keys(SITUS_SERVICES).length, "Pilih layanan dari daftar.")
   if (!services.every((s) => has(SITUS_SERVICES, s))) e.services = "Pilih layanan dari daftar."
-  else v.services = (Object.keys(SITUS_SERVICES) as SitusService[]).filter((k) => services.includes(k))
+  else if (b.services != null) v.services = (Object.keys(SITUS_SERVICES) as SitusService[]).filter((k) => services.includes(k))
   const photos = list("photos", b.photos, SITUS_LIMITS.photos, `Maksimal ${SITUS_LIMITS.photos} foto.`)
   if (!photos.every((p) => typeof p === "string" && /^[0-9a-f-]{36}$/.test(p))) e.photos = "Foto tidak ditemukan. Unggah ulang."
   else v.photos = [...new Set(photos as string[])]
-  v.faq = list("faq", b.faq, SITUS_LIMITS.faq, `Maksimal ${SITUS_LIMITS.faq} pertanyaan.`).map((raw, i) => {
+  if (b.faq != null) v.faq = list("faq", b.faq, SITUS_LIMITS.faq, `Maksimal ${SITUS_LIMITS.faq} pertanyaan.`).map((raw, i) => {
     const x = (raw ?? {}) as { q?: unknown; a?: unknown }
     const q = cleanText(x.q, SITUS_LIMITS.question), a = cleanText(x.a, SITUS_LIMITS.answer)
     if (!q) e[`faq.${i}.q`] = `Isi pertanyaan, maksimal ${SITUS_LIMITS.question} huruf tanpa tautan.`

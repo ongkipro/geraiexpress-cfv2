@@ -8,7 +8,7 @@
 //   GET  /couriers/<k>.svg courier logos from the app bundle (strict allow-list) — DEC-247
 //   GET  /robots.txt, /sitemap.xml
 // Tenant comes only from the classified host (never from the request). No cookies are set or read here.
-import { openState, SITUS_COLORS, type Situs } from "@gx/domain/situs"
+import { openState, SITUS_COLORS, situsFaq, situsServices, situsSteps, situsTagline, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { parseWeight } from "@gx/domain/weight"
 import { qrSvg } from "@gx/thermal-print"
 import { platformOf } from "../bulk/service"
@@ -26,7 +26,7 @@ import { platformHostOf } from "../host/lookup"
 import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } from "../pricing/quote/service"
 import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { medals } from "../pricing/quote/engine"
-import { activeCatalog, mergeCouriers } from "../couriers/catalog"
+import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
 import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, district, formatTime, ICONS, initials, KIRIM_PROGRESS_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
@@ -99,12 +99,10 @@ const areaField = (prefix: string, label: string, v: Record<string, string>, err
 // ---- Cek Ongkir -----------------------------------------------------------------------------------------------
 
 /** Couriers this gerai actually offers (catalog active ∩ not disabled in its prefs), with a known logo. */
-async function enabledCouriers(env: Env, tenantId: string): Promise<string[]> {
+async function enabledCouriers(env: Env, tenantId: string): Promise<CourierRow[]> {
   const [catalog, prefs] = await Promise.all([activeCatalog(env.DB), vaultFor(env, tenantId).courierPrefs(tenantId)])
   if (!prefs.ok) return []
-  return mergeCouriers(catalog, prefs.value)
-    .filter((c) => c.enabled && COURIER_LOGOS[c.courierCode])
-    .map((c) => c.courierCode)
+  return mergeCouriers(catalog, prefs.value).filter((c) => c.enabled && COURIER_LOGOS[c.courierCode])
 }
 
 const dimField = (name: string, label: string, v: Record<string, string>) => `<input id="${name}" name="${name}" value="${e(v[name] ?? "")}" inputmode="numeric" maxlength="3" pattern="[0-9]{1,3}" data-msg-invalid="Isi ukuran dalam cm, 1–300." aria-label="${label}" placeholder="${label[0]}">`
@@ -196,29 +194,28 @@ ${errors.dims ? `<p class="err" role="alert">${e(errors.dims)}</p>` : `<p class=
 ${turnstile(s.turnstileSiteKey, altPage(env, c, "/"), refused)}
 <div class="row"><button class="btn pri" type="submit">Hitung Ongkir</button></div></form>
 ${result}</div></div>`
-  const subline = situs.tagline ? e(situs.tagline) : "Bandingkan ongkir beberapa ekspedisi sekaligus, lalu isi alamat dari rumah supaya di gerai tinggal timbang dan bayar."
+  const subline = e(situsTagline(situs))
   const body = `<section class="hero-band"><div class="wrap hero"><div class="lead">${stateBadge}<h2>Kirim paket dari ${e(s.outlet.name)}</h2><p>${subline}</p>${cutoffLine}</div>${form}</div></section>`
   const safePhotos = s.outlet.photos.map(safePhotoPath).filter((x): x is string => Boolean(x)).slice(0, 3)
   const photos = safePhotos.length
     ? `<section class="sec" aria-label="Foto gerai"><div class="photos n${safePhotos.length}">${safePhotos.map((src, i) => `<img src="${e(src)}" alt="Foto ${e(s.outlet.name)} ${i + 1}" width="800" height="500"${i === 0 ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"'} decoding="async">`).join("")}</div></section>`
     : ""
-  const services = servicesSection(situs.services)
+  const offers = couriers.flatMap((x) => x.services)
+  const facts: SitusFacts = { packing: s.outlet.hasPacking, qris: s.outlet.hasQris, cod: offers.some((x) => x.cod), kargo: offers.some((x) => x.serviceClass === "cargo") }
+  const services = servicesSection(situsServices(situs, facts))
   const strip = situs.showCouriers !== false && couriers.length
-    ? `<section class="sec" aria-labelledby="eksp"><h2 id="eksp">Ekspedisi di gerai ini</h2><p>Pilih yang paling cocok untuk tujuan dan budget Anda.</p><ul class="strip">${couriers.map((code) => `<li>${courierImg(code, false, 26)}</li>`).join("")}</ul></section>`
+    ? `<section class="sec" aria-labelledby="eksp"><h2 id="eksp">Ekspedisi di gerai ini</h2><p>Pilih yang paling cocok untuk tujuan dan budget Anda.</p><ul class="strip">${couriers.map((x) => `<li>${courierImg(x.courierCode, false, 26)}</li>`).join("")}</ul></section>`
     : ""
   const packing = situs.showPacking && s.outlet.packing.length
     ? `<section class="sec" aria-labelledby="pack-h"><h2 id="pack-h">Harga packing</h2><ul class="plist">${s.outlet.packing.map((it) => `<li><span>${e(it.name)}</span><span class="num">${rp(it.priceIdr)}</span></li>`).join("")}</ul></section>`
     : ""
-  const why = !situs.services.length
-    ? `<section class="sec" aria-labelledby="why"><h2 id="why">Kenapa kirim di ${e(s.outlet.name)}?</h2><ul class="why">
-<li><b>Banyak pilihan ekspedisi</b>Reguler, Kargo dan COD dari satu meja kasir.</li>
-<li><b>Lacak paket dengan aman</b>Pantau perjalanan paket lewat nomor INV atau resi tanpa menampilkan nomor HP dan alamat.</li>
-${situs.booking !== false ? "<li><b>Isi data dari rumah</b>Lewat menu Kirim dari Rumah, di gerai tinggal timbang dan tempel resi.</li>" : ""}</ul></section>`
+  // With prices on the page the customer is past the general part: only the owner's own words stay (page budget 35 KB).
+  const how = result ? "" : `<section class="sec" aria-labelledby="cara"><h2 id="cara">Cara kirim</h2><ol class="how">${situsSteps(situs.booking).map((x) => `<li><b>${x.t}</b>${x.d}</li>`).join("")}</ol></section>`
+  const questions = result ? (situs.faq ?? []) : situsFaq(situs, facts)
+  const faq = questions.length
+    ? `<section class="sec" aria-labelledby="faq-h"><h2 id="faq-h">Tanya Jawab</h2><div class="faqs">${questions.map((it) => `<details class="faq-item"><summary>${e(it.q)}</summary><p>${e(it.a)}</p></details>`).join("")}</div></section>`
     : ""
-  const faq = situs.faq.length
-    ? `<section class="sec" aria-labelledby="faq-h"><h2 id="faq-h">Tanya Jawab</h2><div class="faqs">${situs.faq.map((it) => `<details class="faq-item"><summary>${e(it.q)}</summary><p>${e(it.a)}</p></details>`).join("")}</div></section>`
-    : ""
-  return html(env, page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), photos + services + strip + packing + why + faq), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" ? "public, max-age=300" : "no-store")
+  return html(env, page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), photos + services + how + strip + packing + faq), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" ? "public, max-age=300" : "no-store")
 }
 
 // ---- Kirim dari Rumah -----------------------------------------------------------------------------------------

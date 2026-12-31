@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, mapsLink, openState, parseSitus, readSitus, socialHandle } from "../src/situs"
+import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, mapsLink, openState, parseSitus, readSitus, situsFaq, situsServices, socialHandle } from "../src/situs"
 
 const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0)
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05) }
@@ -20,6 +20,18 @@ describe("Situs Gerai content (TASK-876)", () => {
     expect(r.ok && r.value).toMatchObject({ tagline: "Dekat pasar", services: ["packing", "qris"], instagram: "gerai.contoh", booking: false })
     if (r.ok) expect(readSitus(JSON.stringify(r.value))).toEqual(r.value)
     expect(readSitus("{broken")).toEqual(DEFAULT_SITUS)
+  })
+  it("untouched services and questions follow the gerai's data; emptied ones stay empty", () => {
+    const none = { packing: false, cod: false, kargo: false, qris: false }
+    expect(situsServices(DEFAULT_SITUS, none)).toEqual([])
+    expect(situsServices(DEFAULT_SITUS, { ...none, cod: true, qris: true })).toEqual(["cod", "qris"])
+    expect(situsFaq(DEFAULT_SITUS, none).map((x) => x.q)).not.toContain("Bisa COD?")
+    const all = situsFaq(DEFAULT_SITUS, { packing: true, cod: true, kargo: true, qris: true })
+    expect(all).toHaveLength(5)
+    // Saved as the owner's own list, every automatic answer passes the same checks.
+    expect(parseSitus({ faq: all })).toMatchObject({ ok: true, value: { faq: all } })
+    const off = readSitus(JSON.stringify({ services: [], faq: [] }))
+    expect([situsServices(off, { ...none, cod: true }), situsFaq(off, none)]).toEqual([[], []])
   })
   it("refuses what must not reach a public page, naming the field", () => {
     const r = parseSitus({ color: "toString", tagline: "<b>x</b>", notice: { text: "Promo https://x.id", until: "2026-02-30" }, hours: [...week("20:00", "08:00")], services: ["emas"], photos: ["../logo"], faq: [{ q: "", a: "" }], mapsLink: "javascript:alert(1)", tiktok: "a b", cutoff: "25:00", closedDates: ["besok"] })

@@ -35,7 +35,10 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 ### Isi yang diatur pemilik (DEC-387, menggantikan gambar di atas)
 
 `Pengaturan › Situs Gerai` (Pemilik) with a live phone preview beside the form (`xl` and up) or behind `Lihat Contoh`. On phones every section is folded,
-says `Terisi` with a dot when it holds something, and opens by itself when a field in it is refused. Nothing the owner left empty is on the site, not even as a heading.
+says `Terisi` with a dot when it holds something, and opens by itself when a field in it is refused. What the owner left empty is not on the site, not even as a heading,
+except four parts that fill themselves so a new gerai already has a proper page: the line under the name, `Layanan` (COD and Kargo from its active couriers, packing
+from its active items, QRIS from its picture), `Cara kirim` (three steps) and `Tanya Jawab` (answers true for every gerai). `services` and `faq` are `null` until touched,
+`[]` when the owner wants none; `Pakai Isi Otomatis` goes back. Hours, cutoff, photos and landmark are never guessed. A page with prices leaves out the automatic general parts.
 
 | Section | Holds | On the site |
 |---|---|---|

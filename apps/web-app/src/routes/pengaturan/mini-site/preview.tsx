@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { activeNotice, localNow, mapsLink, openState, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, socialHandle, type Situs } from "@gx/domain/situs"
+import { activeNotice, localNow, mapsLink, openState, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, situsSteps, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
 import { AlertTriangleIcon, CalculatorIcon, ClockIcon, MapPinIcon, MessageCircleIcon, PackageIcon, SearchIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { CourierLogo } from "../../../components/admin/courier-logo"
@@ -20,6 +20,7 @@ export interface PreviewProps {
   photos: Array<{ id: string; url: string }>
   packing: Array<{ name: string; priceIdr: number }>
   couriers: PreviewCourier[]
+  facts: SitusFacts
 }
 
 const fmtTime = (hhmm: string) => hhmm.replace(":", ".")
@@ -33,7 +34,9 @@ const districtOf = (area: string | null) => {
  * Live phone-frame preview of the public gerai site driven directly by unsaved form state.
  * Stays within admin-contract.json (min 12 px text, flat solid fills, crisp shadow-xs).
  */
-export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, openingHours, whatsapp, photos, packing, couriers }: PreviewProps) {
+export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, openingHours, whatsapp, photos, packing, couriers, facts }: PreviewProps) {
+  const services = situsServices(situs, facts)
+  const faq = situsFaq(situs, facts)
   const [tab, setTab] = useState<"ongkir" | "kirim" | "lacak">("ongkir")
   const [now] = useState(() => Date.now())
   const palette = SITUS_COLORS[situs.color] ?? SITUS_COLORS.biru
@@ -125,7 +128,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 <p className="text-base leading-snug font-bold text-slate-950">
                   Kirim paket dari {outletName}
                 </p>
-                {situs.tagline ? <p className="text-xs text-slate-600">{situs.tagline}</p> : null}
+                <p className="text-xs text-slate-600">{situsTagline(situs)}</p>
                 {situs.cutoff ? (
                   <p className="flex items-start gap-1.5 text-xs font-medium text-slate-900">
                     <ClockIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" style={{ color: palette.ac }} />
@@ -152,16 +155,28 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                   </div>
                 ) : null}
 
-                {situs.services.length > 0 ? (
+                {services.length > 0 ? (
                   <div>
                     <p className="font-semibold text-slate-950">Layanan di gerai ini</p>
                     <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                      {situs.services.map((k) => (
+                      {services.map((k) => (
                         <li key={k} className="rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-900">{SITUS_SERVICES[k]}</li>
                       ))}
                     </ul>
                   </div>
                 ) : null}
+
+                <div>
+                  <p className="font-semibold text-slate-950">Cara kirim</p>
+                  <ol className="mt-1.5 flex flex-col gap-1.5">
+                    {situsSteps(situs.booking).map((x, i) => (
+                      <li key={x.t} className="flex items-center gap-2 text-slate-900">
+                        <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full font-bold" style={{ backgroundColor: palette.tint, color: palette.ac }}>{i + 1}</span>
+                        {x.t}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
 
                 {situs.showCouriers && couriers.length > 0 ? (
                   <div>
@@ -186,11 +201,11 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                   </div>
                 ) : null}
 
-                {situs.faq.length > 0 ? (
+                {faq.length > 0 ? (
                   <div>
                     <p className="font-semibold text-slate-950">Tanya jawab</p>
                     <ul className="mt-1 divide-y divide-slate-100">
-                      {situs.faq.slice(0, 3).map((item, i) => (
+                      {faq.slice(0, 5).map((item, i) => (
                         <li key={`${i}-${item.q}`} className="py-1.5 text-slate-900 font-medium">{item.q || "Pertanyaan…"}</li>
                       ))}
                     </ul>

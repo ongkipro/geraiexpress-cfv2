@@ -245,11 +245,12 @@ describe("mini-site", () => {
     expect(h).toContain("--field:#eff2fb")
     expect(h).toContain("--field-edge:#7c86a8")
     expect(h).not.toMatch(/#7b879c/i)
-    // SITE-06 (DEC-231): the mini-site home page does not advertise sender/label masking; all three `why` tiles show proven features.
-    const why = /<ul class="why">([\s\S]*?)<\/ul>/.exec(h)?.[1] ?? ""
-    expect(why.match(/<li><b>/g)).toHaveLength(3)
+    // A gerai that set nothing still has a complete page, from its own data (DEC-387); no masking advert (SITE-06, DEC-231).
+    expect(/<ol class="how">([\s\S]*?)<\/ol>/.exec(h)?.[1]?.match(/<li><b>/g)).toHaveLength(3)
+    expect(h).toContain("Kirim COD")
+    expect(h).not.toContain("Bayar pakai QRIS")
+    expect(h).toContain("<summary>Bagaimana cara melacak paket?</summary>")
     expect(h).not.toMatch(/dropshipper|atas nama toko|Cocok untuk olshop/i)
-    expect(why).toContain("<li><b>Lacak paket dengan aman</b>Pantau perjalanan paket lewat nomor INV atau resi tanpa menampilkan nomor HP dan alamat.</li>")
     // DEC-250: no raw <select> on the mini-site; the unit is a gram | kg radio toggle with the same `unit` field.
     expect(h).not.toMatch(/<select[ >]/)
     // Sol R1: a persistent selected indicator in forced-colors mode.
