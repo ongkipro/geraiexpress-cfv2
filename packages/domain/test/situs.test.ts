@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest"
+import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, mapsLink, openState, parseSitus, readSitus, socialHandle } from "../src/situs"
+
+const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0)
+const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05) }
+const week = (open: string, close: string) => Array.from({ length: 7 }, (_, i) => (i === 6 ? null : { open, close }))
+const at = (iso: string) => Date.parse(iso)
+
+describe("Situs Gerai content (TASK-876)", () => {
+  it("every colour carries white text and reads on its own tint", () => {
+    for (const c of Object.values(SITUS_COLORS)) {
+      expect(ratio(c.ac, "#FFFFFF")).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(c.ac, c.tint)).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(c.dark, "#FFFFFF")).toBeGreaterThan(ratio(c.ac, "#FFFFFF"))
+    }
+  })
+  it("an empty form is the default, and a stored form reads back the same", () => {
+    expect(parseSitus({})).toEqual({ ok: true, value: DEFAULT_SITUS })
+    const r = parseSitus({ color: "hijau", tagline: " Dekat  pasar ", hours: week("08:00", "20:00"), services: ["qris", "packing"], instagram: "https://www.instagram.com/gerai.contoh/", faq: [{ q: "Bisa packing?", a: "Bisa." }], booking: false })
+    expect(r.ok && r.value).toMatchObject({ tagline: "Dekat pasar", services: ["packing", "qris"], instagram: "gerai.contoh", booking: false })
+    if (r.ok) expect(readSitus(JSON.stringify(r.value))).toEqual(r.value)
+    expect(readSitus("{broken")).toEqual(DEFAULT_SITUS)
+  })
+  it("refuses what must not reach a public page, naming the field", () => {
+    const r = parseSitus({ color: "toString", tagline: "<b>x</b>", notice: { text: "Promo https://x.id", until: "2026-02-30" }, hours: [...week("20:00", "08:00")], services: ["emas"], photos: ["../logo"], faq: [{ q: "", a: "" }], mapsLink: "javascript:alert(1)", tiktok: "a b", cutoff: "25:00", closedDates: ["besok"] })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(["closedDates", "color", "cutoff", "faq.0.a", "faq.0.q", "hours.0", "hours.1", "hours.2", "hours.3", "hours.4", "hours.5", "mapsLink", "notice.text", "notice.until", "photos", "services", "tagline", "tiktok"])
+  })
+  it("links: only Google Maps, only the account name", () => {
+    expect(mapsLink("https://maps.app.goo.gl/abc")).toBe("https://maps.app.goo.gl/abc")
+    for (const x of ["http://maps.app.goo.gl/a", "https://google.com.evil.id/maps", "https://www.google.com/url?q=x", "https://a@maps.google.com/", "x"]) expect(mapsLink(x), x).toBeNull()
+    expect(socialHandle("@gerai_contoh", "tiktok.com")).toBe("gerai_contoh")
+    expect(socialHandle("https://evil.id/gerai", "tiktok.com")).toBeNull()
+  })
+  it("open now in the gerai's zone; days off and closed days are skipped", () => {
+    const s = { hours: week("08:00", "20:00"), closedDates: ["2027-01-01"], zone: "WIB" as const }
+    expect(openState(s, at("2026-12-31T19:59:00+07:00"))).toEqual({ open: true, until: "20:00" })
+    // 1 January 2027 is a Friday off, so Thursday night points at Saturday.
+    expect(openState(s, at("2026-12-31T20:00:00+07:00"))).toEqual({ open: false, next: { inDays: 2, day: 5, at: "08:00" } })
+    expect(openState(s, at("2027-01-02T07:59:00+07:00"))).toEqual({ open: false, next: { inDays: 0, day: 5, at: "08:00" } })
+    expect(openState({ ...s, zone: "WIT" }, at("2027-01-02T06:00:00+07:00"))).toEqual({ open: true, until: "20:00" })
+    expect(openState({ ...s, hours: Array(7).fill(null) }, 0)).toEqual({ open: false, next: null })
+    expect(openState({ ...s, hours: null }, 0)).toBeNull()
+  })
+  it("a notice ends with its last day", () => {
+    const s = { notice: { text: "Libur", until: "2027-01-01" }, zone: "WIB" as const }
+    expect(activeNotice(s, at("2027-01-01T23:59:00+07:00"))).toBe("Libur")
+    expect(activeNotice(s, at("2027-01-02T00:00:00+07:00"))).toBeNull()
+  })
+})
