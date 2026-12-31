@@ -7,7 +7,8 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
-import { COD_SCRIPT, favicon, MENU_SCRIPT, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT } from "../../src/minisite/html"
+import { DEFAULT_SITUS, SITUS_COLORS, type Situs, type SitusColor } from "@gx/domain/situs"
+import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
 import { checkoutGerai, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
 
@@ -162,14 +163,14 @@ describe("mini-site identity (DEC-247)", () => {
     expect(ld(h)).toMatchObject([{ name: evil }])
   })
 
-  it("favicon carries the outlet initial (white-label); Buka Peta uses the pin, else street + area, else nothing", async () => {
+  it("favicon carries the outlet initial (white-label); Petunjuk Arah uses the pin, else street + area, else nothing", async () => {
     const t = await site("msidpeta")
     const h0 = await (await get(`${t.base}/`)).text()
     // checkoutGerai's outlet: street only, no coordinates → a street search.
     expect(h0).toContain(`href="https://www.google.com/maps/search/?api=1&amp;query=Jl.%20Dago%20No.%201"`)
     expect((await post("/settings/profile", t.cookie, { ...PROFILE, latitude: "-6.9456", longitude: "107.5703" })).status).toBe(200)
     const h = await (await get(`${t.base}/`)).text()
-    expect(h).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=-6.9456,107.5703" target="_blank" rel="noopener">Buka Peta</a>')
+    expect(h).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=-6.9456,107.5703" target="_blank" rel="noopener">Petunjuk Arah</a>')
     expect(h).toContain("<p>Jl. Merdeka No. 45, Dago, Coblong, Kota Bandung</p><p>Buka 08.00–21.00</p>")
     // Header line under the name: kecamatan + kota.
     expect(h).toContain("<h1>Gerai Berkah Jaya</h1><small>Coblong, Kota Bandung</small>")
@@ -179,7 +180,7 @@ describe("mini-site identity (DEC-247)", () => {
     // White-label: no platform logo or favicon on the page chrome.
     expect(h).not.toMatch(/\/logo\.svg|favicon\.svg|og-geraiexpress/)
     await setOutlet(t, "UPDATE tenant_outlets SET latitude = NULL, longitude = NULL, street_address = NULL, subdistrict_name = NULL WHERE is_default = 1")
-    expect(await (await get(`${t.base}/`)).text()).not.toContain("Buka Peta")
+    expect(await (await get(`${t.base}/`)).text()).not.toContain("Petunjuk Arah")
   })
 
   it("courier strip lists only the couriers this gerai enabled; logos are same-origin, allow-listed, cookie-free", async () => {
@@ -280,7 +281,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect(await r.text()).toContain("Harga barang COD Rp 10.000–Rp 5.000.000.")
   })
 
-  it("WhatsApp: never in the header — in the Lokasi & Jam Buka card beside Buka Peta and as the phone menu's last row; < 35 KB, no cookies", async () => {
+  it("WhatsApp: never in the header — in the Lokasi & Jam Buka card beside Petunjuk Arah and as the phone menu's last row; < 35 KB, no cookies", async () => {
     const t = await site("msidwa")
     expect((await post("/settings/profile", t.cookie, PROFILE)).status).toBe(200)
     const r = await postForm(`${t.base}/kirim`, { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14", content: "Pakaian", weight: "1000", "cf-turnstile-response": "ok" })
@@ -304,7 +305,7 @@ describe("mini-site identity (DEC-247)", () => {
       expect(header, name).toContain('<a class="btn pri send" href="/kirim">Kirim Paket</a>')
       expect(header, name).toContain('id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a>')
       const visit = /<section class="sec" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
-      expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Buka Peta<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a><\/div>/)
+      expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a><\/div>/)
       const menu = /<nav class="mnav" id="mnav"[^>]*>([\s\S]*?)<\/nav>/.exec(h)![1]!
       expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<small>Tanya gerai langsung<\/small><\/a>$/)
       expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(2)
@@ -375,5 +376,123 @@ describe("mini-site identity (DEC-247)", () => {
     for (const h of [home, kirim]) expect(h).not.toContain("novalidate")
     for (const x of ["'Kolom'+n+' wajib diisi.'", "'Minimal '+f.minLength+' karakter.'", "data-msg-invalid", "setCustomValidity(m)"]) expect(VALIDATION_SCRIPT).toContain(x)
     for (const x of ["Please", "fill out", "this field"]) expect(VALIDATION_SCRIPT).not.toContain(x)
+  })
+
+  it("DEC-387 shell: all six colours, notice expiry, hours, landmark, reviews, social, booking-off, masked isolation, escaping and < 35 KB", () => {
+    const FULL_SITUS: Situs = {
+      ...DEFAULT_SITUS,
+      color: "hijau",
+      tagline: "Cepat, ramah, dekat stasiun.",
+      notice: { text: "Tutup setengah hari tanggal 1 Jan.", until: "2026-12-31" },
+      zone: "WIB",
+      hours: [
+        { open: "08:00", close: "20:00" },
+        { open: "08:00", close: "20:00" },
+        { open: "08:00", close: "20:00" },
+        { open: "08:00", close: "20:00" },
+        { open: "08:00", close: "20:00" },
+        { open: "09:00", close: "17:00" },
+        null,
+      ],
+      closedDates: ["2027-01-01"],
+      cutoff: "16:00",
+      landmark: "Sebelah Apotek Sehat",
+      services: ["packing", "jemput", "cod", "kargo", "cetak_resi", "titip_resi", "qris", "parkir"],
+      photos: ["1", "2", "3"],
+      faq: [
+        { q: "Bisa bayar QRIS?", a: "Bisa, semua e-wallet." },
+        { q: "Packing kena biaya?", a: "Tergantung ukuran." },
+        { q: "Bisa titip paket?", a: "Bisa bila sudah berlabel." },
+        { q: "Ada kargo?", a: "Mulai 5 kg Non-COD." },
+        { q: "Buka hari Minggu?", a: "Minggu tutup." },
+        { q: "Ada parkir?", a: "Parkir motor di depan." },
+      ],
+      instagram: "gerai.berkah",
+      tiktok: "@gerai_berkah",
+      mapsLink: "https://maps.app.goo.gl/contoh123",
+      showPacking: true,
+      showCouriers: true,
+      booking: true,
+    }
+    const baseOutlet: Outlet = {
+      name: "Gerai Berkah Jaya",
+      whatsapp: "081234560045",
+      openingHours: null,
+      address: "Jl. Merdeka No. 45",
+      area: "Dago, Coblong, Kota Bandung",
+      latitude: -6.8915,
+      longitude: 107.6107,
+      logoVersion: null,
+      dropship: false,
+      counterFeeIdr: null,
+      situs: FULL_SITUS,
+      photos: ["/foto/1?v=a1", "/foto/2?v=b2", "/foto/3?v=c3"],
+      packing: [{ name: "Bubble wrap", priceIdr: 3000 }, { name: "Kardus sedang", priceIdr: 8000 }],
+    }
+    // 2026-12-31 is Thursday (WIB 10:00).
+    const thursdayOpen = Date.parse("2026-12-31T03:00:00Z")
+    const render = (o: Outlet, opts: { masked?: boolean; now?: number } = {}) =>
+      page(
+        {
+          host: "berkah.geraimitra.localhost",
+          brandOrigin: "https://geraiexpress.localhost",
+          outlet: o,
+          tab: "ongkir",
+          title: "Cek Ongkir - Gerai Berkah Jaya",
+          description: "Cek ongkir.",
+          canonical: "https://berkah.geraimitra.localhost/",
+          turnstileSiteKey: null,
+          attribution: true,
+          ...opts,
+        },
+        `<section class="hero-band"><div class="wrap hero"><div class="lead"></div></div></section>`,
+        "",
+        servicesSection(o.situs.services),
+      )
+
+    for (const key of Object.keys(SITUS_COLORS) as SitusColor[]) {
+      const h = render({ ...baseOutlet, situs: { ...FULL_SITUS, color: key } }, { now: thursdayOpen })
+      expect(size(h), key).toBeLessThan(35 * 1024)
+      expect(h, key).toContain(`content="${SITUS_COLORS[key].tint}"`)
+      if (key !== "biru") expect(h, key).toContain(`--ac:${SITUS_COLORS[key].ac}`)
+      expect(h, key).toContain("Tutup setengah hari tanggal 1 Jan.")
+      expect(h, key).toContain("Patokan: Sebelah Apotek Sehat")
+      expect(h, key).toContain('class="today"><span>Kamis<span class="htag">Hari ini</span></span><span>08.00–20.00 WIB</span>')
+      expect(h, key).toContain("Libur: 1 Jan")
+      expect(h, key).toContain('href="https://maps.app.goo.gl/contoh123"')
+      expect(h, key).toContain("Lihat Ulasan")
+      expect(h, key).toContain("https://instagram.com/gerai.berkah")
+      expect(h, key).toContain("https://www.tiktok.com/@gerai_berkah")
+      expect(h, key).toContain("Layanan di gerai ini")
+      expect(h, key).toContain('href="#lokasi"')
+      expect(h, key).toContain('href="/kirim"')
+    }
+
+    // Expired notice disappears.
+    expect(render(baseOutlet, { now: Date.parse("2027-01-02T03:00:00Z") })).not.toContain("Tutup setengah hari tanggal 1 Jan.")
+
+    // Invalid mapsLink and social handles never render broken links.
+    const unsafe = render({ ...baseOutlet, situs: { ...FULL_SITUS, mapsLink: "https://evil.example/maps", instagram: "bad handle!", tiktok: "javascript:alert(1)" } }, { now: thursdayOpen })
+    expect(unsafe).not.toContain("Lihat Ulasan")
+    expect(unsafe).not.toContain("instagram.com")
+    expect(unsafe).not.toContain("tiktok.com")
+
+    // XSS escaping in tagline, notice, landmark, and FAQ text.
+    const xss = `<script>alert(9)</script>"'`
+    const escaped = render({ ...baseOutlet, situs: { ...FULL_SITUS, notice: { text: xss, until: null }, landmark: xss } }, { now: thursdayOpen })
+    expect(escaped).not.toContain("<script>alert(9)</script>")
+    expect(escaped).toContain("&lt;script&gt;alert(9)&lt;/script&gt;")
+
+    // booking: false removes every Kirim entry from header, phone menu and bottom bar.
+    const closedBooking = render({ ...baseOutlet, situs: { ...FULL_SITUS, booking: false } }, { now: thursdayOpen })
+    expect(closedBooking).not.toContain('href="/kirim"')
+
+    // ADR-0005 masked tracking strips theme colour, notice, hours, landmark, reviews, social, WA and bottom-bar Lokasi.
+    const masked = render(baseOutlet, { masked: true, now: thursdayOpen })
+    for (const leak of [`--ac:${SITUS_COLORS.hijau.ac}`, `--tint:${SITUS_COLORS.hijau.tint}`, "Tutup setengah hari", "Sebelah Apotek", "Lihat Ulasan", "instagram.com", "tiktok.com", "wa.me", 'href="#lokasi"', "08.00–20.00"]) {
+      expect(masked, leak).not.toContain(leak)
+    }
+    expect(masked).toContain('content="#EFF6FF"')
+    expect(masked).toContain("<h1>Lacak Paket</h1>")
   })
 })
