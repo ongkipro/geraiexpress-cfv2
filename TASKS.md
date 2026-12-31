@@ -218,19 +218,19 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-874 (softer borders on the public site, mini-site and app, owner 2026-12-31, R1) — IN PROGRESS** on branch `task-874-halus`.
 - **TASK-869 (guide catalogue, owner 2026-12-31, DEC-384, R1, no migration) — BUILT 2026-12-31:** 32 guides on their own pages, 66
   pictures (each also for the phone).
-- **TASK-873 (activation of the Mengantar account, owner 2026-12-31, DEC-383, R2, no migration) — BUILT 2026-12-31:** password and
+- **TASK-873 (activation of the Mengantar account, owner 2026-12-31, DEC-383, R2, no migration) — BUILT, LIVE 2026-12-31:** password and
   verification at Mengantar, checked with Mengantar before the workspace opens.
-- **TASK-872 (refused orders in Detail Gerai, R2, no migration) — BUILT 2026-12-31:** trigger: one gerai's order refused with a reason
+- **TASK-872 (refused orders in Detail Gerai, R2, no migration) — BUILT, LIVE 2026-12-31:** trigger: one gerai's order refused with a reason
   no rule knows; Super Admin now reads the newest five in Mengantar's own words, redacted, without the receiver's name.
   **Open:** the reason of 2026-12-31 15.08 WIB is not read yet (alert `issue_failed_streak`, or this card after the release).
-- **TASK-871 (Dashboard Gerai in the console, owner 2026-12-31, DEC-382, R2, no migration) — BUILT 2026-12-31:**
+- **TASK-871 (Dashboard Gerai in the console, owner 2026-12-31, DEC-382, R2, no migration) — BUILT, LIVE 2026-12-31:**
   `/gerai/:slug/dashboard`, read only, audited, without customer names.
-- **TASK-870 (demo account always current, new app pictures on `/fitur`, owner 2026-12-31, DEC-381, R1, no migration) — BUILT 2026-12-31:**
+- **TASK-870 (demo account always current, new app pictures on `/fitur`, owner 2026-12-31, DEC-381, R1, no migration) — BUILT, LIVE 2026-12-31:**
   filled three times a day, sample tickets, discounts of today's rules; `/fitur` shows Kasir, Beranda, Kiriman and Keuangan.
-- **TASK-868 (public status, version and changes, owner 2026-12-31, DEC-380, R1, no migration) — BUILT 2026-12-31:**
+- **TASK-868 (public status, version and changes, owner 2026-12-31, DEC-380, R1, no migration) — BUILT, LIVE 2026-12-31:**
   `geraiexpress.com/status`, linked from the footer and from `Bantuan` in the app.
 - **TASK-867 (discount rules follow the Mengantar account, owner 2026-12-31, DEC-379, R3: control migration `0032`, cost of a
-  shipment) — BUILT 2026-12-31:** rules nobody set by hand take the account's percentage; flat rates are not read as one and
+  shipment) — BUILT, LIVE 2026-12-31:** rules nobody set by hand take the account's percentage; flat rates are not read as one and
   not shown; `Biaya Gerai` = what Mengantar takes; services refused at the pickup point say so; a new gerai starts at 20 % (Pos 10 %),
   more is asked of the Mengantar team by hand, up to 25 %.
 - **TASK-866 (Super Admin console, every tab seen in pictures at 390 and 1280 px, owner 2026-12-31, R1) — DONE 2026-12-31, in production:**
