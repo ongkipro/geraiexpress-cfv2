@@ -152,7 +152,7 @@ describe("mini-site identity (DEC-247)", () => {
     const kirim = await page("/kirim")
     expect(kirim).toContain("Siapkan data paket sebelum ke Gerai Berkah Jaya, Coblong, Kota Bandung.")
     expect(kirim).toContain(`<meta property="og:url" content="${origin}/kirim">`)
-    expect(size(home)).toBeLessThan(35 * 1024)
+    expect(size(home)).toBeLessThan(34_500)
     // Tracking pages and the answer to an unknown code never carry it.
     for (const p of ["/lacak", "/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
     // Nothing the gerai left empty is made up, and the platform's picture is never used.
@@ -209,6 +209,35 @@ describe("mini-site identity (DEC-247)", () => {
     expect(await svg.text()).toContain("<svg")
     for (const p of ["/couriers/ninja.svg", "/couriers/JT.svg", "/couriers/../index.html", "/couriers%2Fjne.svg", "/app/couriers/jne.svg", "/couriers/jne.svg.map", "/logo.svg"]) expect((await get(`${t.base}${p}`)).status, p).toBe(404)
     expect((await get(`${t.base}/couriers/jne.svg`, "POST")).status).toBe(404)
+    // Courier strip carries real service names/classes/COD only — never discount, cost or margin.
+    expect(strip).toContain('data-cname="JNE"')
+    expect(strip).toContain('data-csvc="')
+    expect(strip).not.toMatch(/discount|bps|margin|cost|laba/i)
+  })
+
+  it("TASK-878 r4: /situs/loket.js is allow-listed, cached a day, cookie-free, < 8 KB gzip; / uses Pattern B switch with zero forms", async () => {
+    const t = await site("msidloket")
+    const day = { open: "08:00", close: "20:00" }
+    expect((await post("/settings/situs", t.cookie, { hours: [day, day, day, day, day, day, null] })).status).toBe(200)
+    const home = await (await get(`${t.base}/`)).text()
+    expect(size(home)).toBeLessThan(34_500)
+    expect(home).toContain('<script src="/situs/loket.js" defer></script>')
+    expect(home).not.toMatch(/<form|<input|cf-turnstile/)
+    expect(home).toContain('<div class="loket-sw"')
+    expect(home).toContain('href="/ongkir" data-ch="ongkir">Cek Ongkir</a>')
+    expect(home).toContain('href="/lacak" data-ch="resi">Cek Resi</a>')
+    expect(home).toContain('<details class="hrs-fold">')
+    const js = await get(`${t.base}/situs/loket.js`)
+    expect(js.status).toBe(200)
+    expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8")
+    expect(js.headers.get("cache-control")).toBe("public, max-age=86400")
+    expect(js.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(js.headers.get("set-cookie")).toBeNull()
+    const body = await js.text()
+    const gz = await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
+    expect(gz.byteLength).toBeLessThan(8192)
+    for (const p of ["/situs/../index.html", "/situs/loket.js.map", "/situs/other.js"]) expect((await get(`${t.base}${p}`)).status, p).toBe(404)
+    expect((await get(`${t.base}/situs/loket.js`, "POST")).status).toBe(404)
   })
 
   it("Cek Ongkir: Reguler/Kargo choice + optional P×L×T; cargo only from 5 kg; courier logos on results", async () => {
@@ -321,7 +350,7 @@ describe("mini-site identity (DEC-247)", () => {
       expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<small>Tanya langsung<\/small><\/a>$/)
       // The front page also has it in the address card.
       expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(name === "/" ? 3 : 2)
-      expect(size(h), name).toBeLessThan(35 * 1024)
+      expect(size(h), name).toBeLessThan(34_500)
       if (name !== "/" && name !== "/kirim") expect(h, name).toContain(VALIDATION_SCRIPT)
       else expect(h, name).not.toContain("<form")
       expect(h, name).toContain(MENU_SCRIPT)
@@ -330,7 +359,7 @@ describe("mini-site identity (DEC-247)", () => {
     const card = await get(`${t.base}/kirim/${slug}`)
     const ch = await card.text()
     expect(card.headers.get("set-cookie")).toBeNull()
-    expect(size(ch)).toBeLessThan(35 * 1024)
+    expect(size(ch)).toBeLessThan(34_500)
     expect(ch).toContain('href="https://wa.me/?text=Kode%20kiriman%20saya')
     expect(ch.match(/https:\/\/wa\.me\//g)).toHaveLength(1)
     expect(ch).not.toContain(chat)
@@ -468,7 +497,7 @@ describe("mini-site identity (DEC-247)", () => {
 
     for (const key of Object.keys(SITUS_COLORS) as SitusColor[]) {
       const h = render({ ...baseOutlet, situs: { ...FULL_SITUS, color: key } }, { now: thursdayOpen })
-      expect(size(h), key).toBeLessThan(35 * 1024)
+      expect(size(h), key).toBeLessThan(34_500)
       expect(h, key).toContain(`content="${SITUS_COLORS[key].tint}"`)
       if (key !== "biru") expect(h, key).toContain(`--ac:${SITUS_COLORS[key].ac}`)
       expect(h, key).toContain("Tutup setengah hari tanggal 1 Jan.")
@@ -483,6 +512,26 @@ describe("mini-site identity (DEC-247)", () => {
       expect(h, key).toContain('id="lokasi"')
       expect(h, key).toContain('href="/kirim"')
     }
+    const fullHome = page(
+      {
+        host: "berkah.geraimitra.localhost",
+        brandOrigin: "https://geraiexpress.localhost",
+        outlet: baseOutlet,
+        tab: "beranda",
+        title: "Gerai Berkah Jaya - Jasa Kirim Paket di Coblong, Kota Bandung",
+        description: "Gerai Berkah Jaya melayani kirim paket di Coblong, Kota Bandung.",
+        canonical: "https://berkah.geraimitra.localhost/",
+        turnstileSiteKey: null,
+        attribution: true,
+        noForm: true,
+        hideVisitHours: true,
+        now: thursdayOpen,
+      },
+      `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><p class="gname">Gerai Berkah Jaya</p><h1>Kirim paket di Coblong</h1><p class="tagline">Cepat, ramah, dekat stasiun.</p></div><div class="loket" data-loket><div class="loket-sw"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">Datang ke Gerai</a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">Cek Resi</a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang"><div class="addr-card"><p class="addr-street">Jl. Merdeka No. 45</p></div></div></div></div></div></section>`,
+      '<script src="/situs/loket.js" defer></script>',
+      servicesSection(FULL_SITUS.services!),
+    )
+    expect(size(fullHome), "full beranda").toBeLessThan(34_500)
 
     // Expired notice disappears.
     expect(render(baseOutlet, { now: Date.parse("2027-01-02T03:00:00Z") })).not.toContain("Tutup setengah hari tanggal 1 Jan.")

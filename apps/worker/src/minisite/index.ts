@@ -30,7 +30,7 @@ import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notInclud
 import { medals } from "../pricing/quote/engine"
 import { district } from "@gx/domain/geo"
 import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
-import { AREA_SCRIPT, COD_SCRIPT, COPY_ADDR_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
+import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, LOKET_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
@@ -41,7 +41,7 @@ const NOINDEX = '<meta name="robots" content="noindex">'
  *  whose own meta says noindex says the same here (visitor text is escaped, so only our markup can match). */
 // `frame-ancestors`: no other site may show the gerai's forms inside its own page.
 const PAGE_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "content-security-policy": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'" }
-const html = (env: Env, body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { ...PAGE_HEADERS, "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 && !body.includes(NOINDEX) ? "all" : "noindex" } })
+const html = (env: Env, body: string, status = 200, cache = "no-store", extra?: Record<string, string>) => new Response(body, { status, headers: { ...PAGE_HEADERS, "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 && !body.includes(NOINDEX) ? "all" : "noindex", ...extra } })
 
 /** On a gerai's own domain, the same page on its tenant-zone host (always covered by the Turnstile widget); null there. Both
  *  names come from the classified D1 host row, never from the request. */
@@ -153,20 +153,27 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
   const stateBadge = st ? `<span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span>` : ""
   const h1 = kec ? `Kirim paket di ${kec}` : `Kirim paket dari ${o.name}`
   const cutoffLine = cutoffLineOf(situs, now, !situs.landmark)
-  const todayHrs = todayHoursText(situs, o.openingHours, now)
-  const copyAddr = [o.address, o.area].filter(Boolean).join(", ")
-  const hasAddrCard = Boolean(o.address || areaParts.sub || areaParts.city || situs.landmark || todayHrs || map || o.whatsapp)
-  const addrCard = hasAddrCard
-    ? `<div class="addr-card" aria-label="Alamat gerai">${o.address ? `<p class="addr-street">${e(o.address)}</p>` : ""}${areaParts.sub ? `<p class="addr-line">${e(areaParts.sub)}</p>` : ""}${areaParts.city ? `<p class="addr-line">${e(areaParts.city)}</p>` : ""}${situs.landmark ? `<p class="addr-mark">Patokan: <mark class="mk">${e(situs.landmark)}</mark></p>` : ""}${todayHrs ? `<p class="addr-hrs">${ICONS.clock}<span>${e(todayHrs)}</span></p>` : ""}${map || copyAddr || o.whatsapp ? `<div class="addr-acts"${copyAddr ? ` data-copy-addr="${e(copyAddr)}"` : ""}>${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn plain btn-sm" href="${e(wa(o.whatsapp))}" rel="noopener">WhatsApp</a>` : ""}</div>` : ""}</div>`
+  const weekHours = hoursHtml(situs, now)
+  const hoursLine = todayHoursText(situs, o.openingHours, now)
+  const hrsBlock = hoursLine
+    ? weekHours
+      ? `<details class="hrs-fold"><summary class="addr-hrs">${ICONS.clock}<span>${e(hoursLine)}</span></summary>${weekHours}</details>`
+      : `<p class="addr-hrs">${ICONS.clock}<span>${e(hoursLine)}</span></p>`
     : ""
+  const copyAddr = [o.address, o.area].filter(Boolean).join(", ")
+  const hasAddrCard = Boolean(o.address || areaParts.sub || areaParts.city || situs.landmark || hoursLine || map || o.whatsapp)
+  const addrCard = hasAddrCard
+    ? `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}${o.address ? `<p class="addr-street">${e(o.address)}</p>` : ""}${areaParts.sub ? `<p class="addr-line">${e(areaParts.sub)}</p>` : ""}${areaParts.city ? `<p class="addr-line">${e(areaParts.city)}</p>` : ""}${situs.landmark ? `<p class="addr-mark">Patokan: <mark class="mk">${e(situs.landmark)}</mark></p>` : ""}${hrsBlock}${map || copyAddr || o.whatsapp ? `<div class="addr-acts"${copyAddr ? ` data-copy-addr="${e(copyAddr)}"` : ""}>${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn plain btn-sm" href="${e(wa(o.whatsapp))}" rel="noopener">WhatsApp</a>` : ""}</div>` : ""}</div>`
+    : `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}<p class="addr-street">${e(o.name)}</p><p class="addr-line">Alamat gerai belum dilengkapi. Cek ongkir atau cek resi langsung dari papan di atas.</p></div>`
   const safePhotos = o.photos.map(safePhotoPath).filter((x): x is string => Boolean(x)).slice(0, 3)
   const heroMedia = safePhotos[0]
     ? `<img class="hero-img" src="${e(safePhotos[0])}" alt="Foto ${e(o.name)}" width="800" height="500" fetchpriority="high">`
     : ilustImg("loket", "Ilustrasi: petugas menimbang paket", { eager: true, sizes: "(min-width:860px) 460px,calc(100vw - 32px)" })
-  const shortcuts = `<div class="shortcuts"><a class="scard" href="/ongkir"><i>${ICONS.ongkir}</i><span><b>Cek Ongkir</b><small>Tarif reguler${facts.kargo ? " &amp; kargo" : ""}</small></span></a><a class="scard" href="/lacak"><i>${ICONS.lacak}</i><span><b>Cek Resi</b><small>Status INV atau resi</small></span></a></div>`
-  const hero = `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><p class="gname">${e(o.name)}</p><h1>${e(h1)}</h1><p class="tagline">${e(situsTagline(situs))}</p>${stateBadge ? `<div class="hero-meta">${stateBadge}</div>` : ""}${!hasAddrCard ? '<a class="btn pri" href="/ongkir">Cek Ongkir</a>' : ""}</div>${addrCard}${shortcuts}<div class="hero-media">${heroMedia}</div></div></section>`
+  const loket = `<div class="loket" data-loket><div class="loket-sw" aria-label="Pilihan layanan loket"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">Datang ke Gerai</a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">Cek Resi</a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang">${addrCard}</div></div></div>`
+  const hero = `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><p class="gname">${e(o.name)}</p><h1>${e(h1)}</h1><p class="tagline">${e(situsTagline(situs))}</p></div>${loket}<div class="hero-media">${heroMedia}</div></div></section>`
+  const svcData = (x: CourierRow) => x.services.map((sv) => `${sv.name}|${sv.serviceClass === "cargo" ? "K" : "R"}|${sv.cod ? "1" : "0"}`).join(";")
   const strip = situs.showCouriers !== false && couriers.length
-    ? `<div class="wrap"><section class="sec" aria-labelledby="eksp"><h2 id="eksp">Ekspedisi di gerai ini</h2><ul class="strip">${couriers.map((x) => `<li>${courierImg(x.courierCode, false, 26)}</li>`).join("")}</ul></section></div>`
+    ? `<div class="wrap"><section class="sec" aria-labelledby="eksp"><h2 id="eksp">Ekspedisi di gerai ini</h2><ul class="strip">${couriers.map((x) => `<li data-cname="${e(x.name)}" data-csvc="${e(svcData(x))}">${courierImg(x.courierCode, false, 26)}</li>`).join("")}</ul></section></div>`
     : ""
   const servicesList = servicesSection(situsServices(situs, facts))
   const services = servicesList ? `<div class="band-soft"><div class="wrap">${servicesList}</div></div>` : ""
@@ -184,7 +191,6 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
   const packing = situs.showPacking && o.packing.length
     ? `<div class="wrap"><section class="sec" aria-labelledby="pack-h"><h2 id="pack-h">Harga packing</h2><ul class="plist" data-n="${o.packing.length}">${o.packing.map((it) => `<li><span>${e(it.name)}</span><span class="num">${rp(it.priceIdr)}</span></li>`).join("")}</ul></section></div>`
     : ""
-  const weekHours = hoursHtml(situs, now)
   const hoursPanel = weekHours ? `<aside class="hrs-panel" aria-labelledby="jam-h"><h2 id="jam-h">Jam buka</h2>${weekHours}${cutoffLine}</aside>` : ""
   const questions = situsFaq(situs, facts)
   const faqBlock = questions.length
@@ -195,7 +201,7 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
     : ""
   return html(
     env,
-    page({ ...s, noForm: true, hideVisitHours: Boolean(weekHours) }, hero, copyAddr ? COPY_ADDR_SCRIPT : "", strip + services + how + about + packing + faqAndHours),
+    page({ ...s, noForm: true, hideVisitHours: Boolean(weekHours) }, hero, LOKET_SCRIPT, strip + services + how + about + packing + faqAndHours),
     200,
     couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store",
   )
@@ -301,7 +307,7 @@ ${result}</div>`
   const oHead = `<div class="o-head">${fromLine(s.outlet, map)}<h1>${e(ongkirH1)}</h1></div>`
   const oMeta = `<div class="o-meta">${stateBadge}${cutoffLineOf(situs, now)}${leadPts}${leadStrip}</div>`
   const body = `<section class="hero-band"><div class="wrap hero">${oHead}${form}${oMeta}</div></section>`
-  return html(env, page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
+  return html(env, page(s, body, LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
 }
 
 // ---- Kirim dari Rumah -----------------------------------------------------------------------------------------
@@ -424,7 +430,7 @@ ${areaField("recipient", "Kecamatan penerima", v, errors.recipientAreaId)}
 <div id="codBox">${field("codGoods", "Harga barang COD (Rp)", { value: v.codGoods, error: errors.codGoodsIdr, hint: "Isi hanya untuk kiriman COD: harga barang yang ditagih ke penerima.", attrs: ' inputmode="numeric"' })}</div></fieldset>
 <div class="row"><button class="btn pri" type="submit">Buat Kode QR</button></div>
 ${turnstile(s.turnstileSiteKey, alt, refused)}</form></div>`
-  return html(env, page(s, body, COD_SCRIPT + KIRIM_PROGRESS_SCRIPT + AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
+  return html(env, page(s, body, COD_SCRIPT + KIRIM_PROGRESS_SCRIPT + LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
 }
 
 async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
@@ -527,7 +533,8 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
       }
     }
   }
-  return html(env, page(trackWa(s, found), trackPage(q, result), TURNSTILE_SCRIPT(s.turnstileSiteKey)), status)
+  const tracked = trackWa(s, found)
+  return html(env, page(tracked, trackPage(q, result), TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
 }
 
 async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Promise<Response> {
@@ -542,7 +549,10 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const found = t.value
   const shareHost = c.canonicalHost ?? c.host
   const alt = altTrack(env, c, found)
-  const view = (body: string, status = 200) => html(env, page(trackWa(s, found), trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status)
+  const view = (body: string, status = 200) => {
+    const tracked = trackWa(s, found)
+    return html(env, page(tracked, trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
+  }
   if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).
   if (!(await checkTurnstile(env, f.get("cf-turnstile-response"), request))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k, alt, true), 400)
@@ -628,6 +638,13 @@ async function gambarAsset(env: Env, url: URL, path: string, method: string): Pr
   return new Response(method === "HEAD" ? null : res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/webp", "cache-control": "public, max-age=86400" } })
 }
 
+/** Progressive script for `/` served from `/app/situs/loket.js`; strict allow-list, 1-day cache. */
+async function loketScript(env: Env, url: URL, method: string): Promise<Response> {
+  const res = await env.ASSETS.fetch(new Request(new URL("/app/situs/loket.js", url.origin)))
+  if (res.status !== 200) return notFoundHtml(true)
+  return new Response(method === "HEAD" ? null : res.body, { headers: { ...STATIC_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" } })
+}
+
 // ---- Router ----------------------------------------------------------------------------------------------------
 
 /** Neutral share picture in the gerai's colour, for a gerai without photo and logo (`scripts/og-gerai`). */
@@ -670,6 +687,7 @@ export async function handleMinisite(request: Request, env: Env, c: Ctx): Promis
   if (path === "/manifest.webmanifest" && m === "GET") return manifest(env, c)
   if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, m)
   if (GAMBAR_PATH.test(path) && (m === "GET" || m === "HEAD")) return gambarAsset(env, url, path, m)
+  if (path === "/situs/loket.js" && (m === "GET" || m === "HEAD")) return loketScript(env, url, m)
   if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)
   if (path === "/" && m === "POST") return ongkir(env, c, request)
   if (path === "/" && (m === "GET" || m === "HEAD")) return beranda(env, c)
