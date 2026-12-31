@@ -1366,8 +1366,9 @@ const VALID_IDS_JSON = JSON.stringify(ORDERED_GUIDES.map((g) => g.id))
  */
 export const PANDUAN_INDEX_SCRIPT = `<script>
 (function(){
-  var d=document,ids=${VALID_IDS_JSON},h=(location.hash||"").replace(/^#/,"");
-  if(h&&ids.indexOf(h)!==-1){location.replace("/panduan/"+h);return}
+  var d=document,ids=${VALID_IDS_JSON};
+  function goHash(){var h=(location.hash||"").replace(/^#/,"");if(h&&ids.indexOf(h)!==-1){location.replace("/panduan/"+h);return true}return false}
+  if(goHash())return;addEventListener("hashchange",goHash);
 
   var grps=[].slice.call(d.querySelectorAll("details.ggrp"));
   var mq=matchMedia("(min-width:1000px)");
@@ -1474,7 +1475,3 @@ export const PANDUAN_GUIDE_SCRIPT = `<script>
   d.addEventListener("focusin",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[data-prefetch]");if(a)warm(a)},true);
 })();
 </script>`
-
-// Aliases kept until Part 3 switches brand routes directly to Index / Guide renderers.
-export const renderPanduanBody = renderPanduanIndex
-export const PANDUAN_SCRIPT = PANDUAN_INDEX_SCRIPT

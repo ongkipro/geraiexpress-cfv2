@@ -41,6 +41,8 @@ export interface BrandPageMeta {
   updated?: string
   /** schema.org page type when it is more exact than WebPage. */
   type?: "AboutPage" | "ContactPage"
+  /** Optional parent crumb for nested pages such as `/panduan/<id>`. */
+  parent?: { path: string; crumb: string }
 }
 
 /** The hero is pinned to the foot of the screen, so on a slow line it is painted once, whole (`#h-live` is its last element). */
@@ -345,10 +347,16 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       ...(meta.updated ? { dateModified: meta.updated } : {}),
     }, {
       "@type": "BreadcrumbList",
-      itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Beranda", item: `${origin}/` },
-        { "@type": "ListItem", position: 2, name: meta.crumb, item: canonical },
-      ],
+      itemListElement: meta.parent
+        ? [
+            { "@type": "ListItem", position: 1, name: "Beranda", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: meta.parent.crumb, item: `${origin}${meta.parent.path}` },
+            { "@type": "ListItem", position: 3, name: meta.crumb, item: canonical },
+          ]
+        : [
+            { "@type": "ListItem", position: 1, name: "Beranda", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: meta.crumb, item: canonical },
+          ],
     })
   }
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")
@@ -381,7 +389,10 @@ export function renderShell(o: {
   const breadcrumbHtml =
     o.path === "/"
       ? ""
-      : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
+      : o.meta.parent
+        ? `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li><a href="${e(o.meta.parent.path)}">${e(o.meta.parent.crumb)}</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
+        : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
+  const navCur = (h: string) => (o.path === h || (h === "/panduan" && o.path.startsWith("/panduan/")) ? ' aria-current="page"' : "")
 
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>${o.path === "/" ? HERO_WHOLE : ""}
@@ -412,7 +423,7 @@ ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
-<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${MORE_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</div></details></nav>
+<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${MORE_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div></details></nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
@@ -423,8 +434,8 @@ ${WORDMARK_SYMBOL}
 </div></header>
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
-<ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${o.path === h ? ' aria-current="page"' : ""}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
-<div class="mnav-more">${MORE_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</div>
+<ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${navCur(h)}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
+<div class="mnav-more">${MORE_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
 <div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Masuk</a></div>
 </nav>
 ${breadcrumbHtml}

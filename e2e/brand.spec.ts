@@ -756,23 +756,91 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, toko 2 kolom, satu CTA 
   await expect(page.locator("main").getByRole("link", { name: "Lihat Semua Fitur" })).toHaveCount(1)
 })
 
-// /panduan (visual 09 §7): TOC navigation, search & role filter, native <dialog> lightbox, 40 screenshots loaded
-// without broken images, zoom links match the active viewport source (-hp.webp at <= 700px, desktop .webp above),
-// and zero horizontal overflow.
-test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat", async ({ page }, info) => {
+// /panduan (index) and /panduan/<id> (lightweight guide pages): index has no steps/pictures, phone opens only first
+// group, desktop opens all 5, synonym search works, legacy #<id> redirects cleanly, guide page shows sticky progress
+// marker, WhatsApp share, print CSS, native <dialog> lightbox, prefetch on hover, <= 150 KB first image on phone.
+test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightbox & cetak", async ({ page, browser }, info) => {
   const apex = APP.replace("app.", "")
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()) })
+
   await page.goto(`${apex}/panduan`)
-  await expect(page.locator("section.guide")).toHaveCount(18)
-  await expect(page.locator("figure.gshot")).toHaveCount(40)
-  // Zoom href matches the displayed picture source on phone vs desktop.
+  await expect(page.locator("figure.gshot")).toHaveCount(0)
+  await expect(page.locator("ol.gsteps")).toHaveCount(0)
+  await expect(page.locator(".gpop-lk")).toHaveCount(6)
+  await expect(page.locator("details.ggrp")).toHaveCount(5)
+  if (isPhone(info)) {
+    expect(await page.locator("details.ggrp[open]").count()).toBe(1)
+    for (const a of await page.locator(".gpop-lk, .ggrp summary, .groles button").all()) {
+      expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  } else if (info.project.name === "desktop-1280") {
+    expect(await page.locator("details.ggrp[open]").count()).toBe(5)
+  }
+
+  // Hover/focus prefetch attaches <link rel="prefetch"> without navigating.
+  const firstGuideLink = page.locator("a.gpop-lk").first()
+  const targetHref = (await firstGuideLink.getAttribute("href"))!
+  await firstGuideLink.focus()
+  await expect(page.locator(`head link[rel="prefetch"][href="${targetHref}"]`)).toHaveCount(1)
+
+  // Everyday synonym search & role filter (multi-word search matches guides containing all typed words).
+  await page.getByLabel("Cari pertanyaan atau topik panduan").fill("balikan")
+  await expect(page.locator('li[data-g-id="retur"]')).toBeVisible()
+  expect(await page.locator("li[data-g-id]:not(.hidden)").count()).toBeLessThan(10)
+  await page.getByLabel("Cari pertanyaan atau topik panduan").fill("kurir belum datang")
+  await expect(page.locator('li[data-g-id="pickup"]')).toBeVisible()
+  expect(await page.locator("li[data-g-id]:not(.hidden)").count()).toBeLessThan(10)
+  await page.getByLabel("Cari pertanyaan atau topik panduan").fill("")
+  await page.getByRole("button", { name: "Pelanggan", exact: true }).click()
+  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(1)
+  await page.getByRole("button", { name: /^Semua/ }).click()
+  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(30)
+  await page.getByLabel("Cari pertanyaan atau topik panduan").fill("tidak-akan-pernah-ada-xyz")
+  await expect(page.locator("#panduan-empty")).toBeVisible()
+  await page.getByRole("button", { name: "Tampilkan semua panduan" }).click()
+  await expect(page.locator("li[data-g-id]:not(.hidden)")).toHaveCount(30)
+
+  // Sideways scroll check at 360 and current viewport.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  if (isPhone(info)) {
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+
+  // Legacy `/panduan#<id>` redirects cleanly to `/panduan/<id>`.
+  await page.goto(`${apex}/panduan#banding-berat`)
+  await expect(page).toHaveURL(/\/panduan\/banding-berat$/)
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("banding selisih berat")
+
+  // Visit representative guide pages; check `/panduan/kirim` thoroughly.
+  await page.goto(`${apex}/panduan/kirim`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await expect(page.locator("#gprog")).toBeVisible()
+  await expect(page.locator("#gprog-txt")).toContainText("Langkah 1 dari")
+  await expect(page.getByRole("link", { name: "Kirim ke WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/\?text=/)
+  await expect(page.getByRole("button", { name: "Cetak panduan" })).toBeVisible()
+  if (isPhone(info)) {
+    await expect(page.locator(".gside")).toBeHidden()
+  } else if (info.project.name === "desktop-1280") {
+    await expect(page.locator(".gside")).toBeVisible()
+    await expect(page.locator('.gsnav a[href="/panduan/kirim"]')).toHaveAttribute("aria-current", "page")
+  }
+
   const firstLink = page.locator("figure.gshot a").first()
   const firstHref = await firstLink.getAttribute("href")
-  if (isPhone(info)) expect(firstHref).toMatch(/-hp\.webp$/)
-  else expect(firstHref).toMatch(/(?<!-hp)\.webp$/)
-  // Clicking a screenshot opens the in-page lightbox <dialog>; Escape closes it and returns focus.
+  if (isPhone(info)) {
+    expect(firstHref).toMatch(/-hp\.webp$/)
+    // First phone image stays strictly <= 150 KB before scrolling.
+    const r = await page.request.get(`${apex}${firstHref}`)
+    expect((await r.body()).byteLength).toBeLessThanOrEqual(150 * 1024)
+  } else {
+    expect(firstHref).toMatch(/(?<!-hp)\.webp$/)
+  }
+
+  // Lightbox <dialog> opens, displays the matching source, Escape closes and restores focus.
   await firstLink.click()
   const lightbox = page.locator("#glight")
   await expect(lightbox).toBeVisible()
@@ -780,22 +848,8 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
   await page.keyboard.press("Escape")
   await expect(lightbox).toBeHidden()
   await expect(firstLink).toBeFocused()
-  // Role filter & instant search hide non-matching guides and sync the TOC, then reset cleanly.
-  await page.getByRole("button", { name: "Pelanggan", exact: true }).click()
-  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(1)
-  await expect(page.locator(".gtoc li[data-toc-id]:not(.hidden)")).toHaveCount(1)
-  await page.getByRole("button", { name: /^Semua/ }).click()
-  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(18)
-  await page.getByLabel("Cari topik panduan").fill("tidak-akan-pernah-ada-xyz")
-  await expect(page.locator("#panduan-empty")).toBeVisible()
-  await page.getByRole("button", { name: "Tampilkan semua panduan" }).click()
-  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(18)
-  // Clicking a TOC link scrolls that guide into view and highlights it.
-  await page.locator('.gtoc a[href="#kirim"]').click()
-  await expect(page).toHaveURL(/#kirim$/)
-  await expect(page.locator("#kirim-title")).toBeInViewport()
-  await expect(page.locator('.gtoc a[href="#kirim"]')).toHaveAttribute("aria-current", "location")
-  // Scroll through to load lazy screenshots and verify none is broken.
+
+  // Scroll to load every lazy image on /panduan/kirim and verify none is broken.
   await page.evaluate(async () => {
     for (const img of document.querySelectorAll("figure.gshot img")) {
       img.scrollIntoView({ behavior: "instant", block: "center" })
@@ -803,7 +857,6 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
     }
   })
   await expect.poll(
-    // Safari skips lazy pictures that only flash by, so the first one still missing is brought back into view; a broken one never passes.
     () => page.locator("figure.gshot img").evaluateAll((els) => {
       const missing = els.filter((i) => !((i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))
       missing[0]?.scrollIntoView({ behavior: "instant", block: "center" })
@@ -812,6 +865,39 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
     { timeout: 15_000 },
   ).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+
+  // Print view hides page chrome.
+  await page.emulateMedia({ media: "print" })
+  await expect(page.locator(".hdr")).toBeHidden()
+  await expect(page.locator(".gside")).toBeHidden()
+  await expect(page.locator(".gfoot")).toBeHidden()
+  await page.emulateMedia({ media: "screen" })
+
+  // Extra spot-check of new guide routes for zero overflow / errors.
+  for (const p of ["/panduan/pickup", "/panduan/cod", "/panduan/massal", "/panduan/keuangan", "/panduan/shift-kas", "/panduan/domain-sendiri"]) {
+    await page.goto(`${apex}${p}`)
+    await expect(page.getByRole("heading", { level: 1 }), p).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), p).toBe(0)
+  }
+
+  // Without JavaScript: index links, guide steps, pictures, and WhatsApp share all work cleanly; JS-only controls stay hidden.
+  const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: page.viewportSize()! })
+  const np = await nojs.newPage()
+  await np.goto(`${apex}/panduan`)
+  await expect(np.locator(".gpop-lk")).toHaveCount(6)
+  await expect(np.locator("details.ggrp")).toHaveCount(5)
+  await expect(np.locator(".gtools")).toBeHidden()
+  await np.locator("a.gpop-lk").first().click()
+  await expect(np).toHaveURL(/\/panduan\/[a-z-]+$/)
+  await np.goto(`${apex}/panduan/kirim`)
+  await expect(np.getByRole("heading", { level: 1 })).toBeVisible()
+  expect(await np.locator("ol.gsteps li").count()).toBeGreaterThan(0)
+  await expect(np.locator("figure.gshot img").first()).toBeVisible()
+  await expect(np.getByRole("link", { name: "Kirim ke WhatsApp" })).toBeVisible()
+  await expect(np.locator("#gprint")).toBeHidden()
+  await expect(np.locator("#gprog")).toBeHidden()
+  await nojs.close()
+
   expect(errors).toEqual([])
 })
 

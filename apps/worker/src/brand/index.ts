@@ -15,6 +15,7 @@ import {
   renderHubungi,
   renderJenisUsaha,
   renderPanduan,
+  renderPanduanDetail,
   renderKetentuan,
   renderPrivasi,
   renderSimulasi,
@@ -24,8 +25,8 @@ import {
   SEL_SCRIPT,
   SIM_SCRIPT,
 } from "./pages"
-import { PANDUAN_ASSETS, PANDUAN_SCRIPT } from "./panduan"
-import { BRAND_PAGES, OG_TYPES, renderShell, type Legal } from "./seo"
+import { GUIDE_BY_ID, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
+import { BRAND_PAGES, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 import { serviceStatus, type Service } from "./status"
 
@@ -63,7 +64,7 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
   "/biaya-dan-paket": (app) => ({ body: renderBiaya(app), script: BIAYA_SCRIPT }),
   "/simulasi-kasir": (app) => ({ body: renderSimulasi(app), script: `<script src="/cetak.js"></script>${SIM_SCRIPT}${SEL_SCRIPT}` }),
   "/jenis-usaha": (app) => ({ body: renderJenisUsaha(app) }),
-  "/panduan": (app) => ({ body: renderPanduan(app), script: PANDUAN_SCRIPT }),
+  "/panduan": (app) => ({ body: renderPanduan(app), script: PANDUAN_INDEX_SCRIPT }),
   "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),
   "/status": (app, l, services) => ({ body: renderStatus(app, l, services, Date.now()) }),
   "/tentang-kami": (app, l) => ({ body: renderTentang(l, app) }),
@@ -114,15 +115,27 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
 
   if (path === "/sitemap.xml") {
     const safeHost = e(host)
-    const urls = Object.entries(BRAND_PAGES)
+    const brandUrls = Object.entries(BRAND_PAGES)
       .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
       .join("")
-    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`, {
+    const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>2026-12-31</lastmod></url>`).join("")
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${brandUrls}${guideUrls}</urlset>\n`, {
       headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", ...robots },
     })
   }
 
-  const meta = BRAND_PAGES[path]
+  const guide = path.startsWith("/panduan/") ? GUIDE_BY_ID.get(path.slice("/panduan/".length)) : undefined
+  const meta: BrandPageMeta | undefined = guide
+    ? {
+        crumb: guide.nav,
+        titleStem: guide.titleStem,
+        description: guide.description,
+        ogAlt: BRAND_PAGES["/panduan"]!.ogAlt,
+        og: "panduan",
+        updated: "2026-12-31",
+        parent: { path: "/panduan", crumb: "Panduan" },
+      }
+    : BRAND_PAGES[path]
   if (!meta) return notFoundHtml()
 
   const isStatus = path === "/status"
@@ -132,7 +145,9 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
   // The status page must open while the database does not answer; the contact then falls back to the published one.
   const [legal, services] = await Promise.all([isStatus ? profile.catch(() => null) : profile, isStatus ? serviceStatus(env.DB, Date.now()) : []])
 
-  const { body, script } = PAGES[path]!(appOrigin, legal, services)
+  const { body, script } = guide
+    ? { body: renderPanduanDetail(guide, appOrigin, host), script: PANDUAN_GUIDE_SCRIPT }
+    : PAGES[path]!(appOrigin, legal, services)
   const html = renderShell({
     path,
     meta,

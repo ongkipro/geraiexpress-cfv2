@@ -7,7 +7,7 @@ import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
 import { escapeHtml as e } from "../http/pages"
-import { LAST4_NOTE, renderPanduanBody } from "./panduan"
+import { LAST4_NOTE, renderPanduanGuide, renderPanduanIndex, type Guide } from "./panduan"
 import { contactOf, type Legal } from "./seo"
 import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
 import { icon, whatsappMark, type IconName } from "./icons"
@@ -812,10 +812,16 @@ const faqList = (items: Array<[string, string]>, openFirst = true) =>
 const faqAt = (g: number, q: number) => FAQ_GROUPS[g]![2][q]!
 const HOME_FAQ: Array<[string, string]> = [faqAt(0, 4), faqAt(1, 0), faqAt(2, 0)]
 
-/** `/panduan`: illustrated step-by-step guide. Content and markup live in `./panduan`. */
+/** `/panduan`: lightweight catalogue index. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
-  return `${pageHead("Panduan aplikasi agen ekspedisi", "Cari topiknya, ikuti gambarnya.", ["i", "point"])}
-${renderPanduanBody()}
+  return `${pageHead("Panduan aplikasi agen ekspedisi", "Pilih pekerjaan atau ketik masalahnya.", ["i", "point"])}
+${renderPanduanIndex()}
+${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
+}
+
+/** `/panduan/<id>`: one light guide page with no tall hero above step 1. */
+export function renderPanduanDetail(g: Guide, app: string, host: string): string {
+  return `${renderPanduanGuide(g, host)}
 ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 }
 

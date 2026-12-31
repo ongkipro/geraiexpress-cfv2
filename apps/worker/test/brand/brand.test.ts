@@ -88,11 +88,14 @@ describe("brand site", () => {
     expect(own.size).toBe(8)
   })
 
-  it("sitemap lists all thirteen pages, with a day only where the content change was recorded; robots points to it", async () => {
+  it("sitemap lists all fourteen brand pages plus thirty guide pages, with a day only where the content change was recorded; robots points to it", async () => {
+    const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
     const sm = await (await get("/sitemap.xml")).text()
     expect(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
-    expect([...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual(PAGES.map((p) => `https://geraiexpress.localhost${p}`))
+    const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
+    expect(locs).toEqual([...PAGES, ...ORDERED_GUIDES.map((g) => `/panduan/${g.id}`)].map((p) => `https://geraiexpress.localhost${p}`))
     expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-31</lastmod>")
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/panduan/kirim</loc><lastmod>2026-12-31</lastmod>")
     expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")
   })
@@ -245,7 +248,7 @@ describe("brand site states facts (SITE-06, SITE-07, SITE-09, WORDS-05, FACTS-10
 
   it("the 4-digit check: one sentence on every page that mentions it", async () => {
     expect(LAST4_NOTE).toBe("Setelah paket terkirim, nama penerima dapat dibuka dengan 4 angka terakhir nomor HP penerima. Nomor HP, alamat, dan nilai COD tidak pernah ditampilkan.")
-    for (const p of ["/tanya-jawab", "/privasi", "/hubungi-kami", "/panduan"]) expect(await text(p), p).toContain(LAST4_NOTE)
+    for (const p of ["/tanya-jawab", "/privasi", "/hubungi-kami", "/panduan/situs-gerai"]) expect(await text(p), p).toContain(LAST4_NOTE)
     for (const p of PAGES) expect(await text(p), p).not.toMatch(/Rincian lengkap|[Rr]incian penerima/)
   })
 
@@ -304,24 +307,23 @@ describe("brand site states facts (SITE-06, SITE-07, SITE-09, WORDS-05, FACTS-10
     expect(faq).toContain("hingga 50 paket per berkas di Cetak Resi Massal")
     expect(faq).toContain('kirim massal Excel/CSV, dan akses kasir.')
 
-    const panduan = await text("/panduan")
+    const panduan = await text("/panduan/pengirim-baru")
     expect(panduan).toContain("Dropship")
     expect(panduan).toContain("nama toko hanya tercetak di label bila fitur ini sudah aktif untuk gerai Anda dan dinyalakan di Pengaturan › Label & Privasi")
   })
 
-  it("/panduan: connection states, who voids, the drop-off agent, goods value and damage claims with their sources", async () => {
-    const h = await text("/panduan")
-    expect(h).toContain("Tulisan Status otomatis aktif, Webhook aktif, atau Sinkron otomatis aktif berarti gerai sudah terhubung; status kiriman diperbarui otomatis.")
-    expect(h).toContain("Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai.")
-    expect(h).toContain("pakai Diantar Sendiri ke Agen. Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")
-    expect(h).not.toContain("Mandiri ke Cabang")
-    expect(h).toContain("Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan.")
-    expect(h).toContain("Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir.")
-    expect(h).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.")
-    const html = await (await get("/panduan")).text()
-    for (const id of ["6046101", "14715380"]) expect(html).toContain(`href="https://help.mengantar.com/id/articles/${id}-`)
-    // Both roles keep the article: a Kasir still settles `Bayar nanti` and cancels an unpaid parcel.
-    expect(html).toMatch(/<section class="guide" id="bayar-batal"[^>]*data-who="pemilik kasir"/)
+  it("/panduan/<id>: connection states, who voids, the drop-off agent, goods value and damage claims with their sources", async () => {
+    expect(await text("/panduan/persiapan")).toContain("Tulisan Status otomatis aktif, Webhook aktif, atau Sinkron otomatis aktif berarti gerai sudah terhubung; status kiriman diperbarui otomatis.")
+    expect(await text("/panduan/bayar-batal")).toContain("Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai.")
+    expect(await text("/panduan/pickup")).toContain("pilih Diantar Sendiri ke Agen. Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")
+    expect(await text("/panduan/pickup")).not.toContain("Mandiri ke Cabang")
+    expect(await text("/panduan/kirim")).toContain("Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan.")
+    expect(await text("/panduan/cod")).toContain("Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir.")
+    expect(await text("/panduan/kendala")).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.")
+    expect(await (await get("/panduan/kendala")).text()).toContain('href="https://help.mengantar.com/id/articles/6046101-')
+    expect(await (await get("/panduan/retur")).text()).toContain('href="https://help.mengantar.com/id/articles/14715380-')
+    // Both roles keep `bayar-batal`: a Kasir still settles `Bayar nanti` and cancels an unpaid parcel.
+    expect(await (await get("/panduan")).text()).toMatch(/data-g-id="bayar-batal" data-who="pemilik kasir"/)
   })
 })
 
@@ -389,7 +391,9 @@ describe("brand site DEC-247", () => {
       expect(open.length, `${p}: ${open.length} words`).toBeLessThanOrEqual(n)
       for (const m of main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)) expect(m[1]!.replace(/<[^>]+>/g, "").replace(/&amp;/g, "").trim().split(/\s+/).length, `${p}: ${m[1]}`).toBeLessThanOrEqual(6)
     }
-    expect((await html("/panduan")).length).toBeGreaterThan(100_000)
+    const idx = await html("/panduan")
+    expect(idx).not.toContain("<figure")
+    expect(idx).not.toContain('<ol class="gsteps"')
     for (const p of ["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket"]) expect(await html(p), p).toMatch(/<details class="rinci"><summary>/)
   })
 
@@ -689,26 +693,79 @@ describe("brand site DEC-247", () => {
   })
 })
 
-// `/panduan` (visual 09 §7): the illustrated user guide. Step numbers run through each guide so they match the
-// numbered markers drawn into its screenshots; every image is on the allow-list, sized, lazy and described.
-describe("brand /panduan user guide", () => {
+// `/panduan` (index) and `/panduan/<id>` (30 light pages): index holds no steps or large pictures, every guide page
+// meets SEO/breadcrumb/JSON-LD/CSP rules, step numbers match screenshot markers, and all 62 WebP pairs are valid.
+describe("brand /panduan user guide catalogue", () => {
   const html = (p: string) => get(p).then((r) => r.text())
 
-  it("eighteen guides, each reachable from the table of contents and from a `Kembali ke daftar isi` link", async () => {
+  it("index is lightweight: no steps, no figures, 6 popular jobs, 5 groups (only first open on phone), 30 everyday items", async () => {
+    const { ORDERED_GUIDES, POPULAR_IDS, GROUPS } = await import("../../src/brand/panduan")
     const h = await html("/panduan")
-    const ids = [...h.matchAll(/<section class="guide" id="([a-z-]+)" aria-labelledby="\1-title"/g)].map((m) => m[1])
-    expect(ids).toEqual(["daftar", "persiapan", "mengenal", "cek-ongkir", "kirim", "cetak", "cod", "cod-fiktif", "pengirim-baru", "massal", "bayar-batal", "pickup", "lacak", "retur", "kendala", "tiket", "banding-berat", "situs-gerai"])
-    const toc = h.slice(h.indexOf('<nav class="gtoc" id="daftar-isi"'), h.indexOf("</nav>", h.indexOf('<nav class="gtoc"')))
-    // The page follows the table of contents: same topics, same order.
-    expect([...toc.matchAll(/<a href="#([a-z-]+)">/g)].map((m) => m[1])).toEqual(ids)
-    expect(toc.match(/<div class="gtoc-g"><p>/g)?.length).toBe(4)
-    expect(h.match(/<p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi<\/a><\/p>/g)?.length).toBe(18)
-    expect(h.match(/<p class="gnext"><a href="#[a-z-]+">Berikutnya:/g)?.length).toBe(17)
+    expect(ORDERED_GUIDES).toHaveLength(30)
+    expect(GROUPS).toHaveLength(5)
+    expect(POPULAR_IDS).toHaveLength(6)
+    expect(h).not.toContain("<figure")
+    expect(h).not.toContain('<ol class="gsteps"')
+    expect(h.match(/class="gpop-lk"/g)?.length).toBe(6)
+    expect(h.match(/<details class="ggrp" /g)?.length).toBe(5)
+    expect(h.match(/<details class="ggrp" data-grp="[^"]+" open>/g)?.length).toBe(1)
+    expect(h).toContain('<details class="ggrp" data-grp="mulai" open>')
+    const ids = [...h.matchAll(/data-g-id="([a-z-]+)"/g)].map((m) => m[1])
+    expect(ids).toEqual(ORDERED_GUIDES.map((g) => g.id))
+    expect(h).toContain('location.replace("/panduan/"+h)')
+    expect(h).toContain("function applyFilter()")
+    expect(h).toContain('l.rel="prefetch"')
+    expect(h).toContain("balikan")
+    expect(h).toContain("kurir belum datang")
+    expect((await get("/panduan/tidak-ada")).status).toBe(404)
+  })
+
+  it("every /panduan/<id> page: 200, title 55–70, description 120–155, canonical, single h1, 3-item BreadcrumbList + WebPage only, WhatsApp share, print, CSP", async () => {
+    const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
+    for (let i = 0; i < ORDERED_GUIDES.length; i++) {
+      const g = ORDERED_GUIDES[i]!
+      const p = `/panduan/${g.id}`
+      const r = await get(p, { cookie: "dev_ge_app=whatever" })
+      expect(r.status, p).toBe(200)
+      expect(r.headers.get("set-cookie"), p).toBeNull()
+      const h = await r.text()
+      const t = /<title>([^<]+ - GeraiExpress)<\/title>/.exec(h)
+      expect(t, p).not.toBeNull()
+      const fullTitle = t![1]!.replaceAll("&amp;", "&")
+      expect(fullTitle.length, `${p} title ${fullTitle.length}`).toBeGreaterThanOrEqual(55)
+      expect(fullTitle.length, `${p} title ${fullTitle.length}`).toBeLessThanOrEqual(70)
+      const d = /<meta name="description" content="([^"]+)">/.exec(h)![1]!
+      expect(d.length, `${p} desc ${d.length}`).toBeGreaterThanOrEqual(120)
+      expect(d.length, `${p} desc ${d.length}`).toBeLessThanOrEqual(155)
+      expect(h, p).toContain(`<link rel="canonical" href="https://geraiexpress.localhost${p}">`)
+      expect(h.match(/<h1[\s>]/g)?.length, p).toBe(1)
+      expect(h, p).toContain('<li><a href="/panduan">Panduan</a></li>')
+      expect(h, p).toContain(`<a href="/panduan/${g.id}" aria-current="page"`)
+      expect(h, p).toContain('https://wa.me/?text=')
+      expect(h, p).toContain('id="gprint"')
+      expect(h, p).toContain('id="gprog"')
+      expect(h, p).toContain('<dialog class="glight" id="glight"')
+      if (i > 0) expect(h, p).toContain("← Sebelumnya:")
+      if (i < ORDERED_GUIDES.length - 1) expect(h, p).toContain("Berikutnya:")
+      const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)![1]!) as { "@graph": Array<Record<string, unknown>> }
+      const types = ld["@graph"].map((n) => n["@type"])
+      expect(types, p).toEqual(["Organization", "WebPage", "BreadcrumbList"])
+      expect(JSON.stringify(ld), p).not.toMatch(/FAQPage|HowTo|aggregateRating|"review"/i)
+      const bc = ld["@graph"].find((n) => n["@type"] === "BreadcrumbList")!.itemListElement as Array<{ position: number; name: string }>
+      expect(bc.map((x) => x.name), p).toEqual(["Beranda", "Panduan", g.nav])
+      const scriptSrc = (r.headers.get("content-security-policy") ?? "").split("; ").find((x) => x.startsWith("script-src ")) ?? ""
+      expect(scriptSrc, p).not.toContain("unsafe-inline")
+      expect(h, p).not.toMatch(/<[a-z][^>]*\son[a-z]+=/i)
+      for (const m of h.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+        const dig = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[1]!)))
+        expect(scriptSrc, p).toContain(`'sha256-${btoa(String.fromCharCode(...dig))}'`)
+      }
+      // Header nav highlights Panduan Pakai on nested guide pages.
+      expect(h, p).toContain('<a href="/panduan" aria-current="page">Panduan Pakai</a>')
+    }
   })
 
   it("what the guide tells the operator to press stands on the screens themselves", async () => {
-    const h = await html("/panduan")
-    const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
     const screens = import.meta.glob("../../../web-app/src/routes/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true })
     const uses: Array<[id: string, screen: string, labels: string[]]> = [
       ["persiapan", "pengaturan/ekspedisi/page", ["Jam jemput utama", "Secepatnya"]],
@@ -722,67 +779,73 @@ describe("brand /panduan user guide", () => {
       ["tiket", "tiket/conversation", ["Tidak Perlu Dibalas"]],
       ["situs-gerai", "pengaturan/mini-site/page", ["TXT", "Periksa Lagi"]],
       ["situs-gerai", "kasir/scan-box", ["QR atau INV"]],
+      ["domain-sendiri", "pengaturan/mini-site/page", ["Tambah Domain", "Cetak Poster QR", "Buka Situs Gerai"]],
+      ["shift-kas", "kasir/shift", ["Modal awal laci", "Buka Shift", "Uang tunai fisik dihitung", "Tutup Shift"]],
+      ["cetak-massal", "kiriman/cetak-massal/page", ["Belum Cetak", "Pilih Semua"]],
     ]
     for (const [id, screen, labels] of uses) {
-      // A screen is its file and the section files in its folder.
+      const h = await html(`/panduan/${id}`)
       const folder = `/routes/${screen.replace(/\/page$/, "")}/`
       const source = Object.entries(screens).flatMap(([p, text]) => (p.endsWith(`/routes/${screen}.tsx`) || p.includes(folder) ? [text] : [])).join("\n")
       for (const l of labels) {
-        expect(guide(id), `${id}: ${l}`).toContain(l)
+        expect(h, `${id}: ${l}`).toContain(l)
         expect(source, `${screen}: ${l}`).toContain(l)
       }
     }
   })
 
   it("guides that repeat a Mengantar rule link its article with the day it was read; claims stay owner-only", async () => {
-    const h = await html("/panduan")
-    const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
-    for (const [id, article] of [["banding-berat", "14715375"], ["cod-fiktif", "14715377"]] as const) {
-      expect(guide(id)).toMatch(new RegExp(`<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca \\d+ [A-Z][a-z]+ \\d{4}\\.[^<]+<a href="https://help\\.mengantar\\.com/id/articles/${article}-`))
+    for (const [id, article] of [["banding-berat", "14715375"], ["cod-fiktif", "14715377"], ["retur", "14715380"], ["kendala", "6046101"]] as const) {
+      expect(await html(`/panduan/${id}`), id).toMatch(new RegExp(`<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca \\d+ [A-Z][a-z]+ \\d{4}\\.[^<]+<a href="https://help\\.mengantar\\.com/id/articles/${article}-`))
     }
-    expect(guide("tiket")).toContain("hanya bisa diajukan pemilik gerai")
-    // A claim starts from its packet, and its ticket is closed or prioritised at Mengantar.
-    for (const t of ["<strong>Siapkan Klaim ke Mengantar</strong>", "<strong>Perlu Tindakan</strong>", "Foto besar dikecilkan otomatis."]) expect(guide("kendala"), t).toContain(t)
-    expect(guide("tiket")).toContain("Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar")
-    expect(h).not.toContain("layanan bantuan Mengantar")
+    const tiket = await html("/panduan/tiket")
+    expect(tiket).toContain("hanya bisa diajukan pemilik gerai")
+    expect(tiket).toContain("Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar")
+    const kendala = await html("/panduan/kendala")
+    for (const t of ["<strong>Siapkan Klaim ke Mengantar</strong>", "<strong>Perlu Tindakan</strong>", "Foto besar dikecilkan otomatis."]) expect(kendala, t).toContain(t)
+    expect(tiket).not.toContain("layanan bantuan Mengantar")
   })
 
-  it("step numbers run through a guide (ol start = previous steps + 1) so they match the markers in its images", async () => {
-    const h = await html("/panduan")
-    for (const g of h.split('<section class="guide" ').slice(1)) {
+  it("step numbers run through every guide (ol start = previous steps + 1) so they match the markers in its images", async () => {
+    const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
+    for (const g of ORDERED_GUIDES) {
+      const h = await html(`/panduan/${g.id}`)
       let expected = 1
-      for (const ol of g.matchAll(/<ol class="gsteps" start="(\d+)" style="counter-reset:gstep (\d+)">([\s\S]*?)<\/ol>/g)) {
-        expect(Number(ol[1]), g.slice(0, 40)).toBe(expected)
-        expect(Number(ol[2])).toBe(expected - 1)
-        const n = ol[3]!.match(/<li><span>/g)?.length ?? 0
-        expect(n).toBeGreaterThan(0)
+      for (const ol of h.matchAll(/<ol class="gsteps" start="(\d+)" style="counter-reset:gstep (\d+)">([\s\S]*?)<\/ol>/g)) {
+        expect(Number(ol[1]), g.id).toBe(expected)
+        expect(Number(ol[2]), g.id).toBe(expected - 1)
+        const n = ol[3]!.match(/<li data-step-n="\d+"><span>/g)?.length ?? 0
+        expect(n, g.id).toBeGreaterThan(0)
         expected += n
       }
-      expect(expected).toBeGreaterThan(1)
+      expect(expected, g.id).toBeGreaterThan(1)
     }
   })
 
-  it("every screenshot: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and a phone source", async () => {
-    const h = await html("/panduan")
-    const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp\.webp" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
-    expect(figs.length).toBe(h.match(/<figure/g)?.length)
-    expect(figs.length).toBe(40)
-    expect(new Set(figs.map((f) => f[1])).size).toBe(40)
-    for (const f of figs) {
-      expect(f[6]!.length, f[1]).toBeGreaterThanOrEqual(10)
-      expect(f[6]!.length, f[1]).toBeLessThanOrEqual(125)
-      expect(Number(f[4])).toBeGreaterThan(300)
+  it("all 62 screenshots across 30 guides: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and phone source", async () => {
+    const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
+    const seen = new Set<string>()
+    let narrowCount = 0
+    for (const g of ORDERED_GUIDES) {
+      const h = await html(`/panduan/${g.id}`)
+      const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp\.webp" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
+      expect(figs.length, g.id).toBe(h.match(/<figure/g)?.length ?? 0)
+      for (const f of figs) {
+        seen.add(f[1]!)
+        expect(f[6]!.length, f[1]).toBeGreaterThanOrEqual(10)
+        expect(f[6]!.length, f[1]).toBeLessThanOrEqual(125)
+        expect(Number(f[4]), f[1]).toBeGreaterThan(300)
+      }
+      const narrow = [...h.matchAll(/<figure class="gshot narrow"><a href="[^"]+" aria-label="[^"]+"><picture>(?:<source[^>]+>)?<img src="[^"]+" width="(\d+)"/g)].map((m) => Number(m[1]))
+      narrowCount += narrow.length
+      for (const w of narrow) expect(w, g.id).toBeLessThanOrEqual(480)
+      const wide = [...h.matchAll(/<figure class="gshot"><a href="[^"]+" aria-label="[^"]+"><picture>(?:<source[^>]+>)?<img src="[^"]+" width="(\d+)"/g)].map((m) => Number(m[1]))
+      for (const w of wide) expect(w, g.id).toBeGreaterThan(480)
+      expect(h.match(/<div class="gpair side">/g)?.length ?? 0, g.id).toBe(narrow.length)
     }
-    // Side-by-side layout is for pictures of one card or dialog only: a wide picture beside its steps would squeeze
-    // the step text into a sliver (it did, once, after a recapture made one picture wider).
-    const narrow = [...h.matchAll(/<figure class="gshot narrow"><a href="[^"]+" aria-label="[^"]+"><picture>(?:<source[^>]+>)?<img src="[^"]+" width="(\d+)"/g)].map((m) => Number(m[1]))
-    expect(narrow.length).toBeGreaterThan(1)
-    for (const w of narrow) expect(w).toBeLessThanOrEqual(480)
-    const wide = [...h.matchAll(/<figure class="gshot"><a href="[^"]+" aria-label="[^"]+"><picture>(?:<source[^>]+>)?<img src="[^"]+" width="(\d+)"/g)].map((m) => Number(m[1]))
-    for (const w of wide) expect(w).toBeGreaterThan(480)
-    expect(h.match(/<div class="gpair side">/g)?.length).toBe(narrow.length)
-    // Served from the allow-list only (the test bundle has no asset files, so the status is 404 or 200, never the SPA).
-    const first = await get(figs[0]![1]!)
+    expect(seen.size).toBe(62)
+    expect(narrowCount).toBeGreaterThan(1)
+    const first = await get([...seen][0]!)
     expect([200, 404]).toContain(first.status)
     expect(first.headers.get("set-cookie")).toBeNull()
     await first.body?.cancel()
@@ -791,27 +854,27 @@ describe("brand /panduan user guide", () => {
   })
 
   it("plain-language rules: no real-looking phone number, no English UI terms, no cost or margin vocabulary", async () => {
-    const h = await html("/panduan")
-    const body = h.slice(h.indexOf('<section class="sec tight gwrap">'), h.indexOf('<section class="closing"'))
-    expect(body).not.toMatch(/(?<![\dA-Za-z])(?:\+?62|0)8\d{8,11}(?!\d)/)
-    // "Webhook" only as the exact status label the owner reads in Pengaturan › Mengantar (WORDS-12).
-    const jargonFree = body.replaceAll("<strong>Webhook aktif</strong>", "").replace(/data-search="[^"]*"/g, "")
-    for (const banned of ["harga modal Rp", "margin", "spread", "webhook", "dashboard admin", "click", "submit", "login", "password baru"]) expect(jargonFree.toLowerCase(), banned).not.toContain(banned)
-    expect(body).toContain("Ketuk gambar untuk memperbesar.")
-    expect(body).toContain("Angka biru kecil di layar aplikasi adalah nama bagian layar, bukan urutan langkah.")
-    // Button labels stay aligned with the live UI (`Pengirim Baru`, `Penerima Baru`, `Kecamatan`, `Nama pengirim`, `Cairkan ke Pengirim`).
-    expect(body).toContain("<strong>Pengirim Baru</strong>")
-    expect(body).toContain("<strong>Penerima Baru</strong>")
-    // TASK-741: the pickup address is two fields.
-    expect(body).toContain("<strong>Kecamatan</strong>")
-    expect(body).toContain("<strong>Kelurahan / desa</strong>")
-    expect(body).toContain("<strong>Cairkan ke Pengirim</strong>")
-    expect(body).not.toContain("<strong>+ Baru</strong>")
-    // Progressive enhancements: TOC highlighter, phone zoom sync, search/role filter, and native <dialog> lightbox.
-    expect(h).toContain('setAttribute("aria-current","location")')
-    expect(h).toContain("function syncShots()")
-    expect(h).toContain("function applyFilter()")
-    expect(h).toContain('<dialog class="glight" id="glight"')
+    const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
+    const bodies = await Promise.all(["/panduan", ...ORDERED_GUIDES.map((g) => `/panduan/${g.id}`)].map(async (p) => [p, await html(p)] as const))
+    for (const [p, h] of bodies) {
+      const body = h.slice(h.indexOf("<main"), h.indexOf('<section class="closing"'))
+      expect(body, p).not.toMatch(/(?<![\dA-Za-z])(?:\+?62|0)8\d{8,11}(?!\d)/)
+      const jargonFree = body.replaceAll("<strong>Webhook aktif</strong>", "").replace(/data-search="[^"]*"/g, "")
+      for (const banned of ["harga modal Rp", "margin", "spread", "webhook", "dashboard admin", "click", "submit", "login", "password baru"]) {
+        expect(jargonFree.toLowerCase(), `${p}: ${banned}`).not.toContain(banned)
+      }
+      expect(body, p).not.toContain("<strong>+ Baru</strong>")
+    }
+    const kirim = bodies.find(([p]) => p === "/panduan/kirim")![1]
+    const daftar = bodies.find(([p]) => p === "/panduan/daftar")![1]
+    const cod = bodies.find(([p]) => p === "/panduan/cod")![1]
+    expect(kirim).toContain("<strong>Pengirim Baru</strong>")
+    expect(kirim).toContain("<strong>Penerima Baru</strong>")
+    expect(daftar).toContain("<strong>Kecamatan</strong>")
+    expect(daftar).toContain("<strong>Kelurahan / desa</strong>")
+    expect(cod).toContain("<strong>Cairkan ke Pengirim</strong>")
+    expect(kirim).toContain("function syncShots()")
+    expect(kirim).toContain("IntersectionObserver")
   })
 
   it("is linked from `Lainnya`, the phone menu and the footer", async () => {

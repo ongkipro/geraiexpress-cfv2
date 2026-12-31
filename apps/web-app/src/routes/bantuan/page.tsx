@@ -16,7 +16,7 @@ import { AnchorButton, LinkButton } from "../../components/admin/link-button"
 interface Guide {
   id: string
   title: string
-  /** Anchor on `geraiexpress.com/panduan#<anchor>` for the illustrated walkthrough. */
+  /** Guide page slug at `geraiexpress.com/panduan/<anchor>`. */
   anchor: string
   steps: string[]
   link?: { to: string; label: string; ownerOnly?: boolean }
@@ -189,7 +189,7 @@ const GUIDES: Guide[] = [
   {
     id: "domain",
     title: "Domain sendiri untuk situs gerai",
-    anchor: "situs-gerai",
+    anchor: "domain-sendiri",
     steps: [
       "Siapkan domain atau subdomain milik gerai.",
       "Tambahkan domain di Pengaturan › Situs Gerai (paket Pro).",
@@ -197,6 +197,121 @@ const GUIDES: Guide[] = [
       "Sertifikat HTTPS dibuat otomatis setelah DNS benar.",
     ],
     link: { to: "/pengaturan/mini-site", label: "Buka Pengaturan Situs Gerai", ownerOnly: true },
+  },
+  {
+    id: "cek-resi",
+    title: "Cek resi cepat & resi luar gerai",
+    anchor: "cek-resi",
+    steps: [
+      "Buka Cek Ongkir & Resi › Cek Resi lalu ketik minimal 4 karakter INV, resi, atau HP penerima.",
+      "Tekan Cari lalu buka Detail untuk melihat riwayat lengkap dan sinkronisasi status.",
+      "Jika resi bukan kiriman gerai Anda, tekan Salin Resi lalu buka tombol situs lacak ekspedisi.",
+    ],
+    link: { to: "/kasir/cek-resi", label: "Buka Cek Resi" },
+  },
+  {
+    id: "cetak-massal",
+    title: "Cetak resi massal (hingga 50 PDF)",
+    anchor: "cetak-massal",
+    steps: [
+      "Buka Kiriman › Cetak Resi Massal lalu pilih tab Belum Cetak, Sudah Cetak, atau Semua.",
+      "Pilih format kertas (10×15 atau 10×10), centang paket atau tekan Pilih Semua (maksimal 50).",
+      "Tekan Cetak untuk menggabungkan semua label dalam satu berkas PDF.",
+    ],
+    link: { to: "/kiriman/cetak-massal", label: "Buka Cetak Resi Massal" },
+  },
+  {
+    id: "shift-kas",
+    title: "Shift kas loket & tutup kas",
+    anchor: "shift-kas",
+    steps: [
+      "Saat mulai jaga, buka Shift Kas, isi Modal awal laci, lalu tekan Buka Shift.",
+      "Saat selesai jaga, hitung uang fisik lalu isi di Uang tunai fisik dihitung.",
+      "Jika ada selisih, pilih Alasan selisih, lalu tekan Tutup Shift.",
+    ],
+    link: { to: "/kasir/shift", label: "Buka Shift Kas" },
+  },
+  {
+    id: "keuangan",
+    title: "Keuangan, utang COD & ekspor CSV",
+    anchor: "keuangan",
+    steps: [
+      "Buka Keuangan (khusus pemilik), lalu tekan Sinkronkan Sekarang untuk menarik saldo dan mutasi terbaru.",
+      "Tekan Lihat daftar di kartu Utang COD ke pengirim untuk menagih atau mencairkan COD terlama.",
+      "Di tab Mutasi Mengantar, pilih periode lalu tekan Ekspor CSV untuk mengunduh laporan.",
+    ],
+    link: { to: "/keuangan", label: "Buka Keuangan", ownerOnly: true },
+  },
+  {
+    id: "layar-pelanggan",
+    title: "Layar Pelanggan & QRIS loket",
+    anchor: "layar-pelanggan",
+    steps: [
+      "Di Kiriman Satuan, tekan Layar Pelanggan lalu Pasangkan Layar untuk menampilkan kode QR.",
+      "Pindai QR dengan kamera tablet atau HP kedua agar rincian ongkir, Total Bayar, dan QRIS tampil.",
+      "Selesai melayani, tekan Putuskan Layar.",
+    ],
+    link: { to: "/kasir", label: "Buka Kiriman Satuan" },
+  },
+  {
+    id: "kontak-penerima",
+    title: "Kontak penerima & kirim ulang",
+    anchor: "kontak-penerima",
+    steps: [
+      "Buka Kontak › Data Penerima untuk mencari, menambah, atau mengubah alamat penerima lama.",
+      "Buka detail penerima lalu tekan Buat Kiriman agar alamatnya langsung terisi di kasir.",
+    ],
+    link: { to: "/kontak/penerima", label: "Buka Data Penerima" },
+  },
+  {
+    id: "ekspedisi-aktif",
+    title: "Ekspedisi aktif & jam jemput utama",
+    anchor: "ekspedisi-aktif",
+    steps: [
+      "Buka Pengaturan › Ekspedisi Aktif untuk memilih Jam jemput utama (10.00–18.00 WIB atau Secepatnya).",
+      "Geser sakelar untuk menyalakan atau mematikan kurir di kasir dan situs gerai.",
+    ],
+    link: { to: "/pengaturan/ekspedisi", label: "Buka Ekspedisi Aktif", ownerOnly: true },
+  },
+  {
+    id: "packing",
+    title: "Packing & biaya layanan loket",
+    anchor: "packing",
+    steps: [
+      "Buka Pengaturan › Packing & Biaya, tekan Tambah Item untuk mencatat plastik, bubble wrap, atau kardus.",
+      "Nyalakan Aktifkan biaya layanan bila gerai mengenakan biaya layanan loket (Non-COD & COD Ongkir).",
+    ],
+    link: { to: "/pengaturan/packing", label: "Buka Packing & Biaya", ownerOnly: true },
+  },
+  {
+    id: "privasi-label",
+    title: "Label & privasi (opsional)",
+    anchor: "privasi-label",
+    steps: [
+      "Buka Pengaturan › Label & Privasi bila fitur ini sudah aktif untuk gerai Anda.",
+      "Atur penyamaran nomor HP penerima COD dan preset cetak yang diizinkan untuk kasir.",
+    ],
+    link: { to: "/pengaturan/label-privasi", label: "Buka Label & Privasi", ownerOnly: true },
+  },
+  {
+    id: "keamanan-akun",
+    title: "Keamanan akun & perangkat masuk",
+    anchor: "keamanan-akun",
+    steps: [
+      "Lupa kata sandi? Tekan Lupa kata sandi? di halaman Masuk, atau pakai Masuk dengan Kode Email.",
+      "Ganti kata sandi dan keluarkan perangkat asing di menu Akun › Perangkat yang masuk.",
+    ],
+    link: { to: "/akun", label: "Buka Akun" },
+  },
+  {
+    id: "notifikasi",
+    title: "Notifikasi operasional gerai",
+    anchor: "notifikasi",
+    steps: [
+      "Tekan ikon lonceng di bilah atas atau buka menu Notifikasi untuk melihat kabar terbaru.",
+      "Ketuk baris notifikasi untuk langsung membuka kiriman atau pengaturan terkait.",
+    ],
+    link: { to: "/notifikasi", label: "Buka Notifikasi" },
   },
 ]
 
@@ -276,7 +391,7 @@ export function BantuanPage() {
                   ) : null}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {g.link && (!g.link.ownerOnly || owner) ? <LinkButton variant="outline" size="sm" to={g.link.to}>{g.link.label}</LinkButton> : null}
-                    <AnchorButton variant="ghost" size="sm" href={`${panduanBase}#${g.anchor}`} target="_blank" rel="noopener noreferrer">
+                    <AnchorButton variant="ghost" size="sm" href={`${panduanBase}/${g.anchor}`} target="_blank" rel="noopener noreferrer">
                       Lihat panduan lengkap <ExternalLinkIcon aria-hidden />
                     </AnchorButton>
                   </div>
