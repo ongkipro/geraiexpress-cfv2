@@ -224,9 +224,12 @@ describe("mini-site identity (DEC-247)", () => {
     expect(home).toContain('<script src="/situs/loket.js" defer></script>')
     expect(home).not.toMatch(/<form|<input|cf-turnstile/)
     expect(home).toContain('<div class="loket-sw"')
-    expect(home).toContain('href="/ongkir" data-ch="ongkir">Cek Ongkir</a>')
+    expect(home).toContain('<a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a>')
     expect(home).toContain('href="/lacak" data-ch="resi">Cek Resi</a>')
     expect(home).toContain('<details class="hrs-fold">')
+    expect(home).not.toContain('<p class="gname">')
+    expect(home).not.toContain("hrs-panel")
+    expect(home).toContain('aria-label="Jam buka mingguan"')
     const js = await get(`${t.base}/situs/loket.js`)
     expect(js.status).toBe(200)
     expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8")
@@ -234,8 +237,9 @@ describe("mini-site identity (DEC-247)", () => {
     expect(js.headers.get("x-content-type-options")).toBe("nosniff")
     expect(js.headers.get("set-cookie")).toBeNull()
     const body = await js.text()
+    expect(size(body)).toBeLessThan(20_394)
     const gz = await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
-    expect(gz.byteLength).toBeLessThan(8192)
+    expect(gz.byteLength).toBeLessThan(7_334)
     for (const p of ["/situs/../index.html", "/situs/loket.js.map", "/situs/other.js"]) expect((await get(`${t.base}${p}`)).status, p).toBe(404)
     expect((await get(`${t.base}/situs/loket.js`, "POST")).status).toBe(404)
   })
@@ -342,7 +346,10 @@ describe("mini-site identity (DEC-247)", () => {
       const h = await res.text()
       const header = /<header class="hdr">([\s\S]*?)<\/header>/.exec(h)![1]!
       expect(header, name).not.toMatch(/wa\.me|WhatsApp/)
-      expect(header, name).toMatch(/<a class="btn soft send" href="https:\/\/www\.google\.com\/maps[^"]*" target="_blank" rel="noopener">.*Petunjuk Arah<\/a>/)
+      if (name === "/") expect(header, name).toMatch(/<a class="hdr-dir send" hidden href="https:\/\/www\.google\.com\/maps[^"]*" target="_blank" rel="noopener">Petunjuk Arah<\/a>/)
+      else expect(header, name).toMatch(/<a class="hdr-dir send" href="https:\/\/www\.google\.com\/maps[^"]*" target="_blank" rel="noopener">Petunjuk Arah<\/a>/)
+      expect(h, `${name} em dash`).not.toContain("—")
+      expect(h, `${name} motion`).not.toMatch(/@keyframes|@view-transition|interpolate-size/)
       expect(header, name).toContain('id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a>')
       const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
       expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a><\/div>/)
@@ -524,10 +531,9 @@ describe("mini-site identity (DEC-247)", () => {
         turnstileSiteKey: null,
         attribution: true,
         noForm: true,
-        hideVisitHours: true,
         now: thursdayOpen,
       },
-      `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><p class="gname">Gerai Berkah Jaya</p><h1>Kirim paket di Coblong</h1><p class="tagline">Cepat, ramah, dekat stasiun.</p></div><div class="loket" data-loket><div class="loket-sw"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">Datang ke Gerai</a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">Cek Resi</a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang"><div class="addr-card"><p class="addr-street">Jl. Merdeka No. 45</p></div></div></div></div></div></section>`,
+      `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><h1>Kirim paket di Coblong</h1><p class="tagline">Cepat, ramah, dekat stasiun.</p></div><div class="loket" data-loket><div class="loket-sw"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">Datang ke Gerai</a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">Cek Resi</a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang"><div class="addr-card"><p class="addr-street">Jl. Merdeka No. 45</p></div></div></div></div></div></section>`,
       '<script src="/situs/loket.js" defer></script>',
       servicesSection(FULL_SITUS.services!),
     )

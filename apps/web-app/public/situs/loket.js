@@ -5,11 +5,11 @@
   const qa = (s, r = d) => [...r.querySelectorAll(s)]
   const q = (s, r = d) => r.querySelector(s)
   const on = (e, t, f, o) => e.addEventListener(t, f, o)
-  const still = matchMedia("(prefers-reduced-motion:reduce)").matches
   const pd = (t) => new DOMParser().parseFromString(t, "text/html")
   const css = (k, s) => { if (!q("style[" + k + "]")) { const e = c("style"); sa(e, k, ""); e.textContent = s; d.head.append(e) } }
   const pull = (t, a, b, k) => { const i = t.indexOf(a), j = t.indexOf(b); if (i >= 0 && j > i) css(k, t.slice(i + a.length, j)) }
   const post = (u, f, s) => fetch(u, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(new FormData(f)), signal: s })
+  const pw = (v, u) => { const n = parseFloat((u === "kg" ? v : v.replace(/\.(?=\d{3}(?:\D|$))/g, "")).replace(",", ".")); return isFinite(n) && n > 0 ? u === "kg" ? n : n / 1000 : 0 }
   const mkE = (m, h, l) => {
     const p = c("p", "err"); sa(p, "role", "alert"); p.textContent = m
     const wp = c("p", "way-out"), a = c("a"); a.href = h; a.textContent = l; wp.append(a)
@@ -51,23 +51,52 @@
     on(d, "pointerdown", (e) => { if (!ls.hidden && e.target !== bx && !ls.contains(e.target)) hd() })
   }
 
+  const bindQw = (f, onCh) => {
+    if (!f || f.dataset.qw) return
+    const wi = q("#weight", f), pr = q(".grid2.pair", f); if (!wi || !pr) return
+    f.dataset.qw = "1"
+    css("data-gx-qw", ".qw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.qw button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--tile);color:var(--body);font-weight:500;font-size:14px;line-height:1;cursor:pointer;font-variant-numeric:tabular-nums;transition:background .15s,color .15s}.qw button:is(:hover,:active){background:#E8ECF3;color:var(--ink)}.qw button[aria-pressed=true]{background:var(--tint);color:var(--ac);font-weight:600}")
+    const gw = c("div", "qw"); sa(gw, "role", "group"); sa(gw, "aria-label", "Pilih berat cepat")
+    const qbs = [1, 2, 3, 5].map((n) => {
+      const b = c("button"); b.type = "button"; b.dataset.kg = String(n); sa(b, "aria-pressed", "false"); b.textContent = n + " kg"
+      gw.append(b); return b
+    })
+    pr.after(gw)
+    const uOf = () => q("input[name=unit]:checked", f)?.value === "kg" ? "kg" : "g"
+    const sy = () => { const k = pw(wi.value, uOf()); qbs.forEach((b) => sa(b, "aria-pressed", k > 0 && Math.abs(k - +b.dataset.kg) < 1e-6 ? "true" : "false")) }
+    qbs.forEach((b) => on(b, "click", () => {
+      const n = +b.dataset.kg
+      wi.value = uOf() === "kg" ? String(n) : String(n * 1000)
+      sy()
+      if (onCh) onCh()
+    }))
+    on(wi, "input", () => { sy(); if (onCh) onCh() })
+    on(f, "change", (e) => { if (e.target.name === "unit") sy(); if (onCh) onCh() })
+    on(f, "input", (e) => { if (e.target !== wi && onCh) onCh() })
+    sy()
+  }
+
   qa("[data-area]").forEach(ac)
+  const sf = q('form[action="/ongkir#hasil"]'); if (sf) bindQw(sf)
   qa("[data-copy-addr]").forEach((g) => {
     const x = g.dataset.copyAddr; if (!x) return
-    const b = c("button", "btn plain btn-sm"); b.type = "button"; b.textContent = "Salin Alamat"
+    const b = c("button", "btn quiet"), sp = c("span"); b.type = "button"
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+    sp.textContent = "Salin Alamat"; b.append(sp)
     let tm
     b.onclick = () => {
       navigator.clipboard?.writeText(x).catch(() => {
         const a = c("textarea"); a.value = x; d.body.append(a); a.select(); d.execCommand("copy"); a.remove()
       })
-      b.textContent = "Tersalin"; clearTimeout(tm); tm = setTimeout(() => { b.textContent = "Salin Alamat" }, 2500)
+      sp.textContent = "Tersalin"; clearTimeout(tm); tm = setTimeout(() => { sp.textContent = "Salin Alamat" }, 2500)
     }
     const p = q(".btn.pri", g); p ? p.after(b) : g.prepend(b)
   })
 
   const st = q("ul.strip"), li = st ? qa("li[data-csvc]", st) : [], rt = q("[data-loket]")
-  if (li.length || rt) css("data-gx-loket", '.loket-card{background:#fff;border-radius:18px;box-shadow:var(--sh);padding:14px 16px;min-width:0}.loket-card h2{font-size:17px;margin:0 0 6px}.loket-card form>label,.loket-card .pair>div>label,.loket-card fieldset>legend{margin:10px 0 4px}.loket-card .row,.stale-note{margin-top:12px}.loket-card .fold{margin-top:10px}.loket-card .fold .seg label,.w-box{background:#fff}.loket-pane.entering,.strip-info{animation:gx-pane .18s ease-out both}.strip .cbtn{display:grid;place-items:center;width:100%;height:100%;min-height:44px;padding:0 8px;border:2px solid transparent;border-radius:14px;background:0;cursor:pointer;transition:border-color .15s,background .15s}.strip .cbtn[aria-expanded=true]{border-color:var(--ac);background:var(--tint)}.strip-info{margin-top:12px;padding:14px 16px;border-radius:16px;background:var(--tile)}.strip-info b{color:var(--ink);font-size:15px}.svc-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.svc-pills span{background:#fff;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:500;color:var(--ink)}.loket-loading,.way-out{font-size:14px;margin:8px 0 0}.loket-loading{color:var(--muted)}.loket-res .out{margin-top:16px;padding-top:14px}.loket-res[data-stale="1"] .rates{opacity:.48}.loket-res[data-stale="1"] .mk{opacity:.7}.stale-note{margin-bottom:0;padding:8px 10px;border-radius:10px;background:var(--closed-bg);color:var(--closed-fg);font-size:13px;font-weight:500}.w-vis{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:var(--tile)}.w-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.w-head label,.w-val{margin:0;font-size:14px;font-weight:600}.w-head label{color:var(--ink)}.w-val{color:var(--ac)}.w-row{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center}.w-box{width:56px;height:56px;display:grid;place-items:center;border-radius:10px}.w-box svg{width:50px;height:50px}.w-box g{transform-box:fill-box;transform-origin:center;transition:transform .14s ease-out}.w-range{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}.w-range::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:#cbd5e1}.w-range::-moz-range-track{height:6px;border-radius:99px;background:#cbd5e1}.w-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--ac);border:2px solid #fff;box-shadow:0 1px 4px #0f172a33}.w-range::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--ac);border:2px solid #fff;box-shadow:0 1px 4px #0f172a33}.w-range:focus-visible{outline:3px solid var(--ac);outline-offset:2px;border-radius:8px}.w-ticks span:nth-child(2){position:absolute;left:47.4%;transform:translateX(-50%)}.w-ticks{position:relative;display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-4px}@media(min-width:720px){.loket-card{padding:20px 22px}}')
+  if (li.length || rt) css("data-gx-loket", '.loket-card{background:#fff;border-radius:16px;box-shadow:var(--sh);padding:16px;min-width:0}.loket-card h2{font-size:18px;font-weight:600;margin:0 0 6px}.loket-card form>label,.loket-card .pair>div>label,.loket-card fieldset>legend{margin:10px 0 4px}.loket-card .row,.stale-note{margin-top:12px}.loket-card .fold{margin-top:10px}.loket-card .fold .seg label{background:#fff}.strip.has-cbtn{margin-left:-8px}.strip .cbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:6px 8px;border:0;border-radius:10px;background:transparent;cursor:pointer;transition:background .15s}.strip .cbtn:hover{background:var(--tile)}.strip .cbtn[aria-expanded=true]{background:var(--tint)}.strip-info{margin-top:12px;padding:14px 16px;border-radius:16px;background:var(--tile)}.strip-info b{color:var(--ink);font-size:15px;font-weight:500}.svc-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.svc-pills span{background:#fff;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:400;color:var(--ink)}.loket-loading,.way-out{font-size:14px;margin:8px 0 0}.loket-loading{color:var(--muted)}.loket-res .out{margin-top:16px;padding-top:14px}.loket-res[data-stale="1"] .rates{opacity:.48}.loket-res[data-stale="1"] .mk{opacity:.7}.stale-note{margin-bottom:0;padding:8px 10px;border-radius:10px;background:var(--closed-bg);color:var(--closed-fg);font-size:13px;font-weight:500}@media(min-width:720px){.loket-card{padding:22px}}')
   if (li.length) {
+    st.classList.add("has-cbtn")
     const io = c("div", "strip-info"); io.id = "eksp-info"; io.hidden = true; sa(io, "aria-live", "polite"); st.after(io)
     let cur
     const bs = li.map((x) => {
@@ -89,7 +118,7 @@
   }
 
   if (!rt) return
-  const ph = rt.closest(".phero"), sw = q(".loket-sw", rt), sg = q(".loket-stage", rt), dt = q("#panel-datang", sg)
+  const ph = rt.closest(".phero"), sw = q(".loket-sw", rt), sg = q(".loket-stage", rt), dt = q("#panel-datang", sg), hd = q(".hdr-dir")
   const lv = c("div", "sr-only"); sa(lv, "aria-live", "polite"); sa(lv, "aria-atomic", "true"); rt.append(lv)
   const say = (t) => { lv.textContent = ""; requestAnimationFrame(() => { lv.textContent = t }) }
   const fail = (bx, m, h, l) => { bx.replaceChildren(...mkE(m, h, l)); say(m) }
@@ -129,8 +158,6 @@
     tp.then(go, sh)
   }
   const xTs = (f) => { const e = q(".cf-turnstile", f); if (e && w.turnstile && tw.has(e)) try { w.turnstile.reset(tw.get(e)) } catch { e.dataset.reset = "0" } }
-  const pw = (v, u) => { const n = parseFloat((u === "kg" ? v : v.replace(/\.(?=\d{3}(?:\D|$))/g, "")).replace(",", ".")); return isFinite(n) && n > 0 ? u === "kg" ? n : n / 1000 : 0 }
-  const fk = (k) => k < 1 ? Math.round(k * 1000) + " g" : (Math.round(k * 10) / 10).toLocaleString("id-ID") + " kg"
 
   const ldO = async (cd) => {
     if (ld.o) return; ld.o = 1; cd.innerHTML = '<p class="loket-loading">Memuat kalkulator\u2026</p>'
@@ -139,13 +166,7 @@
       const t = await r.text(); pull(t, "/*gx-form*/", "/*gx-end*/", "data-gx-form")
       const src = q('form[action="/ongkir#hasil"]', pd(t)); if (!src) throw 0
       const f = d.importNode(src, true), rb = c("div", "loket-res"); sa(rb, "aria-live", "polite"); cd.replaceChildren(f, rb)
-      const wi = q("#weight", f), bt = q("button[type=submit]", f), vs = c("div", "w-vis")
-      vs.innerHTML = '<div class="w-head"><label for="lw-r">Perkiraan berat</label><strong class="w-val num">1 kg</strong></div><div class="w-row"><div class="w-box"><svg viewBox="0 0 64 64" aria-hidden="true"><g id="l-pkg" stroke="#7C5229" stroke-width="2" stroke-linejoin="round"><path d="M32 8 54 19 32 30 10 19Z" fill="#D8A878"/><path d="M10 19 32 30v24L10 43Z" fill="#C48E58"/><path d="M54 19 32 30v24l22-11Z" fill="#A87340"/><path d="M28 10l8 4-16 8-6-3Z" fill="#EBD2B4" stroke="none"/></g></svg></div><div><input id="lw-r" class="w-range" type="range" min="1" max="20" value="1" aria-valuetext="1 kg"><div class="w-ticks" aria-hidden="true"><span>1 kg</span><span>10 kg</span><span>20 kg</span></div></div></div>'
-      q(".grid2.pair", f)?.before(vs)
-      const rg = q("#lw-r", vs), vl = q(".w-val", vs), pk = q("#l-pkg", vs)
-      const uOf = () => q("input[name=unit]:checked", f)?.value === "kg" ? "kg" : "g"
-      const pt = (k) => { const l = fk(k || 1), cl = Math.max(1, Math.min(20, k || 1)); pk.style.transform = "scale(" + (0.54 + (cl - 1) / 19 * 0.46).toFixed(2) + ")"; vl.textContent = l; sa(rg, "aria-valuetext", l) }
-      const sy = () => { const k = pw(wi.value, uOf()); if (k) { rg.value = String(Math.max(1, Math.min(20, Math.round(k)))); pt(k) } }
+      const bt = q("button[type=submit]", f)
       const ms = () => {
         if (!q(".rates", rb)) return
         rb.dataset.stale = "1"
@@ -155,11 +176,7 @@
         }
         bt.textContent = "Hitung Ulang"
       }
-      on(rg, "input", () => { const k = +rg.value; wi.value = uOf() === "kg" ? k : k * 1000; pt(k); ms() })
-      on(wi, "input", () => { sy(); ms() })
-      on(f, "change", (e) => { if (e.target.name === "unit") sy(); ms() })
-      on(f, "input", (e) => { if (e.target !== rg && e.target !== wi) ms() })
-      sy(); ac(q("[data-area]", f)); bVal(); bKb(); rTs(f)
+      bindQw(f, ms); ac(q("[data-area]", f)); bVal(); bKb(); rTs(f)
       let ab
       f.onsubmit = async (ev) => {
         ev.preventDefault(); if (!f.reportValidity()) return
@@ -239,8 +256,9 @@
     if (!bh) bh = Math.round(dt.getBoundingClientRect().height)
     if (bh) sg.style.minHeight = bh + "px"
     cur = id; if (ph) ph.dataset.panel = id
+    if (hd) hd.hidden = id === "datang"
     ts.forEach((t) => { const k = t.dataset.ch === id; sa(t, "aria-selected", k ? "true" : "false"); t.tabIndex = k ? 0 : -1; if (k && fc) t.focus({ preventScroll: true }) })
-    ids.forEach((k) => { const p = pn[k]; p.hidden = k !== id; p.classList.remove("entering"); if (k === id && !still) { void p.offsetWidth; p.classList.add("entering") } })
+    ids.forEach((k) => { pn[k].hidden = k !== id })
     if (id === "ongkir") ldO(q(".loket-card", pn.ongkir))
     else if (id === "resi") ldR(q(".loket-card", pn.resi))
     if (pu) history.pushState({ loket: id }, "", location.pathname + location.search + (id === "datang" ? "" : "#panel=" + id))
@@ -251,5 +269,5 @@
     if (n >= 0) { e.preventDefault(); sh(ids[n], 1, 1) }
   })
   on(w, "popstate", (e) => { const id = e.state?.loket || hId(); if (id !== cur) sh(id, 0, 0) })
-  const i0 = hId(); history.replaceState({ loket: i0 }, "", location.href); if (i0 !== "datang") sh(i0, 0, 0)
+  const i0 = hId(); history.replaceState({ loket: i0 }, "", location.href); if (hd) hd.hidden = i0 === "datang"; if (i0 !== "datang") sh(i0, 0, 0)
 })()

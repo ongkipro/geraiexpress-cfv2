@@ -118,11 +118,10 @@ const factsOf = (o: Outlet, couriers: CourierRow[]): SitusFacts => {
   return { packing: o.hasPacking, qris: o.hasQris, cod: offers.some((x) => x.cod), kargo: offers.some((x) => x.serviceClass === "cargo") }
 }
 
-const cutoffLineOf = (situs: Situs, now: number, useMarker = true) => {
+const cutoffLineOf = (situs: Situs, now: number) => {
   const cutoff = cutoffToday(situs, now)
   if (!cutoff) return ""
-  const time = `sebelum ${formatTime(cutoff)} ${situs.zone}`
-  return `<p class="cutoff">${ICONS.clock}<span>Diantar ${useMarker ? `<mark class="mk">${time}</mark>` : `<strong>${time}</strong>`}, berangkat hari itu juga</span></p>`
+  return `<p class="cutoff">${ICONS.clock}<span>Diantar sebelum ${formatTime(cutoff)} ${situs.zone}, berangkat hari itu juga</span></p>`
 }
 
 const fromLine = (o: Outlet, map: string | null) => {
@@ -152,7 +151,6 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
   const map = mapUrl(o)
   const stateBadge = st ? `<span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span>` : ""
   const h1 = kec ? `Kirim paket di ${kec}` : `Kirim paket dari ${o.name}`
-  const cutoffLine = cutoffLineOf(situs, now, !situs.landmark)
   const weekHours = hoursHtml(situs, now)
   const hoursLine = todayHoursText(situs, o.openingHours, now)
   const hrsBlock = hoursLine
@@ -163,20 +161,20 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
   const copyAddr = [o.address, o.area].filter(Boolean).join(", ")
   const hasAddrCard = Boolean(o.address || areaParts.sub || areaParts.city || situs.landmark || hoursLine || map || o.whatsapp)
   const addrCard = hasAddrCard
-    ? `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}${o.address ? `<p class="addr-street">${e(o.address)}</p>` : ""}${areaParts.sub ? `<p class="addr-line">${e(areaParts.sub)}</p>` : ""}${areaParts.city ? `<p class="addr-line">${e(areaParts.city)}</p>` : ""}${situs.landmark ? `<p class="addr-mark">Patokan: <mark class="mk">${e(situs.landmark)}</mark></p>` : ""}${hrsBlock}${map || copyAddr || o.whatsapp ? `<div class="addr-acts"${copyAddr ? ` data-copy-addr="${e(copyAddr)}"` : ""}>${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn plain btn-sm" href="${e(wa(o.whatsapp))}" rel="noopener">WhatsApp</a>` : ""}</div>` : ""}</div>`
+    ? `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}${o.address ? `<p class="addr-street">${e(o.address)}</p>` : ""}${areaParts.sub ? `<p class="addr-line">${e(areaParts.sub)}</p>` : ""}${areaParts.city ? `<p class="addr-line">${e(areaParts.city)}</p>` : ""}${situs.landmark ? `<p class="addr-mark">Patokan: <mark class="mk">${e(situs.landmark)}</mark></p>` : ""}${hrsBlock}${map || copyAddr || o.whatsapp ? `<div class="addr-acts"${copyAddr ? ` data-copy-addr="${e(copyAddr)}"` : ""}>${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn quiet" href="${e(wa(o.whatsapp))}" rel="noopener">${ICONS.chat}WhatsApp</a>` : ""}</div>` : ""}</div>`
     : `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}<p class="addr-street">${e(o.name)}</p><p class="addr-line">Alamat gerai belum dilengkapi. Cek ongkir atau cek resi langsung dari papan di atas.</p></div>`
   const safePhotos = o.photos.map(safePhotoPath).filter((x): x is string => Boolean(x)).slice(0, 3)
   const heroMedia = safePhotos[0]
     ? `<img class="hero-img" src="${e(safePhotos[0])}" alt="Foto ${e(o.name)}" width="800" height="500" fetchpriority="high">`
     : ilustImg("loket", "Ilustrasi: petugas menimbang paket", { eager: true, sizes: "(min-width:860px) 460px,calc(100vw - 32px)" })
   const loket = `<div class="loket" data-loket><div class="loket-sw" aria-label="Pilihan layanan loket"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">Datang ke Gerai</a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">Cek Resi</a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang">${addrCard}</div></div></div>`
-  const hero = `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><p class="gname">${e(o.name)}</p><h1>${e(h1)}</h1><p class="tagline">${e(situsTagline(situs))}</p></div>${loket}<div class="hero-media">${heroMedia}</div></div></section>`
+  const hero = `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><h1>${e(h1)}</h1><p class="tagline">${e(situsTagline(situs))}</p></div>${loket}<div class="hero-media">${heroMedia}</div></div></section>`
   const svcData = (x: CourierRow) => x.services.map((sv) => `${sv.name}|${sv.serviceClass === "cargo" ? "K" : "R"}|${sv.cod ? "1" : "0"}`).join(";")
   const strip = situs.showCouriers !== false && couriers.length
     ? `<div class="wrap"><section class="sec" aria-labelledby="eksp"><h2 id="eksp">Ekspedisi di gerai ini</h2><ul class="strip">${couriers.map((x) => `<li data-cname="${e(x.name)}" data-csvc="${e(svcData(x))}">${courierImg(x.courierCode, false, 26)}</li>`).join("")}</ul></section></div>`
     : ""
   const servicesList = servicesSection(situsServices(situs, facts))
-  const services = servicesList ? `<div class="band-soft"><div class="wrap">${servicesList}</div></div>` : ""
+  const services = servicesList ? `<div class="wrap">${servicesList}</div>` : ""
   const hasOwnerPhotos = safePhotos.length > 0
   const howList = `<ol class="how${hasOwnerPhotos ? "" : " stack"}">${SITUS_STEPS.map((x) => `<li><div><b>${x.t}</b><span>${x.d}</span></div></li>`).join("")}</ol>`
   const how = hasOwnerPhotos
@@ -189,21 +187,17 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
     ? `<div class="wrap"><section class="sec" id="suasana" aria-labelledby="suasana-h"><h2 id="suasana-h">Suasana gerai</h2><div class="photos-sub n${otherPhotos.length}">${otherPhotos.map((src, i) => `<img src="${e(src)}" alt="Foto ${e(o.name)} ${i + 2}" width="800" height="500" loading="lazy">`).join("")}</div></section></div>`
     : ""
   const aboutMedia = ilustImg("packing", "Ilustrasi: petugas membungkus paket", { cls: "about-ilust", sizes: "(min-width:820px) 480px,1px" })
-  const about = `<div class="band-tint"><div class="wrap"><section class="sec" id="tentang" aria-labelledby="tentang-h"><div class="about-grid"><div class="about-copy"><h2 id="tentang-h">Tentang gerai</h2><p>${e(aboutText)}</p></div>${aboutMedia}</div></section></div></div>`
+  const about = `<div class="wrap"><section class="sec" id="tentang" aria-labelledby="tentang-h"><div class="about-grid"><div class="about-copy"><h2 id="tentang-h">Tentang gerai</h2><p>${e(aboutText)}</p></div>${aboutMedia}</div></section></div>`
   const packing = situs.showPacking && o.packing.length
     ? `<div class="wrap"><section class="sec" aria-labelledby="pack-h"><h2 id="pack-h">Harga packing</h2><ul class="plist" data-n="${o.packing.length}">${o.packing.map((it) => `<li><span>${e(it.name)}</span><span class="num">${rp(it.priceIdr)}</span></li>`).join("")}</ul></section></div>`
     : ""
-  const hoursPanel = weekHours ? `<aside class="hrs-panel" aria-labelledby="jam-h"><h2 id="jam-h">Jam buka</h2>${weekHours}${cutoffLine}</aside>` : ""
   const questions = situsFaq(situs, facts)
-  const faqBlock = questions.length
-    ? `<div><div class="faq-head"><h2 id="faq-h">Tanya Jawab</h2></div><div class="faqs${hoursPanel ? "" : " full"}" data-n="${questions.length}">${questions.map((it) => `<details class="faq-item"><summary>${e(it.q)}</summary><p>${e(it.a)}</p></details>`).join("")}</div></div>`
-    : ""
-  const faqAndHours = faqBlock || hoursPanel
-    ? `<div class="wrap"><section class="sec" aria-labelledby="${faqBlock ? "faq-h" : "jam-h"}"><div${faqBlock && hoursPanel ? ' class="faq-hrs"' : ""}>${faqBlock}${hoursPanel}</div></section></div>`
+  const faqSection = questions.length
+    ? `<div class="wrap"><section class="sec" aria-labelledby="faq-h"><h2 id="faq-h">Tanya Jawab</h2><div class="faqs">${questions.map((it) => `<details class="faq-item"><summary>${e(it.q)}</summary><p>${e(it.a)}</p></details>`).join("")}</div></section></div>`
     : ""
   return html(
     env,
-    page({ ...s, noForm: true, hideVisitHours: Boolean(weekHours) }, hero, LOKET_SCRIPT, strip + services + gallery + how + about + packing + faqAndHours),
+    page({ ...s, noForm: true }, hero, LOKET_SCRIPT, strip + services + gallery + how + about + packing + faqSection),
     200,
     couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store",
   )
