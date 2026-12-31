@@ -435,7 +435,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
         </Field>
 
         <Field data-invalid={fields.mapsLink ? true : undefined}>
-          <FieldLabel htmlFor="situs-maps">Tautan Google Maps (opsional)</FieldLabel>
+          <FieldLabel htmlFor="situs-maps">Google Maps atau Profil Bisnis (opsional)</FieldLabel>
           <Input
             id="situs-maps"
             type="url"
@@ -445,7 +445,7 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
             onChange={(e) => patch({ mapsLink: e.target.value || null })}
             aria-invalid={fields.mapsLink ? true : undefined}
           />
-          {fields.mapsLink ? <FieldError>{fields.mapsLink}</FieldError> : <FieldDescription>Kosong? Petunjuk Arah mencari alamat gerai Anda. Diisi: langsung ke lokasi Anda, dan tombol Lihat Ulasan tampil.</FieldDescription>}
+          {fields.mapsLink ? <FieldError>{fields.mapsLink}</FieldError> : <FieldDescription>Boleh kosong: Petunjuk Arah tetap mencari alamat gerai Anda. Jika diisi, tempel tautan Bagikan dari Google Maps; tombol Lihat Ulasan ikut tampil.</FieldDescription>}
         </Field>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">

@@ -174,6 +174,14 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     expect(Math.abs(qb0.width - qb1.width)).toBeLessThanOrEqual(2)
     expect(Math.abs(qb0.x - dir2.x)).toBeLessThanOrEqual(2)
     expect(Math.abs((qb1.x + qb1.width) - (dir2.x + dir2.width))).toBeLessThanOrEqual(2)
+    // The two stay side by side at every width; WhatsApp never drops to a row of its own.
+    const phoneSize = page.viewportSize()!
+    for (const width of [640, 860, 1000, 1040, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      const [a, b] = await Promise.all(qBtns.map(async (q) => (await q.boundingBox())!))
+      expect(Math.abs(a!.y - b!.y), `${width}px`).toBeLessThanOrEqual(1)
+    }
+    await page.setViewportSize(phoneSize)
     expect((await api.post(`${APP}/api/app/settings/profile`, { headers: h, data: { ...prevProf, whatsapp: null } })).status()).toBe(200)
     await page.goto(`${site}/?baru=1`)
     // Footer reserves ONLY .bbar height (no excess whitespace strip under footer).
@@ -299,12 +307,8 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
   const lacakStart = await startTop()
   expect(Math.abs(lacakStart - homeStart)).toBeLessThanOrEqual(2)
-  const cardBorder = await page.locator(".card").first().evaluate((el) => {
-    const cs = getComputedStyle(el)
-    return { w: parseFloat(cs.borderTopWidth), c: cs.borderTopColor }
-  })
-  expect(cardBorder.w).toBeGreaterThanOrEqual(1)
-  expect(cardBorder.c).not.toBe("rgba(0, 0, 0, 0)")
+  // The white card reads against the tinted band behind it, not by a line around it.
+  expect(await page.locator(".sub-band").evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient")
   await shot("lacak")
 
   await page.goto(`${site}/kirim?tutup=1`)

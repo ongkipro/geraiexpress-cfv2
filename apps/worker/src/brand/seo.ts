@@ -136,7 +136,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Siapa yang mengurus paket dan siapa yang memegang uang: peran gerai mitra, GeraiExpress, Mengantar, dan ekspedisi, serta identitas penyelenggara layanan.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     type: "AboutPage",
-    updated: "2026-12-31",
+    updated: "2027-01-01",
   },
   "/hubungi-kami": {
     crumb: "Hubungi Kami",

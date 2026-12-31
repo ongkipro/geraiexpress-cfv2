@@ -48,6 +48,16 @@ export type UpdateKind = "Baru" | "Lebih baik" | "Diperbaiki"
  */
 export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }> = [
   {
+    date: "2027-01-01",
+    items: [
+      ["Baru", "Pengaturan Situs Gerai: warna, foto, jam buka, layanan, dan tanya jawab diatur sendiri."],
+      ["Baru", "Tautan Google Maps atau Profil Bisnis bisa dipasang di situs gerai, tidak wajib."],
+      ["Lebih baik", "Halaman depan situs gerai menampilkan alamat, Cek Ongkir, dan Cek Resi lebih jelas."],
+      ["Lebih baik", "Judul dan deskripsi situs gerai di Google memakai nama, kecamatan, dan kota gerai Anda."],
+      ["Lebih baik", "Kirim dari Rumah kini dinyalakan sendiri oleh pemilik di Pengaturan › Situs Gerai."],
+    ],
+  },
+  {
     date: "2026-12-31",
     items: [
       ["Baru", "Halaman status layanan dan catatan pembaruan."],

@@ -1462,7 +1462,8 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
 
   await section("domain sendiri", async () => {
     // Situs Gerai filled in as an owner would: the mini-site section below shows the result.
-    const day = { open: "08:00", close: "20:00" }
+    // Open around the clock: the page tells the real time, and a picture taken at night would say `Tutup`.
+    const day = { open: "00:00", close: "24:00" }
     const saved = await page.request.post(`${APP}/api/app/settings/situs`, {
       headers: { origin: APP, "content-type": "application/json" },
       data: { color: "hijau", tagline: "Kirim paket tanpa antre", hours: [day, day, day, day, day, day, null], cutoff: "16:00", landmark: "Seberang minimarket", services: ["packing", "cod", "kargo", "qris"], faq: [{ q: "Bisa bantu packing?", a: "Bisa. Pilih kardus atau bubble wrap di gerai." }], showPacking: false, showCouriers: true, booking: true },

@@ -126,7 +126,7 @@ const cutoffLineOf = (situs: Situs, now: number) => {
 
 const fromLine = (o: Outlet, map: string | null) => {
   const label = [o.address, district(o.area)].filter(Boolean).join(", ") || o.name
-  return `<p class="from-line"><span>${ICONS.lokasi}<span>Dari: <strong>${e(label)}</strong>${map ? ` <span class="sep" aria-hidden="true">·</span> <a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</span></span></p>`
+  return `<p class="from-line"><span>${ICONS.lokasi}<span>Dari: <strong>${e(label)}</strong>${map ? ` <a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</span></span></p>`
 }
 
 const ilustImg = (name: "loket" | "packing" | "serah", alt: string, opts: { eager?: boolean; cls?: string; sizes: string }) =>

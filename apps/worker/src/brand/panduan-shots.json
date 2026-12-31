@@ -149,15 +149,15 @@
   },
   "minisite-1-cek-ongkir": {
     "w": 1000,
-    "h": 620
+    "h": 610
   },
   "minisite-2-kirim-dari-rumah": {
     "w": 980,
-    "h": 1050
+    "h": 1063
   },
   "minisite-3-kode-qr": {
     "w": 980,
-    "h": 544
+    "h": 545
   },
   "mulai-dashboard": {
     "w": 1100,
@@ -397,15 +397,15 @@
   },
   "minisite-1-cek-ongkir-hp": {
     "w": 780,
-    "h": 1844
+    "h": 1850
   },
   "minisite-2-kirim-dari-rumah-hp": {
     "w": 776,
-    "h": 2532
+    "h": 2528
   },
   "minisite-3-kode-qr-hp": {
     "w": 772,
-    "h": 1844
+    "h": 2026
   },
   "mulai-dashboard-hp": {
     "w": 780,
@@ -537,10 +537,10 @@
   },
   "minisite-0-beranda": {
     "w": 1000,
-    "h": 587
+    "h": 534
   },
   "minisite-0-beranda-hp": {
     "w": 780,
-    "h": 1704
+    "h": 1648
   }
 }
