@@ -89,7 +89,7 @@ export function Policy() {
       <ReloadFailed error={error} onRetry={reload} />
       <SectionCard
         icon={Grid3x3Icon} title="Aturan per Ekspedisi"
-        description="Ubah satu kali di sini: diskon awal gerai baru dan batas tertinggi langsung ikut. Diskon gerai yang sudah berjalan tidak berubah."
+        description="Ubah satu kali di sini, batas tertinggi langsung ikut. Diskon gerai yang sudah berjalan tidak berubah."
         action={
           custom.length > 0 ? (
             <ReasonAction

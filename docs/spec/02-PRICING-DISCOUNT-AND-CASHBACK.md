@@ -50,14 +50,15 @@ it off the debit at once, so nothing is paid back later and the console never sa
 ### 2.1 Discount control and verification (DEC-226, DEC-230)
 
 - **Who decides:** Super Admin sets `assigned_bps` per gerai × courier/service within the platform band
-  `platform_pricing_policy.min_discount_bps` … `max_discount_bps` (locked under **DEC-258** to `2000 / 2500 / 2500` =
-  20 % min, 25 % default & ceiling, amending DEC-233's `2000 … 3000`). Per-courier bands in `courier_discount_policy`
-  are seeded from `partner_discount_schedule` (`default = max = master − margin`: `2500` bps / 25 % for regular couriers,
-  `1000` bps / 10 % for `pos`, `min = min(platform.minBps, target)`) so manual edits cannot accidentally erode the 5 %
+  `platform_pricing_policy.min_discount_bps` … `max_discount_bps` (`2000 / 2000 / 2500` =
+  20 % min and start, 25 % ceiling: DEC-258, start lowered by DEC-379). Per-courier bands in `courier_discount_policy`
+  are seeded from `partner_discount_schedule` (`max = master − margin`: `2500` bps / 25 % for regular couriers,
+  `1000` bps / 10 % for `pos`; `default = min(platform.defaultBps, max)`; `min = min(platform.minBps, target)`) so manual edits cannot accidentally erode the 5 %
   platform spread unless Super Admin explicitly widens a courier band in `Aturan Diskon` (`Batas Khusus`). Every new gerai starts at
-  the courier default (`25%` regulars, `10%` Pos) on approval.
+  the courier default (`20%` regulars, `10%` Pos) on approval and then follows its account; more is asked for by hand, up to the
+  ceiling. The ceiling limits requests only: an account that already gets 30 % is taken as it is.
 - **One save per courier (DEC-325):** `Ubah Aturan` stores the Mengantar discount, the margin and the band that follows
-  (`default = max = master − margin`, `min = min(platform.minBps, target)`) in one batch with one audit row, so a lower
+  (`max = master − margin`, `default = min(platform.defaultBps, max)`, `min = min(platform.minBps, max)`) in one batch with one audit row, so a lower
   Mengantar discount can never leave the old ceiling behind. Running gerai rules are kept; the answer carries
   `aboveTarget`, the active services now above the new `Diskon Gerai`, and `Diskon per Gerai` lists them under
   `Margin kurang` (`marginSql`; regular services only, never a gerai on its own Mengantar account). A new platform

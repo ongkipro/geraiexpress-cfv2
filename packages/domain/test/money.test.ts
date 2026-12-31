@@ -144,7 +144,7 @@ describe("discounts (spec 02 §2, §2.1; DEC-230, DEC-233)", () => {
     expect(observedBpsFromDiscount(15_000, 60_000)).toBe(2500)
   })
   it("platform band 2000..2500, default 2500 (DEC-258); per-courier band overrides with platform fallback", () => {
-    expect(PLATFORM_DISCOUNT_BAND).toEqual({ defaultBps: 2500, minBps: 2000, maxBps: 2500 })
+    expect(PLATFORM_DISCOUNT_BAND).toEqual({ defaultBps: 2000, minBps: 2000, maxBps: 2500 })
     expect(isAssignedBpsAllowed(1999, bandForCourier(null))).toBe(false)
     expect(isAssignedBpsAllowed(2000, bandForCourier(null))).toBe(true)
     expect(isAssignedBpsAllowed(2500, bandForCourier(null))).toBe(true)

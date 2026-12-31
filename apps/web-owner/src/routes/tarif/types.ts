@@ -63,8 +63,8 @@ export const rangeText = (min: number, max: number) => (min === max ? bpsText(mi
 /** A change within 7 days of the last check is flagged next to the value. */
 export const RECENT_MS = 7 * 86_400_000
 export const bandText = (b: Band) => `Min ${bpsText(b.minBps)} · Awal ${bpsText(b.defaultBps)} · Maks ${bpsText(b.maxBps)}`
-/** The band that follows from a courier's rule: `Diskon Gerai` is the start and the ceiling. Same rule as the server. */
-export const standardBand = (targetBps: number, platform: Band): Band => ({ defaultBps: targetBps, minBps: Math.min(platform.minBps, targetBps), maxBps: targetBps })
+/** The band that follows from a courier's rule: `Diskon Gerai` is the ceiling, the platform start applies below it. Same rule as the server. */
+export const standardBand = (targetBps: number, platform: Band): Band => ({ defaultBps: Math.min(platform.defaultBps, targetBps), minBps: Math.min(platform.minBps, targetBps), maxBps: targetBps })
 /** A band set by hand, no longer following the courier's rule (`null` = the platform band is in force). */
 export function isCustomBand(c: Pick<CourierPolicyRow, "band" | "schedule">, platform: Band): boolean {
   if (!c.schedule) return c.band !== null
@@ -91,7 +91,7 @@ export const META: Record<Tab, { title: string; description: string }> = {
   },
   kebijakan: {
     title: "Aturan Diskon",
-    description: "Diskon Mengantar − Margin GeraiExpress = Diskon Gerai. Hasilnya menjadi diskon awal gerai baru dan batas tertinggi per ekspedisi.",
+    description: "Diskon Mengantar − Margin GeraiExpress = Diskon Gerai. Hasilnya menjadi batas tertinggi per ekspedisi.",
   },
 }
 

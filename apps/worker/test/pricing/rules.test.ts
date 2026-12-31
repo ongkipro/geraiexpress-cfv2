@@ -41,7 +41,7 @@ const askTarget = (tenantId: string) =>
 
 describe("seeding on approval & immediate Mengantar sync (DEC-233, DEC-258)", () => {
   it("a new gerai follows its Mengantar account at once, regular and cargo, with nothing to ask for (DEC-379)", async () => {
-    // The offline mock answers 20 % for every service; the seeded defaults (25 %, pos 10 %) only stand until then.
+    // The offline mock answers 20 % for every service; the seeded start (20 %, pos 10 %) only stands until then.
     const g = await approved("tarifsatu")
     const items = await rules(g.admin, g.tenantId)
     const active = (await env.DB.prepare("SELECT COUNT(*) AS n FROM courier_service_catalog WHERE is_active = 1").first<{ n: number }>())!.n
@@ -79,6 +79,19 @@ describe("seeding on approval & immediate Mengantar sync (DEC-233, DEC-258)", ()
     // No answer changes nothing.
     expect(await observe({ tenantId: g.tenantId, serviceCode: "JNE", observedBps: null, now: Date.now(), scheduled: false })).toBe("sesuai")
     expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ assigned_bps: 3000 })
+  })
+
+  it("starts at 20 % (Pos 10 %) while Mengantar has not answered, asks up to 25 % by hand, and takes a special account at 30 % as it is (DEC-379)", async () => {
+    mockFaults.estimate = "error"
+    const g = await approved("tarifawal")
+    delete mockFaults.estimate
+    expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ assigned_bps: 2000, observed_bps: null })
+    expect(await ruleOf(g.tenantId, "pos")).toMatchObject({ assigned_bps: 1000 })
+    expect((await rules(g.admin, g.tenantId)).find((r) => r.service_code === "JNE")!.band).toEqual({ defaultBps: 2000, minBps: 2000, maxBps: 2500 })
+    expect((await ownerPost(`/tarif/gerai/${g.tenantId}/lion`, g.admin, { assignedBps: 2500, reason: "minta naik ke 25" })).status).toBe(200)
+    for (const s of ["JNE", "lion"]) await observe({ tenantId: g.tenantId, serviceCode: s, observedBps: 3000, now: Date.now(), scheduled: false })
+    expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ assigned_bps: 3000, verification_state: "sesuai" })
+    expect(await ruleOf(g.tenantId, "lion")).toMatchObject({ assigned_bps: 2500, observed_bps: 3000 })
   })
 
   it("a rule set by hand is never overwritten: Cargo at 30% against an asked 25% becomes Selisih", async () => {
@@ -478,7 +491,7 @@ describe("DEC-256 partner master schedule, margin split, and standard presets", 
     const masterAudit = await env.DB.prepare("SELECT action, target_id, reason FROM audit_logs WHERE action = 'pricing.partner_schedule_update' AND target_id = 'lion'").first()
     expect(masterAudit).toEqual({ action: "pricing.partner_schedule_update", target_id: "lion", reason: "revisi master lion" })
 
-    // Applying standard DEC-256/258 courier bands locks ceiling to Target Gerai (pos 1000/1000/1000, regulars 2000/2500/2500, lion 2000/2700/2700).
+    // Applying standard DEC-256/258 courier bands locks ceiling to Target Gerai (pos 1000/1000/1000, regulars 2000/2000/2500, lion 2000/2000/2700).
     const applyBands = await ownerPost("/tarif/kebijakan/terapkan-standar", g.admin, { reason: "aktifkan batas standar DEC-258" })
     expect(applyBands.status).toBe(200)
     expect((await ownerPost(`/tarif/gerai/${g.tenantId}/pos`, g.admin, { assignedBps: 1000, reason: "sesuai target pos 10 persen" })).status).toBe(200)
@@ -486,23 +499,23 @@ describe("DEC-256 partner master schedule, margin split, and standard presets", 
     expect((await ownerPost(`/tarif/gerai/${g.tenantId}/spx`, g.admin, { assignedBps: 2600, reason: "coba di atas plafon spx" })).status).toBe(422)
     expect((await ruleOf(g.tenantId, "pos"))?.assigned_bps).toBe(1000)
 
-    // Bulk apply standard policy defaults to the gerai: updates lion to 2700, keeps JNE at 2500 & pos at 1000,
-    // preserves JNECargo's already-observed rate (2000 <= 2500 ceiling), caps over-ceiling Cargo (SiCepatCargo 3000 -> 2500),
+    // Bulk apply standard policy defaults to the gerai: JNE and lion back to the 20 % start (DEC-379), pos at 1000,
+    // preserves JNECargo's already-observed rate (2000), brings Cargo above the start back to it (SiCepatCargo 3000 -> 2000),
     // and keeps `updated_by = 'system'` on unobserved Cargo (SapCargo) so first-observation auto-adoption still works.
-    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 2000 WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId).run()
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 2500 WHERE tenant_id = ? AND service_code IN ('JNE', 'lion')").bind(g.tenantId).run()
     await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 3000, observed_bps = 3000, verification_state = 'sesuai' WHERE tenant_id = ? AND service_code = 'SiCepatCargo'").bind(g.tenantId).run()
-    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 2000, observed_bps = NULL, observed_at = NULL, verified_at = NULL, verification_state = 'belum_diterapkan', updated_by = 'system' WHERE tenant_id = ? AND service_code = 'SapCargo'").bind(g.tenantId).run()
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 2500, observed_bps = NULL, observed_at = NULL, verified_at = NULL, verification_state = 'belum_diterapkan', updated_by = 'system' WHERE tenant_id = ? AND service_code = 'SapCargo'").bind(g.tenantId).run()
     const bulk = await ownerPost(`/tarif/gerai/${g.tenantId}/terapkan-standar`, g.admin, { reason: "terapkan target standar gerai" })
     expect(bulk.status).toBe(200)
     const bulkOut = (await bulk.json()) as { data: { updated: number; unchanged: number } }
     expect(bulkOut.data.updated).toBeGreaterThanOrEqual(4)
-    expect((await ruleOf(g.tenantId, "JNE"))).toMatchObject({ assigned_bps: 2500, verification_state: "belum_diterapkan" })
-    expect((await ruleOf(g.tenantId, "lion"))).toMatchObject({ assigned_bps: 2700, verification_state: "belum_diterapkan" })
+    expect((await ruleOf(g.tenantId, "JNE"))).toMatchObject({ assigned_bps: 2000, verification_state: "belum_diterapkan" })
+    expect((await ruleOf(g.tenantId, "lion"))).toMatchObject({ assigned_bps: 2000, verification_state: "belum_diterapkan" })
     expect((await ruleOf(g.tenantId, "pos"))).toMatchObject({ assigned_bps: 1000 })
     expect((await ruleOf(g.tenantId, "JNECargo"))).toMatchObject({ assigned_bps: 2000, verification_state: "sesuai" })
-    expect((await ruleOf(g.tenantId, "SiCepatCargo"))).toMatchObject({ assigned_bps: 2500, verification_state: "belum_diterapkan" })
+    expect((await ruleOf(g.tenantId, "SiCepatCargo"))).toMatchObject({ assigned_bps: 2000, verification_state: "belum_diterapkan" })
     const sapCargo = await env.DB.prepare("SELECT assigned_bps, updated_by FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = 'SapCargo'").bind(g.tenantId).first<{ assigned_bps: number; updated_by: string | null }>()
-    expect(sapCargo).toEqual({ assigned_bps: 2500, updated_by: "system" })
+    expect(sapCargo).toEqual({ assigned_bps: 2000, updated_by: "system" })
     expect(await observe({ tenantId: g.tenantId, serviceCode: "SapCargo", observedBps: 1500, now: Date.now(), scheduled: false })).toBe("sesuai")
     expect((await ruleOf(g.tenantId, "SapCargo"))).toMatchObject({ assigned_bps: 1500, observed_bps: 1500, verification_state: "sesuai" })
   })
@@ -527,11 +540,11 @@ describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discou
       ((await (await ownerGet("/tarif/gerai", g.admin)).json()) as { data: { items: Array<{ id: string; margin_negatif: number; margin_kurang: number }> } }).data.items.find((x) => x.id === g.tenantId)!
     expect(await row()).toMatchObject({ margin_negatif: 0, margin_kurang: 0 })
     const lower = await save(2700)
-    expect(lower.band).toEqual({ defaultBps: 2200, minBps: 2000, maxBps: 2200 })
+    expect(lower.band).toEqual({ defaultBps: 2000, minBps: 2000, maxBps: 2200 })
     // The count of the save and the list name the same rows: every other gerai's share is the same before and after.
     const others = lower.aboveTarget - 1
     expect(others).toBeGreaterThanOrEqual(0)
-    expect(await bandOf(g.admin, "JNE")).toEqual({ defaultBps: 2200, minBps: 2000, maxBps: 2200 })
+    expect(await bandOf(g.admin, "JNE")).toEqual({ defaultBps: 2000, minBps: 2000, maxBps: 2200 })
     expect((await ruleOf(g.tenantId, "JNE"))!.assigned_bps).toBe(2500)
     expect(await row()).toMatchObject({ margin_negatif: 0, margin_kurang: 1 })
     expect((await ownerPost(`/tarif/gerai/${g.tenantId}/JNE`, g.admin, { assignedBps: 2300, reason: "di atas aturan baru" })).status).toBe(422)

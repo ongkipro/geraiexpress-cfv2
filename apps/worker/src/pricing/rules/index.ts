@@ -306,13 +306,13 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
     // Upgrade: a `follows_rule` column on `courier_discount_policy`.
     env.DB.prepare(
       `INSERT INTO courier_discount_policy (courier_code, default_discount_bps, min_discount_bps, max_discount_bps, updated_at, updated_by)
-       SELECT s.courier_code, ${TARGET}, MIN(?1, ${TARGET}), ${TARGET}, ?2, ?3
+       SELECT s.courier_code, MIN(?4, ${TARGET}), MIN(?1, ${TARGET}), ${TARGET}, ?2, ?3
        FROM partner_discount_schedule s JOIN platform_pricing_policy p ON p.id = 1
        LEFT JOIN courier_discount_policy c ON c.courier_code = s.courier_code
        WHERE c.courier_code IS NULL
-          OR (c.default_discount_bps = ${TARGET} AND c.max_discount_bps = ${TARGET} AND c.min_discount_bps = MIN(p.min_discount_bps, ${TARGET}))
+          OR (c.default_discount_bps = ${START} AND c.max_discount_bps = ${TARGET} AND c.min_discount_bps = MIN(p.min_discount_bps, ${TARGET}))
        ${ON_BAND_CONFLICT}`,
-    ).bind(band.minBps, input.now, input.actorId),
+    ).bind(band.minBps, input.now, input.actorId, band.defaultBps),
     env.DB.prepare("UPDATE platform_pricing_policy SET default_discount_bps = ?, min_discount_bps = ?, max_discount_bps = ?, apply_sla_minutes = ?, updated_at = ?, updated_by = ? WHERE id = 1").bind(band.defaultBps, band.minBps, band.maxBps, sla, input.now, input.actorId),
   ])
   return platformPolicy(env.DB)
@@ -341,14 +341,16 @@ export async function upsertCourierPolicy(env: Env, input: { courierCode: string
 }
 
 const TARGET = "MAX(0, s.master_discount_bps - s.platform_margin_bps)"
+/** What a new gerai starts at: the platform start, never above the courier's ceiling (DEC-379). */
+const START = `MIN(p.default_discount_bps, ${TARGET})`
 const ON_BAND_CONFLICT = `ON CONFLICT(courier_code) DO UPDATE SET default_discount_bps = excluded.default_discount_bps,
   min_discount_bps = excluded.min_discount_bps, max_discount_bps = excluded.max_discount_bps, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
 
-/** Writes the band that keeps the platform margin (`default = max = master - margin`, `min = MIN(platform min, that)`, DEC-258) for these couriers from the rows stored at commit time, never from an earlier read, so two admins saving at once cannot bring an old ceiling back. */
+/** Writes the band that keeps the platform margin (`max = master - margin`, `default = MIN(platform start, max)`, `min = MIN(platform min, max)`, DEC-258, DEC-379) for these couriers from the rows stored at commit time, never from an earlier read, so two admins saving at once cannot bring an old ceiling back. */
 function ruleBandWrite(env: Env, courierCodes: string[], input: { actorId: string; now: number }): D1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO courier_discount_policy (courier_code, default_discount_bps, min_discount_bps, max_discount_bps, updated_at, updated_by)
-     SELECT s.courier_code, ${TARGET}, MIN(p.min_discount_bps, ${TARGET}), ${TARGET}, ?2, ?3
+     SELECT s.courier_code, ${START}, MIN(p.min_discount_bps, ${TARGET}), ${TARGET}, ?2, ?3
      FROM partner_discount_schedule s JOIN platform_pricing_policy p ON p.id = 1
      WHERE s.courier_code IN (SELECT value FROM json_each(?1))
      ${ON_BAND_CONFLICT}`,
@@ -404,7 +406,7 @@ export async function updatePartnerSchedule(
                                         'targetGeraiBps', MAX(0, master_discount_bps - platform_margin_bps)) FROM partner_discount_schedule WHERE courier_code = ?4), '{}'),
            COALESCE((SELECT ${BAND_JSON} FROM courier_discount_policy WHERE courier_code = ?4), '{}')),
          'to', json_object('masterDiscountBps', ?6, 'extraPromoBps', ?7, 'extraPromoNote', ?8, 'platformMarginBps', ?9, 'targetGeraiBps', ?10,
-                           'defaultBps', ?10, 'minBps', MIN(p.min_discount_bps, ?10), 'maxBps', ?10))
+                           'defaultBps', MIN(p.default_discount_bps, ?10), 'minBps', MIN(p.min_discount_bps, ?10), 'maxBps', ?10))
        FROM platform_pricing_policy p WHERE p.id = 1`,
     ).bind(crypto.randomUUID(), input.now, input.actorId, input.courierCode, input.reason, master, extra, note, margin, next.targetGeraiBps),
     env.DB.prepare(
@@ -435,9 +437,9 @@ export async function updatePartnerSchedule(
 /**
  * Applies `courier_discount_policy` bands locked to the Partner Target Gerai from `partner_discount_schedule`
  * (DEC-256, DEC-258):
- *   default = master - margin (e.g. 25% regulars, 10% pos),
+ *   default = min(platform.defaultBps, max) (20% regulars, 10% pos, DEC-379),
  *   min = min(platform.minBps, default) (unlocks pos 10% while keeping 20% floor for regulars),
- *   max = default (locks ceiling at Target Gerai so manual edits never erode the 5% platform margin).
+ *   max = master - margin (25% regulars, 10% pos; locks ceiling at Target Gerai so manual edits never erode the 5% platform margin).
  * Existing tenant rules are never rewritten automatically.
  */
 export async function applyScheduleBands(env: Env, input: { actorId: string; reason: string; now: number }): Promise<{ applied: number }> {

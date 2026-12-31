@@ -179,7 +179,7 @@ export function RuleDialog({ courier, platform, onClose, onSaved }: { courier: C
             </Field>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs tabular-nums">
-            Diskon awal dan batas tertinggi gerai: <strong className="text-safe">{targetPreview !== null ? bpsText(targetPreview) : "—"}</strong>
+            Batas tertinggi gerai: <strong className="text-safe">{targetPreview !== null ? bpsText(targetPreview) : "—"}</strong>
             {Number.isFinite(toBps(extra)) && toBps(extra) > 0 ? <span className="text-muted-foreground"> (+ {bpsText(toBps(extra))}* promo ekstra)</span> : null}
             {custom && courier.band ? <p className="mt-1 text-warn">Batas khusus {bpsText(courier.band.minBps)}–{bpsText(courier.band.maxBps)} akan diganti.</p> : null}
           </div>
