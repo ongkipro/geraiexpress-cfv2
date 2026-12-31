@@ -61,7 +61,7 @@ async function preparing(env: Env, c: Ctx): Promise<Response> {
   return html(
     env,
     `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${NOINDEX}<title>Gerai ${name}</title>
-<style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#203551;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:440px;text-align:center}h1{font-size:26px;margin:0 0 8px}p{color:#55657D;line-height:1.5;margin:0}</style>
+<style>html{font-size:16px;color-scheme:light}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0F172A;background:#fff;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}main{max-width:440px;text-align:center}h1{font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px}p{font-size:16px;color:#475569;line-height:1.5;margin:0}@media(min-width:720px){body{padding:24px}}</style>
 </head><body><main><h1>Gerai ${name}</h1><p>Halaman gerai ini sedang disiapkan. Silakan datang langsung ke gerai.</p></main></body></html>`,
   )
 }
@@ -126,7 +126,7 @@ const cutoffLineOf = (situs: Situs, now: number) => {
 
 const fromLine = (o: Outlet, map: string | null) => {
   const label = [o.address, district(o.area)].filter(Boolean).join(", ") || o.name
-  return `<p class="from-line"><span>${ICONS.lokasi}<span>Dari: <strong>${e(label)}</strong></span></span>${map ? `<a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</p>`
+  return `<p class="from-line"><span>${ICONS.lokasi}<span>Dari: <strong>${e(label)}</strong>${map ? ` <span class="sep" aria-hidden="true">·</span> <a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</span></span></p>`
 }
 
 const ilustImg = (name: "loket" | "packing" | "serah", alt: string, opts: { eager?: boolean; cls?: string; sizes: string }) =>
@@ -304,8 +304,8 @@ ${result}</div>`
   const ongkirH1 = kec ? `Cek ongkir pengiriman dari ${kec}` : "Cek ongkir pengiriman"
   const leadPts = `<ul class="lead-pts"><li>${ICONS.check}<span>Harga publik resmi dari ekspedisi</span></li>${facts.kargo ? `<li>${ICONS.check}<span>Tersedia Reguler dan Kargo (mulai 5 kg)</span></li>` : ""}<li>${ICONS.check}<span>Harga akhir dihitung ulang di loket</span></li></ul>`
   const leadStrip = situs.showCouriers !== false && couriers.length ? `<ul class="lead-strip" data-n="${couriers.length}" aria-label="Ekspedisi yang tersedia">${couriers.map((x) => `<li>${courierImg(x.courierCode)}</li>`).join("")}</ul>` : ""
-  const oHead = `<div class="o-head">${fromLine(s.outlet, map)}<h1>${e(ongkirH1)}</h1></div>`
-  const oMeta = `<div class="o-meta">${stateBadge}${cutoffLineOf(situs, now)}${leadPts}${leadStrip}</div>`
+  const oHead = `<div class="o-head"><h1>${e(ongkirH1)}</h1><div class="o-facts">${fromLine(s.outlet, map)}${stateBadge}${cutoffLineOf(situs, now)}</div></div>`
+  const oMeta = `<div class="o-meta">${leadPts}${leadStrip}</div>`
   const body = `<section class="hero-band"><div class="wrap hero">${oHead}${form}${oMeta}</div></section>`
   return html(env, page(request.method === "POST" ? { ...s, noShare: true } : s, body, LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
 }
@@ -347,8 +347,8 @@ async function kirimBrief(env: Env, c: Ctx, url: URL): Promise<Response> {
   const steps = `<ol class="bsteps" aria-label="Langkah kirim dari rumah">${BOOKING_BRIEF.steps.map((x) => `<li><div><b>${e(x.t)}</b><span>${e(x.d)}</span></div></li>`).join("")}</ol>`
   const prepare = `<section class="brief-box" aria-labelledby="prep-h"><h2 id="prep-h">Yang perlu disiapkan</h2><ul class="blist">${BOOKING_BRIEF.prepare.map((x) => `<li>${ICONS.check}<span>${e(x)}</span></li>`).join("")}</ul></section>`
   const notes = `<section class="brief-box" aria-labelledby="note-h"><h2 id="note-h">Catatan penting</h2><ul class="blist">${BOOKING_BRIEF.notes.map((x) => `<li>${ICONS.info}<span>${e(x)}</span></li>`).join("")}</ul></section>`
-  const body = `<div class="brief-band">${fromLine(s.outlet, map)}<h1>${e(BOOKING_BRIEF.title)}</h1><p>${e(BOOKING_BRIEF.line)}</p>${steps}<div class="brief-acts"><a class="btn pri" href="/kirim/isi">${e(BOOKING_BRIEF.start)}</a><a class="btn white" href="/ongkir">Cek Ongkir</a></div></div><div class="brief-grid">${prepare}${notes}</div>`
-  return html(env, page({ ...s, noForm: true }, body))
+  const body = `<section class="hero-band brief-band"><div class="wrap">${fromLine(s.outlet, map)}<h1>${e(BOOKING_BRIEF.title)}</h1><p>${e(BOOKING_BRIEF.line)}</p>${steps}<div class="brief-acts"><a class="btn pri" href="/kirim/isi">${e(BOOKING_BRIEF.start)}</a><a class="btn white" href="/ongkir">Cek Ongkir</a></div></div></section><div class="wrap"><div class="brief-grid">${prepare}${notes}</div></div>`
+  return html(env, page({ ...s, noForm: true, band: true }, body))
 }
 
 async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<Response> {
@@ -458,7 +458,7 @@ async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
   const where = [o.address, o.area].filter(Boolean).join(", ")
   const map = mapUrl(o)
   const visitInline = where || st || o.openingHours || map
-    ? `<div class="info-blk"><strong>${e(o.name)}</strong>${st ? ` · <span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span>` : ""}${where ? `<p>${e(where)}${o.situs.landmark ? ` (Patokan: ${e(o.situs.landmark)})` : ""}</p>` : ""}${!st && o.openingHours ? `<p>Buka ${e(o.openingHours)}</p>` : ""}${map ? `<div class="acts"><a class="btn white" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a></div>` : ""}</div>`
+    ? `<div class="info-blk"><div class="info-head"><strong>${e(o.name)}</strong>${st ? `<span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span>` : ""}</div>${where ? `<p>${e(where)}${o.situs.landmark ? ` (Patokan: ${e(o.situs.landmark)})` : ""}</p>` : ""}${!st && o.openingHours ? `<p>Buka ${e(o.openingHours)}</p>` : ""}${map ? `<div class="acts"><a class="btn white" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a></div>` : ""}</div>`
     : ""
   // The page's one WhatsApp CTA is "send it to my own WA" (no recipient: the visitor picks the chat), so no gerai chat.
   const body = `<div class="card"><div class="qr-wrap"><div><p class="inv">INV ${e(inv)}</p><div class="qr">${qrSvg(`https://${c.canonicalHost ?? c.host}/kirim/${slug}`, { title: `QR INV ${inv}` })}</div></div>

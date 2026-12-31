@@ -94,7 +94,7 @@
   })
 
   const st = q("ul.strip"), li = st ? qa("li[data-csvc]", st) : [], rt = q("[data-loket]")
-  if (li.length || rt) css("data-gx-loket", '.loket-card{background:#fff;border-radius:16px;box-shadow:var(--sh);padding:16px;min-width:0}.loket-card h2{font-size:20px;font-weight:600;margin:0 0 8px}.loket-card form>label,.loket-card .pair>div>label,.loket-card fieldset>legend{margin:12px 0 4px}.loket-card .row,.stale-note{margin-top:12px}.loket-card .fold{margin-top:12px}.loket-card .fold .seg label{background:#fff}.strip .cbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;padding:8px 4px;border:0;border-radius:12px;background:transparent;cursor:pointer;transition:background .15s}.strip[data-n="1"] .cbtn{justify-content:flex-start;padding-left:0}.strip .cbtn:hover{background:var(--tile)}.strip .cbtn[aria-expanded=true]{background:var(--tint)}.strip-info{margin-top:12px;padding:16px 16px;border-radius:16px;background:var(--tile)}.strip-info b{color:var(--ink);font-size:16px;font-weight:500}.svc-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.svc-pills span{background:#fff;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:400;color:var(--ink)}.loket-loading,.way-out{font-size:14px;margin:8px 0 0}.loket-loading{color:var(--muted)}.loket-res .out{margin-top:16px;padding-top:16px}.loket-res[data-stale="1"] .rates{opacity:.48}.loket-res[data-stale="1"] .mk{opacity:.7}.stale-note{margin-bottom:0;padding:8px 12px;border-radius:12px;background:var(--closed-bg);color:var(--closed-fg);font-size:14px;font-weight:500}@media(min-width:720px){.loket-card{padding:24px}}')
+  if (li.length || rt) css("data-gx-loket", '.loket-card{background:#fff;border-radius:16px;box-shadow:var(--sh);padding:16px;min-width:0}.loket-card h2{font-size:20px;font-weight:600;margin:0 0 8px}.loket-card form>label,.loket-card .pair>div>label,.loket-card fieldset>legend{margin:12px 0 4px}.loket-card .row,.stale-note{margin-top:12px}.loket-card .fold{margin-top:12px}.loket-card .fold .seg label{background:#fff}.strip .cbtn{display:flex;align-items:center;justify-content:center;width:100%;min-width:48px;min-height:48px;padding:8px 4px;border:0;border-radius:12px;background:transparent;cursor:pointer;transition:background .15s}.strip .cbtn:hover{background:var(--tile)}.strip .cbtn[aria-expanded=true]{background:var(--tint)}.strip-info{margin-top:12px;padding:16px 16px;border-radius:16px;background:var(--tile)}.strip-info b{color:var(--ink);font-size:16px;font-weight:500}.svc-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.svc-pills span{background:#fff;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:400;color:var(--ink)}.loket-loading,.way-out{font-size:14px;margin:8px 0 0}.loket-loading{color:var(--muted)}.loket-res .out{margin-top:16px;padding-top:16px}.loket-res[data-stale="1"] .rates{opacity:.48}.loket-res[data-stale="1"] .mk{opacity:.7}.stale-note{margin-bottom:0;padding:8px 12px;border-radius:12px;background:var(--closed-bg);color:var(--closed-fg);font-size:14px;font-weight:500}@media(min-width:720px){.loket-card{padding:24px}}@media(min-width:960px){.strip .cbtn{width:auto;padding:8px 8px}.strip:is([data-n="6"],[data-n="7"],[data-n="8"],[data-n="9"]) li:first-child .cbtn{padding-left:0;justify-content:flex-start}.strip:is([data-n="6"],[data-n="7"],[data-n="8"],[data-n="9"]) li:last-child .cbtn{padding-right:0;justify-content:flex-end}}')
   if (li.length) {
     st.classList.add("has-cbtn")
     const ht = c("p", "strip-hint"); ht.textContent = "Ketuk logo untuk lihat layanan"
@@ -254,7 +254,11 @@
   const hId = () => /^#panel=(datang|ongkir|resi)$/.exec(location.hash)?.[1] || "datang"
   const sh = (id, pu, fc) => {
     if (!pn[id]) id = "datang"
-    if (!bh) bh = Math.round(dt.getBoundingClientRect().height)
+    if (!bh) {
+      bh = Math.round(dt.getBoundingClientRect().height)
+      const hm = ph && q(".hero-media", ph)
+      if (hm && w.innerWidth >= 860) hm.style.maxHeight = Math.round(hm.getBoundingClientRect().height) + "px"
+    }
     if (bh) sg.style.minHeight = bh + "px"
     cur = id; if (ph) ph.dataset.panel = id
     if (hd) hd.hidden = id === "datang"
