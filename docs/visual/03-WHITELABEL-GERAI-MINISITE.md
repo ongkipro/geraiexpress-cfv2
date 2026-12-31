@@ -32,7 +32,24 @@ from its active items, QRIS from its picture), `Cara kirim` (three steps) and `T
 the yellow marker, hours, `Petunjuk Arah`, `Salin Alamat`, WhatsApp), `Cek Ongkir` and `Cek Resi`; then Ekspedisi, Layanan, Cara kirim, Tentang gerai, Harga packing,
 Tanya Jawab, Lokasi & Jam Buka. No input field and no word about Kirim dari Rumah. `Petunjuk Arah` opens the owner's Maps link, else the pin, else an address search. The link is
 optional and set only in `Situs Gerai`; registration does not ask for it. Area names arrive in capitals from the provider and are shown as `Waru, Sidoarjo` (`areaName`).
-Without owner photos, labelled illustrations (`Ilustrasi`) of people at work fill the picture places, never a shop front that a visitor could take for the building.
+Without owner photos, the hero is a drawn shopfront with the gerai's name and the other picture places hold people at work, all labelled `Ilustrasi`; never a photo of a shop front that a visitor could take for the building.
+
+**Anatomy (DEC-390).** One scale for every distance: `4 8 12 16 24 32 48 64` px (`1`/`2` only for optical corrections). The further apart two things are in meaning, the bigger the step; space inside a group is always smaller than the space around it.
+
+| Where | Phone | From 720 px |
+|---|---|---|
+| Page edge | 16 | 24 |
+| Card padding, all four sides | 16 | 24 |
+| Between sections | 48 | 64 (from 860) |
+| Section heading to its content | 16 | 16 |
+| Title to its line; field label to field; field to hint | 8 | 8 |
+| Between fields, field group to button | 16 | 16 |
+| Between groups inside a card (state, address, landmark) | 12 | 12 |
+| Three choices to the card they change | 8 | 8 |
+| Icon to text: in a button or address line / in a list | 8 / 12 | 8 / 12 |
+
+Text: 12, 14, 16, 20, 24 px plus the fluid page title. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.
+Checked by `identity.test.ts` (every rule in the served CSS) and `e2e/situs.spec.ts` (card padding, gaps and headings as drawn). A new value means changing this table first.
 
 Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
 A masked (dropship) tracking page carries none of this. Booking limits: spec 05 §2.2. `Tandai Spam` sits beside `Proses di Loket` in `Kiriman › Draf QR`.

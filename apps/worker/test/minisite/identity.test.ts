@@ -360,6 +360,14 @@ describe("mini-site identity (DEC-247)", () => {
       if (name === "/") expect(header, name).toMatch(/<a class="hdr-dir send" hidden href="https:\/\/www\.google\.com\/maps[^"]*" target="_blank" rel="noopener">Petunjuk Arah<\/a>/)
       else expect(header, name).toMatch(/<a class="hdr-dir send" href="https:\/\/www\.google\.com\/maps[^"]*" target="_blank" rel="noopener">Petunjuk Arah<\/a>/)
       expect(h, `${name} em dash`).not.toContain("—")
+      // DEC-390: every distance, text size and radius on the site comes from one scale (docs/visual/03 "Anatomy").
+      const css = [...h.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("")
+      const off = (prop: string, scale: number[]) =>
+        [...css.matchAll(new RegExp(`(?<![\\w-])(?:${prop}):([^;}]+)`, "g"))].filter((m) => !m[1]!.includes("env(") && [...m[1]!.matchAll(/([\d.]+)px/g)].some((v) => !scale.includes(+v[1]!))).map((m) => m[0])
+      expect(css.length, `${name} css`).toBeGreaterThan(1000)
+      expect(off("(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)*", [0, 1, 2, 4, 8, 12, 16, 24, 32, 48, 64]), `${name} spacing`).toEqual([])
+      expect(off("font-size", [12, 14, 16, 20, 24]), `${name} text`).toEqual([])
+      expect(off("border-radius", [0, 2, 4, 12, 16, 999]), `${name} radius`).toEqual([])
       expect(h, `${name} motion`).not.toMatch(/@keyframes|@view-transition|interpolate-size/)
       expect(header, name).toContain('id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a>')
       const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]

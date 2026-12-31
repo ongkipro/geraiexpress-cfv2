@@ -100,6 +100,25 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator("html")).not.toContainText("GeraiExpress by")
   // Verify section order (round 5: separate Jam buka panel dropped, hours live in addr-card fold and #lokasi).
   const order = await page.locator("main section h2").evaluateAll((els) => els.map((x) => x.textContent?.trim()))
+  // DEC-390: the anatomy as it is seen, not as it is written.
+  const anatomy = await page.evaluate(() => {
+    const r = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+    const card = document.querySelector(".addr-card")!
+    const kids = [...card.children].map((k) => k.getBoundingClientRect())
+    const range = document.createRange()
+    range.selectNodeContents(document.querySelector(".loket-ch span") ?? document.querySelector(".loket-ch")!.lastChild!)
+    return {
+      pad: Math.round(kids[0]!.left - card.getBoundingClientRect().left),
+      top: Math.round(kids[0]!.top - card.getBoundingClientRect().top),
+      cardGap: Math.round(kids[1]!.top - kids[0]!.bottom),
+      switchToCard: Math.round(r(".addr-card").top - r(".loket-sw").bottom),
+      chipLines: range.getClientRects().length,
+      headings: [...document.querySelectorAll("main section:not(.hero-band) h2")].map((h) => (h.nextElementSibling ? Math.round(h.nextElementSibling.getBoundingClientRect().top - h.getBoundingClientRect().bottom) : 16)),
+    }
+  })
+  const pad = page.viewportSize()!.width >= 720 ? 24 : 16
+  expect(anatomy).toMatchObject({ pad, top: pad, cardGap: 12, switchToCard: 8, chipLines: 1 })
+  expect(new Set(anatomy.headings)).toEqual(new Set([16]))
   expect(order).toEqual([
     "Ekspedisi di gerai ini",
     "Layanan di gerai ini",
