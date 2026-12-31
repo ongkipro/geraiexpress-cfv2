@@ -49,9 +49,9 @@ describe("Situs Gerai content (TASK-876)", () => {
   })
   it("search title and description follow the gerai's own address and couriers, and are never cut off", () => {
     const g = { name: "Gerai Contoh", area: "KETAJEN, GEDANGAN, SIDOARJO, JAWA TIMUR", street: "Jl. Contoh No. 1", couriers: ["JNE", "J&T Express", "SiCepat", "SAP"], cod: true, kargo: true }
-    expect(situsSeo("beranda", g)).toEqual({ title: "Jasa Kirim Paket di Gedangan, Sidoarjo - Gerai Contoh", description: "Kirim paket di Gedangan, Sidoarjo lewat JNE, J&T Express, SiCepat dan 1 ekspedisi lain. Bisa COD dan Kargo. Alamat: Jl. Contoh No. 1." })
-    expect(situsSeo("ongkir", g).title).toBe("Cek Ongkir dari Gedangan, Sidoarjo - Gerai Contoh")
-    expect(situsSeo("beranda", { ...g, area: null, street: null, couriers: [], cod: false, kargo: false })).toEqual({ title: "Jasa Kirim Paket - Gerai Contoh", description: "Kirim paket di Gerai Contoh." })
+    expect(situsSeo("beranda", g)).toEqual({ title: "Gerai Contoh - Jasa Kirim Paket di Gedangan, Sidoarjo", description: "Kirim paket di Gedangan, Sidoarjo lewat JNE, J&T Express, SiCepat dan 1 ekspedisi lain. Bisa COD dan Kargo. Alamat: Jl. Contoh No. 1." })
+    expect(situsSeo("ongkir", g).title).toBe("Gerai Contoh - Cek Ongkir dari Gedangan, Sidoarjo")
+    expect(situsSeo("beranda", { ...g, area: null, street: null, couriers: [], cod: false, kargo: false })).toEqual({ title: "Gerai Contoh - Jasa Kirim Paket", description: "Kirim paket di Gerai Contoh." })
     for (const page of ["beranda", "ongkir"] as const) {
       const long = situsSeo(page, { ...g, name: "Gerai Kirim Paket Sejahtera Bersama Keluarga", area: "X, KECAMATAN PANJANG SEKALI, KABUPATEN PANJANG SEKALI", street: "Jalan ".repeat(20) })
       expect(long.title.length).toBeLessThanOrEqual(70)

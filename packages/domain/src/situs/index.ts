@@ -105,15 +105,15 @@ export function situsAbout(s: Pick<Situs, "about">, g: { name: string; place: st
 export type SitusSeoFacts = { name: string; area: string | null; street: string | null; couriers: string[]; cod: boolean; kargo: boolean }
 
 /**
- * Title and description for search results, always built from the gerai's own data (DEC-389): the kecamatan and kota of its
- * address first, then what it offers now. There is no field for it, so it follows every change of address or courier.
+ * Title and description for search results, always built from the gerai's own data (DEC-389): its name first (owner), then
+ * the kecamatan and kota of its address, then what it offers now. There is no field for it, so it follows every change of address or courier.
  * The longest wording that is not cut off in the results wins: 70 characters for a title, 155 for a description.
  */
 export function situsSeo(page: "beranda" | "ongkir", g: SitusSeoFacts): { title: string; description: string } {
   const at = district(areaName(g.area))
   const lead = page === "beranda" ? "Jasa Kirim Paket" : "Cek Ongkir"
   const link = page === "beranda" ? "di" : "dari"
-  const title = [at, at?.split(",")[0]].flatMap((p) => (p ? [`${lead} ${link} ${p} - ${g.name}`] : [])).concat(`${lead} - ${g.name}`).find((x) => x.length <= 70) ?? g.name
+  const title = [at, at?.split(",")[0]].flatMap((p) => (p ? [`${g.name} - ${lead} ${link} ${p}`] : [])).concat(`${g.name} - ${lead}`).find((x) => x.length <= 70) ?? g.name
   const shown = g.couriers.slice(0, 3), more = g.couriers.length - shown.length
   const via = shown.length ? ` ${page === "beranda" ? "lewat" : "untuk"} ${more ? `${shown.join(", ")} dan ${more} ekspedisi lain` : shown.join(", ")}` : ""
   const extra = page === "ongkir"
