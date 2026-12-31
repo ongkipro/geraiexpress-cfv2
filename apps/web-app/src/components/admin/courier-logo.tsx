@@ -1,3 +1,4 @@
+import { courierLogoSpec } from "@gx/domain/situs"
 import { cn } from "cn"
 
 // Official courier logos beside courier names in the gerai workspace (DEC-247). The nine SVGs live once in
@@ -15,8 +16,7 @@ export type CourierKey = (typeof COURIER_KEYS)[number]
  * display name (`J&T Express`, `SAP Cargo`, `Pos Indonesia`). Only picks a logo: an unknown value gets none.
  */
 export function courierKey(value: string | null | undefined): CourierKey | null {
-  const s = (value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
-  return COURIER_KEYS.find((k) => s.startsWith(k)) ?? null
+  return courierLogoSpec(value)?.key ?? null
 }
 
 /** Initials for the fallback tile: `Ninja Xpress` → `NX`, `ninja` → `NI`. */
@@ -32,14 +32,46 @@ const SIZE = {
 } as const
 
 /**
- * Fixed-size logo tile (no layout shift). `decorative` when the courier name is already printed beside it (`alt=""`);
- * otherwise the tile is named `Logo <name>`. `code` is preferred over `name` to pick the file.
+ * Fixed-size logo tile (no layout shift), or a bare ink-area-matched `<img>` (`bare`) using the shared
+ * `COURIER_LOGO_SPEC` table. `decorative` when the courier name is already printed beside it (`alt=""`); otherwise
+ * named `Logo <name>`. `code` is preferred over `name` to pick the file.
  */
-export function CourierLogo({ code, name, decorative = false, size = "sm", className }: { code?: string | null; name: string; decorative?: boolean; size?: keyof typeof SIZE; className?: string }) {
-  const key = courierKey(code) ?? courierKey(name)
+export function CourierLogo({ code, name, decorative = false, size = "sm", bare = false, scale = 1, className }: { code?: string | null; name: string; decorative?: boolean; size?: keyof typeof SIZE; bare?: boolean; scale?: number; className?: string }) {
+  const spec = courierLogoSpec(code) ?? courierLogoSpec(name)
+  const key = spec?.key ?? null
   const src = key ? LOGO[key] : undefined
   const z = SIZE[size]
   const label = `Logo ${name}`
+  if (bare) {
+    if (src && spec) {
+      const w = Math.round(spec.w * scale * 10) / 10
+      const h = Math.round(spec.h * scale * 10) / 10
+      const dy = Math.round(spec.dy * scale * 10) / 10
+      return (
+        <img
+          data-courier-logo={spec.key}
+          src={src}
+          alt={decorative ? "" : label}
+          width={spec.w}
+          height={spec.h}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className={cn("block shrink-0", className)}
+          style={{ width: `${w}px`, height: `${h}px`, position: "relative", top: dy ? `${dy}px` : undefined }}
+        />
+      )
+    }
+    return (
+      <span
+        data-courier-logo="fallback"
+        className={cn("text-xs font-semibold text-slate-600", className)}
+        {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
+      >
+        {courierInitials(name)}
+      </span>
+    )
+  }
   return (
     <span
       data-courier-logo={key ?? "fallback"}

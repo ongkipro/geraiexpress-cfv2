@@ -37,7 +37,7 @@ async function offerStoreLabel(t: { tenantId: string; cookie: string }) {
 }
 const OK = { "cf-turnstile-response": "ok" }
 /** `courier service name → price` of a result page. */
-const pricesOf = (h: string) => Object.fromEntries([...h.matchAll(/<img src="\/couriers\/([a-z]+)\.svg"[^>]*><\/span><span class="rn">([^<]+)<[\s\S]*?<span class="num">Rp ([\d.]+)</g)].map((m) => [m[2]!, Number(m[3]!.replace(/\./g, ""))]))
+const pricesOf = (h: string) => Object.fromEntries([...h.matchAll(/<img data-c="[a-z]+" src="\/couriers\/([a-z]+)\.svg"[^>]*><\/span><span class="rn">([^<]+)<[\s\S]*?<span class="num">Rp ([\d.]+)</g)].map((m) => [m[2]!, Number(m[3]!.replace(/\./g, ""))]))
 
 describe("mini-site", () => {
   it("PRICE-01: `15.000` gram is 15 kg on both forms, `1.500` kg is 1,5 kg", async () => {
@@ -68,7 +68,7 @@ describe("mini-site", () => {
     const sold = (await counter({ declaredValueIdr: 750_000 })).filter((c) => c.available && c.serviceClass === "regular")
     expect(Object.values(pricesOf(h)).sort()).toEqual(sold.map((c) => c.publishShippingIdr).sort())
     for (const k of ["anteraja", "pos", "spx"]) {
-      expect(h).toContain(`<span class="clogo"><img src="/couriers/${k}.svg"`)
+      expect(h).toContain(`<span class="clogo"><img data-c="${k}" src="/couriers/${k}.svg"`)
       expect((await counter({})).find((c) => c.serviceCode === k)).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp 1.000 untuk kurir ini." })
     }
     expect(h).toContain("Anteraja, Pos Indonesia, dan SPX meminta nilai barang saat paket didaftarkan di kasir.")

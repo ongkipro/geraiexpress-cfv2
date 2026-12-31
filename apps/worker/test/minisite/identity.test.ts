@@ -7,8 +7,8 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
-import { DEFAULT_SITUS, SITUS_COLORS, type Situs, type SitusColor } from "@gx/domain/situs"
-import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
+import { COURIER_LOGO_SPEC, DEFAULT_SITUS, SITUS_COLORS, type Situs, type SitusColor } from "@gx/domain/situs"
+import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, shopfrontSvg, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
 import { checkoutGerai, openBooking, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
 
@@ -180,7 +180,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect((await post("/settings/profile", t.cookie, { ...PROFILE, latitude: "-6.9456", longitude: "107.5703" })).status).toBe(200)
     const h = await (await get(`${t.base}/`)).text()
     expect(h).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=-6.9456,107.5703" target="_blank" rel="noopener">Petunjuk Arah</a>')
-    expect(h).toContain("<p>Jl. Merdeka No. 45, Dago, Coblong, Kota Bandung</p><p>Buka 08.00–21.00</p>")
+    expect(h).toContain('<p class="vrow"><svg aria-hidden="true"><use href="/situs/ikon.svg#lokasi"/></svg><span>Jl. Merdeka No. 45, Dago, Coblong, Kota Bandung</span></p><p class="vrow"><svg aria-hidden="true"><use href="/situs/ikon.svg#clock"/></svg><span>Buka 08.00–21.00</span></p>')
     // Header line under the name: kecamatan + kota.
     expect(h).toContain('<strong class="bname">Gerai Berkah Jaya</strong><small>Coblong, Kota Bandung</small>')
     const icon = /<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/.exec(h)![1]!
@@ -196,8 +196,8 @@ describe("mini-site identity (DEC-247)", () => {
     const t = await site("msidkurir")
     expect((await post("/settings/couriers/JT", t.cookie, { enabled: false })).status).toBe(200)
     const h = await (await get(`${t.base}/`)).text()
-    const strip = /<ul class="strip">([\s\S]*?)<\/ul>/.exec(h)![1]!
-    expect(strip).toContain('src="/couriers/jne.svg" alt="JNE"')
+    const strip = /<ul class="strip" data-n="8">([\s\S]*?)<\/ul>/.exec(h)![1]!
+    expect(strip).toContain('data-c="jne" src="/couriers/jne.svg" alt="JNE"')
     expect(strip).toContain('src="/couriers/spx.svg"')
     expect(strip).not.toContain("/couriers/jt.svg")
     expect(strip.match(/<img /g)).toHaveLength(8)
@@ -224,8 +224,8 @@ describe("mini-site identity (DEC-247)", () => {
     expect(home).toContain('<script src="/situs/loket.js" defer></script>')
     expect(home).not.toMatch(/<form|<input|cf-turnstile/)
     expect(home).toContain('<div class="loket-sw"')
-    expect(home).toContain('<a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a>')
-    expect(home).toContain('href="/lacak" data-ch="resi">Cek Resi</a>')
+    expect(home).toContain('<a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir"><svg aria-hidden="true"><use href="/situs/ikon.svg#ongkir"/></svg><span>Cek Ongkir</span></a>')
+    expect(home).toContain('href="/lacak" data-ch="resi"><svg aria-hidden="true"><use href="/situs/ikon.svg#lacak"/></svg><span>Cek Resi</span></a>')
     expect(home).toContain('<details class="hrs-fold">')
     expect(home).not.toContain('<p class="gname">')
     expect(home).not.toContain("hrs-panel")
@@ -255,7 +255,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect(cargo.status).toBe(200)
     const c = await cargo.text()
     expect(c).toContain("Ongkir Kargo ke Tebet")
-    expect(c).toMatch(/<span class="clogo"><img src="\/couriers\/jne\.svg" alt=""[^>]*><\/span><span class="rn">JNE Cargo</)
+    expect(c).toMatch(/<span class="clogo"><img data-c="jne" src="\/couriers\/jne\.svg" alt=""[^>]*><\/span><span class="rn">JNE Cargo</)
     expect(c).toContain("Rp 66.000")
     expect(c).not.toMatch(/<span class="rn">J&amp;T/)
     // Every cargo courier's own minimum is higher: a weight problem, never "no courier serves this route".
@@ -338,7 +338,18 @@ describe("mini-site identity (DEC-247)", () => {
       ["/lacak", get(`${t.base}/lacak`)],
       [`/lacak?q=${slug}`, get(`${t.base}/lacak?q=${slug.toUpperCase()}`)],
     ]
-    const chat = 'href="https://wa.me/6281234560045" rel="noopener">Chat WhatsApp Gerai'
+    const spriteRes = await get(`${t.base}/situs/ikon.svg`)
+    expect(spriteRes.status).toBe(200)
+    expect(spriteRes.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8")
+    expect(spriteRes.headers.get("cache-control")).toBe("public, max-age=86400")
+    expect(spriteRes.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(spriteRes.headers.get("set-cookie")).toBeNull()
+    const spriteBody = await spriteRes.text()
+    const symIds = [...spriteBody.matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]!)
+    expect(new Set(symIds).size).toBe(symIds.length)
+    expect((await get(`${t.base}/situs/ikon.svg`, "POST")).status).toBe(404)
+    expect((await get(`${t.base}/situs/ikon.svg.map`)).status).toBe(404)
+    const chat = 'href="https://wa.me/6281234560045" rel="noopener">'
     for (const [name, p] of pages) {
       const res = await p
       expect(res.status, name).toBe(200)
@@ -352,9 +363,12 @@ describe("mini-site identity (DEC-247)", () => {
       expect(h, `${name} motion`).not.toMatch(/@keyframes|@view-transition|interpolate-size/)
       expect(header, name).toContain('id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a>')
       const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
-      expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a><\/div>/)
+      expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">(?:<svg aria-hidden="true"><use href="\/situs\/ikon\.svg#wa"\/><\/svg>)?Chat WhatsApp Gerai<\/a><\/div>/)
       const menu = /<nav class="mnav" id="mnav"[^>]*>([\s\S]*?)<\/nav>/.exec(h)![1]!
-      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a>$/)
+      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener"><svg aria-hidden="true"><use href="\/situs\/ikon\.svg#wa"\/><\/svg>Chat WhatsApp Gerai<\/a>$/)
+      // Verify every external sprite reference resolves to a symbol in /situs/ikon.svg.
+      const useIds = [...h.matchAll(/<use href="\/situs\/ikon\.svg#([^"]+)"/g)].map((m) => m[1]!)
+      for (const u of useIds) expect(symIds, `${name} missing symbol ${u}`).toContain(u)
       // The front page also has it in the address card.
       expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(name === "/" ? 3 : 2)
       expect(size(h), name).toBeLessThan(34_500)
@@ -566,5 +580,64 @@ describe("mini-site identity (DEC-247)", () => {
     }
     expect(masked).toContain('content="#EFF6FF"')
     expect(masked).toContain('<strong class="bname">Cek Resi</strong>')
+  })
+
+  it("TASK-878 r6: shared COURIER_LOGO_SPEC matches all 9 untouched SVGs and shopfrontSvg escapes safely under 700 B", async () => {
+    const specs = Object.values(COURIER_LOGO_SPEC)
+    expect(specs).toHaveLength(9)
+    for (const c of specs) {
+      const res = await env.ASSETS.fetch(new Request(`http://local/app/couriers/${c.key}.svg`))
+      expect(res.status, c.key).toBe(200)
+      const svgText = await res.text()
+      const vb = /viewBox="[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)"/.exec(svgText)
+      expect(vb, `${c.key} viewBox`).not.toBeNull()
+      const svgRatio = Number(vb![1]) / Number(vb![2])
+      const specRatio = c.w / c.h
+      expect(Math.abs(specRatio / svgRatio - 1), `${c.key} spec=${specRatio.toFixed(3)} svg=${svgRatio.toFixed(3)}`).toBeLessThanOrEqual(0.03)
+    }
+    const open = shopfrontSvg('Gerai <b>"Uji"</b>', "Coblong, Kota Bandung", { open: true, until: "20:00" })
+    expect(open).toContain('class="shopfront"')
+    expect(open).toContain('href="/situs/ikon.svg#toko"')
+    expect(open).toContain('href="/situs/ikon.svg#toko-ac"')
+    expect(open).toContain("&lt;b&gt;&quot;Uji&quot;&lt;/b&gt;")
+    expect(open).not.toContain("<b>")
+    expect(open).toContain(">BUKA<")
+    expect(size(open)).toBeLessThan(700)
+    const unset = shopfrontSvg("Gerai Tanpa Jam", null, null)
+    expect(unset).not.toContain(">BUKA<")
+    expect(unset).not.toContain(">TUTUP<")
+    // Worst-case full `/` (9 couriers, 8 services, 6 FAQs, 7-day hours, notice, landmark, social, shopfrontSvg) stays < 34.5 KB.
+    const tw = await site("msidfull")
+    const day = { open: "08:00", close: "20:00" }
+    expect((await post("/settings/profile", tw.cookie, PROFILE)).status).toBe(200)
+    expect((await post("/settings/situs", tw.cookie, {
+      color: "hijau",
+      tagline: "Cepat, ramah, dekat stasiun.",
+      notice: { text: "Tutup setengah hari tanggal 1 Jan.", until: null },
+      zone: "WIB",
+      hours: [day, day, day, day, day, day, null],
+      closedDates: ["2027-01-01"],
+      cutoff: "16:00",
+      landmark: "Sebelah Apotek Sehat",
+      services: ["packing", "jemput", "cod", "kargo", "cetak_resi", "titip_resi", "qris", "parkir"],
+      photos: [],
+      faq: [
+        { q: "Bisa bayar QRIS?", a: "Bisa, semua e-wallet." },
+        { q: "Packing kena biaya?", a: "Tergantung ukuran." },
+        { q: "Bisa titip paket?", a: "Bisa bila sudah berlabel." },
+        { q: "Ada kargo?", a: "Mulai 5 kg Non-COD." },
+        { q: "Buka hari Minggu?", a: "Minggu tutup." },
+        { q: "Ada parkir?", a: "Parkir motor di depan." },
+      ],
+      instagram: "gerai.berkah",
+      tiktok: "@gerai_berkah",
+      mapsLink: "https://maps.app.goo.gl/contoh123",
+      showPacking: true,
+      showCouriers: true,
+      booking: false,
+    })).status).toBe(200)
+    const fullHtml = await (await get(`${tw.base}/`)).text()
+    expect(fullHtml).toContain('class="shopfront"')
+    expect(size(fullHtml), "worst-case full /").toBeLessThan(34_500)
   })
 })

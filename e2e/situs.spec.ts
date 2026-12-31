@@ -34,8 +34,8 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator("main form, main input, .cf-turnstile")).toHaveCount(0)
   await expect(page.locator("main")).not.toContainText(/Kirim dari Rumah/i)
   await expect(page.locator("main")).not.toContainText(/Hal yang sering ditanyakan|Pilih yang paling cocok/i)
-  await expect(page.locator('.hero-media figure.ilust img[src^="/gambar/loket-"]')).toBeVisible()
-  expect(await page.locator('.hero-media figure.ilust img[src^="/gambar/loket-"]').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator(".hero-media figure.ilust svg.shopfront")).toBeVisible()
+  await expect(page.locator(".hero-media figure.ilust svg.shopfront")).toContainText("Gerai Melati Jaya")
   await expect(page.locator(".hero-media figure.ilust figcaption")).toHaveText("Ilustrasi")
   expect((await page.locator('script[type="application/ld+json"]').allTextContents()).join("\n")).not.toContain("/gambar/")
   expect(await page.locator(".hero-band").getByRole("link", { name: "Petunjuk Arah" }).count()).toBeLessThanOrEqual(1)
@@ -90,7 +90,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" })).toHaveAttribute("href", "https://maps.app.goo.gl/contoh123")
   await expect(page.locator(".hero-band").getByRole("link", { name: "Petunjuk Arah" })).toHaveCount(1)
   await expect(page.locator(".state.open").first()).toBeVisible()
-  await expect(page.locator('img[src^="/gambar/loket-"]')).toHaveCount(0)
+  await expect(page.locator("svg.shopfront")).toHaveCount(0)
   await expect(page.locator('img[src^="/foto/"]')).toHaveCount(3)
   await expect(page.locator("#suasana img[src^=\"/foto/\"]")).toHaveCount(2)
   expect(await page.locator('img[src^="/foto/"]').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200)
@@ -472,4 +472,93 @@ test("Situs Gerai: papan loket interaktif (switch, pilihan berat, harga lama, of
   await expect(page.locator("header .bname")).toHaveText("Cek Resi")
   await expect(page.locator("body")).not.toContainText("Gerai Papan Loket")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+})
+
+// TASK-878 round 6: courier logo real-ink precision check (rendered ink height, area, optical center, orphan-free grid, tap hint).
+test("Situs Gerai: logo ekspedisi presisi (luas tinta, tinggi, pusat optik, grid tanpa yatim)", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-logo")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Logo", password: "logo-e2e-kuat-123" } })
+  const tenant = `g${Date.now().toString(36)}${info.project.name.slice(0, 1)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Presisi Logo", connect: true } })).status()).toBe(201)
+  const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
+
+  await page.goto(`${site}/`)
+  await expect(page.locator("ul.strip img")).toHaveCount(9)
+  await expect(page.getByText("Ketuk logo untuk lihat layanan")).toBeVisible()
+  await page.locator("ul.strip").scrollIntoViewIfNeeded()
+
+  const measured = await page.evaluate(async () => {
+    const imgs = [...document.querySelectorAll<HTMLImageElement>("ul.strip img")]
+    const out: Array<{ key: string; w: number; h: number; inkW: number; inkH: number; inkArea: number; optCy: number; rowTop: number }> = []
+    for (const img of imgs) {
+      await img.decode()
+      const r = img.getBoundingClientRect()
+      const scale = 2
+      const cw = Math.max(1, Math.round(r.width * scale))
+      const ch = Math.max(1, Math.round(r.height * scale))
+      const cv = document.createElement("canvas")
+      cv.width = cw
+      cv.height = ch
+      const ctx = cv.getContext("2d")!
+      ctx.drawImage(img, 0, 0, cw, ch)
+      const data = ctx.getImageData(0, 0, cw, ch).data
+      let minX = cw, maxX = -1, minY = ch, maxY = -1, count = 0, sumY = 0
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const i = (y * cw + x) * 4
+          const a = data[i + 3]!
+          if (a > 24 && !(data[i]! > 245 && data[i + 1]! > 245 && data[i + 2]! > 245)) {
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            count++
+            sumY += y
+          }
+        }
+      }
+      const inkW = (maxX - minX + 1) / scale
+      const inkH = (maxY - minY + 1) / scale
+      const inkArea = count / (scale * scale)
+      const optCy = r.top + (sumY / count) / scale
+      const liTop = img.closest("li")!.getBoundingClientRect().top
+      out.push({ key: img.dataset.c ?? "", w: +r.width.toFixed(1), h: +r.height.toFixed(1), inkW: +inkW.toFixed(1), inkH: +inkH.toFixed(1), inkArea: Math.round(inkArea), optCy: +optCy.toFixed(2), rowTop: Math.round(liTop) })
+    }
+    return out
+  })
+
+  const med = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2 }
+  const areas = measured.map((m) => m.inkArea)
+  const medArea = med(areas)
+  const minArea = Math.min(...areas)
+  const maxArea = Math.max(...areas)
+  console.log(`[logo-metrics ${info.project.name}] medArea=${medArea} min=${minArea} max=${maxArea} ratio=${(maxArea / minArea).toFixed(2)}`, JSON.stringify(measured))
+
+  for (const m of measured) {
+    expect(m.inkH, `${m.key} inkH`).toBeGreaterThanOrEqual(12)
+    expect(m.inkH, `${m.key} inkH`).toBeLessThanOrEqual(30)
+    expect(Math.abs(m.inkArea - medArea) / medArea, `${m.key} inkArea=${m.inkArea} med=${medArea}`).toBeLessThanOrEqual(0.20)
+  }
+  expect(maxArea / minArea).toBeLessThanOrEqual(1.40)
+
+  // Group into visual rows by li top and verify zero orphans + optical vertical center <= 3 px from row median.
+  const rows: typeof measured[] = []
+  for (const m of measured) {
+    const row = rows.find((g) => Math.abs(g[0]!.rowTop - m.rowTop) <= 12)
+    if (row) row.push(m)
+    else rows.push([m])
+  }
+  const vw = page.viewportSize()!.width
+  if (vw < 960) expect(rows.map((r) => r.length)).toEqual([3, 3, 3])
+  else expect(rows.map((r) => r.length)).toEqual([9])
+  for (const row of rows) {
+    const rowMedCy = med(row.map((x) => x.optCy))
+    for (const m of row) {
+      expect(Math.abs(m.optCy - rowMedCy), `${m.key} optCy=${m.optCy} rowMed=${rowMedCy}`).toBeLessThanOrEqual(3)
+    }
+  }
 })

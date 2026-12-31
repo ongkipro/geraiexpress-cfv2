@@ -294,6 +294,41 @@ export function cutoffToday(s: Pick<Situs, "cutoff" | "hours" | "closedDates" | 
 export const activeNotice = (s: Pick<Situs, "notice" | "zone">, now: number): string | null => (s.notice && (!s.notice.until || localNow(s.zone, now).date <= s.notice.until) ? s.notice.text : null)
 
 /**
+ * Canonical courier logo display metrics measured from the real ink bounds of `public/couriers/*.svg`
+ * (target ink area ~440–480 px², height cap <= 30 px, optical vertical shift `dy = -massY * h`).
+ * One shared table for the worker mini-site (`/` strip, `/ongkir`, `/lacak`) and the admin preview.
+ */
+export const COURIER_LOGO_SPEC = {
+  JNE: { key: "jne", name: "JNE", w: 45, h: 19, dy: 1.5 },
+  JT: { key: "jt", name: "J&T Express", w: 74, h: 16, dy: -1 },
+  SiCepat: { key: "sicepat", name: "SiCepat", w: 67, h: 19, dy: 0 },
+  Sap: { key: "sap", name: "SAP Express", w: 43, h: 30, dy: -0.5 },
+  lion: { key: "lion", name: "Lion Parcel", w: 85, h: 16, dy: -0.5 },
+  anteraja: { key: "anteraja", name: "Anteraja", w: 73, h: 22, dy: -0.5 },
+  iDexpress: { key: "idexpress", name: "iDexpress", w: 31, h: 26, dy: 0 },
+  pos: { key: "pos", name: "Pos Indonesia", w: 35, h: 24, dy: 0.5 },
+  spx: { key: "spx", name: "SPX Express", w: 49, h: 20, dy: 0 },
+} as const
+export type CourierLogoCode = keyof typeof COURIER_LOGO_SPEC
+export type CourierLogoKey = (typeof COURIER_LOGO_SPEC)[CourierLogoCode]["key"]
+export type CourierLogoSpec = (typeof COURIER_LOGO_SPEC)[CourierLogoCode]
+
+export const COURIER_LOGO_BY_KEY = Object.fromEntries(
+  Object.values(COURIER_LOGO_SPEC).map((c) => [c.key, c]),
+) as Record<CourierLogoKey, CourierLogoSpec>
+
+const COURIER_LOGO_KEYS = Object.keys(COURIER_LOGO_BY_KEY) as CourierLogoKey[]
+
+/** Resolve logo metrics from a catalog code (`JT`, `SapCargo`), display name (`J&T Express`), or file key (`jt`). */
+export function courierLogoSpec(value: string | null | undefined): CourierLogoSpec | null {
+  if (!value) return null
+  if (Object.prototype.hasOwnProperty.call(COURIER_LOGO_SPEC, value)) return COURIER_LOGO_SPEC[value as CourierLogoCode]
+  const s = value.toLowerCase().replace(/[^a-z0-9]/g, "")
+  const k = COURIER_LOGO_KEYS.find((x) => s.startsWith(x))
+  return k ? COURIER_LOGO_BY_KEY[k] : null
+}
+
+/**
  * Booking limits of `Kirim dari Rumah` (codes still open: not brought to the counter, not older than 48 hours).
  * A number the gerai has shipped for before may hold more. An unknown number that let three codes lapse, with less than
  * 30 days between them, holds one. The network limit keeps one visitor from using up the share of the whole gerai.
