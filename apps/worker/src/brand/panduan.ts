@@ -235,7 +235,7 @@ export const GUIDES: Guide[] = [
       "Perlu mencatat badan usaha, NIB, atau NPWP? Isi di Pengaturan › Data Usaha. Semua isian opsional dan hanya catatan gerai, belum dipakai untuk faktur.",
       "Ingin mengatur kurir aktif atau jam jemput? Buka panduan Pengaturan › Ekspedisi Aktif (bisa memilih Jam jemput utama atau Secepatnya).",
       "Status diskon mitra tampil di Pengaturan › Ekspedisi Aktif (hanya pemilik). Tulisan “sesuai” berarti sudah berlaku; “menunggu penyesuaian” berarti sedang diterapkan tim Mengantar.",
-      "Menghubungkan toko online lewat Pengaturan › API & MCP? Isi Kata sandi GeraiExpress Anda sebelum menekan Buat Kunci. Kuncinya hanya tampil sekali, jadi simpan di tempat aman.",
+      "Menghubungkan toko online lewat Pengaturan › API & MCP? Menu ini mati dari awal; gerai perlu minta diaktifkan dulu lewat menu Bantuan. Setelah aktif, isi Kata sandi GeraiExpress Anda sebelum menekan Buat Kunci. Kuncinya hanya tampil sekali, jadi simpan di tempat aman.",
       "Kasir berhenti bekerja? Buka Pengaturan › Anggota, lalu tekan Cabut Akses di sebelah namanya.",
       "Di komputer, samakan ukuran kertas di driver printer dengan label (misalnya 100×150 mm) dan skala cetak 100%.",
     ],
@@ -255,7 +255,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Empat bagian yang paling sering dipakai",
         steps: [
-          s(`${b("Buat Kiriman")}: mulai transaksi baru. Di komputer ada di kiri (di atasnya ${b("Pindai QR")}); di HP tombol ${b("+ Buat")}.`),
+          s(`${b("Buat Kiriman")}: mulai transaksi baru. Di komputer ada di kiri (di atasnya ${b("Pindai QR")}); di HP tombol ${b("Buat")}.`),
           s(`${b("Cek Ongkir & Resi")}: cek tarif tanpa buat kiriman, atau lacak resi cepat.`),
           s(`${b("Kiriman")}: daftar semua paket, cetak massal, pickup, retur, dan klaim.`),
           s(`${b("Perlu dikerjakan")}: daftar pengingat harian, seperti paket belum dibayar atau menunggu kurir.`),
@@ -266,7 +266,7 @@ export const GUIDES: Guide[] = [
         title: "Cari cepat dan memperbesar tulisan",
         steps: [
           s(`Pakai kotak ${b("Cari menu, INV, resi, atau HP…")} di atas (ikon kaca pembesar di HP) untuk lompat ke menu atau paket.`),
-          s(`Huruf terasa kecil? Ketuk profil di kanan atas, lalu pilih ${b("Ukuran Teks")} (${b("100%")}, ${b("112%")}, atau ${b("125%")}).`),
+          s(`Huruf terasa kecil? Ketuk profil di kanan atas, lalu pilih ${b("Ukuran Teks")} (${b("Normal (100%)")}, ${b("Besar (112%)")}, atau ${b("Sangat Besar (125%)")}).`),
         ],
         shot: shot("mengenal-2-akun", "Bilah atas dan menu akun dengan kolom cari cepat serta pilihan Ukuran Teks 100, 112, dan 125 persen", "Tersedia juga tautan Halaman Publik Gerai dan Bantuan & Panduan."),
       },
@@ -356,14 +356,14 @@ export const GUIDES: Guide[] = [
           s(`Pilih cara bayar: ${b("QRIS gerai")}, ${b("Tunai")}, ${b("Transfer")}, atau ${b("Bayar nanti")}.`),
           s(`Bila tunai, isi ${b("Uang diterima")} atau tekan ${b("Uang pas")}. Kembalian tampil otomatis.`),
           s(`Centang ${b("Isi paket bukan barang terlarang atau berbahaya")} setelah bertanya ke pelanggan.`),
-          s(`Tekan ${b("Tandai Lunas & Cetak")}. Resi diproses ke ekspedisi.`),
+          s(`Tekan ${b("Tandai Lunas & Cetak")} (di komputer tampil beserta nominal). Resi diproses ke ekspedisi.`),
         ],
         shot: shot("kirim-4-bayar", "Kotak Ringkasan dan Pembayaran: total bayar, cara bayar Tunai, uang diterima, kembalian, dan tombol utama", "Angka di tombol sama dengan yang ditagih ke pelanggan."),
       },
       {
         title: "Resi terbit",
         steps: [
-          s(`Nomor resi muncul di layar. Tekan ${b("Salin Resi")} bila ingin dikirim lewat WhatsApp.`),
+          s(`Nomor resi muncul di layar. Tekan ${b("Salin Resi")} atau ${b("Kirim Bukti via WA")} bila ingin dikirim lewat WhatsApp.`),
           s(`Jendela cetak terbuka otomatis; jika tertutup, tekan ${b("Cetak Label")}. Tempel label lalu serahkan bukti kirim.`),
         ],
         shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: kembalian, nomor resi, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
@@ -430,7 +430,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Tanda “Retur atau hilang, periksa dulu” berarti jangan serahkan uang COD sebelum kondisi paket diperiksa.",
-      "Pemilik dapat mencairkan lebih dulu dengan mengisi Alasan bayar sebelum cair. Untuk mengizinkan kasir membayar COD yang sudah cair, aktifkan Kasir boleh bayar COD di Pengaturan › Anggota.",
+      "Pemilik dapat mencairkan lebih dulu dengan menekan Bayar Lebih Dulu, mengisi Alasan bayar sebelum cair, lalu menekan Cairkan ke Pengirim. Untuk mengizinkan kasir membayar COD yang sudah cair, aktifkan Kasir boleh bayar COD di Pengaturan › Anggota.",
       "Cek lencana riwayat COD di bawah nama penerima (Aman, Waspada, atau Risiko tinggi) sebelum mencetak resi.",
       "COD Ongkir hanya menagih ongkir ke pembeli. Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir. Untuk barang berharga, pilih Non-COD dan isi Nilai barang.",
     ],
@@ -580,7 +580,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     tips: [
-      "Baris bernominal COD dikirim sebagai COD; baris tanpa nominal dikirim sebagai Non-COD.",
+      "Saat memilih Non-COD dan mengunggah berkas Excel/CSV, baris yang tetap berisi nominal COD dikirim sebagai COD (biaya dibayar penerima). Untuk isian manual, mode Non-COD mematikan kolom COD.",
       "Riwayat pengiriman massal tersimpan di Kiriman › Riwayat Massal.",
     ],
   },
@@ -662,7 +662,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Membatalkan kiriman atau pembayaran",
         steps: [
-          s(`Buka detail INV, gulir ke bawah kartu status, lalu tekan ${b("Batalkan kiriman atau pembayaran…")}.`),
+          s(`Buka detail INV, gulir ke bawah kartu status, lalu tekan ${b("Batalkan kiriman…")} (atau ${b("Batalkan kiriman atau pembayaran…")} bila sudah dibayar).`),
           s(`Tulis ${b("Alasan pembatalan")} minimal 3 karakter (misalnya “pengirim batal kirim”).`),
           s(`Tekan ${b("Batalkan Kiriman")} lalu ${b("Ya, Batalkan Kiriman")}. Untuk kiriman yang sudah dibayar, pemilik menekan ${b("Batalkan Pembayaran")} dulu.`),
         ],
@@ -671,7 +671,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Tertahan di Menunggu Saldo? Setelah pemilik isi saldo Mengantar, buka detail INV lalu tekan Bayar ke Mengantar & Terbitkan Resi. Jangan buat kiriman baru.",
-      "Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai. Kasir meminta pemilik membuka INV itu lalu menekan Batalkan Pembayaran.",
+      "Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai. Kasir meminta pemilik membuka INV itu lalu menekan Batalkan Pembayaran. Khusus kasir yang sedang membuka Shift Loket, pembayaran yang dicatat dalam shift itu bisa dibatalkan sendiri.",
       "Tombol Batalkan Pembayaran hanya membatalkan catatan bayar loket, bukan resinya.",
       "Robek label kertas dari resi yang dibatalkan supaya tidak terbawa kurir.",
     ],
@@ -698,7 +698,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Pindai setiap paket",
         steps: [
-          s(`Pindai barcode label di kolom ${b("Pindai barcode")} atau ketik nomor resi lalu tekan ${b("Tambah")}. Pastikan ${b("Belum dipindai (0)")}.`),
+          s(`Pindai barcode label di kolom ${b("Pindai barcode resi atau QR INV")} atau ketik nomor resi lalu tekan ${b("Tambah")}. Pastikan ${b("Belum dipindai (0)")}.`),
         ],
         shot: shot("pickup-2-pindai", "Bagian pindai barcode Surat Jalan dengan daftar Belum dipindai nol", "Jika muncul peringatan merah SALAH KURIR, sisihkan paket itu."),
       },
@@ -847,7 +847,7 @@ export const GUIDES: Guide[] = [
         steps: [
           s(`Buka ${b("Kiriman › Kendala & Klaim")}. Pilih tab: ${b("Tidak Bergerak")}, ${b("Gagal Antar")}, ${b("Selisih Berat / Tujuan")}, ${b("Bisa Klaim")}, ${b("Status Bertentangan")}, atau ${b("Perlu Tindakan")}.`),
           s(`Di tab ${b("Bisa Klaim")}, cek hitung mundur batas waktu klaim agar tidak kedaluwarsa.`),
-          s(`Tekan ${b("Ajukan Klaim")} untuk menyiapkan keterangan dan foto bukti. Foto besar dikecilkan otomatis.`),
+          s(`Tekan ${b("Ajukan Klaim")}, isi keterangan dan foto bukti, lalu tekan ${b("Buat Draf Klaim")}. Foto besar dikecilkan otomatis.`),
           s(`Pemilik membuka ${b("Paket klaim")} lalu menekan ${b("Siapkan Klaim ke Mengantar")}. Periksa isinya, lalu tekan ${b("Kirim ke Mengantar")}.`),
           s(`Pantau keputusan di ${b("Tiket")}. Untuk klaim di luar aplikasi, pakai ${b("Tandai Sudah Diajukan")}, lalu ${b("Disetujui")} atau ${b("Ditolak")}.`),
         ],
@@ -929,12 +929,12 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "shift-kas",
-    nav: "Shift kas loket",
+    nav: "Shift loket",
     ask: "Cara buka shift, tutup kas, dan catat selisih",
-    menu: "Shift Kas",
-    titleStem: "Panduan Buka Shift Kas, Tutup Kas, dan Selisih",
-    description: "Catat modal awal laci saat mulai jaga, hitung uang tunai fisik saat pergantian shift, lalu isi alasan bila terjadi selisih kas loket.",
-    title: "Buka dan tutup shift kas loket",
+    menu: "Bantuan & Panduan › Shift Loket",
+    titleStem: "Panduan Buka Shift Loket, Tutup Kas, dan Selisih",
+    description: "Catat modal awal laci saat mulai jaga, hitung uang tunai fisik saat pergantian shift, dan isi alasan bila terjadi selisih di Shift Loket.",
+    title: "Buka dan tutup Shift Loket",
     who: "Pemilik & Kasir",
     intro: "Buka shift di awal jam jaga dan tutup di akhir hari supaya uang tunai di laci cocok dengan catatan aplikasi.",
     synonyms: ["shift", "kasir", "tutup kas", "buka kas", "laci", "modal awal", "selisih uang", "setoran"],
@@ -942,10 +942,10 @@ export const GUIDES: Guide[] = [
       {
         title: "Buka shift saat mulai jaga",
         steps: [
-          s(`Buka menu ${b("Shift Kas")}. Isi ${b("Modal awal laci")} sesuai uang kembalian di laci.`),
+          s(`Buka ${b("Shift Loket")} lewat ${b("Bantuan & Panduan")}. Isi ${b("Modal awal laci")} sesuai uang kembalian di laci.`),
           s(`Tekan ${b("Buka Shift")}. Semua transaksi tunai selama jam jaga ikut dihitung.`),
         ],
-        shot: shot("shift-1-buka", "Halaman Shift Kas bagian buka shift: kolom Modal awal laci dan tombol Buka Shift", "Catat uang kembalian fisik sebelum melayani pelanggan pertama."),
+        shot: shot("shift-1-buka", "Halaman Shift Loket bagian buka shift: kolom Modal awal laci dan tombol Buka Shift", "Catat uang kembalian fisik sebelum melayani pelanggan pertama."),
       },
       {
         title: "Tutup shift dan periksa selisih",
@@ -959,7 +959,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Hanya satu shift yang aktif dalam satu waktu di satu gerai.",
-      "Pemilik dapat melihat riwayat dan selisih shift kas di menu Keuangan › Aktivitas Anggota.",
+      "Riwayat dan selisih shift tampil di halaman Shift Loket (bagian Riwayat shift semua kasir untuk pemilik, atau Riwayat shift Anda untuk kasir).",
     ],
   },
   {
@@ -1238,9 +1238,9 @@ export const GUIDES: Guide[] = [
     id: "keamanan-akun",
     nav: "Keamanan akun",
     ask: "Lupa kata sandi, ganti sandi, atau cek perangkat",
-    menu: "Masuk / Akun",
+    menu: "Masuk / Akun Saya",
     titleStem: "Panduan Ganti Kata Sandi dan Kelola Perangkat",
-    description: "Cara masuk bila lupa kata sandi, mengganti kata sandi di menu Akun, dan memeriksa atau mengeluarkan perangkat lain yang masih masuk.",
+    description: "Cara masuk bila lupa kata sandi, mengganti kata sandi di menu Akun Saya, dan memeriksa atau mengeluarkan perangkat lain yang masih masuk.",
     title: "Keamanan akun dan perangkat masuk",
     who: "Pemilik & Kasir",
     intro: "Lindungi akun gerai dengan kata sandi pribadi dan rutin memeriksa daftar perangkat yang sedang masuk.",
@@ -1257,10 +1257,10 @@ export const GUIDES: Guide[] = [
       {
         title: "Ganti sandi dan periksa perangkat",
         steps: [
-          s(`Setelah masuk, buka menu ${b("Akun")}. Di kartu ${b("Ganti Kata Sandi")}, isi sandi lama dan baru lalu tekan ${b("Ganti Kata Sandi")}.`),
+          s(`Setelah masuk, ketuk profil di kanan atas lalu buka ${b("Akun Saya")}. Di kartu ${b("Ganti Kata Sandi")}, isi sandi lama dan baru lalu tekan ${b("Ganti Kata Sandi")}.`),
           s(`Gulir ke ${b("Perangkat yang masuk")}. Keluarkan perangkat asing atau HP lama yang tidak dipakai lagi.`),
         ],
-        shot: shot("akun-2-keamanan", "Halaman Akun: kartu Ganti Kata Sandi dan daftar Perangkat yang masuk beserta label Perangkat ini", "Tiap pemilik dan kasir wajib memakai akun masing-masing."),
+        shot: shot("akun-2-keamanan", "Halaman Akun Saya: kartu Ganti Kata Sandi dan daftar Perangkat yang masuk beserta label Perangkat ini", "Tiap pemilik dan kasir wajib memakai akun masing-masing."),
       },
     ],
     tips: [
@@ -1282,11 +1282,11 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Tekan ikon lonceng di bilah atas atau buka menu ${b("Notifikasi")}.`),
-          s(`Angka kecil pada ikon lonceng menunjukkan jumlah pemberitahuan yang belum dibaca.`),
+          s(`Di komputer, tekan ikon lonceng di bilah atas (lalu ${b("Lihat semua notifikasi")}); di HP, buka menu profil lalu pilih ${b("Notifikasi")}.`),
+          s(`Angka kecil pada ikon lonceng (atau di samping ${b("Notifikasi")}) menunjukkan jumlah pemberitahuan yang belum dibaca.`),
           s(`Ketuk baris notifikasi untuk langsung membuka kiriman atau pengaturan yang dimaksud.`),
         ],
-        shot: shot("notifikasi-1-daftar", "Halaman Notifikasi: baris kabar paket yang bisa diketuk dan tombol Tandai Semua Dibaca", "Titik biru berarti kabar itu belum dibaca."),
+        shot: shot("notifikasi-1-daftar", "Halaman Notifikasi berisi daftar kabar paket yang bisa diketuk untuk membuka halamannya", "Titik biru berarti kabar itu belum dibaca; Tandai Semua Dibaca tampil bila ada yang belum dibaca."),
       },
     ],
     tips: [

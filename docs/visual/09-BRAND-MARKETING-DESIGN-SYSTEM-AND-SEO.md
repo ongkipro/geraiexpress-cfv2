@@ -289,7 +289,7 @@ Sejak DEC-384 `/panduan` hanya **indeks** (tanpa langkah, tanpa gambar panduan) 
 | Kas & pelanggan | `shift-kas` · `keuangan` · `layar-pelanggan` · `kontak-penerima` |
 | Pengaturan & situs gerai | `ekspedisi-aktif` · `packing` · `privasi-label` · `situs-gerai` · `domain-sendiri` · `keamanan-akun` · `notifikasi` |
 
-Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan kasir` / `pelanggan`), `h2`, satu kalimat kapan dipakai, kotak `Siapkan dulu` (bila perlu), lalu bagian-bagian berisi **langkah bernomor diikuti satu gambar**, ditutup kotak `Kalau ada kendala` berlatar hangat lembut, lalu `Sebelumnya`, `Berikutnya`, `Daftar panduan`, `Kirim ke WhatsApp`, dan `Cetak panduan`. Tidak ada istilah teknis (webhook, API, sinkron skema); nama tombol ditulis persis seperti di layar dan dicetak tebal. Panduan yang memuat ketentuan Mengantar menampilkan tautan artikel sumber dan tanggal dibaca.
+Setiap panduan: pil pelaku (`Untuk pemilik` / `Untuk kasir, pemilik juga bisa` / `Untuk pemilik dan kasir` / `Yang dilihat pelanggan`), `h1`, satu kalimat kapan dipakai, jumlah langkah, `Menu: …`, kotak `Siapkan dulu` (bila perlu), lalu bagian-bagian berisi **langkah bernomor diikuti satu gambar**, ditutup kotak `Kalau ada kendala` berlatar hangat lembut, tombol `Sudah Paham`, lalu `Berikutnya`, `Sebelumnya`, `Daftar panduan`, `Kirim ke WhatsApp`, dan `Cetak panduan`. Tidak ada istilah teknis (webhook, API, sinkron skema); nama tombol ditulis persis seperti di layar dan dicetak tebal. Panduan yang memuat ketentuan Mengantar menampilkan tautan artikel sumber dan tanggal dibaca.
 
 ### 7.2 Gambar
 
@@ -298,14 +298,14 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
   berubah.
 - **Nomor di gambar = nomor langkah.** Penanda bulat jingga `#C2410C` (kontras 5,18:1 terhadap putih) digambar ke
   halaman sebelum dipotret; nomor langkah berjalan terus dalam satu panduan supaya keduanya selalu sama. Catatan di
-  atas panduan menampilkan contoh langsung bulatan jingga langkah dan bulatan biru bagian layar aplikasi.
+  bawah panduan (`gnote-mini`) menampilkan contoh langsung bulatan jingga langkah `1`.
 - Dipotret sebagai **Kasir** bila memungkinkan; layar khusus pemilik (`Pengaturan`) dipotret tanpa angka modal, laba,
   diskon, atau saldo (§6.2).
 - Nomor HP disamarkan menjadi `08xx-xxxx-NNNN` dan host lokal ditulis sebagai `namagerai.geraimitra.com` sesaat
   sebelum dipotret — termasuk di dalam pratinjau label SVG `data:image/svg+xml` — dengan pemeriksaan *fail-closed*
   sesudah penyamaran (AGENTS "Example data policy").
 - **Sorotan:** bagian di luar kontrol yang ditunjuk diredupkan satu lapis biru; tombol yang membuka formulir selalu punya gambarnya sendiri.
-- **Ponsel:** semua 67 gambar memiliki versi layar 390 px (`<nama>-hp.webp`, 2×) lewat `<picture>` (`max-width:700px`);
+- **Ponsel:** semua 68 gambar memiliki versi layar 390 px (`<nama>-hp.webp`, 2×) lewat `<picture>` (`max-width:700px`);
   layar desktop yang dikecilkan ke ponsel tidak terbaca. Layar ponsel yang lebih panjang dari 1.400 px CSS dibingkai
   pada pita yang memuat semua penanda langkahnya, dan `capture.mjs` gagal bila ada penanda jatuh di luar gambar atau
   menutupi teks/kontrol.
@@ -324,8 +324,8 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
 - **`Sudah Paham`:** tanda selesai disimpan hanya di perangkat (`localStorage` `ge_panduan`, daftar `id` panduan, tanpa data pribadi) dan tampil
   sebagai centang serta `X dari 32` di indeks.
 - Gambar yang dimuat sebelum menggulir di ponsel paling banyak 150 KB.
-- Masuk dari menu ponsel (`Panduan`), footer (`Panduan Pakai Aplikasi`), tautan `/cara-kerja`, serta halaman in-app
-  `/bantuan`; **tidak** masuk menu desktop yang tetap lima butir.
+- Masuk dari desktop (`Lainnya` › `Panduan Pakai`), menu ponsel (`Panduan Pakai`), footer (`Panduan Pakai`), tautan
+  `/cara-kerja`, serta halaman in-app `/bantuan`; **tidak** masuk lima menu utama desktop.
 - Tanpa JavaScript halaman tetap utuh (tautan perbesar gambar membuka berkas `.webp` resolusi penuh; bilah cari/saring
   disembunyikan lewat `html:not(.js)` sehingga tidak ada kontrol mati). Saat JavaScript aktif:
   1. Meneruskan tautan lama `/panduan#<id>`.
@@ -336,7 +336,7 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
 ### 7.4 Gate
 
 `apps/worker/test/brand/brand.test.ts` blok `brand /panduan user guide`: 32 panduan dan indeksnya, penomoran
-langkah bersambung, 67 gambar dengan atribut lengkap dan pasangan sumber ponsel `-hp.webp`, aturan bahasa awam, serta
+langkah bersambung, 68 gambar dengan atribut lengkap dan pasangan sumber ponsel `-hp.webp`, aturan bahasa awam, serta
 tautan masuk. `e2e/brand.spec.ts` menguji indeks, tautan lama, filter peran/cari, lightbox `<dialog>`, cetak, dan gambar termuat tanpa
 overflow. `check-page.mjs` 0 fail 0 warn; `ui-audit check` 0 fail; render 1440 dan 390 tanpa geser horizontal, tanpa
 galat konsol, tanpa gambar rusak.

@@ -1101,10 +1101,11 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.getByRole("button", { name: "Cari", exact: true }).click()
     await page.getByText("Resi ini bukan kiriman gerai Anda").waitFor({ timeout: 10000 })
     await settle(page, 400)
+    const extCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Resi ini bukan kiriman gerai Anda" }) }).first()
     await shot(page, "cekresi-2-eksternal", {
-      clip: [main(page).locator('[data-slot="card"]').first()],
+      clip: PHONE ? [extCard] : [main(page).locator('[data-slot="card"]').first(), extCard],
       marks: [
-        { n: 4, loc: page.getByRole("button", { name: "Salin Resi" }), pad: 4, side: "l", label: "Salin resi" },
+        { n: 4, loc: page.getByRole("button", { name: "Salin Resi" }), pad: 4, side: PHONE ? "r" : "l", label: "Salin resi" },
       ],
     })
     await normal(page)
@@ -1361,10 +1362,12 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.goto(`${APP}/pengaturan/mengantar`)
     await tall(page, 2000, WN)
     await settle(page, 1000)
+    const statusCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Status koneksi" }) }).first()
+    const sellerWebCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Akun Seller Web Mengantar" }) }).first()
     await shot(page, "siap-1-mengantar", {
-      clip: await content(page),
+      clip: PHONE ? [statusCard, sellerWebCard] : [main(page).locator("h1").first(), statusCard, sellerWebCard],
       marks: [
-        { n: 3, loc: page.getByText(/Sinkron otomatis aktif|Status otomatis aktif|Webhook aktif/).first(), pad: 4, side: "tl" },
+        { n: 3, loc: page.getByText(/Sinkron otomatis aktif|Status otomatis aktif|Webhook aktif/).first(), pad: 4, side: "br" },
         { n: 4, loc: page.getByRole("link", { name: /Buka Mengantar/ }).or(page.getByRole("button", { name: /Buka Mengantar/ })).first(), side: "r" },
       ],
     })
@@ -1531,8 +1534,11 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.goto(`${APP}/pengaturan/anggota`)
     await tall(page, 1800, WN)
     await settle(page, 1000)
+    const membersCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Daftar anggota" }) }).first()
+    const inviteCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Undang kasir" }) }).first()
+    const codCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Pembayaran COD ke pengirim" }) }).first()
     await shot(page, "siap-2-anggota", {
-      clip: await content(page),
+      clip: PHONE ? [membersCard, inviteCard, codCard] : [main(page).locator("h1").first(), membersCard, inviteCard, codCard],
       marks: [
         { n: 11, loc: [page.getByLabel(/Email/i).first(), page.getByRole("button", { name: /Kirim Undangan/ }).first()], pad: 6, side: "tr" },
         { n: 12, loc: page.getByRole("switch", { name: /Kasir boleh bayar COD/i }).first(), pad: 6, side: "l" },
