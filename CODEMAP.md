@@ -105,7 +105,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Which hosts exist and who signs in there](docs/spec/06-DOMAINS-MENUS-AND-ROUTES.md): §1, with menus and public pages; local and staging host names are in [spec 07 §2 and §7](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md).
 - [Which command to run](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md): §2.1 everyday commands, §2.2 commands that print routes, tables and tests, §2.3 the `/dev/*` test endpoints and their guards.
 - [What the demo account or a gerai under review may do](docs/spec/05-IAM-SECURITY-AND-PRIVACY.md): `DEMO_READ_ONLY` and `NO_MEMBERSHIP`; enforced by `guard` in [app.ts](apps/worker/src/api/app.ts).
-- [Text of the /panduan guide](apps/worker/src/brand/panduan.ts): `GUIDES`; its pictures come from [scripts/panduan](scripts/panduan).
+- [Text of the /panduan guide](apps/worker/src/brand/panduan.ts): `GUIDES`, the index `/panduan` and one page per guide `/panduan/<id>` (DEC-384); its pictures come from [scripts/panduan](scripts/panduan).
 - [Pictures and steps of the public pages](apps/worker/src/brand/stage.ts): `flow`, `tabs`, `marks`; moved by [tokoh.js](apps/web-app/public/tokoh.js); drawings and icons come in through [scripts/brand](scripts/brand).
 - [Hero (first screen) of geraiexpress.com](apps/worker/src/brand/street.ts): `renderHero`; page copy is in [pages.ts](apps/worker/src/brand/pages.ts).
 - [Public status, version and list of changes (`/status`)](apps/worker/src/brand/status.ts): `serviceStatus` reads the call counters and alerts; a release people notice adds a line to `UPDATES` (DEC-380).

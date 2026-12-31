@@ -51,6 +51,7 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }
     date: "2026-12-31",
     items: [
       ["Baru", "Halaman status layanan dan catatan pembaruan."],
+      ["Baru", "Panduan lengkap bergambar, satu halaman untuk tiap pekerjaan."],
       ["Baru", "Langkah mengaktifkan akun Mengantar tampil saat pertama masuk."],
       ["Baru", "Akun demo kini berisi contoh tiket, dan datanya selalu terbaru."],
       ["Lebih baik", "Diskon ongkir mengikuti diskon akun Mengantar gerai Anda."],
