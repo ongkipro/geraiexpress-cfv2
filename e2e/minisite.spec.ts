@@ -216,6 +216,8 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
   const wide = (page.viewportSize()?.width ?? 0) >= 960
   const menuBtn = page.getByRole("button", { name: "Buka menu" })
   if (wide) {
+    const bar = (await page.locator("header.hdr").boundingBox())!
+    expect([bar.x, bar.width]).toEqual([0, await page.evaluate(() => document.documentElement.clientWidth)])
     await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeHidden()
     await expect(page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
     await expect(page.locator("header").getByRole("link", { name: "Kirim Paket" })).toHaveCount(0)
