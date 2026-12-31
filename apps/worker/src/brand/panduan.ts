@@ -4,7 +4,9 @@
 // Kasir so no cost, margin, discount or balance figure appears in a Kasir guide (visual 09 §6.2).
 import { appealRuleText, WEIGHT_APPEAL_RULES, WEIGHT_APPEAL_SOURCE } from "@gx/domain/claims"
 import { escapeHtml as e } from "../http/pages"
+import { icon, whatsappMark, type IconName } from "./icons"
 import SHOT_SIZES from "./panduan-shots.json"
+import { benda } from "./stage"
 
 /** What the 4-digit check opens on the public tracking page (spec 05 §3); identical on every brand page. */
 export const LAST4_NOTE = "Setelah paket terkirim, nama penerima dapat dibuka dengan 4 angka terakhir nomor HP penerima. Nomor HP, alamat, dan nilai COD tidak pernah ditampilkan."
@@ -32,6 +34,8 @@ export interface GuidePart {
   shot?: GuideShot
 }
 
+type Art = Parameters<typeof benda>[0]
+
 export type GuideWho = "Pemilik" | "Kasir" | "Pemilik & Kasir" | "Pelanggan"
 
 export interface Guide {
@@ -40,7 +44,7 @@ export interface Guide {
   nav: string
   /** Everyday question or job shown first on the `/panduan` index. */
   ask: string
-  /** Small menu path shown quietly under `ask` on the `/panduan` index. */
+  /** Menu path that opens the screen; shown as `Menu: …` on the guide page. */
   menu: string
   /** Core `<title>` stem (40–55 chars so `<stem> - GeraiExpress` lands in 55–70 chars). */
   titleStem: string
@@ -460,7 +464,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "pengirim-baru",
-    nav: "Pelanggan baru",
+    nav: "Pengirim baru",
     ask: "Cara tambah pengirim baru dan verifikasi WA",
     menu: "Kiriman Satuan › Pengirim Baru",
     titleStem: "Panduan Tambah Pengirim Baru dan Verifikasi WA",
@@ -1279,14 +1283,25 @@ export const GUIDE_BY_ID = new Map(GUIDES.map((g) => [g.id, g]))
 /** At most 6 everyday counter jobs pinned above the collapsible groups on `/panduan`. */
 export const POPULAR_IDS: string[] = ["kirim", "cod", "cek-ongkir", "cek-resi", "pickup", "retur"]
 
-/** Five groups on `/panduan` and inside the desktop sidebar index. Only the first starts open on phone. */
-export const GROUPS: Array<{ id: string; label: string; ids: string[] }> = [
-  { id: "mulai", label: "Mulai dari sini", ids: ["daftar", "aktifkan-mengantar", "persiapan", "mengenal"] },
-  { id: "paket", label: "Terima & kirim paket", ids: ["cek-ongkir", "kirim", "cod", "cod-fiktif", "pengirim-baru", "penerima-baru", "massal", "cetak", "cetak-massal"] },
-  { id: "masalah", label: "Kurir, lacak & masalah", ids: ["bayar-batal", "pickup", "lacak", "cek-resi", "retur", "kendala", "tiket", "banding-berat"] },
-  { id: "kas", label: "Kas & pelanggan", ids: ["shift-kas", "keuangan", "layar-pelanggan", "kontak-penerima"] },
-  { id: "atur", label: "Pengaturan & situs gerai", ids: ["ekspedisi-aktif", "packing", "privasi-label", "situs-gerai", "domain-sendiri", "keamanan-akun", "notifikasi"] },
+/** The five groups of `/panduan` and of the sidebar; `cls` carries the group's colour (`gt-*`). */
+export const GROUPS: Array<{ id: string; label: string; ic: IconName; art: Art; ids: string[] }> = [
+  { id: "mulai", label: "Mulai dari sini", ic: "store", art: "laptop", ids: ["daftar", "aktifkan-mengantar", "persiapan", "mengenal"] },
+  { id: "paket", label: "Terima & kirim paket", ic: "box", art: "paket", ids: ["cek-ongkir", "kirim", "cod", "cod-fiktif", "pengirim-baru", "penerima-baru", "massal", "cetak", "cetak-massal"] },
+  { id: "masalah", label: "Kurir, lacak & masalah", ic: "truck", art: "motor", ids: ["bayar-batal", "pickup", "lacak", "cek-resi", "retur", "kendala", "tiket", "banding-berat"] },
+  { id: "kas", label: "Kas & pelanggan", ic: "cash", art: "laci-kas", ids: ["shift-kas", "keuangan", "layar-pelanggan", "kontak-penerima"] },
+  { id: "atur", label: "Pengaturan & situs gerai", ic: "globe", art: "qr-rumah", ids: ["ekspedisi-aktif", "packing", "privasi-label", "situs-gerai", "domain-sendiri", "keamanan-akun", "notifikasi"] },
 ]
+
+/** One drawing per guide (`/benda/*.svg`, under 1 KB each). */
+const ART: Record<string, Art> = {
+  daftar: "dokumen", "aktifkan-mengantar": "surat-jalan", persiapan: "timbangan", mengenal: "laptop",
+  "cek-ongkir": "timbangan", kirim: "paket", cod: "uang", "cod-fiktif": "dokumen", "pengirim-baru": "hp", "penerima-baru": "qr-rumah", massal: "karung", cetak: "printer-label", "cetak-massal": "label",
+  "bayar-batal": "struk", pickup: "van", lacak: "motor", "cek-resi": "pemindai", retur: "meja-retur", kendala: "surat-jalan", tiket: "hp", "banding-berat": "timbangan",
+  "shift-kas": "laci-kas", keuangan: "uang", "layar-pelanggan": "laptop", "kontak-penerima": "berkas-excel",
+  "ekspedisi-aktif": "van", packing: "botol-baterai", "privasi-label": "label", "situs-gerai": "qr-rumah", "domain-sendiri": "laptop", "keamanan-akun": "hp", notifikasi: "hp",
+}
+const art = (g: Guide) => benda(ART[g.id] ?? "paket")
+const groupOf = (id: string) => GROUPS.find((x) => x.ids.includes(id))!
 
 export const ORDERED_GUIDES: Guide[] = GROUPS.flatMap((grp) => grp.ids.map((id) => GUIDE_BY_ID.get(id)!))
 
@@ -1294,11 +1309,11 @@ export function guideStepCount(g: Guide): number {
   return g.parts.reduce((acc, p) => acc + p.steps.length, 0)
 }
 
-const WHO_META: Record<GuideWho, { short: string; note: string; cls: string }> = {
-  Pemilik: { short: "Pemilik", note: "Dikerjakan pemilik gerai", cls: "owner" },
-  Kasir: { short: "Kasir", note: "Dikerjakan kasir (pemilik juga bisa)", cls: "cashier" },
-  "Pemilik & Kasir": { short: "Pemilik & Kasir", note: "Untuk pemilik dan kasir", cls: "both" },
-  Pelanggan: { short: "Pelanggan", note: "Yang dilihat pelanggan gerai", cls: "customer" },
+const WHO_META: Record<GuideWho, { short: string; note: string; cls: string; ic: IconName }> = {
+  Pemilik: { short: "Pemilik", note: "Untuk pemilik", cls: "owner", ic: "store" },
+  Kasir: { short: "Kasir", note: "Untuk kasir, pemilik juga bisa", cls: "cashier", ic: "user" },
+  "Pemilik & Kasir": { short: "Pemilik & Kasir", note: "Untuk pemilik dan kasir", cls: "both", ic: "users" },
+  Pelanggan: { short: "Pelanggan", note: "Yang dilihat pelanggan", cls: "customer", ic: "phone" },
 }
 
 const WHO_FILTER_KEY: Record<GuideWho, string> = {
@@ -1333,39 +1348,44 @@ const figure = (g: GuideShot) => {
   return `<figure class="gshot${g.narrow ? " narrow" : ""}"><a href="/panduan/${g.file}.webp" aria-label="Perbesar gambar: ${e(g.caption)}"><picture>${source}<img src="/panduan/${g.file}.webp" width="${d.w}" height="${d.h}" alt="${e(g.alt)}" loading="lazy" decoding="async"></picture><span class="gzoom" aria-hidden="true">Perbesar</span></a><figcaption>${e(g.caption)}</figcaption></figure>`
 }
 
-/** Lightweight `/panduan` index: zero steps, zero large screenshots, everyday questions first. */
+/** Lightweight `/panduan` index: zero steps, zero large screenshots. Desktop picks a group by its picture; the phone unfolds it in place. */
 export function renderPanduanIndex(): string {
-  const popular = POPULAR_IDS.map((id) => GUIDE_BY_ID.get(id)!).map((g) => {
-    const wm = WHO_META[g.who]
-    return `<li><a class="gpop-lk" href="/panduan/${e(g.id)}" data-prefetch><span class="gpop-q">${e(g.ask)}</span><span class="gpop-m">${e(g.menu)} · ${e(wm.short)} · ${guideStepCount(g)} langkah</span></a></li>`
-  }).join("")
+  const popular = POPULAR_IDS.map((id) => GUIDE_BY_ID.get(id)!).map((g) =>
+    `<li><a class="gpop-lk gt-${groupOf(g.id).id}" href="/panduan/${e(g.id)}" data-prefetch data-done="${e(g.id)}"><span class="gart">${art(g)}</span><span class="gpop-q">${e(g.nav)}</span><span class="gpop-m">${guideStepCount(g)} langkah</span></a></li>`).join("")
+
+  const tabs = GROUPS.map((grp, gi) => `<button type="button" class="gtab gt-${grp.id}" data-tab="${e(grp.id)}" aria-pressed="${gi === 0}" aria-controls="grp-${e(grp.id)}">${benda(grp.art)}<span class="gtab-t">${e(grp.label)}</span><span class="gtab-n" data-count="${e(grp.id)}">${grp.ids.length} panduan</span></button>`).join("")
 
   const groupsHtml = GROUPS.map((grp, gi) => {
     const items = grp.ids.map((id) => {
       const g = GUIDE_BY_ID.get(id)!
       const wm = WHO_META[g.who]
-      return `<li data-g-id="${e(g.id)}" data-who="${WHO_FILTER_KEY[g.who]}" data-search="${e(guideSearchBlob(g))}"><a class="gitem" href="/panduan/${e(g.id)}" data-prefetch><span class="gitem-body"><span class="gitem-q">${e(g.ask)}</span><span class="gitem-menu">${e(g.menu)}</span></span><span class="gitem-meta"><span class="gpill gwho-${wm.cls}">${e(wm.short)}</span><span class="gitem-n">${guideStepCount(g)} langkah</span></span></a></li>`
+      return `<li data-g-id="${e(g.id)}" data-who="${WHO_FILTER_KEY[g.who]}" data-search="${e(guideSearchBlob(g))}"><a class="gitem" href="/panduan/${e(g.id)}" data-prefetch data-done="${e(g.id)}"><span class="gart">${art(g)}</span><span class="gitem-body"><span class="gitem-q">${e(g.ask)}</span><span class="gitem-meta"><span class="gpill gwho-${wm.cls}">${icon(wm.ic, 14)}${e(wm.short)}</span><span class="gitem-n">${guideStepCount(g)} langkah</span></span></span><span class="gitem-go">${icon("right", 20)}</span></a></li>`
     }).join("")
-    return `<details class="ggrp" data-grp="${e(grp.id)}"${gi === 0 ? " open" : ""}><summary><span class="ggrp-t">${e(grp.label)}</span><span class="ggrp-c">${grp.ids.length}</span></summary><ul class="glist">${items}</ul></details>`
+    return `<details class="ggrp" data-grp="${e(grp.id)}"${gi === 0 ? " open" : ""}><summary class="gt-${grp.id}">${benda(grp.art)}<span class="ggrp-t">${e(grp.label)}</span><span class="ggrp-c">${grp.ids.length}</span></summary><ul class="glist" id="grp-${e(grp.id)}">${items}</ul></details>`
   }).join("\n")
 
   return `<section class="sec tight gidx-wrap"><div class="wrap gidx-shell">
 <div class="gtools" role="search" aria-label="Cari dan saring panduan">
-<div class="gsearch"><label class="sr" for="panduan-cari">Cari pertanyaan atau topik panduan</label><input id="panduan-cari" type="search" placeholder="Cari masalah atau kerjaan (mis. ongkir, resi, nota, balikan, struk)…" autocomplete="off"></div>
+<div class="gsearch">${icon("search", 22)}<label class="sr" for="panduan-cari">Cari pertanyaan atau topik panduan</label><input id="panduan-cari" type="search" placeholder="Cari: ongkir, resi, retur…" autocomplete="off"></div>
 <div class="groles" role="group" aria-label="Saring menurut peran">
-<button type="button" data-role="semua" aria-pressed="true">Semua (${ORDERED_GUIDES.length})</button>
-<button type="button" data-role="pemilik" aria-pressed="false">Pemilik</button>
-<button type="button" data-role="kasir" aria-pressed="false">Kasir</button>
-<button type="button" data-role="pelanggan" aria-pressed="false">Pelanggan</button>
+<button type="button" data-role="semua" aria-pressed="true">Semua</button>
+<button type="button" data-role="pemilik" aria-pressed="false">${icon("store", 18)}Pemilik</button>
+<button type="button" data-role="kasir" aria-pressed="false">${icon("user", 18)}Kasir</button>
+<button type="button" data-role="pelanggan" aria-pressed="false">${icon("phone", 18)}Pelanggan</button>
 </div>
 <p class="gcount" id="panduan-count" aria-live="polite"></p>
 </div>
+<div class="gscore" id="gscore" hidden>${benda("surat-jalan")}<p><strong id="gscore-n"></strong><span class="gprog-track" aria-hidden="true"><i id="gscore-bar"></i></span></p></div>
 <section class="gpop" id="gpop" aria-labelledby="gpop-title">
 <h2 id="gpop-title">Paling sering dicari</h2>
 <ul class="gpop-grid">${popular}</ul>
 </section>
 <div class="gempty hidden" id="panduan-empty"><p>Tidak ada panduan yang cocok dengan pencarian Anda.</p><button type="button" class="cta sm soft" id="panduan-reset">Tampilkan semua panduan</button></div>
+<section class="gall" aria-labelledby="gall-title">
+<h2 id="gall-title">Semua panduan</h2>
+<div class="gtabs" id="gtabs" role="group" aria-label="Kelompok panduan">${tabs}</div>
 <div class="ggrps" id="ggrps">${groupsHtml}</div>
+</section>
 </div></section>`
 }
 
@@ -1379,45 +1399,44 @@ export function renderPanduanGuide(g: Guide, host: string): string {
   const canonicalUrl = `https://${host}/panduan/${g.id}`
   const waHref = `https://wa.me/?text=${encodeURIComponent(`${g.title} — ${canonicalUrl}`)}`
 
-  const sideNav = `<nav class="gsnav" aria-label="Daftar panduan">${GROUPS.map((grp) => `<div class="gsnav-g"><p>${e(grp.label)}</p><ul>${grp.ids.map((id) => {
+  const here = groupOf(g.id)
+  const sideNav = `<nav class="gsnav" aria-label="Daftar panduan"><a class="gsnav-all" href="/panduan" data-prefetch>${icon("book", 20)}Semua panduan</a>${GROUPS.map((grp) => `<details class="gsnav-g"${grp === here ? " open" : ""}><summary><span class="gsnav-ic gt-${grp.id}">${icon(grp.ic, 20)}</span><span>${e(grp.label)}</span></summary><ul>${grp.ids.map((id) => {
     const item = GUIDE_BY_ID.get(id)!
     const cur = id === g.id ? ' aria-current="page"' : ""
-    return `<li><a href="/panduan/${e(id)}"${cur} data-prefetch>${e(item.nav)}</a></li>`
-  }).join("")}</ul></div>`).join("")}</nav>`
+    return `<li><a href="/panduan/${e(id)}"${cur} data-prefetch data-done="${e(id)}">${e(item.nav)}</a></li>`
+  }).join("")}</ul></details>`).join("")}</nav>`
 
   let n = 0
   const parts = g.parts
-    .map((p) => {
+    .map((p, pi) => {
       const start = n + 1
       n += p.steps.length
-      const steps = `<ol class="gsteps" start="${start}" style="counter-reset:gstep ${start - 1}">${p.steps.map((st, si) => `<li data-step-n="${start + si}"><span>${st.html}</span></li>`).join("")}</ol>`
-      return `<div class="gpart">${p.title ? `<h3>${e(p.title)}</h3>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot) : ""}</div></div>`
+      const steps = `<ol class="gsteps" start="${start}" style="counter-reset:gstep ${start - 1}">${p.steps.map((st, si) => `<li data-step-n="${start + si}"><span>${st.html.replace(/(\d) (k?g)\b/g, "$1&nbsp;$2")}</span></li>`).join("")}</ol>`
+      return `<div class="gpart" id="bagian-${pi + 1}" data-from="${start}" data-title="${e(p.title ?? "")}">${p.title ? `<h3>${e(p.title)}</h3>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot) : ""}</div></div>`
     })
     .join("\n")
 
   return `<section class="sec tight gpage"><div class="wrap glayout">
 <aside class="gside">${sideNav}</aside>
 <article class="guide" id="${e(g.id)}" aria-labelledby="${e(g.id)}-title" data-total="${total}">
-<div class="gtop-bar"><a class="gback" href="/panduan" data-prefetch>← Daftar panduan</a><button type="button" class="gprint-btn" id="gprint">Cetak panduan</button></div>
-<header class="ghead">
-<p class="gmeta"><span class="gwho gwho-${wm.cls}"><i aria-hidden="true"></i>${e(wm.note)}</span><span class="gcount-pill">${total} langkah</span></p>
+<div class="gtop-bar"><a class="gback" href="/panduan" data-prefetch>← Daftar panduan</a><button type="button" class="gprint-btn" id="gprint">${icon("print", 18)}Cetak panduan</button></div>
+<header class="ghead"><div class="ghead-t">
 <h1 id="${e(g.id)}-title">${e(g.title)}</h1>
 <p class="gintro">${e(g.intro)}</p>
-${g.need ? `<div class="gneed"><p>Siapkan dulu</p><ul>${g.need.map((x) => `<li>${e(x)}</li>`).join("")}</ul></div>` : ""}
-</header>
-<div class="gprog" id="gprog" aria-live="polite" hidden><span id="gprog-txt">Langkah 1 dari ${total}</span><span class="gprog-track" aria-hidden="true"><i id="gprog-bar"></i></span></div>
+<ul class="gmeta"><li class="gwho-${wm.cls}">${icon(wm.ic, 18)}${e(wm.note)}</li><li>${icon("choose", 18)}${total} langkah</li><li>${icon("pin", 18)}<span>Menu: ${e(g.menu)}</span></li></ul>
+</div><span class="ghead-art gt-${here.id}">${art(g)}</span></header>
+${g.need ? `<fieldset class="gneed"><legend>Siapkan dulu</legend>${g.need.map((x) => `<label><input type="checkbox"><span>${e(x)}</span></label>`).join("")}<p class="gneed-ok">${icon("check", 20)}Siap, mulai dari langkah 1.</p></fieldset>` : ""}
+<div class="gprog" id="gprog" hidden><p><strong id="gprog-txt">Langkah 1 dari ${total}</strong><span id="gprog-part"></span></p><button type="button" id="gprog-prev" aria-label="Bagian sebelumnya">${icon("right", 20)}</button><button type="button" id="gprog-next" aria-label="Bagian berikutnya">${icon("right", 20)}</button><span class="gprog-track" aria-hidden="true"><i id="gprog-bar"></i></span></div>
 <div class="gparts">${parts}</div>
 <p class="gnote-mini"><span class="gdot-ex" aria-hidden="true">1</span> Angka jingga di gambar sama dengan nomor langkah. Ketuk gambar untuk memperbesar.</p>
 ${g.tips ? `<div class="gtips"><h3>Kalau ada kendala</h3><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
 ${g.source ? `<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca ${e(g.source.readOn)}. Ketentuannya bisa berubah; yang terbaru ada di artikelnya. <a href="${e(g.source.href)}" target="_blank" rel="noopener noreferrer">${e(g.source.title)}</a></p>` : ""}
+<div class="gdone" id="gdone" hidden>${benda("surat-jalan")}<p id="gdone-t" aria-live="polite"><strong>Sudah bisa?</strong> Tandai supaya kemajuan Anda tercatat di perangkat ini.</p><button type="button" class="cta" id="gdone-b" aria-pressed="false">Sudah Paham</button></div>
 <nav class="gfoot" aria-label="Navigasi panduan">
-<div class="gfoot-seq">
-${prev ? `<a class="gnav-lk" href="/panduan/${e(prev.id)}" data-prefetch>← Sebelumnya: ${e(prev.nav)}</a>` : ""}
-${next ? `<a class="gnav-lk next" href="/panduan/${e(next.id)}" data-prefetch>Berikutnya: ${e(next.nav)} →</a>` : ""}
-</div>
+${next ? `<a class="gnext gt-${groupOf(next.id).id}" href="/panduan/${e(next.id)}" data-prefetch><span class="gart">${art(next)}</span><span><small>Berikutnya:</small> <strong>${e(next.nav)}</strong></span>${icon("right", 24)}</a>` : ""}
 <div class="gfoot-act">
-<a class="cta sm soft" href="/panduan" data-prefetch>Daftar panduan</a>
-<a class="cta sm gwa" href="${e(waHref)}" target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a>
+${prev ? `<a class="gnav-lk" href="/panduan/${e(prev.id)}" data-prefetch>← Sebelumnya: ${e(prev.nav)}</a>` : ""}
+<a class="cta sm gwa" href="${e(waHref)}" target="_blank" rel="noopener noreferrer">${whatsappMark(20)}Kirim ke WhatsApp</a>
 </div>
 </nav>
 </article>
@@ -1428,12 +1447,17 @@ ${next ? `<a class="gnav-lk next" href="/panduan/${e(next.id)}" data-prefetch>Be
 </dialog>`
 }
 
+/** Finished guides, kept only on this device. Marks every link to one; without storage nothing is marked. */
+const DONE_JS = `  var done={};try{done=JSON.parse(localStorage.getItem("ge_panduan")||"{}")||{}}catch(_){done={}}
+  function markDone(){[].forEach.call(d.querySelectorAll("a[data-done]"),function(a){var y=!!done[a.getAttribute("data-done")];a.classList.toggle("is-done",y);var s=a.querySelector(".gok");if(y&&!s){s=d.createElement("span");s.className="gok";s.innerHTML='<span class="sr">Sudah paham</span>';a.appendChild(s)}else if(!y&&s)s.remove()})}
+  markDone();`
+
 const VALID_IDS_JSON = JSON.stringify(ORDERED_GUIDES.map((g) => g.id))
 
 /**
  * Index script (works without JS except search/filter/redirect):
  * (1) Legacy `/panduan#<id>` redirects cleanly to `/panduan/<id>`.
- * (2) Open all groups on desktop (`>= 1000 px`); phone starts with only `Mulai dari sini` open.
+ * (2) From 760 px the picture tiles show one group at a time; the phone unfolds groups in place, `Mulai dari sini` first.
  * (3) Instant search (with everyday synonyms) + role filter.
  * (4) Lightweight hover/touch prefetch for linked guide pages.
  */
@@ -1444,9 +1468,11 @@ export const PANDUAN_INDEX_SCRIPT = `<script>
   if(goHash())return;addEventListener("hashchange",goHash);
 
   var grps=[].slice.call(d.querySelectorAll("details.ggrp"));
-  var mq=matchMedia("(min-width:1000px)");
-  function syncOpen(){grps.forEach(function(g,i){g.open=mq.matches||i===0})}
-  syncOpen();if(mq.addEventListener)mq.addEventListener("change",syncOpen);
+  var mq=matchMedia("(min-width:760px)"),tabs=[].slice.call(d.querySelectorAll(".gtab")),cur=grps[0]&&grps[0].getAttribute("data-grp");
+  function syncOpen(){grps.forEach(function(g,i){var on=g.getAttribute("data-grp")===cur;g.open=mq.matches?on:(on||(i===0&&!cur));g.classList.toggle("off",mq.matches&&!on)});
+    tabs.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-tab")===cur?"true":"false")})}
+  tabs.forEach(function(b){b.addEventListener("click",function(){cur=b.getAttribute("data-tab");syncOpen()})});
+  syncOpen();if(mq.addEventListener)mq.addEventListener("change",function(){applyFilter()});
 
   var qEl=d.getElementById("panduan-cari"),cnt=d.getElementById("panduan-count"),emp=d.getElementById("panduan-empty"),rst=d.getElementById("panduan-reset"),pop=d.getElementById("gpop");
   var rBtns=[].slice.call(d.querySelectorAll(".groles button"));
@@ -1464,10 +1490,11 @@ export const PANDUAN_INDEX_SCRIPT = `<script>
         if(ok){inGrp++;shown++}
       });
       g.classList.toggle("hidden",inGrp===0);
-      if(active&&inGrp>0)g.open=true;
+      if(active){g.classList.remove("off");if(inGrp>0)g.open=true}
     });
     if(!active)syncOpen();
     if(pop)pop.classList.toggle("hidden",active);
+    var box=d.getElementById("gtabs");if(box)box.classList.toggle("hidden",active);d.getElementById("ggrps").classList.toggle("found",active);
     if(emp)emp.classList.toggle("hidden",shown>0);
     if(cnt)cnt.textContent=active?"Menampilkan "+shown+" dari "+ids.length+" panduan.":"";
   }
@@ -1482,6 +1509,10 @@ export const PANDUAN_INDEX_SCRIPT = `<script>
     rBtns.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-role")==="semua"?"true":"false")});
     applyFilter();if(qEl)qEl.focus();
   });
+
+${DONE_JS}
+  var have=ids.filter(function(x){return done[x]}).length,sc=d.getElementById("gscore");
+  if(have&&sc){sc.hidden=false;d.getElementById("gscore-n").textContent=have===ids.length?"Semua panduan selesai. Hebat!":have+" dari "+ids.length+" panduan sudah Anda pahami";d.getElementById("gscore-bar").style.width=Math.round(have/ids.length*100)+"%"}
 
   var pref={};
   function warm(a){var u=a&&a.getAttribute("href");if(!u||pref[u]||u.charAt(0)!=="/")return;pref[u]=1;var l=d.createElement("link");l.rel="prefetch";l.href=u;d.head.appendChild(l)}
@@ -1526,16 +1557,33 @@ export const PANDUAN_GUIDE_SCRIPT = `<script>
 
   var art=d.querySelector("article.guide"),prog=d.getElementById("gprog"),ptxt=d.getElementById("gprog-txt"),pbar=d.getElementById("gprog-bar");
   var items=[].slice.call(d.querySelectorAll("li[data-step-n]"));
+  var secs=[].slice.call(d.querySelectorAll(".gpart")),pPart=d.getElementById("gprog-part"),bPrev=d.getElementById("gprog-prev"),bNext=d.getElementById("gprog-next"),at=0;
   if(art&&prog&&ptxt&&pbar&&items.length&&"IntersectionObserver" in window){
     var total=Number(art.getAttribute("data-total"))||items.length;
-    function setStep(n){prog.hidden=false;ptxt.textContent="Langkah "+n+" dari "+total;pbar.style.width=Math.round((n/total)*100)+"%"}
+    function setStep(n){
+      prog.hidden=false;ptxt.textContent="Langkah "+n+" dari "+total;pbar.style.width=Math.round((n/total)*100)+"%";
+      items.forEach(function(li){li.classList.toggle("on",Number(li.getAttribute("data-step-n"))===n)});
+      secs.forEach(function(s,i){if(Number(s.getAttribute("data-from"))<=n)at=i});
+      pPart.textContent=secs[at].getAttribute("data-title")||"";
+      bPrev.hidden=bNext.hidden=secs.length<2;bPrev.disabled=at===0;bNext.disabled=at===secs.length-1;
+    }
     setStep(1);
-    var io=new IntersectionObserver(function(es){
-      var top=null;
-      es.forEach(function(en){if(en.isIntersecting){var n=Number(en.target.getAttribute("data-step-n"));if(!top||n<top)top=n}});
-      if(top)setStep(top);
-    },{rootMargin:"-18% 0px -68% 0px"});
+    function go(n){var s=secs[n];if(!s)return;s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});setStep(Number(s.getAttribute("data-from")))}
+    bPrev.addEventListener("click",function(){go(at-1)});bNext.addEventListener("click",function(){go(at+1)});
+    // The current step is the last one whose top has passed the line under the sticky bar.
+    var line=228,io=new IntersectionObserver(function(){
+      var n=1;items.forEach(function(li){if(li.getBoundingClientRect().top<=line)n=Number(li.getAttribute("data-step-n"))});setStep(n);
+    },{rootMargin:"-"+line+"px 0px 0px 0px",threshold:[0,1]});
     items.forEach(function(el){io.observe(el)});
+  }
+
+${DONE_JS}
+  var dn=d.getElementById("gdone"),db=d.getElementById("gdone-b"),dt=d.getElementById("gdone-t"),ask=dt?dt.innerHTML:"";
+  if(dn&&db&&art){
+    function paint(){var y=!!done[art.id];dn.hidden=false;dn.classList.toggle("yes",y);db.setAttribute("aria-pressed",y?"true":"false");db.textContent=y?"Batalkan Tanda":"Sudah Paham";
+      if(y){var n=Object.keys(done).length;dt.innerHTML="<strong>Hebat, satu lagi beres!</strong> "+n+" dari ${GUIDES.length} panduan sudah Anda pahami."}else dt.innerHTML=ask}
+    db.addEventListener("click",function(){if(done[art.id])delete done[art.id];else done[art.id]=1;try{localStorage.setItem("ge_panduan",JSON.stringify(done))}catch(_){}paint();markDone()});
+    paint();
   }
 
   var pr=d.getElementById("gprint");

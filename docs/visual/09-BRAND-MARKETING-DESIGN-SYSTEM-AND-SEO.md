@@ -308,9 +308,15 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
 
 ### 7.3 Tata letak dan navigasi
 
-- Indeks: pencarian (dengan sinonim sehari-hari), filter peran, `Paling sering dicari` (6), lalu kelompok; di ponsel hanya kelompok pertama terbuka.
-- Halaman panduan ≥ 1000 px: indeks lengket di kiri, satu panduan di kanan. Di ponsel langsung judul dan langkah 1, dengan penanda `Langkah X dari Y`.
-  Gambar yang dimuat sebelum menggulir di ponsel paling banyak 150 KB.
+- **Indeks (DEC-386):** pencarian (dengan sinonim sehari-hari), filter peran, `Paling sering dicari` (6 ubin bergambar), lalu lima ubin kelompok.
+  Mulai 760 px satu ubin menampilkan satu kelompok; di ponsel kelompok dibuka di tempat dan hanya yang pertama terbuka.
+  Setiap kelompok punya warna sendiri (`gt-*`), dan setiap panduan punya gambar dari `/benda/`.
+- **Sidebar (≥ 1000 px):** kelompok berikon dan berwarna yang bisa dilipat, hanya kelompok aktif terbuka; halaman aktif biru penuh.
+- **Halaman panduan:** label `Untuk …`, jumlah langkah, dan `Menu: …`; `Siapkan dulu` bisa dicentang; bilah lengket `Langkah X dari Y` dengan
+  tombol lompat antarbagian; langkah yang sedang dibaca diberi latar; nama tombol diberi stabilo kuning.
+- **`Sudah Paham`:** tanda selesai disimpan hanya di perangkat (`localStorage` `ge_panduan`, daftar `id` panduan, tanpa data pribadi) dan tampil
+  sebagai centang serta `X dari 32` di indeks.
+- Gambar yang dimuat sebelum menggulir di ponsel paling banyak 150 KB.
 - Masuk dari menu ponsel (`Panduan`), footer (`Panduan Pakai Aplikasi`), tautan `/cara-kerja`, serta halaman in-app
   `/bantuan`; **tidak** masuk menu desktop yang tetap lima butir.
 - Tanpa JavaScript halaman tetap utuh (tautan perbesar gambar membuka berkas `.webp` resolusi penuh; bilah cari/saring

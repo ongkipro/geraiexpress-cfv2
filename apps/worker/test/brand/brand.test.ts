@@ -707,7 +707,7 @@ describe("brand /panduan user guide catalogue", () => {
     expect(POPULAR_IDS).toHaveLength(6)
     expect(h).not.toContain("<figure")
     expect(h).not.toContain('<ol class="gsteps"')
-    expect(h.match(/class="gpop-lk"/g)?.length).toBe(6)
+    expect(h.match(/class="gpop-lk gt-[a-z]+"/g)?.length).toBe(6)
     expect(h.match(/<details class="ggrp" /g)?.length).toBe(5)
     expect(h.match(/<details class="ggrp" data-grp="[^"]+" open>/g)?.length).toBe(1)
     expect(h).toContain('<details class="ggrp" data-grp="mulai" open>')

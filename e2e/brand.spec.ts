@@ -804,9 +804,17 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
     for (const a of await page.locator(".gpop-lk, .ggrp summary, .groles button").all()) {
       expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
-  } else if (info.project.name === "desktop-1280") {
-    expect(await page.locator("details.ggrp[open]").count()).toBe(5)
+    await expect(page.locator(".gtabs")).toBeHidden()
+  } else {
+    // DEC-386: the picture tiles show one group at a time.
+    await expect(page.locator("details.ggrp:visible")).toHaveCount(1)
+    const tile = page.getByRole("button", { name: /^Kas & pelanggan/ })
+    await tile.click()
+    await expect(tile).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator('li[data-g-id="shift-kas"]')).toBeVisible()
+    await expect(page.locator('li[data-g-id="daftar"]')).toBeHidden()
   }
+  await expect(page.locator("#gscore")).toBeHidden()
 
   // Hover/focus prefetch attaches <link rel="prefetch"> without navigating.
   const firstGuideLink = page.locator("a.gpop-lk").first()
@@ -857,6 +865,24 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
     await expect(page.locator(".gside")).toBeVisible()
     await expect(page.locator('.gsnav a[href="/panduan/kirim"]')).toHaveAttribute("aria-current", "page")
   }
+
+  // DEC-386: tick what is ready, jump between parts, mark the guide as understood (kept on this device).
+  await expect(page.locator(".gneed-ok")).toBeHidden()
+  for (const box of await page.locator(".gneed").getByRole("checkbox").all()) await box.check()
+  await expect(page.locator(".gneed-ok")).toBeVisible()
+  await page.getByRole("button", { name: "Bagian berikutnya" }).click()
+  await expect(page.locator("#gprog-txt")).toHaveText("Langkah 3 dari 13")
+  await expect(page.locator('li[data-step-n="3"]')).toHaveClass(/\bon\b/)
+  await page.getByRole("button", { name: "Bagian sebelumnya" }).click()
+  await expect(page.locator("#gprog-txt")).toHaveText("Langkah 1 dari 13")
+  await page.getByRole("button", { name: "Sudah Paham" }).click()
+  await expect(page.locator("#gdone-t")).toContainText("1 dari 32 panduan")
+  await page.goto(`${apex}/panduan`)
+  await expect(page.locator("#gscore-n")).toContainText("1 dari 32")
+  await expect(page.locator('.gpop-lk[data-done="kirim"]')).toHaveClass(/is-done/)
+  await page.goto(`${apex}/panduan/kirim`)
+  await page.getByRole("button", { name: "Batalkan Tanda" }).click()
+  await expect(page.getByRole("button", { name: "Sudah Paham" })).toBeVisible()
 
   const firstLink = page.locator("figure.gshot a").first()
   const firstHref = await firstLink.getAttribute("href")
@@ -925,6 +951,7 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
   await expect(np.getByRole("link", { name: "Kirim ke WhatsApp" })).toBeVisible()
   await expect(np.locator("#gprint")).toBeHidden()
   await expect(np.locator("#gprog")).toBeHidden()
+  await expect(np.locator("#gdone")).toBeHidden()
   await nojs.close()
 
   expect(errors).toEqual([])
