@@ -273,7 +273,10 @@ const SCHEMA_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Sa
 function shareTags(s: Shell): string {
   const o = s.outlet
   const origin = new URL(s.canonical).origin
-  const image = o.logoVersion ? `${origin}/logo?v=${encodeURIComponent(o.logoVersion)}` : null
+  const logo = o.logoVersion ? `${origin}/logo?v=${encodeURIComponent(o.logoVersion)}` : null
+  // The shop front tells a person which counter it is; the logo stands in until there is a photo.
+  const photo = o.photos.map(safePhotoPath).find(Boolean)
+  const image = photo ? `${origin}${photo}` : logo
   const at = pin(o)
   const address = postalAddress(o), map = o.situs.mapsLink ?? mapUrl(o)
   const instagram = socialHandle(o.situs.instagram, "instagram.com"), tiktok = socialHandle(o.situs.tiktok, "tiktok.com")
@@ -284,7 +287,8 @@ function shareTags(s: Shell): string {
     "@id": `${origin}/#gerai`,
     name: o.name,
     url: `${origin}/`,
-    ...(image ? { image, logo: image } : {}),
+    ...(image ? { image } : {}),
+    ...(logo ? { logo } : {}),
     ...(o.whatsapp ? { telephone: `+${wa(o.whatsapp).slice("https://wa.me/".length)}` } : {}),
     ...(address ? { address } : {}),
     ...(map ? { hasMap: map } : {}),
@@ -293,7 +297,7 @@ function shareTags(s: Shell): string {
     ...(o.situs.hours && o.situs.closedDates.length ? { specialOpeningHoursSpecification: o.situs.closedDates.map((d) => ({ "@type": "OpeningHoursSpecification", validFrom: d, validThrough: d, opens: "00:00", closes: "00:00" })) } : {}),
     ...(social.length ? { sameAs: social } : {}),
   }
-  return `<link rel="manifest" href="/manifest.webmanifest"><meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}">` : ""}<meta property="og:locale" content="id_ID"><meta name="twitter:card" content="summary">
+  return `<link rel="manifest" href="/manifest.webmanifest"><meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}"><meta property="og:image:alt" content="${photo ? "Foto" : "Logo"} ${e(o.name)}">` : ""}<meta property="og:locale" content="id_ID"><meta name="twitter:card" content="${photo ? "summary_large_image" : "summary"}">
 <script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
 }
 

@@ -53,6 +53,10 @@ describe("Situs Gerai content", () => {
     const shell = await t.vault.minisiteShell(t.tenantId)
     expect(shell.ok && shell.value?.photos).toEqual([`/foto/1?v=${photo.id.slice(0, 8)}`])
     expect(JSON.stringify(shell)).not.toContain(photo.id)
+    // A shared link shows the shop front.
+    const home = await (await get(`${t.base}/`)).text()
+    expect(home).toMatch(/<meta property="og:image" content="https:\/\/[^"]+\/foto\/1\?v=[^"]+"><meta property="og:image:alt" content="Foto /)
+    expect(home).toContain('<meta name="twitter:card" content="summary_large_image">')
   })
 })
 

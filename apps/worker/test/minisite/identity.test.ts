@@ -135,7 +135,7 @@ describe("mini-site identity (DEC-247)", () => {
     const home = await page("/")
     const img = `${origin}/logo?v=${logoId.slice(0, 8)}`
     expect(home).toContain('<meta name="description" content="Bandingkan ongkir J&amp;T, JNE, SiCepat dan ekspedisi lain dari Gerai Berkah Jaya, Coblong, Kota Bandung. Reguler dan Kargo, isi kecamatan tujuan dan berat paket.">')
-    expect(home).toContain(`<meta property="og:url" content="${origin}/"><meta property="og:site_name" content="Gerai Berkah Jaya"><meta property="og:image" content="${img}">`)
+    expect(home).toContain(`<meta property="og:url" content="${origin}/"><meta property="og:site_name" content="Gerai Berkah Jaya"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="Logo Gerai Berkah Jaya">`)
     expect(ld(home)).toEqual([
       {
         "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/`, image: img, logo: img, telephone: "+6281234560045",
