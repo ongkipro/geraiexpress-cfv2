@@ -217,7 +217,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 - **TASK-867 (discount rules follow the Mengantar account, owner 2026-12-31, DEC-379, R3: control migration `0032`, cost of a
   shipment) — BUILT 2026-12-31:** rules nobody set by hand take the account's percentage; flat rates are not read as one and
-  not shown; `Biaya Gerai` = what Mengantar takes; services refused at the pickup point say so.
+  not shown; `Biaya Gerai` = what Mengantar takes; services refused at the pickup point say so; a new gerai starts at 20 % (Pos 10 %),
+  more is asked of the Mengantar team by hand, up to 25 %.
 - **TASK-866 (Super Admin console, every tab seen in pictures at 390 and 1280 px, owner 2026-12-31, R1) — DONE 2026-12-31, in production:**
   Ringkasan and Sistem say the same about health; signals that need work are cards, the others one list; Detail Gerai without
   an empty column and with its state under the name; Aturan Diskon shorter on phones, no table of dashes before the first

@@ -91,7 +91,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Tandai Lunas](apps/worker/src/do/gerai-vault/payment): `markPaid` writes the receipt; the button is in [the Kiriman list](apps/web-app/src/routes/kiriman/index/page.tsx) and [Detail Kiriman](apps/web-app/src/routes/kiriman/detail.tsx).
 - [Ongkir, COD fee (who pays it) and margin math](packages/domain/src/money): integer Rupiah and bps only; every function has a worked example in its unit test.
 - [How a quote is made (Cek Ongkir)](apps/worker/src/pricing/quote/service.ts): one Mengantar estimate per weight, rate-limited per gerai; the pure rules are in [engine.ts](apps/worker/src/pricing/quote/engine.ts).
-- [Discount per gerai (Tarif)](apps/worker/src/pricing/rules): rules, partner schedule and verifier, edited in the Super Admin `Tarif & Kurir` screen.
+- [Discount per gerai (Tarif)](apps/worker/src/pricing/rules): rules that follow the gerai's Mengantar account unless an admin set them (then they are requests), partner schedule and verifier, edited in the Super Admin `Tarif & Kurir` screen (DEC-379).
 - [Resi label, struk and bukti printing](apps/web-app/src/print/print.ts): the browser side; the label layout is in [label.ts](packages/thermal-print/src/label.ts), the 58 mm roll in [roll58.ts](packages/thermal-print/src/roll58.ts).
 - [Cetak Poster QR](apps/web-app/src/routes/pengaturan/mini-site/page.tsx): the `Poster QR loket` card prints the layout in [poster.ts](packages/thermal-print/src/poster.ts).
 - [Shipment status names and colours](apps/web-app/src/lib/status.ts): the one Indonesian label per status; how a status is decided is in [the status rules](packages/domain/src/status).
@@ -165,7 +165,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 ### Shipping features
 
 - [apps/worker/src/pricing](apps/worker/src/pricing): tariffs: `quote/` (rates for the counter, API and mini-site), `rules/` (discount rules, routes, request list, verifier) and `base-discounts.ts` (daily monitor of Mengantar's public discount, reference only, DEC-268).
-- [apps/worker/src/pricing/quote/engine.ts](apps/worker/src/pricing/quote/engine.ts), [apps/worker/src/pricing/quote/service.ts](apps/worker/src/pricing/quote/service.ts): quote: one Non-COD `courier=all` estimate per weight, COD passes per service, cargo isolation, Lion Minipack at the counter only (DEC-273).
+- [apps/worker/src/pricing/quote/engine.ts](apps/worker/src/pricing/quote/engine.ts), [apps/worker/src/pricing/quote/service.ts](apps/worker/src/pricing/quote/service.ts): quote: one Non-COD `courier=all` estimate per weight, COD passes per service, cargo isolation, Lion Minipack at the counter only (DEC-273), and what counts as a flat rate (`isFlatRate`, DEC-379).
 - [apps/worker/src/couriers](apps/worker/src/couriers): `areas.ts`: address and area search (kecamatan, postal code) with a KV cache (public, non-tenant data only; 7-day TTL); `catalog.ts`: the courier catalog and outlet preferences (`Ekspedisi Aktif`).
 - [apps/worker/src/bulk](apps/worker/src/bulk): `Paket Massal`: parse and validate rows, area match and quote through Queue `gx-bulk` (never on the request path), serialized dispatch in the tenant object.
 - [apps/worker/src/labels](apps/worker/src/labels): `LabelData` from an issued shipment's immutable snapshots (masking already resolved).
@@ -231,7 +231,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/notifications](apps/worker/src/do/gerai-vault/notifications): the workspace bell: add, list and mark read.
 - [apps/worker/src/do/gerai-vault/health](apps/worker/src/do/gerai-vault/health): counts for the status page and the operator checks.
 - [apps/worker/src/do/gerai-vault/printing](apps/worker/src/do/gerai-vault/printing): label data, the print record and the list of printable INVs.
-- [apps/worker/src/do/gerai-vault/rates](apps/worker/src/do/gerai-vault/rates): live Mengantar estimates for one gerai, the discount probe and the no-pickup rule (`Pickup tidak tercover`).
+- [apps/worker/src/do/gerai-vault/rates](apps/worker/src/do/gerai-vault/rates): live Mengantar estimates for one gerai, the discount probe (own area, hub, a route without flat rates, 10 kg; says when a service is not offered at the pickup point) and the no-pickup rule (`Pickup tidak tercover`).
 - [apps/worker/src/do/gerai-vault/webhook](apps/worker/src/do/gerai-vault/webhook): webhook setup, both ingests (the gerai's own URL and the shared partner URL), the `webhook_inbox` and its sweep.
 - [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): mini-site data projected inside the object: public tracking carries initials and district + city; the full recipient name only for a delivered INV after the 4-digit phone gate (5 wrong → 15 min lock).
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.

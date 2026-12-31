@@ -10,9 +10,9 @@ Primary-Worker: `fc90823e-13bf-44bc-b62d-ebe7931022db`
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
-- **Checkpoint 2026-12-31:** everything built (up to TASK-866) is in production and on staging; nothing waits for a
-  release. The relay was redeployed the same day and answered its first real call (the nightly `sellers/list`, 200).
-- **Watch next:** the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
+- **Checkpoint 2026-12-31:** everything up to TASK-866 is in production. **Waits for a release:** TASK-867 (discount rules follow the
+  Mengantar account, DEC-379, control migration `0032`: one new column, the 20 % start, pulled rules marked as following; `c8e75771` still runs on it). The relay was redeployed the same day and answered its first real call (the nightly `sellers/list`, 200).
+- **Watch next:** after TASK-867 is live, the daily discount check: SAP must read 20 % (30 % for special accounts), not 1,42 %; the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
   small real order (balance before and after, then cancelled).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
