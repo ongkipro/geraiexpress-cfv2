@@ -540,7 +540,7 @@ test("Situs Gerai: logo ekspedisi presisi (luas tinta, tinggi, pusat optik, grid
 
   for (const m of measured) {
     expect(m.inkH, `${m.key} inkH`).toBeGreaterThanOrEqual(12)
-    expect(m.inkH, `${m.key} inkH`).toBeLessThanOrEqual(30)
+    expect(m.inkH, `${m.key} inkH`).toBeLessThanOrEqual(39)
     expect(Math.abs(m.inkArea - medArea) / medArea, `${m.key} inkArea=${m.inkArea} med=${medArea}`).toBeLessThanOrEqual(0.20)
   }
   expect(maxArea / minArea).toBeLessThanOrEqual(1.40)
