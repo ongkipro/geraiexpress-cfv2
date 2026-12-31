@@ -32,8 +32,8 @@ input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,su
 .dnav{display:none}
 .dnav a{position:relative;color:var(--ink);text-decoration:none;font-size:.9375rem;font-weight:550;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;white-space:nowrap;transition:color .18s}
 .dnav a::after{content:"";position:absolute;left:10px;right:10px;bottom:9px;height:2px;border-radius:2px;background:currentColor;transform:scaleX(0);transform-origin:left center;transition:transform .25s var(--ease)}
-.dnav a:hover{color:var(--action)}.dnav a:active{color:var(--action-h)}.dnav a:hover::after{transform:scaleX(1)}
-.dnav a[aria-current=page]{color:var(--action)}.dnav a[aria-current=page]::after{transform:scaleX(1)}
+.dnav a:hover{color:var(--ink)}.dnav a:active{color:var(--action-h)}.dnav a:hover::after{transform:scaleX(1);background:var(--muted)}
+.dnav a[aria-current=page]{color:var(--action)}.dnav a[aria-current=page]::after{transform:scaleX(1);background:currentColor}
 .hact{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .login-lk{display:none;color:var(--ink);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 8px;align-items:center;transition:color .15s}
 .login-lk:hover{color:var(--action)}.login-lk:active{color:var(--action-h)}
@@ -72,8 +72,10 @@ html:not(.js) .burger{display:none}html:not(.js) .nojs-menu{display:inline-flex}
 .dmore summary{list-style:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 10px;font-size:.9375rem;font-weight:550;cursor:pointer;transition:color .18s}.dmore summary::-webkit-details-marker{display:none}
 .dmore summary::after{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(45deg);transition:transform .2s,margin .2s}
 .dmore[open] summary::after{transform:rotate(-135deg);margin-top:4px}.dmore summary:hover,.dmore[open] summary{color:var(--action)}.dmore summary:active{color:var(--action-h)}
-.dmore>div{position:absolute;top:calc(100% + 4px);right:0;display:grid;min-width:200px;padding:6px;border-radius:16px;background:#fff;box-shadow:0 18px 44px -14px rgba(15,23,42,.28),0 2px 6px rgba(15,23,42,.06)}
-.dnav .dmore>div a{padding:0 12px;border-radius:10px}.dnav .dmore>div a::after{content:none}.dmore>div a:hover,.dmore>div a[aria-current=page]{background:var(--tile)}
+.dmore>div{position:absolute;top:calc(100% + 4px);right:0;display:grid;gap:4px;min-width:220px;padding:8px;border-radius:16px;background:#fff;box-shadow:0 18px 44px -14px rgba(15,23,42,.28),0 2px 6px rgba(15,23,42,.06)}
+/* Hover and the current page never look alike (owner 2026-12-31): hover is a grey row, the current page blue text and the square of the phone menu. */
+.dnav .dmore>div a{justify-content:space-between;gap:16px;padding:0 12px;border-radius:10px;transition:background-color .15s}.dnav .dmore>div a::after{content:none}.dmore>div a:hover{background:#EAEEF5}
+.dnav .dmore>div a[aria-current=page]::after{content:"";position:static;width:7px;height:7px;border-radius:2px;background:var(--action);transform:none}
 @media(min-width:1100px){
 .top{display:grid;grid-template-columns:1fr auto 1fr;gap:12px}
 .dnav{display:flex;justify-content:center}

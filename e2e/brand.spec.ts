@@ -852,3 +852,20 @@ test("Brand: blok langkah dan tab tidak menggeser halaman; tanpa skripnya semua 
   await expect(page.locator(".flow-on")).toHaveCount(0)
   for (const p of await page.locator("[data-flow] .fl-say").all()) await expect(p).toBeVisible()
 })
+
+test("menu Lainnya: baris yang disorot berbeda dari halaman aktif dan tidak menempel", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "desktop header only")
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/tentang-kami`)
+  await page.locator("details.dmore summary").click()
+  const row = (name: string) => page.locator("details.dmore").getByRole("link", { name, exact: true })
+  await row("Tanya Jawab").hover()
+  const look = (name: string) => row(name).evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color }))
+  await expect.poll(async () => (await look("Tanya Jawab")).bg).toBe("rgb(234, 238, 245)")
+  const [hover, current] = [await look("Tanya Jawab"), await look("Tentang Kami")]
+  expect(current.bg).toBe("rgba(0, 0, 0, 0)")
+  expect(current.ink).not.toBe(hover.ink)
+  const [a, b] = [(await row("Tanya Jawab").boundingBox())!, (await row("Tentang Kami").boundingBox())!]
+  expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(4)
+  await page.screenshot({ path: info.outputPath("menu.png"), clip: { x: 480, y: 0, width: 800, height: 360 } })
+})
