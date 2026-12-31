@@ -273,7 +273,7 @@ test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan 
 
 // DEC-247 Borderless White-Gallery: every page with zero console/page/CSP errors and zero horizontal overflow on every
 // viewport project; the product screenshot loads.
-const BRAND_PAGES = ["/", "/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami", "/ketentuan", "/privasi"]
+const BRAND_PAGES = ["/", "/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/status", "/tentang-kami", "/hubungi-kami", "/ketentuan", "/privasi"]
 test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizontal", async ({ page }) => {
   const apex = APP.replace("app.", "")
   const errors: string[] = []

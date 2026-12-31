@@ -2,6 +2,7 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
+import { UPDATES, type Service, type ServiceState } from "./status"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
@@ -824,6 +825,30 @@ export function renderTanyaJawab(app: string): string {
   return `${pageHead("Syarat jadi agen ekspedisi &amp; tanya jawab", "Tekan pertanyaannya, jawabannya pendek.", ["p", "rest"], index)}
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
+</div></section>
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+}
+
+const STATE_WORD: Record<ServiceState, string> = { normal: "Normal", terganggu: "Terganggu", tidak_terbaca: "Belum terbaca" }
+const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+
+/** Status now, version and changes on one page (DEC-380). A disturbance is said in the title, not only by a colour. */
+export function renderStatus(app: string, l: Legal | null, services: Service[], now: number): string {
+  const c = contactOf(l)
+  const down = services.filter((s) => s.state === "terganggu")
+  const unread = services.some((s) => s.state === "tidak_terbaca")
+  const title = down.length ? `${down.length} layanan terganggu` : unread ? "Sebagian status belum terbaca" : "Semua layanan normal"
+  const at = new Date(now).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })
+  return `${pageHead(title, `Dibaca pukul ${at} WIB. Muat ulang untuk status terbaru.`, ["p", "rest"])}
+<section class="sec tight"><div class="wrap fgroups">
+<section class="fgroup" id="layanan" aria-labelledby="layanan-title"><h2 id="layanan-title">Status layanan</h2><div>
+<ul class="svc">${services.map((s) => `<li>${icon(s.icon, 22)}<span>${e(s.name)}</span><b class="svc-${s.state}">${STATE_WORD[s.state]}</b></li>`).join("")}</ul>
+<p class="cp-note">Normal berarti tidak ada gangguan yang tercatat. Ada kendala? <a href="https://wa.me/${c.intl}" rel="noopener">Hubungi lewat WhatsApp</a>.</p>
+</div></section>
+<section class="fgroup" id="pembaruan" aria-labelledby="pembaruan-title"><h2 id="pembaruan-title">Pembaruan</h2><div class="upd">
+${UPDATES.map((u, i) => `<article><h3>Versi ${u.date.replaceAll("-", ".")}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h3><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
+<ul>${u.items.map(([kind, text]) => `<li><b class="k-${kind === "Baru" ? "baru" : kind === "Diperbaiki" ? "fix" : "baik"}">${kind}</b><span>${e(text)}</span></li>`).join("")}</ul></article>`).join("\n")}
+</div></section>
 </div></section>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }

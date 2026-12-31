@@ -215,6 +215,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-868 (public status, version and changes, owner 2026-12-31, DEC-380, R1, no migration) — BUILT 2026-12-31:**
+  `geraiexpress.com/status`, linked from the footer and from `Bantuan` in the app.
 - **TASK-867 (discount rules follow the Mengantar account, owner 2026-12-31, DEC-379, R3: control migration `0032`, cost of a
   shipment) — BUILT 2026-12-31:** rules nobody set by hand take the account's percentage; flat rates are not read as one and
   not shown; `Biaya Gerai` = what Mengantar takes; services refused at the pickup point say so; a new gerai starts at 20 % (Pos 10 %),

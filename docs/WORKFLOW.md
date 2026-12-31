@@ -127,6 +127,8 @@ Heavy runs (worker pool, Playwright, builds) go through the device's shared-reso
   (`delivery-ledger snapshot-release`). The release gate is `deploy-production.yml` itself (owner's dispatch from
   `main`, commit on `main`, green hosted `ci.yml` push run, `production` environment); the device's generic `production-gate` tool is not part of
   this flow (DEC-263).
+- A release that a gerai or its customer notices adds its line to `UPDATES` in `apps/worker/src/brand/status.ts`; its date is
+  the public version (DEC-380).
 - Rollback (DEC-254, DEC-255):
   - **Code-only releases (no `TENANT_SCHEMA_VERSION` bump):** `wrangler rollback` to the previous Worker version is
     safe; D1 control migrations remain expand-only.

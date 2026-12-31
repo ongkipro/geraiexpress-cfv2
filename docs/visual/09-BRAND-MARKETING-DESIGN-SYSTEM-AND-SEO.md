@@ -75,7 +75,7 @@ Palet diturunkan langsung dari vektor logo resmi **GeraiExpress (`GE`)** dan dij
 
 Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis tersendiri** (bukan satu halaman panjang yang mencampur semua topik), sehingga Google mengindeks masing-masing halaman untuk kata kunci berintensi spesifik.
 
-### 3.1 Peta Situs (`13` Rute Publik Kanonis pada `geraiexpress.com`)
+### 3.1 Peta Situs (`14` Rute Publik Kanonis pada `geraiexpress.com`)
 
 | URL Slug | Peran di Navigasi | Target Intensi Pencarian (SEO) | Judul `<title>` (55–70 karakter) |
 | --- | --- | --- | --- |
@@ -89,6 +89,7 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 | `/tentang-kami` | Lainnya & Footer | siapa GeraiExpress, siapa memegang uang | `Tentang Kami, Aplikasi Agen Multi Ekspedisi - GeraiExpress` (58) |
 | `/panduan` | Lainnya & Footer | cara pakai aplikasi agen, cara cetak resi (§7) | `Panduan Aplikasi Agen Ekspedisi dan Cetak Resi - GeraiExpress` (61) |
 | `/tanya-jawab` | Tautan Konteks & Footer | syarat jadi agen ekspedisi | `Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra - GeraiExpress` (61) |
+| `/status` | Footer & Bantuan di aplikasi | status layanan, versi, catatan pembaruan (DEC-380) | `Status Layanan dan Catatan Pembaruan Aplikasi - GeraiExpress` (60) |
 | `/hubungi-kami` | Menu Bawah & CTA Konteks | kontak daftar mitra dan bantuan | `Hubungi Kami: Daftar Mitra Agen & Bantuan Gerai - GeraiExpress` (62) |
 | `/ketentuan` | Tautan Bawah (Legal) | Ketentuan layanan perangkat lunak gerai mitra | `Ketentuan Layanan Perangkat Lunak Gerai Mitra - GeraiExpress` (60) |
 | `/privasi` | Tautan Bawah (Legal) | Kebijakan privasi & kepatuhan UU PDP No. 27 Tahun 2022 | `Kebijakan Privasi & Pelindungan Data Kiriman - GeraiExpress` (59) |

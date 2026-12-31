@@ -1,4 +1,5 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
+import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
 import { icon, whatsappMark } from "./icons"
 import { BRAND_CSS } from "./styles"
@@ -119,6 +120,13 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Syarat jadi agen ekspedisi di GeraiExpress: lokasi, modal, alat, keuntungan, alur dana COD, paket retur, kirim massal Excel/CSV, dan akses kasir.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     updated: "2026-12-31",
+  },
+  "/status": {
+    crumb: "Status & Pembaruan",
+    titleStem: "Status Layanan dan Catatan Pembaruan Aplikasi",
+    description: "Status layanan GeraiExpress saat ini, dari aplikasi gerai, cek ongkir, sampai cetak resi, beserta versi dan catatan pembaruan untuk gerai.",
+    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
+    updated: UPDATES[0]!.date,
   },
   "/tentang-kami": {
     crumb: "Tentang Kami",
@@ -442,6 +450,7 @@ ${breadcrumbHtml}
 <nav class="fcol" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
 <li><a href="/panduan">Panduan Pakai</a></li>
 <li><a href="/tanya-jawab">Tanya Jawab</a></li>
+<li><a href="/status">Status &amp; Pembaruan</a></li>
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
 <li><a href="/tentang-kami">Tentang Kami</a></li>
 </ul></nav>

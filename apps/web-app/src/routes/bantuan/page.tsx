@@ -296,6 +296,7 @@ export function BantuanPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <AnchorButton variant="ghost" href={`${brandOrigin()}/status`} target="_blank" rel="noopener noreferrer">Status & Pembaruan <ExternalLinkIcon aria-hidden /></AnchorButton>
           <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
           {contact}
         </div>
