@@ -354,7 +354,7 @@ describe("mini-site identity (DEC-247)", () => {
       const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
       expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a><\/div>/)
       const menu = /<nav class="mnav" id="mnav"[^>]*>([\s\S]*?)<\/nav>/.exec(h)![1]!
-      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<small>Tanya langsung<\/small><\/a>$/)
+      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener">Chat WhatsApp Gerai<\/a>$/)
       // The front page also has it in the address card.
       expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(name === "/" ? 3 : 2)
       expect(size(h), name).toBeLessThan(34_500)

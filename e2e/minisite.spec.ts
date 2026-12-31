@@ -232,6 +232,13 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     await expect(menu).toBeHidden()
     await menuBtn.click()
     await expect(menu).toBeVisible()
+    // A tap puts focus on the panel, so no link wears a ring; the panel hangs on the header with no gap.
+    await expect(menu).toBeFocused()
+    expect(await menu.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none")
+    const bar = (await page.locator("header.hdr").boundingBox())!
+    const sheet = (await menu.boundingBox())!
+    expect(Math.abs(sheet.y - (bar.y + bar.height))).toBeLessThanOrEqual(1)
+    expect([sheet.x, sheet.width]).toEqual([bar.x, bar.width])
     await expect(page.getByRole("button", { name: "Tutup menu" })).toHaveAttribute("aria-expanded", "true")
     await expect(menu.getByRole("link", { name: /^Cek Resi/ })).toBeVisible()
     const last = menu.locator("a").last()
@@ -245,6 +252,7 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     const y = await page.evaluate(() => scrollY)
     await page.keyboard.press(" ")
     await expect(menu).toBeVisible()
+    await expect(menu.locator("a").first()).toBeFocused()
     await expect(page.getByRole("button", { name: "Tutup menu" })).toHaveAttribute("aria-expanded", "true")
     await page.getByRole("button", { name: "Tutup menu" }).focus()
     await page.keyboard.press(" ")
