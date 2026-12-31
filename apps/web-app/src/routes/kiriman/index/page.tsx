@@ -10,6 +10,7 @@ import { CalloutAlert, SectionCard, TabStrip } from "../../../components/admin/p
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Button } from "../../../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
 import { Input } from "../../../components/ui/input"
@@ -27,7 +28,7 @@ import { Kendala } from "../kendala/page"
 import { PayDialog, type PayMethod } from "../pay-dialog"
 import { PickupQueue } from "../pickup/page"
 import { MejaRetur } from "../retur/page"
-import { ListStatus, kg, BookingParties, BookingStatus, ProcessBooking, PickupFailedChip, RowCheck, ArtiStatus, Payment } from "./cells"
+import { ListStatus, kg, BookingParties, BookingStatus, ProcessBooking, SpamBooking, PickupFailedChip, RowCheck, ArtiStatus, Payment } from "./cells"
 import { type Row, type Tab, type ListResp, EMPTY_BODY, TABS, STATION, CSV_MAX_ROWS, time, newKey, type Search, LazyPeek, useWide, MAX_PILIH, isBooking, printable, unissued, payable, STUCK, countTone } from "./types"
 
 export { ListStatus, Payment } from "./cells"
@@ -65,6 +66,9 @@ export function KirimanPage() {
   const [paying, setPaying] = useState(false)
   const [payErr, setPayErr] = useState<string | null>(null)
   const [payKey, setPayKey] = useState(newKey)
+  const [spamRow, setSpamRow] = useState<Row | null>(null)
+  const [spamBusy, setSpamBusy] = useState(false)
+  const [spamErr, setSpamErr] = useState<string | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const station = STATION[tab]
   const wide = useWide()
@@ -214,6 +218,21 @@ export function KirimanPage() {
       setPayErr("Koneksi terputus saat mencatat pembayaran. Coba lagi.")
     } finally {
       setPaying(false)
+    }
+  }
+  async function confirmSpam() {
+    if (!spamRow || spamBusy) return
+    setSpamBusy(true)
+    setSpamErr(null)
+    try {
+      await api<{ blocked: true }>(`/minisite-drafts/${encodeURIComponent(spamRow.slug)}/spam`, { body: {} })
+      setMsg({ tone: "safe", text: `INV ${spamRow.slug.toUpperCase()} ditandai spam. Nomor diblokir dari Kirim dari Rumah selama 90 hari.` })
+      setSpamRow(null)
+      load()
+    } catch (e) {
+      setSpamErr(e instanceof ApiError ? e.body.message : "Gagal menandai spam. Coba lagi.")
+    } finally {
+      setSpamBusy(false)
     }
   }
   const rows = data?.items ?? []
@@ -482,7 +501,12 @@ export function KirimanPage() {
               { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>{r.print_count ? <span className="block text-xs text-muted-foreground tabular-nums">{r.print_count}× cetak</span> : null}</> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => isBooking(r) ? "—" : <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.is_issued && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
-              { key: "bayar", header: "Pembayaran", cell: (r) => isBooking(r) ? <ProcessBooking r={r} size="sm" /> : (
+              { key: "bayar", header: "Pembayaran", cell: (r) => isBooking(r) ? (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <ProcessBooking r={r} size="sm" />
+                  <SpamBooking r={r} size="sm" onClick={(row) => { setSpamRow(row); setSpamErr(null) }} />
+                </span>
+              ) : (
                 <span className="flex flex-col items-start gap-1.5">
                   <Payment r={r} />
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
@@ -513,7 +537,10 @@ export function KirimanPage() {
                 </div>
                 <p><BookingParties r={r} /></p>
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">Berat {kg(r)} <BookingStatus r={r} /></p>
-                <ProcessBooking r={r} />
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <ProcessBooking r={r} />
+                  <SpamBooking r={r} onClick={(row) => { setSpamRow(row); setSpamErr(null) }} />
+                </div>
               </div>
             ) : (
               // The whole card opens the shipment (stretched link, DEC-260); `Tandai Lunas` sits above it.
@@ -555,6 +582,21 @@ export function KirimanPage() {
         </Suspense>
       ) : null}
       {payRow ? <PayDialog open={payOpen} slug={payRow.slug} dueIdr={payRow.counter_due_idr} busy={paying} error={payErr} onClose={() => setPayOpen(false)} onConfirm={(method, cashIdr) => void confirmPay(method, cashIdr)} /> : null}
+      <AlertDialog open={spamRow !== null} onOpenChange={(o) => { if (!spamBusy && !o) { setSpamRow(null); setSpamErr(null) } }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Tandai INV {spamRow?.slug.toUpperCase()} sebagai spam?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Kode QR ini akan dihapus dan nomor pengirim tidak bisa memesan lewat Kirim dari Rumah selama 90 hari. Pelanggan tetap bisa datang langsung ke loket.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {spamErr ? <FormAlert>{spamErr}</FormAlert> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={spamBusy}>Batal</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={spamBusy} onClick={() => void confirmSpam()}>{spamBusy ? "Memproses…" : "Ya, Tandai Spam"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

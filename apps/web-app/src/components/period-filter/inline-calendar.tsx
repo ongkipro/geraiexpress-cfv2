@@ -28,7 +28,7 @@ function PartSelect({ options = [], value, onChange, disabled, "aria-label": lab
 }
 
 /** One day, with month and year choice, between `min` and `max` (both included). */
-export function DayCalendar({ value, min, max, onPick }: { value: string | null; min: string; max: string; onPick: (day: string) => void }) {
+export function DayCalendar({ value, min, max, today = max, onPick }: { value: string | null; min: string; max: string; today?: string; onPick: (day: string) => void }) {
   return (
     <Calendar
       mode="single"
@@ -39,9 +39,9 @@ export function DayCalendar({ value, min, max, onPick }: { value: string | null;
       components={{ Dropdown: PartSelect }}
       startMonth={toDate(min)}
       endMonth={toDate(max)}
-      defaultMonth={toDate(value ?? max)}
+      defaultMonth={toDate(value ?? today)}
       selected={value ? toDate(value) : undefined}
-      today={toDate(max)}
+      today={toDate(today)}
       disabled={[{ before: toDate(min) }, { after: toDate(max) }]}
       // The pressed day, also when it is the selected one (the library would clear that).
       onSelect={(_d, day) => onPick(toDay(day))}

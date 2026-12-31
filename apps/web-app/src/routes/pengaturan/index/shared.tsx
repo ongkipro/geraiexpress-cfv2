@@ -141,7 +141,7 @@ export function SettingsShell() {
         <SettingsRail />
         {/* Cards follow the width of this column, not of the screen: at 1024 px the sidebar and the rail are both open.
             From `md` only: in older browsers a container holds its `fixed` children, and the phone Save bar is one. */}
-        <div className="flex w-full max-w-4xl min-w-0 flex-col gap-4 md:@container md:gap-5 lg:pb-8">
+        <div className={cn("flex w-full min-w-0 flex-col gap-4 md:@container md:gap-5 lg:pb-8", path === "/pengaturan/mini-site" ? "max-w-6xl" : "max-w-4xl")}>
           <Suspense fallback={<div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat halaman pengaturan"><Skeleton className="h-12 w-56" /><Skeleton className="h-44 w-full" /></div>}>
             <Outlet />
           </Suspense>
