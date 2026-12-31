@@ -28,6 +28,7 @@ export function SummaryPanel({
   cod,
   due,
   owner,
+  showMargin,
   sig,
   offer,
   balance,
@@ -59,6 +60,8 @@ export function SummaryPanel({
   cod: boolean
   due: number
   owner: boolean
+  /** `Laba pemilik`: one switch hides cost and profit in the courier list and here. */
+  showMargin: boolean
   sig: string
   offer: QuoteCard | null | undefined
   balance: BalanceInfo | null | undefined
@@ -135,7 +138,7 @@ export function SummaryPanel({
               </div>
             </KeyValueList>
 
-            {owner && card.providerNetShippingIdr !== undefined ? (
+            {showMargin && card.providerNetShippingIdr !== undefined ? (
               <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs tabular-nums">
                 <div><dt className="text-muted-foreground">Modal Mengantar</dt><dd className="text-sm font-medium text-slate-800">{rp(card.providerNetShippingIdr)}</dd></div>
                 <div><dt className="text-muted-foreground">Estimasi laba</dt><dd className="text-sm font-semibold text-safe">{rp(card.estimatedProfitIdr ?? 0)}</dd></div>

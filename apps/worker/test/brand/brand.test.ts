@@ -3,6 +3,7 @@
 // robots, legal footer renders only filled fields (NULL vs filled).
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
+import { SCREEN_ASSETS } from "../../src/brand/pages"
 import { LAST4_NOTE } from "../../src/brand/panduan"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../../src/cron/prune"
 import { BACKUP_KEEP_DAYS } from "../../src/do/gerai-vault/backup"
@@ -624,15 +625,15 @@ describe("brand site DEC-247", () => {
     expect(css).toContain(".fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 24px}.fbrand{grid-column:1/-1}")
   })
 
-  it("DEC-247 asset: the product screenshot is served as WebP from the allow-list", async () => {
-    const r = await exports.default.fetch(`${APEX}/produk-kasir-loket.webp`, { headers: { cookie: "dev_ge_app=whatever" } })
-    expect(r.status).toBe(200)
+  it("DEC-247 asset: the app pictures of /fitur are served as WebP from the allow-list", async () => {
+    for (const p of SCREEN_ASSETS) expect((await get(p)).status, p).toBe(200)
+    const r = await exports.default.fetch(`${APEX}${SCREEN_ASSETS[0]}`, { headers: { cookie: "dev_ge_app=whatever" } })
     expect(r.headers.get("content-type")).toContain("image/webp")
     expect(r.headers.get("set-cookie")).toBeNull()
     const bytes = new Uint8Array(await r.arrayBuffer())
     expect(bytes.length).toBeLessThan(150_000)
     expect(new TextDecoder().decode(bytes.slice(8, 12))).toBe("WEBP")
-    expect((await get("/produk-kasir-loket.webp.map")).status).toBe(404)
+    expect((await get(`${SCREEN_ASSETS[0]}.map`)).status).toBe(404)
   })
 
   it("every page ships the Indonesian validation net and the menu script once; every <img> has an alt", async () => {

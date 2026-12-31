@@ -39,8 +39,8 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users (id, email, name, phone, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at)
-       VALUES (?1, ?2, 'Demo Pemilik Gerai', '08xx-xxxx-9900', ?3, 'active', ?4, ?4, ?4, ?4)
-       ON CONFLICT(email) DO UPDATE SET name = 'Demo Pemilik Gerai', phone = '08xx-xxxx-9900', password_hash = ?3, status = 'active', updated_at = ?4`,
+       VALUES (?1, ?2, 'Rama Pratama', '08xx-xxxx-9900', ?3, 'active', ?4, ?4, ?4, ?4)
+       ON CONFLICT(email) DO UPDATE SET name = 'Rama Pratama', phone = '08xx-xxxx-9900', password_hash = ?3, status = 'active', updated_at = ?4`,
     ).bind(userId, DEMO_EMAIL, passwordHash, now),
     env.DB.prepare(
       `INSERT INTO tenants (id, slug, name, contact_whatsapp, status, masking_enabled, masking_daily_quota, tier_code, custom_domain_enabled, owner_user_id, created_at, approved_at, updated_at)
@@ -62,16 +62,6 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
        VALUES (?1, ?2, 'connected', 'demo-seller-001', ?1, NULL, ?3)
        ON CONFLICT(tenant_id) DO UPDATE SET environment = ?2, onboarding_state = 'connected', seller_id = 'demo-seller-001', last_error_code = NULL, updated_at = ?3`,
     ).bind(tenantId, environment, now),
-    env.DB.prepare(
-      `INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, effective_from, requested_at, applied_at, verified_at, verification_state, observed_bps, observed_at, updated_at)
-       SELECT ?1, service_code, courier_code, service_class,
-              CASE WHEN service_code = 'SiCepat' THEN 3000 WHEN service_class = 'cargo' THEN 2000 ELSE 2500 END,
-              ?2, ?2, ?2, ?2, 'sesuai',
-              CASE WHEN service_code = 'SiCepat' THEN 3000 WHEN service_class = 'cargo' THEN 2000 ELSE 2500 END,
-              ?2, ?2
-       FROM courier_service_catalog WHERE is_active = 1
-       ON CONFLICT(tenant_id, service_code) DO UPDATE SET verification_state = 'sesuai', observed_bps = excluded.observed_bps, observed_at = ?2, updated_at = ?2`,
-    ).bind(tenantId, now),
     // Clear only the demo account's own login throttle keys (never wipe other users' throttles) and guarantee zero API keys.
     ...passwordTriesBack(env.DB, demoEh),
     env.DB.prepare("DELETE FROM tenant_api_keys WHERE tenant_id = ?").bind(tenantId),
@@ -86,19 +76,8 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
   )
     .bind(tenantId, TENANT_SCHEMA_VERSION, now)
     .run()
-  const seeded = await vault.seedDemo(tenantId, userId, now, environment)
-  if (!seeded.ok) return fail(500, "SEED_FAILED", "Gagal mengisi data demo.")
-
-  // Sync D1 `shipment_index` for public tracking & cross-tenant lookup.
-  await env.DB.prepare("DELETE FROM shipment_index WHERE tenant_id = ?").bind(tenantId).run()
-  const idxStmts = seeded.value.shipments.map((s) =>
-    env.DB.prepare(
-      "INSERT INTO shipment_index (tenant_id, slug, awb_number, courier_code, status, created_at, updated_at, version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)",
-    ).bind(tenantId, s.slug, s.awbNumber, s.courierCode, s.status, s.createdAt, s.updatedAt),
-  )
-  for (let i = 0; i < idxStmts.length; i += 25) {
-    await env.DB.batch(idxStmts.slice(i, i + 25))
-  }
+  const seeded = await fillDemo(env, userId, now)
+  if (!seeded) return fail(500, "SEED_FAILED", "Gagal mengisi data demo.")
 
   return ok(
     {
@@ -106,10 +85,48 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
       tenantId,
       slug: DEMO_TENANT_SLUG,
       miniSiteHost: hostname,
-      shipments: seeded.value.shipments.length,
-      senders: seeded.value.senders,
-      recipients: seeded.value.recipients,
+      shipments: seeded.shipments.length,
+      senders: seeded.senders,
+      recipients: seeded.recipients,
     },
     201,
   )
+}
+
+/**
+ * The demo workspace as of `now`: its vault, its rows in the public tracking index and its discounts. Null when the vault
+ * refuses (its schema is behind); nothing in D1 changes then.
+ */
+async function fillDemo(env: Env, userId: string, now: number) {
+  const seeded = await vaultFor(env, DEMO_TENANT_ID).seedDemo(DEMO_TENANT_ID, userId, now, providerEnv(env))
+  if (!seeded.ok) return null
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM shipment_index WHERE tenant_id = ?").bind(DEMO_TENANT_ID),
+    env.DB.prepare(
+      `INSERT INTO shipment_index (tenant_id, slug, awb_number, courier_code, status, created_at, updated_at, version)
+       SELECT ?1, value ->> 'slug', value ->> 'awbNumber', value ->> 'courierCode', value ->> 'status', value ->> 'createdAt', value ->> 'updatedAt', 1 FROM json_each(?2)`,
+    ).bind(DEMO_TENANT_ID, JSON.stringify(seeded.value.shipments)),
+    // The same discounts as the seeded shipments (`COURIERS` in seed-vault.ts).
+    env.DB.prepare(
+      `INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, effective_from, requested_at, applied_at, verified_at, verification_state, observed_bps, observed_at, updated_at)
+       SELECT ?1, service_code, courier_code, service_class, bps, ?2, ?2, ?2, ?2, 'sesuai', bps, ?2, ?2
+       FROM (SELECT *, CASE WHEN service_class = 'cargo' THEN 500 WHEN service_code = 'pos' THEN 1000 ELSE 2000 END AS bps FROM courier_service_catalog WHERE is_active = 1)
+       WHERE true
+       ON CONFLICT(tenant_id, service_code) DO UPDATE SET assigned_bps = excluded.assigned_bps, verification_state = 'sesuai', observed_bps = excluded.observed_bps, observed_at = ?2, updated_at = ?2`,
+    ).bind(DEMO_TENANT_ID, now),
+  ])
+  return seeded.value
+}
+
+/** 07.00, 12.00 and 17.00 WIB, so `Hari Ini` in the demo is never empty during counter hours. */
+const REFRESH_UTC_HOURS = [0, 5, 10]
+
+/** Hourly cron: fills an existing demo account again. Its sign-in, password and gerai are left alone. */
+export async function refreshDemoIfDue(env: Env, now: number): Promise<boolean> {
+  if (!REFRESH_UTC_HOURS.includes(new Date(now).getUTCHours())) return false
+  const demo = await env.DB.prepare("SELECT owner_user_id AS userId FROM tenants WHERE id = ? AND slug = ?").bind(DEMO_TENANT_ID, DEMO_TENANT_SLUG).first<{ userId: string }>()
+  if (!demo) return false
+  const filled = await fillDemo(env, demo.userId, now)
+  if (!filled) console.error("DEMO_REFRESH_FAILED")
+  return filled !== null
 }

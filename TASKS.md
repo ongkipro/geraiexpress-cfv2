@@ -215,6 +215,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-870 (demo account always current, new app pictures on `/fitur`, owner 2026-12-31, DEC-381, R1, no migration) — BUILT 2026-12-31:**
+  filled three times a day, sample tickets, discounts of today's rules; `/fitur` shows Kasir, Beranda, Kiriman and Keuangan.
 - **TASK-868 (public status, version and changes, owner 2026-12-31, DEC-380, R1, no migration) — BUILT 2026-12-31:**
   `geraiexpress.com/status`, linked from the footer and from `Bantuan` in the app.
 - **TASK-867 (discount rules follow the Mengantar account, owner 2026-12-31, DEC-379, R3: control migration `0032`, cost of a

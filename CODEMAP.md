@@ -202,7 +202,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/cron/media-backup](apps/worker/src/cron/media-backup): daily create-only copy of media and exports to the second bucket `MEDIA_BACKUP`; the Worker never deletes from it.
 - [apps/worker/src/telemetry](apps/worker/src/telemetry): operator checks and owner alerts to `ALERT_WEBHOOK_URL` (one per key per 30 min, D1 `alert_state`).
 - [apps/worker/src/ops](apps/worker/src/ops): `/internal/ops/*` on `owner.` with `OPS_TOKEN`: alert drill, backup export and restore drill, restore of a real gerai (`tenant-restore.ts`), first-admin bootstrap, DO migrate, demo seed. Local only: `/internal/dev/last-mail`, and `/internal/dev/preview` (also on `app.`).
-- [apps/worker/src/demo](apps/worker/src/demo): read-only demo account: its own vault, simulated rates, zero live keys, POST allow-list.
+- [apps/worker/src/demo](apps/worker/src/demo): read-only demo account: its own vault, simulated rates, zero live keys, POST allow-list; its sample tickets (`tickets.ts`). Filled by `ops/seed-demo.ts`, again three times a day from the hourly cron.
 - [apps/worker/src/do](apps/worker/src/do): Durable Objects: `gerai-vault` (tenant data, ADR-0006) and `partner-quota` (global Partner API quota: 60/min, 1,000 registrations/day WIB).
 
 ### `GeraiVaultDO` — `apps/worker/src/do/gerai-vault`

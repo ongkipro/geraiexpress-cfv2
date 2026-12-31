@@ -438,7 +438,7 @@ export function AppShell() {
             <span className="font-semibold text-slate-950">Mode Demo (Hanya Baca)</span>
             {/* Phones: one line, so every screen starts 80 px higher (DEC-373). */}
             <span className="mx-1.5 text-slate-400 max-sm:hidden">·</span>
-            <span className="text-slate-700 max-sm:hidden">Data simulasi gerai aktif. Cek Ongkir &amp; Pratinjau Cetak bisa dicoba; simpan data dan kirim paket dinonaktifkan.</span>
+            <span className="text-slate-700 max-sm:hidden">Semua data contoh. Cek ongkir dan pratinjau cetak bisa dicoba.</span>
           </div>
           {/* A page load, not a route change: Daftar ends the demo session, and nothing read as the demo stays in memory. */}
           <AnchorButton variant="outline" size="sm" href="/daftar" className="shrink-0 bg-white">

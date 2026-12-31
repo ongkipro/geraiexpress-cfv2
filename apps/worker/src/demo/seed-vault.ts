@@ -1,11 +1,13 @@
 // Idempotent transactional seeder for the demo GeraiVaultDO (78 issued/active shipments + 2 QR drafts across 45 days,
 // 24 senders, 32 recipients, rich Mengantar checkpoint timelines with `status_text`, Book 1 counter receipts,
 // Book 2 Mengantar mirror invoices + discrepancies, 4 pickup manifests, 3 bulk batches, returns, claims, shifts,
-// 24 notifications).
+// 24 notifications, 5 tickets).
 // All people, stores, addresses, and phone numbers are synthetic (AGENTS.md Example Data Policy: redacted 08xx-xxxx-NNNN).
 import { encryptString } from "../crypto/aead"
 import { DEFAULT_UNBOXING_REMARK } from "../do/gerai-vault/settings"
+import { upsertTicket } from "../do/gerai-vault/tickets"
 import { DEMO_SELLER_API_KEY, DEMO_TENANT_NAME } from "./constants"
+import { DEMO_TICKETS, demoTicket } from "./tickets"
 
 const ALPHABET = "23456789abcdefghjkmnpqrstvwxyz"
 const DAY = 86_400_000
@@ -118,16 +120,16 @@ const RECIPIENTS: RecipientDef[] = [
 ]
 
 const COURIERS = [
-  { courierCode: "JNE", serviceCode: "JNE", serviceClass: "regular" as const, awbPrefix: "CGK2508", bps: 2500, baseShip: 20_000, label: "JNE" },
-  { courierCode: "JT", serviceCode: "JT", serviceClass: "regular" as const, awbPrefix: "JP98412", bps: 2500, baseShip: 18_000, label: "J&T Express" },
-  { courierCode: "SiCepat", serviceCode: "SiCepat", serviceClass: "regular" as const, awbPrefix: "0042819", bps: 3000, baseShip: 19_000, label: "SiCepat" },
-  { courierCode: "iDexpress", serviceCode: "iDexpress", serviceClass: "regular" as const, awbPrefix: "IDE7712", bps: 2500, baseShip: 16_000, label: "iDexpress" },
-  { courierCode: "Sap", serviceCode: "Sap", serviceClass: "regular" as const, awbPrefix: "SAP8810", bps: 2500, baseShip: 17_000, label: "SAP Express" },
+  { courierCode: "JNE", serviceCode: "JNE", serviceClass: "regular" as const, awbPrefix: "CGK2508", bps: 2000, baseShip: 20_000, label: "JNE" },
+  { courierCode: "JT", serviceCode: "JT", serviceClass: "regular" as const, awbPrefix: "JP98412", bps: 2000, baseShip: 18_000, label: "J&T Express" },
+  { courierCode: "SiCepat", serviceCode: "SiCepat", serviceClass: "regular" as const, awbPrefix: "0042819", bps: 2000, baseShip: 19_000, label: "SiCepat" },
+  { courierCode: "iDexpress", serviceCode: "iDexpress", serviceClass: "regular" as const, awbPrefix: "IDE7712", bps: 2000, baseShip: 16_000, label: "iDexpress" },
+  { courierCode: "Sap", serviceCode: "Sap", serviceClass: "regular" as const, awbPrefix: "SAP8810", bps: 2000, baseShip: 17_000, label: "SAP Express" },
   { courierCode: "anteraja", serviceCode: "anteraja", serviceClass: "regular" as const, awbPrefix: "1000891", bps: 2000, baseShip: 18_000, label: "Anteraja" },
   { courierCode: "spx", serviceCode: "spx", serviceClass: "regular" as const, awbPrefix: "SPXID05", bps: 2000, baseShip: 15_000, label: "SPX" },
   { courierCode: "lion", serviceCode: "lion", serviceClass: "regular" as const, awbPrefix: "11LP172", bps: 2000, baseShip: 22_000, label: "Lion Parcel" },
-  { courierCode: "JNE", serviceCode: "JTR", serviceClass: "cargo" as const, awbPrefix: "JTR2508", bps: 2000, baseShip: 45_000, label: "JNE Trucking" },
-  { courierCode: "pos", serviceCode: "pos", serviceClass: "regular" as const, awbPrefix: "POS4013", bps: 2000, baseShip: 17_000, label: "Pos Indonesia" },
+  { courierCode: "JNE", serviceCode: "JTR", serviceClass: "cargo" as const, awbPrefix: "JTR2508", bps: 500, baseShip: 45_000, label: "JNE Trucking" },
+  { courierCode: "pos", serviceCode: "pos", serviceClass: "regular" as const, awbPrefix: "POS4013", bps: 1000, baseShip: 17_000, label: "Pos Indonesia" },
 ] as const
 
 const ITEMS = [
@@ -277,7 +279,7 @@ const PLANS: SeedPlan[] = [
 const BULK = [
   { id: "00000000-0000-4000-8000-000000000201", senderIdx: 0, courierIdx: 0, file: "order-butik-melati.csv", state: "done", pay: "paid", daysAgo: 3, recipients: [0, 1, 19, 31] },
   { id: "00000000-0000-4000-8000-000000000202", senderIdx: 1, courierIdx: 1, file: "kiriman-kopi-nusantara.csv", state: "done", pay: "paid", daysAgo: 8, recipients: [2, 3, 27] },
-  { id: "00000000-0000-4000-8000-000000000203", senderIdx: 2, courierIdx: 2, file: "skincare-promo-nov.csv", state: "partially_failed", pay: "unpaid", daysAgo: 13, recipients: [4, 5, 20] },
+  { id: "00000000-0000-4000-8000-000000000203", senderIdx: 2, courierIdx: 2, file: "skincare-promo.csv", state: "partially_failed", pay: "unpaid", daysAgo: 13, recipients: [4, 5, 20] },
 ]
 
 const ALL_PLANS: SeedPlan[] = [
@@ -321,6 +323,7 @@ export async function seedDemoVault(
     "cashier_shifts",
     "recipient_contacts",
     "sender_contacts",
+    "mengantar_tickets",
     "notification_reads",
     "notifications",
     "packing_items",
@@ -397,7 +400,7 @@ export async function seedDemoVault(
     const created = now - (45 - Math.min(40, i)) * DAY
     sql.exec(
       `INSERT INTO sender_contacts (id, tenant_id, sender_kind, true_name, true_phone, wa_verified_at, wa_verified_by, wa_verify_method, true_street, true_area_id, true_area_label, true_postal_code, display_brand_name, display_brand_phone, hide_gerai_branding, default_mask_preset, shipments_count, is_archived, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '5fc62f5df8f44b34aa4c0d8c', ?10, ?11, ?12, ?13, 0, ?14, ?15, 0, ?16, ?16)`,
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '5fc62f5df8f44b34aa4c0d8c', ?10, ?11, ?12, ?13, 0, ?14, ?15, 0, ?16, ?17)`,
       s.id,
       tenantId,
       s.kind,
@@ -414,6 +417,7 @@ export async function seedDemoVault(
       s.kind === "reseller_dropship" ? "dropship_toko" : "standar_gerai",
       senderCounts[i]!,
       created,
+      now - (i + 1) * HOUR, // the regulars stand first in Kasir
     )
   })
 
@@ -421,7 +425,7 @@ export async function seedDemoVault(
     const created = now - (44 - Math.min(40, i)) * DAY
     sql.exec(
       `INSERT INTO recipient_contacts (id, tenant_id, linked_sender_id, name, phone, mengantar_area_id, province_name, city_name, district_name, subdistrict_name, postal_code, street_address, address_note, cod_delivered_count, cod_rts_count, risk_version, is_archived, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 1, 0, ?16, ?16)`,
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 1, 0, ?16, ?17)`,
       r.id,
       tenantId,
       SENDERS[r.senderIdx]!.id,
@@ -438,6 +442,7 @@ export async function seedDemoVault(
       r.codDelivered,
       r.codRts,
       created,
+      now - (i + 1) * HOUR,
     )
   })
 
@@ -457,7 +462,7 @@ export async function seedDemoVault(
     openShiftId,
     tenantId,
     actorId,
-    now - 6 * HOUR,
+    now - 2 * HOUR,
   )
 
   // 4 Historical completed pickup manifests (36-char UUIDs so `/pickup/:batch` and `/surat-jalan.pdf` work cleanly).
@@ -1073,15 +1078,15 @@ export async function seedDemoVault(
   // 24 rich notifications spanning multiple days -> triggers 2-page PageNav on /notifikasi!
   const notes: Array<[string, string, "all" | "owner", string, string, string, number, boolean]> = [
     ["demo-note-01", "finance", "owner", "Pencairan COD masuk ke saldo", "4 kiriman COD selesai sudah masuk ke mutasi saldo Mengantar.", "/keuangan?tab=mutasi", now - 35 * 60_000, false],
-    ["demo-note-02", "exception", "all", "3 paket tidak bergerak > 48 jam", "Pantau paket macet di Kendala & Klaim untuk follow-up ke ekspedisi.", "/kiriman?tab=kendala", now - 2 * HOUR, false],
+    ["demo-note-02", "exception", "all", "3 paket tidak bergerak lebih dari 2 hari", "Buka Kendala & Klaim, lalu tanyakan ke kurir lewat tiket.", "/kiriman?tab=kendala", now - 2 * HOUR, false],
     ["demo-note-03", "return", "all", "3 paket retur menunggu diambil pengirim", "Cek Meja Retur untuk mengirim Kode Ambil ke pengirim.", "/kiriman?tab=retur", now - 4 * HOUR, false],
-    ["demo-note-04", "finance", "owner", "2 kiriman menunggu saldo Mengantar", "Top-up saldo agar resi 2 kiriman tertahan segera terbit otomatis.", "/kiriman?tab=menunggu-saldo", now - 6 * HOUR, false],
+    ["demo-note-04", "finance", "owner", "2 kiriman menunggu saldo Mengantar", "Saldo sekarang sudah cukup. Buka kirimannya untuk menerbitkan resi.", "/kiriman?tab=menunggu-saldo", now - 6 * HOUR, false],
     ["demo-note-05", "pickup", "all", "5 paket siap dijemput kurir hari ini", "Buka Pickup & Surat Jalan sebelum kurir sore tiba di loket.", "/kiriman?tab=pickup", now - 7 * HOUR, false],
-    ["demo-note-06", "finance", "owner", "2 selisih perlu ditinjau", "Terdapat penyesuaian berat/potongan di tab Selisih Keuangan.", "/keuangan?tab=selisih", now - 9 * HOUR, false],
+    ["demo-note-06", "finance", "owner", "2 selisih perlu ditinjau", "Ada potongan yang berbeda dari perkiraan. Lihat di Keuangan.", "/keuangan?tab=selisih", now - 9 * HOUR, false],
     ["demo-note-07", "return", "all", "1 paket retur tiba kondisi penyok", "Foto bukti sudah diunggah; ajukan klaim sebelum batas waktu kurir.", "/kiriman?tab=retur", now - DAY - 2 * HOUR, true],
     ["demo-note-08", "pickup", "all", "Surat Jalan JNE selesai diserahkan", "4 paket diserahkan ke Darmawan (D 4512 ABC). PDF tersedia di arsip.", "/kiriman?tab=pickup", now - DAY - 5 * HOUR, true],
     ["demo-note-09", "exception", "all", "2 paket gagal antar (penerima tidak di rumah)", "Koordinasikan ulang alamat dengan pengirim melalui daftar Kendala.", "/kiriman?tab=kendala", now - DAY - 8 * HOUR, true],
-    ["demo-note-10", "finance", "owner", "Sinkronisasi mutasi Mengantar selesai", "Seluruh mutasi harian berhasil dicocokkan dengan pembukuan loket.", "/keuangan", now - 2 * DAY - HOUR, true],
+    ["demo-note-10", "finance", "owner", "Sinkronisasi mutasi Mengantar selesai", "Semua mutasi hari itu cocok dengan catatan loket.", "/keuangan", now - 2 * DAY - HOUR, true],
     ["demo-note-11", "pickup", "all", "Surat Jalan J&T Express selesai diserahkan", "4 paket diserahkan ke Sutisna (D 8831 KLM).", "/kiriman?tab=pickup", now - 2 * DAY - 4 * HOUR, true],
     ["demo-note-12", "finance", "owner", "Batch massal Butik Melati lunas", "4 kiriman dari order-butik-melati.csv sudah diterbitkan resinya.", "/kiriman/massal", now - 3 * DAY - 2 * HOUR, true],
     ["demo-note-13", "return", "all", "2 paket retur dalam perjalanan kembali", "Pantau estimasi kedatangan paket retur di Meja Retur.", "/kiriman?tab=retur", now - 3 * DAY - 6 * HOUR, true],
@@ -1093,9 +1098,9 @@ export async function seedDemoVault(
     ["demo-note-19", "exception", "owner", "1 kiriman dengan status bertentangan", "Perlu catatan pengecekan pemilik di Kendala & Klaim › Status Bertentangan.", "/kiriman?tab=kendala", now - 9 * DAY - 3 * HOUR, true],
     ["demo-note-20", "finance", "owner", "Top-up saldo Mengantar Rp 2.500.000 tercatat", "Saldo aman tersedia diperbarui otomatis dari mutasi Mengantar.", "/keuangan", now - 10 * DAY - HOUR, true],
     ["demo-note-21", "exception", "all", "Draf klaim paket hilang diajukan", "Pantau perkembangan persetujuan klaim Lion Parcel di Kendala & Klaim.", "/kiriman?tab=kendala", now - 11 * DAY - 4 * HOUR, true],
-    ["demo-note-22", "finance", "owner", "Batch skincare-promo-nov.csv perlu dicek", "1 baris gagal validasi kecamatan; 3 baris lainnya berhasil dibuat.", "/kiriman/massal", now - 13 * DAY - 2 * HOUR, true],
-    ["demo-note-23", "finance", "owner", "Ringkasan laba mingguan tersedia", "Bandingkan Estimasi Laba vs Laba Kas di halaman Keuangan.", "/keuangan?tab=laba", now - 15 * DAY - 3 * HOUR, true],
-    ["demo-note-24", "system", "owner", "Webhook Mengantar aktif dan sehat", "Pembaruan status paket diterima otomatis tanpa delay.", "/pengaturan/mengantar", now - 18 * DAY - HOUR, true],
+    ["demo-note-22", "finance", "owner", "Batch skincare-promo.csv perlu dicek", "1 baris gagal validasi kecamatan; 3 baris lainnya berhasil dibuat.", "/kiriman/massal", now - 13 * DAY - 2 * HOUR, true],
+    ["demo-note-23", "finance", "owner", "Ringkasan laba mingguan tersedia", "Bandingkan Estimasi Laba dan Laba Kas di Keuangan.", "/keuangan?tab=laba", now - 15 * DAY - 3 * HOUR, true],
+    ["demo-note-24", "system", "owner", "Status paket diperbarui otomatis", "Akun Mengantar gerai sudah terhubung.", "/pengaturan/mengantar", now - 18 * DAY - HOUR, true],
   ]
   for (const [id, kind, audience, title, body, link, createdAt, isRead] of notes) {
     sql.exec("INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, tenantId, kind, audience, title, body, link, createdAt)
@@ -1103,6 +1108,12 @@ export async function seedDemoVault(
       sql.exec("INSERT INTO notification_reads (notification_id, user_id, read_at) VALUES (?, ?, ?)", id, actorId, createdAt + 30 * 60_000)
     }
   }
+
+  for (const d of DEMO_TICKETS) {
+    const row = indexRows[d.plan]!
+    upsertTicket(sql, demoTicket(d, row.courierCode, row.awbNumber!, `MGT-DM-${1000 + d.plan}`, now - d.lastHoursAgo * HOUR), now, false)
+  }
+  sql.exec("UPDATE ticket_sync SET last_sync_at = ?1, last_ok_at = ?1, state = 'ok' WHERE id = 1", now)
 
   return { shipments: indexRows, senders: SENDERS.length, recipients: RECIPIENTS.length }
 }

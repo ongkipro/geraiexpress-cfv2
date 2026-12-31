@@ -8,6 +8,7 @@ import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { DEMO_DEFAULT_PASSWORD, DEMO_EMAIL } from "../../src/demo/constants"
+import { refreshDemoIfDue } from "../../src/ops/seed-demo"
 import { runDiscountVerifier } from "../../src/pricing/rules"
 
 const APP = "http://app.geraiexpress.localhost"
@@ -117,7 +118,7 @@ describe("Demo Account", () => {
     expect(story.batches).toEqual([
       { file: "order-butik-melati.csv", n: 4, ...one },
       { file: "kiriman-kopi-nusantara.csv", n: 3, ...one },
-      { file: "skincare-promo-nov.csv", n: 3, ...one },
+      { file: "skincare-promo.csv", n: 3, ...one },
     ])
     const heldDetail = ((await (await get(`/shipments/${story.held}`)).json()) as { data: { preflight: unknown } }).data
     expect(heldDetail.preflight).toMatchObject({ balance_sufficient: true, balance_note: null })
@@ -278,6 +279,36 @@ describe("Demo Account", () => {
     await runDiscountVerifier(env, Date.now(), 1, "demo-tenant-001")
     expect(await env.DB.prepare("SELECT verification_state, observed_bps, next_check_at, alerted_at FROM tenant_discount_rules WHERE tenant_id = 'demo-tenant-001' AND service_code = 'JNE'").first()).toEqual({ verification_state: "selisih", observed_bps: 1000, next_check_at: 1, alerted_at: null })
     expect(await alerts()).toEqual(alertsBefore)
+  })
+
+  it("shows sample tickets with their conversation, and fills itself again three times a day without touching the sign-in", async () => {
+    const vault = vaultFor(env, "demo-tenant-001")
+    const actor = { userId: "demo-user-001", role: "gerai_admin" as const }
+    const list = await vault.ticketsOp("demo-tenant-001", actor, { op: "list", query: { tab: "semua", type: null, q: null, page: 1 } })
+    if (!list.ok || !("items" in list.value) || !("counts" in list.value)) throw new Error("no ticket list")
+    expect(list.value.counts).toMatchObject({ perlu_dibalas: 2, diproses: 2, selesai: 1 })
+    for (const t of list.value.items as Array<{ ticketId: string; slug: string | null }>) {
+      expect(t.slug).toMatch(/^dm/)
+      const one = await vault.ticketsOp("demo-tenant-001", actor, { op: "detail", ticketId: t.ticketId })
+      expect(one.ok && "messages" in one.value && one.value.messages.length).toBeGreaterThan(0)
+    }
+
+    const login = () => env.DB.prepare("SELECT password_hash, password_changed_at FROM users WHERE email = ?").bind(DEMO_EMAIL).first()
+    const index = () => env.DB.prepare("SELECT COUNT(*) AS n, MAX(created_at) AS newest FROM shipment_index WHERE tenant_id = 'demo-tenant-001'").first<{ n: number; newest: number }>()
+    const before = await login()
+    const noon = Math.floor(Date.now() / 86_400_000) * 86_400_000 + 3 * 86_400_000 + 5 * 3_600_000 // 12.00 WIB, three days on
+    const old = await index()
+    expect(await refreshDemoIfDue(env, noon + 3_600_000)).toBe(false)
+    expect(await index()).toEqual(old)
+    expect(await refreshDemoIfDue(env, noon)).toBe(true)
+    const fresh = (await index())!
+    expect(fresh.n).toBe(78)
+    expect(noon - fresh.newest).toBeLessThan(3_600_000)
+    expect(await login()).toEqual(before)
+    // The same rules as every gerai: 20 %, cargo 5 %, Pos 10 %, and nothing open.
+    const bps = async (code: string) => env.DB.prepare("SELECT assigned_bps AS a, observed_bps AS o, verification_state AS s FROM tenant_discount_rules WHERE tenant_id = 'demo-tenant-001' AND service_code = ?").bind(code).first()
+    expect(await bps("JNE")).toEqual({ a: 2000, o: 2000, s: "sesuai" })
+    expect(await bps("pos")).toEqual({ a: 1000, o: 1000, s: "sesuai" })
   })
 
   it("limits area search and geocoding per IP and for the whole demo account; a real gerai is not counted", async () => {

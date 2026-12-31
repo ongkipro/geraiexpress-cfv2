@@ -5,6 +5,8 @@ import { readConnection } from "../connection"
 import { publicClient } from "../../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../../mengantar/mock"
 import { sandboxEnv } from "../../../lib/sandbox"
+import { isDemoTenantId } from "../../../demo/constants"
+import { DEMO_TICKETS, demoTicket } from "../../../demo/tickets"
 import { isReportedLost } from "../exceptions"
 import type { TicketListValue, TicketsOp, TicketsValue, VaultResult } from "../types"
 import { followClaimTickets } from "../exceptions/actions"
@@ -35,6 +37,11 @@ export async function ticketSync(host: VaultHost, tenantId: string, now: number)
   if (!readConnection(sql)?.encrypted_api_key) {
     sql.exec("UPDATE ticket_sync SET state = 'key_missing' WHERE id = 1")
     return false
+  }
+  // The demo account's tickets are seeded; there is no Mengantar account behind them to read.
+  if (isDemoTenantId(tenantId)) {
+    sql.exec("UPDATE ticket_sync SET state = 'ok', last_sync_at = ?1, last_ok_at = ?1 WHERE id = 1", now)
+    return true
   }
   // Claimed before the first await: a concurrent request sees the gate closed.
   sql.exec("UPDATE ticket_sync SET last_sync_at = ? WHERE id = 1", now)
@@ -113,6 +120,13 @@ function auditTicketMessage(host: VaultHost, tenantId: string, userId: string, a
   host.audit(tenantId, now, "user", userId, action, meta)
 }
 
+/** The seeded conversation of a demo ticket; null for every real gerai. */
+function demoTicketOf(sql: SqlStorage, tenantId: string, ticketId: string): Ticket | null {
+  const d = isDemoTenantId(tenantId) ? DEMO_TICKETS.find((x) => x.ticketId === ticketId) : undefined
+  const row = d && readMirror(sql, ticketId)
+  return d && row ? demoTicket(d, row.courier!, row.tracking_id!, row.order_id!, row.updated_at) : null
+}
+
 function ticketList(host: VaultHost, query: TicketListQuery): TicketListValue {
   const sql = host.storage.sql
   const s = readSync(sql)
@@ -175,7 +189,7 @@ export async function ticketsOp(host: VaultHost, tenantId: string, actor: { user
     if (!isTicketId(op.ticketId)) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
     let t: Ticket
     try {
-      t = await client.getTicket({ ticketId: op.ticketId })
+      t = demoTicketOf(sql, tenantId, op.ticketId) ?? (await client.getTicket({ ticketId: op.ticketId }))
     } catch (err) {
       logRefusal("detail", err)
       return fail(ticketError(err))
