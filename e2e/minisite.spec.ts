@@ -232,12 +232,13 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     await expect(menu).toBeHidden()
     await menuBtn.click()
     await expect(menu).toBeVisible()
-    // A tap puts focus on the panel, so no link wears a ring; the panel hangs on the header with no gap.
+    // A tap puts focus on the panel, so no link wears a ring; header and menu are two floating cards of one width, 8 px apart.
     await expect(menu).toBeFocused()
     expect(await menu.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none")
     const bar = (await page.locator("header.hdr").boundingBox())!
     const sheet = (await menu.boundingBox())!
-    expect(Math.abs(sheet.y - (bar.y + bar.height))).toBeLessThanOrEqual(1)
+    expect(Math.abs(sheet.y - (bar.y + bar.height) - 8)).toBeLessThanOrEqual(1)
+    expect(bar.x).toBeGreaterThanOrEqual(8)
     expect([sheet.x, sheet.width]).toEqual([bar.x, bar.width])
     await expect(page.getByRole("button", { name: "Tutup menu" })).toHaveAttribute("aria-expanded", "true")
     await expect(menu.getByRole("link", { name: /^Cek Resi/ })).toBeVisible()
@@ -249,6 +250,10 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     await page.keyboard.press("Escape")
     await expect(menu).toBeHidden()
     await expect(menuBtn).toBeFocused()
+    // Same after a key was used: the panel itself never wears a ring.
+    await menuBtn.click()
+    expect(await menu.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none")
+    await page.keyboard.press("Escape")
     const y = await page.evaluate(() => scrollY)
     await page.keyboard.press(" ")
     await expect(menu).toBeVisible()
