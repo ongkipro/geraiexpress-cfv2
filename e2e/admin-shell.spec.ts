@@ -737,7 +737,8 @@ test("DEC-276: phone bottom bar, + sheet, hidden on deep routes", async ({ page 
   await expect(sheet).toBeVisible()
   const links = sheet.getByRole("link")
   await expect(links).toHaveText(["Kiriman Satuan", "Paket Massal", "Cek Ongkir", "Buat Tiket", "Tambah Kontak"])
-  for (let i = 0; i < 5; i++) expect((await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // Polled: while the sheet still slides in, a 44 px row can measure 43.9999.
+  for (let i = 0; i < 5; i++) await expect.poll(async () => (await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await sheet.getByRole("link", { name: "Buat Tiket" }).tap()
   await expect(page).toHaveURL(/\/tiket$/)
   await expect(sheet).toHaveCount(0)
