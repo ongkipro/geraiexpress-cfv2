@@ -63,12 +63,16 @@ const settle = async (page, ms = 450) => {
   await page.waitForTimeout(ms)
 }
 
+const SPOT_FILL = "rgba(1, 38, 118, 0.38)"
+const SPOT_RADIUS = 10
+
 /**
- * Draws numbered badges and outlines on top of the page. `marks` = [{ n, loc, side?, pad?, at? }]. The overlay is fixed
- * to the viewport, so nothing may scroll between marking and the shot: card shots use a tall viewport instead (`tall`).
- * A mark whose element is missing fails closed in `shot()`.
+ * Draws a single SVG spotlight mask, thin target outlines, numbered orange badges, and optional short non-overlapping
+ * labels on top of the page. `marks` = [{ n, loc, side?, pad?, at?, label? }]. The overlay is fixed to the viewport,
+ * so nothing may scroll between marking and the shot: card shots use a tall viewport instead (`tall`). A mark whose
+ * element is missing fails closed in `shot()`.
  */
-async function mark(page, marks) {
+async function mark(page, marks, clipRect = null) {
   const boxes = []
   for (const m of marks) {
     const locs = Array.isArray(m.loc) ? m.loc : [m.loc]
@@ -84,16 +88,17 @@ async function mark(page, marks) {
     const x = Math.min(...parts.map((p) => p.x))
     const y = Math.min(...parts.map((p) => p.y))
     const b = { x, y, width: Math.max(...parts.map((p) => p.x + p.width)) - x, height: Math.max(...parts.map((p) => p.y + p.height)) - y }
-    boxes.push({ n: m.n, side: m.side ?? "tr", pad: m.pad ?? 6, at: m.at ?? null, ...b })
+    boxes.push({ n: m.n, side: m.side ?? "tr", pad: m.pad ?? 6, at: m.at ?? null, label: m.label ?? null, ...b })
   }
-  return page.evaluate((items) => {
+  return page.evaluate(({ items, clipRect, spotFill, spotRadius }) => {
     document.getElementById("gx-marks")?.remove()
+    if (!items.length) return null
     const root = document.createElement("div")
     root.id = "gx-marks"
     root.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;z-index:2147483000;pointer-events:none"
 
     // Rectangles of everything a reader has to be able to read: every visible run of text, and every form control.
-    // A badge may not sit on any of them. Measured once, before anything is drawn.
+    // A badge or optional label may not sit on any of them. Measured once, before anything is drawn.
     const obstacles = []
     const vw = window.innerWidth
     const vh = window.innerHeight
@@ -119,71 +124,196 @@ async function mark(page, marks) {
         obstacles.push({ left: r.left, top: r.top, right: Math.min(r.right, r.left + textW), bottom: r.bottom })
       } else obstacles.push(r)
     }
-    const SIZE = 34
+
+    const openings = items.map((b) => {
+      const ox = Math.max(0, b.x - b.pad)
+      const oy = Math.max(0, b.y - b.pad)
+      const ow = Math.min(vw - ox, b.x + b.width + b.pad - ox)
+      const oh = Math.min(vh - oy, b.y + b.height + b.pad - oy)
+      return { ...b, ox, oy, ow, oh }
+    })
+
+    // ONE full-viewport SVG spotlight layer using <mask>: overlapping target openings stay cleanly open (no stacking
+    // and no even-odd inversion). Track rings/badges/labels separately in markEls so bounds stay tight.
+    const svgNs = "http://www.w3.org/2000/svg"
+    const svg = document.createElementNS(svgNs, "svg")
+    svg.setAttribute("xmlns", svgNs)
+    svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`)
+    svg.style.cssText = `position:fixed;left:0;top:0;width:${vw}px;height:${vh}px;pointer-events:none;overflow:visible`
+    const defs = document.createElementNS(svgNs, "defs")
+    const mask = document.createElementNS(svgNs, "mask")
+    mask.setAttribute("id", "gx-spot-mask")
+    mask.setAttribute("maskUnits", "userSpaceOnUse")
+    mask.setAttribute("x", "0")
+    mask.setAttribute("y", "0")
+    mask.setAttribute("width", String(vw))
+    mask.setAttribute("height", String(vh))
+    const maskBase = document.createElementNS(svgNs, "rect")
+    maskBase.setAttribute("x", "0")
+    maskBase.setAttribute("y", "0")
+    maskBase.setAttribute("width", String(vw))
+    maskBase.setAttribute("height", String(vh))
+    maskBase.setAttribute("fill", "#ffffff")
+    mask.append(maskBase)
+    for (const o of openings) {
+      const hole = document.createElementNS(svgNs, "rect")
+      hole.setAttribute("x", String(o.ox))
+      hole.setAttribute("y", String(o.oy))
+      hole.setAttribute("width", String(o.ow))
+      hole.setAttribute("height", String(o.oh))
+      hole.setAttribute("rx", String(spotRadius))
+      hole.setAttribute("ry", String(spotRadius))
+      hole.setAttribute("fill", "#000000")
+      mask.append(hole)
+    }
+    defs.append(mask)
+    const backdrop = document.createElementNS(svgNs, "rect")
+    backdrop.setAttribute("x", "0")
+    backdrop.setAttribute("y", "0")
+    backdrop.setAttribute("width", String(vw))
+    backdrop.setAttribute("height", String(vh))
+    backdrop.setAttribute("fill", spotFill)
+    backdrop.setAttribute("mask", "url(#gx-spot-mask)")
+    svg.append(defs, backdrop)
+    root.append(svg)
+
+    const SIZE = 36
+    const HALF = SIZE / 2
+    const labelBounds = clipRect ?? { x: 0, y: 0, width: vw, height: vh }
     const placed = []
-    const hits = (bx, by) => {
-      const a = { l: bx + 2, t: by + 2, r: bx + SIZE - 2, b: by + SIZE - 2 }
-      const over = (r) => a.l < r.right && a.r > r.left && a.t < r.bottom && a.b > r.top
-      return obstacles.some(over) || placed.some((q) => a.l < q.x + SIZE + 2 && a.r > q.x - 2 && a.t < q.y + SIZE + 2 && a.b > q.y - 2)
+    const placedRects = []
+    const markEls = []
+    let labelsWanted = 0
+    let labelsPlaced = 0
+
+    const over = (l, t, r, b, rect, pad = 0) => l < rect.right + pad && r > rect.left - pad && t < rect.bottom + pad && b > rect.top - pad
+    const inBounds = (l, t, r, b, box, inset = 4) => l >= box.x + inset && t >= box.y + inset && r <= box.x + box.width - inset && b <= box.y + box.height - inset
+    const hitsRect = (l, t, r, b, { avoidOpenings = false, margin = 2 } = {}) => {
+      if (obstacles.some((ob) => over(l, t, r, b, ob, margin))) return true
+      if (placedRects.some((pr) => over(l, t, r, b, pr, 2))) return true
+      if (avoidOpenings && openings.some((op) => over(l, t, r, b, { left: op.ox, top: op.oy, right: op.ox + op.ow, bottom: op.oy + op.oh }, 2))) return true
+      return false
+    }
+    const hitsBadge = (bx, by) => hitsRect(bx + 2, by + 2, bx + SIZE - 2, by + SIZE - 2, { margin: 0 })
+    const findLabelPos = (bx, by, lw, lh) => {
+      const cands = [
+        [bx + SIZE + 5, by + (SIZE - lh) / 2],
+        [bx - lw - 5, by + (SIZE - lh) / 2],
+        [bx, by - lh - 5],
+        [bx + SIZE - lw, by - lh - 5],
+        [bx, by + SIZE + 5],
+        [bx + SIZE - lw, by + SIZE + 5],
+      ]
+      for (const [lx, ly] of cands) {
+        if (!inBounds(lx, ly, lx + lw, ly + lh, labelBounds, 4)) continue
+        if (over(lx, ly, lx + lw, ly + lh, { left: bx, top: by, right: bx + SIZE, bottom: by + SIZE }, 1)) continue
+        if (!hitsRect(lx, ly, lx + lw, ly + lh, { avoidOpenings: true, margin: 4 })) return [lx, ly]
+      }
+      return null
     }
 
-    for (const b of items) {
-      const x = Math.max(0, b.x - b.pad)
-      const y = Math.max(0, b.y - b.pad)
-      const w = Math.min(vw - x, b.x + b.width + b.pad - x)
-      const h = Math.min(vh - y, b.y + b.height + b.pad - y)
+    for (const o of openings) {
+      const x = o.ox
+      const y = o.oy
+      const w = o.ow
+      const h = o.oh
       const ring = document.createElement("div")
-      ring.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;box-sizing:border-box;border:3px solid #C2410C;border-radius:12px;box-shadow:0 0 0 4px rgba(194,65,12,.16)`
-      // Candidate badge positions around the ring, the requested `side` first. The first one that covers no text,
-      // no control and no other badge wins; the ring itself always shows which control is meant.
+      ring.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;box-sizing:border-box;border:1.5px solid rgba(194,65,12,.85);border-radius:${spotRadius}px;box-shadow:0 0 0 1px rgba(255,255,255,.45)`
+      // Candidate badge positions around the opening, requested `side` first. First one covering no text, control, or
+      // earlier badge/label wins; with an optional short label, prefer a spot where the label pill also fits cleanly.
       const spots = {
-        tr: [x + w - 34, y - 30],
+        tr: [x + w - SIZE, y - SIZE + 4],
         tl: [x - 16, y - 16],
-        r: [x + w + 6, y + h / 2 - 17],
-        br: [x + w - 34, y + h - 4],
+        r: [x + w + 6, y + h / 2 - HALF],
+        br: [x + w - SIZE, y + h - 4],
         bl: [x + 4, y + h - 4],
-        l: [x - SIZE - 6, y + h / 2 - 17],
-        t: [x + w / 2 - 17, y - 30],
-        b: [x + w / 2 - 17, y + h - 4],
+        l: [x - SIZE - 6, y + h / 2 - HALF],
+        t: [x + w / 2 - HALF, y - SIZE + 4],
+        b: [x + w / 2 - HALF, y + h - 4],
         rt: [x + w + 6, y - 6],
-        rb: [x + w + 6, y + h - 28],
+        rb: [x + w + 6, y + h - SIZE + 6],
         lt: [x - SIZE - 6, y - 6],
-        lb: [x - SIZE - 6, y + h - 28],
-        // Last resort in a dense form: inside the ring at its right end (text in a field is left-aligned).
-        in: [x + w - SIZE - 8, y + h / 2 - 17],
+        lb: [x - SIZE - 6, y + h - SIZE + 6],
+        in: [x + w - SIZE - 8, y + h / 2 - HALF],
       }
-      const order = [b.side, "tr", "r", "tl", "br", "bl", "l", "t", "b", "rt", "rb", "lt", "lb", "in"].filter((k, i, a) => spots[k] && a.indexOf(k) === i)
+      const order = [o.side, "tr", "r", "tl", "br", "bl", "l", "t", "b", "rt", "rb", "lt", "lb", "in"].filter((k, i, a) => spots[k] && a.indexOf(k) === i)
       const clamp = ([px, py]) => [Math.min(Math.max(2, px), vw - SIZE - 2), Math.min(Math.max(2, py), vh - SIZE - 2)]
+      let lw = 0
+      const lh = 30
+      if (o.label) {
+        labelsWanted++
+        ruler.font = '600 13px -apple-system,"Segoe UI",Roboto,sans-serif'
+        lw = Math.ceil(ruler.measureText(o.label).width) + 22
+      }
       let pos = null
+      let labelPos = null
       let covered = false
-      if (b.at) {
-        pos = clamp([x + w * b.at[0] - 17, y + h * b.at[1] - 17])
-        covered = hits(pos[0], pos[1])
+      if (o.at) {
+        pos = clamp([x + w * o.at[0] - HALF, y + h * o.at[1] - HALF])
+        covered = hitsBadge(pos[0], pos[1])
+        if (!covered && o.label) labelPos = findLabelPos(pos[0], pos[1], lw, lh)
       } else {
-        for (const k of order) {
-          const c = clamp(spots[k])
-          if (!hits(c[0], c[1])) {
-            pos = c
-            break
+        if (o.label) {
+          for (const k of order) {
+            const c = clamp(spots[k])
+            if (hitsBadge(c[0], c[1])) continue
+            if (!inBounds(c[0], c[1], c[0] + SIZE, c[1] + SIZE, labelBounds, 2)) continue
+            const lp = findLabelPos(c[0], c[1], lw, lh)
+            if (lp) {
+              pos = c
+              labelPos = lp
+              break
+            }
           }
         }
         if (!pos) {
-          covered = true
-          pos = clamp(spots[b.side] ?? spots.tr)
+          for (const k of order) {
+            const c = clamp(spots[k])
+            if (!hitsBadge(c[0], c[1])) {
+              pos = c
+              break
+            }
+          }
+          if (!pos) {
+            covered = true
+            pos = clamp(spots[o.side] ?? spots.tr)
+          } else if (o.label) {
+            labelPos = findLabelPos(pos[0], pos[1], lw, lh)
+          }
         }
       }
-      placed.push({ x: pos[0], y: pos[1], n: b.n, covered })
+      placed.push({ x: pos[0], y: pos[1], n: o.n, covered })
+      placedRects.push({ left: pos[0], top: pos[1], right: pos[0] + SIZE, bottom: pos[1] + SIZE })
       const dot = document.createElement("div")
-      dot.textContent = String(b.n)
-      dot.style.cssText = `position:absolute;left:${pos[0]}px;top:${pos[1]}px;width:30px;height:30px;border-radius:999px;background:#C2410C;color:#fff;font:700 16px/30px -apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.28);border:2px solid #fff;box-sizing:content-box`
+      dot.textContent = String(o.n)
+      dot.style.cssText = `position:absolute;left:${pos[0]}px;top:${pos[1]}px;width:32px;height:32px;border-radius:999px;background:#C2410C;color:#fff;font:700 17px/32px -apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;box-shadow:0 2px 8px rgba(1,38,118,.35);border:2px solid #fff;box-sizing:content-box`
       root.append(ring, dot)
+      markEls.push(ring, dot)
+      if (labelPos && o.label) {
+        labelsPlaced++
+        placedRects.push({ left: labelPos[0], top: labelPos[1], right: labelPos[0] + lw, bottom: labelPos[1] + lh })
+        const labelEl = document.createElement("div")
+        labelEl.textContent = o.label
+        labelEl.style.cssText = `position:absolute;left:${labelPos[0]}px;top:${labelPos[1]}px;height:26px;padding:0 9px;border-radius:999px;background:#012676;color:#fff;border:2px solid #fff;box-sizing:content-box;font:600 13px/26px -apple-system,"Segoe UI",Roboto,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(1,38,118,.35)`
+        root.append(labelEl)
+        markEls.push(labelEl)
+      }
     }
     document.body.append(root)
-    const rs = [...root.children].map((el) => el.getBoundingClientRect())
+    const rs = markEls.map((el) => el.getBoundingClientRect())
     return rs.length
-      ? { count: rs.length / 2, covered: placed.filter((q) => q.covered).map((q) => q.n), x0: Math.min(...rs.map((r) => r.left)), y0: Math.min(...rs.map((r) => r.top)), x1: Math.max(...rs.map((r) => r.right)), y1: Math.max(...rs.map((r) => r.bottom)) }
+      ? {
+          count: items.length,
+          covered: placed.filter((q) => q.covered).map((q) => q.n),
+          labelsPlaced,
+          labelsWanted,
+          x0: Math.min(...rs.map((r) => r.left)),
+          y0: Math.min(...rs.map((r) => r.top)),
+          x1: Math.max(...rs.map((r) => r.right)),
+          y1: Math.max(...rs.map((r) => r.bottom)),
+        }
       : null
-  }, boxes)
+  }, { items: boxes, clipRect, spotFill: SPOT_FILL, spotRadius: SPOT_RADIUS })
 }
 const unmark = (page) =>
   page.evaluate(() => {
@@ -296,6 +426,11 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
       const m = text.match(/(?<![\dA-Za-z])(?:\+?62[\s-]?|0)8\d{1,2}[- ]?\d{3,4}[- ]?\d{3,5}(?!\d)/)
       if (m) found.push(`${where}:phone(${m[0]})`)
     }
+    check(document.body.innerText, "text")
+    for (const el of document.querySelectorAll("input, textarea")) {
+      if (["password", "checkbox", "radio", "file"].includes(el.type)) continue
+      check(el.value, "input")
+    }
     for (const img of document.querySelectorAll('img[src^="data:image/svg+xml"]')) {
       const raw = img.getAttribute("src") ?? ""
       const comma = raw.indexOf(",")
@@ -331,7 +466,7 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
     const vp = page.viewportSize()
     if (top) region = { x: 0, y: Math.max(0, top.y - 10), width: vp.width, height: vp.height - Math.max(0, top.y - 10) }
   }
-  const drawn = marks.length ? await mark(page, marks) : null
+  const drawn = marks.length ? await mark(page, marks, region ?? null) : null
   if (region && drawn) {
     const vp = page.viewportSize()
     const x0 = Math.max(0, Math.min(region.x, drawn.x0 - 6))
@@ -357,7 +492,8 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
   await page.screenshot({ path: file, ...(region ? { clip: region } : {}) })
   await unmark(page)
   shots.push(name)
-  console.log("shot", name)
+  const lblInfo = drawn && drawn.labelsWanted ? ` (labels ${drawn.labelsPlaced}/${drawn.labelsWanted})` : ""
+  console.log(`shot ${name}${lblInfo}`)
 }
 /** Runs one guide section; a failure is reported and the next section still runs. */
 const only = (process.env.GX_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean)
@@ -485,10 +621,10 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await shot(page, "pickup-2-pindai-serah", {
       clip: await content(page),
       marks: [
-        { n: 2, loc: box },
-        { n: 3, loc: [page.getByLabel("Nama kurir"), page.getByLabel("No HP kurir"), page.getByLabel("No. polisi")], pad: 5 },
-        { n: 4, loc: pad, pad: 2, side: "r" },
-        { n: 5, loc: page.getByRole("button", { name: "Serahkan ke Kurir" }) },
+        { n: 2, loc: box, label: "Pindai barcode" },
+        { n: 3, loc: [page.getByLabel("Nama kurir"), page.getByLabel("No HP kurir"), page.getByLabel("No. polisi")], pad: 5, label: "Isi data kurir" },
+        { n: 4, loc: pad, pad: 2, side: "r", label: "Tanda tangan" },
+        { n: 5, loc: page.getByRole("button", { name: "Serahkan ke Kurir" }), label: "Tekan Serahkan" },
       ],
     })
     await page.getByRole("button", { name: "Serahkan ke Kurir" }).click()
@@ -584,10 +720,18 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.goto(`${APP}/kasir/cek-cepat`)
     await tall(page, 1700, WN)
     await page.getByLabel("Kecamatan tujuan").fill("tebet")
-    const hit = page.getByRole("option", { name: /Tebet Barat/ }).first()
+    const hit = page.getByRole("option", { name: /Kec\. Tebet|Tebet Barat/ }).first()
     await hit.waitFor()
-    await shot(page, "ongkir-1-kecamatan", { clip: await content(page), marks: [{ n: 1, loc: page.getByLabel("Kecamatan tujuan") }, { n: 2, loc: hit, pad: 2, side: "br" }] })
+    await shot(page, "ongkir-1-kecamatan", {
+      clip: await content(page),
+      marks: [
+        { n: 1, loc: page.getByLabel("Kecamatan tujuan"), label: "Ketik kecamatan" },
+        { n: 2, loc: hit, pad: 2, side: "br", label: "Pilih kecamatan" },
+      ],
+    })
     await hit.click()
+    const kel = page.getByRole("option", { name: /Tebet Barat/ }).first()
+    if (await kel.isVisible({ timeout: 3000 }).catch(() => false)) await kel.click()
     const list = page.getByRole("list", { name: "Daftar ekspedisi" })
     await list.waitFor()
     await settle(page, 900)
@@ -625,7 +769,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
       ],
     })
     await jnt(page).click()
-    await shot(page, "kirim-3-pilih-ekspedisi", { clip: card(page, "pilih-ekspedisi"), marks: [{ n: 6, loc: jnt(page), pad: 2, side: "tl" }] })
+    await shot(page, "kirim-3-pilih-ekspedisi", { clip: card(page, "pilih-ekspedisi"), marks: [{ n: 6, loc: jnt(page), pad: 2, side: "tl", label: "Pilih ekspedisi" }] })
     await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
     await page.getByRole("button", { name: "Tunai" }).click()
     await page.getByLabel("Uang diterima").fill("20000")
@@ -764,8 +908,8 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
       clip: PHONE ? undefined : ringkasan,
       from: PHONE ? ringkasan : undefined,
       marks: [
-        { n: 4, loc: [ringkasan.getByText("Ditagih kurir ke penerima"), ringkasan.getByText("Estimasi cair ke pengirim"), ringkasan.getByText(/^Rp 150\.000$/)], pad: 5, side: "r", at: PHONE ? [0.63, 0.5] : null },
-        { n: 5, loc: primary(page, /Simpan & Cetak/), side: PHONE ? "tr" : "br" },
+        { n: 4, loc: [ringkasan.getByText("Ditagih kurir ke penerima"), ringkasan.getByText("Estimasi cair ke pengirim"), ringkasan.getByText(/^Rp 150\.000$/)], pad: 5, side: "r", at: PHONE ? [0.63, 0.5] : null, label: "Cek nominal" },
+        { n: 5, loc: primary(page, /Simpan & Cetak/), side: PHONE ? "tr" : "br", label: "Tekan Simpan" },
       ],
     })
     // Issue the COD shipment, reconcile its mock invoice as owner, then capture COD payout as Kasir (no cost/margin).
