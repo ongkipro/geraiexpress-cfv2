@@ -93,11 +93,11 @@ export function situsFaq(s: Pick<Situs, "faq">, f: SitusFacts): SitusFaq[] {
 export const situsTagline = (s: Pick<Situs, "tagline">): string => s.tagline ?? "Bandingkan ongkir banyak ekspedisi di satu tempat."
 
 /** `Tentang gerai` until the owner writes it: only what the application knows to be true of this gerai. */
-export function situsAbout(s: Pick<Situs, "about">, g: { name: string; place: string | null; couriers: number; kargo: boolean }): string {
+export function situsAbout(s: Pick<Situs, "about">, g: { name: string; place: string | null; couriers: string[]; kargo: boolean }): string {
   if (s.about) return s.about
   return [
     `${g.name} melayani kirim paket${g.place ? ` di ${g.place}` : ""}.`,
-    g.couriers > 1 ? `Ada ${g.couriers} ekspedisi di satu loket, jadi Anda tinggal pilih yang ongkirnya cocok.` : "",
+    g.couriers.length > 1 ? `Ada ${g.couriers.length} ekspedisi di satu loket: ${g.couriers.slice(0, -1).join(", ")} dan ${g.couriers.at(-1)}.` : "",
     `Kasir membantu menimbang, menghitung ongkir, dan mencetak resi${g.kargo ? ", termasuk untuk barang besar lewat Kargo" : ""}.`,
   ].filter(Boolean).join(" ")
 }
@@ -115,11 +115,16 @@ export function situsSeo(page: "beranda" | "ongkir", g: SitusSeoFacts): { title:
   const lead = page === "beranda" ? `${g.name} - Jasa Kirim Paket` : "Cek Ongkir Pengiriman"
   const title = [at, at?.split(",")[0]].flatMap((p) => (p ? [`${lead} ${link} ${p}`] : [])).concat(lead).find((x) => x.length <= 70) ?? g.name
   const shown = g.couriers.slice(0, 3), more = g.couriers.length - shown.length
-  const via = shown.length ? ` ${page === "beranda" ? "lewat" : "untuk"} ${more ? `${shown.join(", ")} dan ${more} ekspedisi lain` : shown.join(", ")}` : ""
-  const extra = page === "ongkir"
-    ? [`Isi kecamatan tujuan dan berat paket.`]
-    : [g.cod && g.kargo ? "Bisa COD dan Kargo." : g.cod ? "Bisa COD." : g.kargo ? "Bisa Kargo." : "", g.street ? `Alamat: ${g.street}.` : ""]
-  const description = extra.filter(Boolean).reduce((s, x) => (s.length + 1 + x.length <= 155 ? `${s} ${x}` : s), `${page === "beranda" ? "Kirim paket" : "Cek ongkir"} ${link} ${at ?? g.name}${via}.`)
+  const list = shown.length ? (more ? `${shown.join(", ")} dan ${more} ekspedisi lain` : shown.join(", ")) : ""
+  const first = (where: string | null | undefined, what: string) => (page === "beranda"
+    ? `${g.name} melayani kirim paket${where ? ` di ${where}` : ""}${what ? ` lewat ${what}` : ""}.`
+    : `Cek ongkir pengiriman${where ? ` dari ${where}` : ""} di ${g.name}${what ? `: ${what}` : ""}.`)
+  const kec = at?.split(",")[0]
+  const start = [first(at, list), first(kec, list), first(at, ""), first(kec, "")].find((x) => x.length <= 155) ?? first(null, "")
+  const extra = page === "beranda"
+    ? [g.cod && g.kargo ? "Bisa COD dan Kargo." : g.cod ? "Bisa COD." : g.kargo ? "Bisa Kargo." : "", g.street ? `Alamat: ${g.street}.` : ""]
+    : ["Isi kecamatan tujuan dan berat paket."]
+  const description = extra.filter(Boolean).reduce((s, x) => (s.length + 1 + x.length <= 155 ? `${s} ${x}` : s), start)
   return { title, description }
 }
 

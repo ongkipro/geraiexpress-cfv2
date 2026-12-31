@@ -141,6 +141,7 @@ describe("mini-site identity (DEC-247)", () => {
         "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/`, image: img, logo: img, telephone: "+6281234560045",
         address: { "@type": "PostalAddress", streetAddress: "Jl. Merdeka No. 45, Dago, Coblong", addressLocality: "Kota Bandung", addressCountry: "ID" }, hasMap: "https://www.google.com/maps/search/?api=1&query=-6.9456,107.5703", geo: { "@type": "GeoCoordinates", latitude: -6.9456, longitude: 107.5703 },
       },
+      { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: "Gerai Berkah Jaya", url: `${origin}/`, inLanguage: "id" },
     ])
     expect(home).toContain("<title>Cek Ongkir &amp; Kirim Paket di Coblong, Kota Bandung - Gerai Berkah Jaya</title>")
     const kirim = await page("/kirim")

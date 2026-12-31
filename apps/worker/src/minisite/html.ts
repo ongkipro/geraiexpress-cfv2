@@ -297,8 +297,10 @@ function shareTags(s: Shell): string {
     ...(o.situs.hours && o.situs.closedDates.length ? { specialOpeningHoursSpecification: o.situs.closedDates.map((d) => ({ "@type": "OpeningHoursSpecification", validFrom: d, validThrough: d, opens: "00:00", closes: "00:00" })) } : {}),
     ...(social.length ? { sameAs: social } : {}),
   }
+  // The front page names the site; without this a search engine may show the name of the shared parent domain.
+  const site = new URL(s.canonical).pathname === "/" ? { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: o.name, url: `${origin}/`, inLanguage: "id" } : null
   return `<link rel="manifest" href="/manifest.webmanifest"><meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}"><meta property="og:image:alt" content="${photo ? "Foto" : "Logo"} ${e(o.name)}">` : ""}<meta property="og:locale" content="id_ID"><meta name="twitter:card" content="${photo ? "summary_large_image" : "summary"}">
-<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
+${[data, site].filter(Boolean).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("")}`
 }
 
 /** Public services list (inline SVG icons + exact Indonesian labels from SITUS_SERVICES). */

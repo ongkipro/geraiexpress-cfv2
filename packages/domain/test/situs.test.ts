@@ -40,18 +40,19 @@ describe("Situs Gerai content (TASK-876)", () => {
   })
   it("the front page speaks of the counter: nothing automatic mentions the online form, and the profile states only what is known", () => {
     const f = { packing: true, cod: true, kargo: true, qris: true }
-    const about = (o: object) => situsAbout(DEFAULT_SITUS, { name: "Gerai Contoh", place: "Coblong", couriers: 9, kargo: true, ...o })
-    expect(about({})).toContain("9 ekspedisi")
-    expect(about({ place: null, couriers: 1, kargo: false })).toBe("Gerai Contoh melayani kirim paket. Kasir membantu menimbang, menghitung ongkir, dan mencetak resi.")
+    const about = (o: object) => situsAbout(DEFAULT_SITUS, { name: "Gerai Contoh", place: "Coblong", couriers: ["JNE", "SiCepat", "SAP"], kargo: true, ...o })
+    expect(about({})).toContain("3 ekspedisi di satu loket: JNE, SiCepat dan SAP.")
+    expect(about({ place: null, couriers: ["JNE"], kargo: false })).toBe("Gerai Contoh melayani kirim paket. Kasir membantu menimbang, menghitung ongkir, dan mencetak resi.")
     expect([situsTagline(DEFAULT_SITUS), about({}), JSON.stringify(situsFaq(DEFAULT_SITUS, f))].join(" ")).not.toMatch(/dari rumah|kode QR/i)
-    expect(situsAbout({ about: "Kami buka sejak 2019." }, { name: "x", place: null, couriers: 0, kargo: false })).toBe("Kami buka sejak 2019.")
+    expect(situsAbout({ about: "Kami buka sejak 2019." }, { name: "x", place: null, couriers: [], kargo: false })).toBe("Kami buka sejak 2019.")
     expect(parseSitus({ about: "lihat https://a.id" })).toMatchObject({ ok: false, errors: { about: expect.any(String) } })
   })
   it("search title and description follow the gerai's own address and couriers, and are never cut off", () => {
     const g = { name: "Gerai Contoh", area: "KETAJEN, GEDANGAN, SIDOARJO, JAWA TIMUR", street: "Jl. Contoh No. 1", couriers: ["JNE", "J&T Express", "SiCepat", "SAP"], cod: true, kargo: true }
-    expect(situsSeo("beranda", g)).toEqual({ title: "Gerai Contoh - Jasa Kirim Paket di Gedangan, Sidoarjo", description: "Kirim paket di Gedangan, Sidoarjo lewat JNE, J&T Express, SiCepat dan 1 ekspedisi lain. Bisa COD dan Kargo. Alamat: Jl. Contoh No. 1." })
+    expect(situsSeo("beranda", g)).toEqual({ title: "Gerai Contoh - Jasa Kirim Paket di Gedangan, Sidoarjo", description: "Gerai Contoh melayani kirim paket di Gedangan, Sidoarjo lewat JNE, J&T Express, SiCepat dan 1 ekspedisi lain. Bisa COD dan Kargo. Alamat: Jl. Contoh No. 1." })
     expect(situsSeo("ongkir", g).title).toBe("Cek Ongkir Pengiriman dari Gedangan, Sidoarjo")
-    expect(situsSeo("beranda", { ...g, area: null, street: null, couriers: [], cod: false, kargo: false })).toEqual({ title: "Gerai Contoh - Jasa Kirim Paket", description: "Kirim paket di Gerai Contoh." })
+    expect(situsSeo("beranda", { ...g, area: null, street: null, couriers: [], cod: false, kargo: false })).toEqual({ title: "Gerai Contoh - Jasa Kirim Paket", description: "Gerai Contoh melayani kirim paket." })
+    expect(situsSeo("ongkir", g).description).toBe("Cek ongkir pengiriman dari Gedangan, Sidoarjo di Gerai Contoh: JNE, J&T Express, SiCepat dan 1 ekspedisi lain. Isi kecamatan tujuan dan berat paket.")
     for (const page of ["beranda", "ongkir"] as const) {
       const long = situsSeo(page, { ...g, name: "Gerai Kirim Paket Sejahtera Bersama Keluarga", area: "X, KECAMATAN PANJANG SEKALI, KABUPATEN PANJANG SEKALI", street: "Jalan ".repeat(20) })
       expect(long.title.length).toBeLessThanOrEqual(70)
