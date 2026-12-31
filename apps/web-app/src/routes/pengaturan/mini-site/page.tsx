@@ -23,7 +23,7 @@ type SiteCourier = PreviewCourier & { cod: boolean; kargo: boolean }
 /** What a visitor looks for, most useful first: [filled, name]. */
 const completeness = (s: Situs, facts: SitusFacts): Array<[boolean, string]> => [
   [s.hours !== null, "jam buka"],
-  [Boolean(s.landmark || s.mapsLink), "patokan atau tautan Maps"],
+  [Boolean(s.landmark || s.mapsLink), "patokan lokasi"],
   [s.photos.length > 0, "foto gerai"],
   [Boolean(s.tagline), "kalimat singkat"],
   [situsServices(s, facts).length > 0, "layanan"],
@@ -307,7 +307,7 @@ export function MiniSitePage() {
           ) : (
             <>
               <TampilanSection situs={form} fields={sFields} patch={patch} photos={photos} onPhotoAdded={(p) => setPhotos((prev) => [...prev.filter((x) => x.id !== p.id), p])} />
-              <JamLokasiSection situs={form} fields={sFields} patch={patch} hasPin={!profile || profile.latitude != null} />
+              <JamLokasiSection situs={form} fields={sFields} patch={patch} />
               <LayananSection situs={form} fields={sFields} patch={patch} packing={sv.packing} facts={facts} />
               <InfoFaqSection situs={form} fields={sFields} patch={patch} facts={facts} />
               <SosialSection situs={form} fields={sFields} patch={patch} />

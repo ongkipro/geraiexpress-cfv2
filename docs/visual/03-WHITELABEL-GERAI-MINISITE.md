@@ -30,8 +30,8 @@ from its active items, QRIS from its picture), `Cara kirim` (three steps) and `T
 
 **Front page (DEC-389), in order:** name, `Kirim paket di <kecamatan>, <kota>`, the address card in the first screen (street, kelurahan and kecamatan, kota, landmark in
 the yellow marker, hours, `Petunjuk Arah`, `Salin Alamat`, WhatsApp), `Cek Ongkir` and `Cek Resi`; then Ekspedisi, Layanan, Cara kirim, Tentang gerai, Harga packing,
-Tanya Jawab, Lokasi & Jam Buka. No input field and no word about Kirim dari Rumah. `Petunjuk Arah` opens the owner's Maps link, else the pin, else an address search; the
-settings warn while neither link nor pin exists. Area names arrive in capitals from the provider and are shown as `Waru, Sidoarjo` (`areaName`).
+Tanya Jawab, Lokasi & Jam Buka. No input field and no word about Kirim dari Rumah. `Petunjuk Arah` opens the owner's Maps link, else the pin, else an address search. The link is
+optional and set only in `Situs Gerai`; registration does not ask for it. Area names arrive in capitals from the provider and are shown as `Waru, Sidoarjo` (`areaName`).
 Without owner photos, labelled illustrations (`Ilustrasi`) of people at work fill the picture places, never a shop front that a visitor could take for the building.
 
 Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.

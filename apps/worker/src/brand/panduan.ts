@@ -1165,7 +1165,7 @@ export const GUIDES: Guide[] = [
         title: "Halaman depan situs",
         steps: [
           s(`Pelanggan langsung melihat alamat, patokan, jam buka, dan tombol ${b("Petunjuk Arah")}.`),
-          s(`Isi tautan Google Maps atau titik peta gerai supaya pelanggan tidak salah tempat.`),
+          s(`Isi patokan supaya gerai mudah dikenali. Tautan Google Maps boleh diisi, boleh tidak.`),
         ],
         shot: shot("minisite-0-beranda", "Halaman depan situs gerai: alamat, jam buka, Petunjuk Arah, Cek Ongkir, dan Cek Resi", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
       },
