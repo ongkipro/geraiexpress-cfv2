@@ -66,8 +66,8 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
   return (
     <div className="flex flex-col gap-2.5" data-situs-preview>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">Contoh tampilan HP</span>
-        <div role="tablist" aria-label="Halaman contoh situs" className="inline-flex gap-0.5 rounded-lg bg-slate-200/70 p-0.5">
+        <span className="text-xs font-medium whitespace-nowrap text-muted-foreground">Contoh HP</span>
+        <div role="tablist" aria-label="Halaman contoh situs" className="inline-flex shrink-0 gap-0.5 rounded-lg bg-slate-200/70 p-0.5">
           {navTabs.map((t) => (
             <button
               key={t.id}

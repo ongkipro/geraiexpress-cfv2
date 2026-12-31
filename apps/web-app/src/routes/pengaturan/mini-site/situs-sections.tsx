@@ -189,24 +189,26 @@ export function TampilanSection({
           </div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={onPick} aria-label="Pilih foto gerai" tabIndex={-1} />
           {situs.photos.length > 0 ? (
-            <ul className="grid gap-3 @sm:grid-cols-3">
+            <ul className="flex flex-col gap-2.5">
               {situs.photos.map((id, idx) => {
                 const src = photos.find((p) => p.id === id)?.url
                 return (
-                  <li key={id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2">
-                    <div className="relative overflow-hidden rounded-lg bg-slate-200">
+                  <li key={id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="relative w-28 shrink-0 overflow-hidden rounded-lg bg-slate-200">
                       {src ? <img src={src} alt={`Foto gerai ${idx + 1}`} className="aspect-[16/10] w-full object-cover" /> : <div className="grid aspect-[16/10] place-items-center text-xs text-muted-foreground">Foto {idx + 1}</div>}
-                      {idx === 0 ? <span className="absolute top-1.5 left-1.5 rounded-md bg-slate-950/80 px-2 py-0.5 text-xs font-semibold text-white">Utama</span> : null}
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {idx > 0 ? (
-                        <Button type="button" variant="outline" size="sm" onClick={() => patch({ photos: [id, ...situs.photos.filter((x) => x !== id)] })}>
-                          Jadikan Utama
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <span className="text-xs font-semibold text-slate-900">{idx === 0 ? "Foto utama" : `Foto ${idx + 1}`}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {idx > 0 ? (
+                          <Button type="button" variant="outline" size="sm" onClick={() => patch({ photos: [id, ...situs.photos.filter((x) => x !== id)] })}>
+                            Jadikan Utama
+                          </Button>
+                        ) : null}
+                        <Button type="button" variant="outline" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ photos: situs.photos.filter((x) => x !== id) })}>
+                          <Trash2Icon aria-hidden /> Hapus
                         </Button>
-                      ) : null}
-                      <Button type="button" variant="outline" size="sm" className="text-danger hover:bg-danger-bg hover:text-danger" onClick={() => patch({ photos: situs.photos.filter((x) => x !== id) })}>
-                        <Trash2Icon aria-hidden /> Hapus
-                      </Button>
+                      </div>
                     </div>
                   </li>
                 )
@@ -262,14 +264,14 @@ export function JamLokasiSection({ situs, fields, patch }: SectionProps) {
         </Field>
 
         <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-slate-900">Jam buka per hari</span>
             {situs.hours ? (
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={copyMonday}>
                   <CopyIcon aria-hidden /> Salin Senin ke semua hari
                 </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => patch({ hours: null })}>
+                <Button type="button" variant="outline" size="sm" onClick={() => patch({ hours: null })}>
                   Pakai teks Profil Gerai
                 </Button>
               </div>
