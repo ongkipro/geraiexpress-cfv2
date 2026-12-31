@@ -36,23 +36,30 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 
 `Pengaturan › Situs Gerai` (Pemilik) with a live phone preview beside the form (`xl` and up) or behind `Lihat Contoh`. On phones every section is folded,
 says `Terisi` with a dot when it holds something, and opens by itself when a field in it is refused. What the owner left empty is not on the site, not even as a heading,
-except four parts that fill themselves so a new gerai already has a proper page: the line under the name, `Layanan` (COD and Kargo from its active couriers, packing
+except the parts that fill themselves so a new gerai already has a proper page: the line under the name, `Tentang gerai` (name, place, couriers, what the cashier does), `Layanan` (COD and Kargo from its active couriers, packing
 from its active items, QRIS from its picture), `Cara kirim` (three steps) and `Tanya Jawab` (answers true for every gerai). `services` and `faq` are `null` until touched,
 `[]` when the owner wants none; `Pakai Isi Otomatis` goes back. Hours, cutoff, photos and landmark are never guessed. A page with prices leaves out the automatic general parts.
 
 | Section | Holds | On the site |
 |---|---|---|
-| Tampilan | colour (6 presets, each AA on white and on its tint), one line, up to 3 photos | hero band, logo tile, buttons, photos |
+| Tampilan | colour (6 presets, each AA on white and on its tint), one line, `Tentang gerai` (400 characters), up to 3 photos | hero band, logo tile, buttons, photos |
 | Jam & Lokasi | zone, hours per day, days off, same-day cutoff, landmark, Maps link | `Buka sampai …` / `Tutup, buka …`, week list, `Diantar sebelum 16.00 WIB, berangkat hari itu juga` in the yellow marker, `Lihat Ulasan` |
 | Layanan | 8 ticks, courier logos, packing prices | tiles with icons |
 | Info & Tanya Jawab | notice with an end date, up to 6 questions | ribbon under the header, folded answers |
 | Sosial | Instagram, TikTok | links beside the location |
-| Kirim dari Rumah | on/off, blocked numbers | off: the menu entry and the form go, the counter's address stays |
+| Kirim dari Rumah | on/off (off by default, DEC-389), blocked numbers | off: no entry, brief or form anywhere, the counter's address stays |
+| Tampilan di Google | read only: title and description as search engines get them | from name, address and active couriers |
 
-Phones get a fixed bar (`Ongkir · Kirim · Lacak · Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
+**Front page (DEC-389), in order:** name, `Kirim paket di <kecamatan>, <kota>`, the address card in the first screen (street, kelurahan and kecamatan, kota, landmark in
+the yellow marker, hours, `Petunjuk Arah`, `Salin Alamat`, WhatsApp), `Cek Ongkir` and `Cek Resi`; then Ekspedisi, Layanan, Cara kirim, Tentang gerai, Harga packing,
+Tanya Jawab, Lokasi & Jam Buka. No input field and no word about Kirim dari Rumah. `Petunjuk Arah` opens the owner's Maps link, else the pin, else an address search; the
+settings warn while neither link nor pin exists. Area names arrive in capitals from the provider and are shown as `Waru, Sidoarjo` (`areaName`).
+Without owner photos, labelled illustrations (`Ilustrasi`) of people at work fill the picture places, never a shop front that a visitor could take for the building.
+
+Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
 A masked (dropship) tracking page carries none of this. Booking limits: spec 05 §2.2. `Tandai Spam` sits beside `Proses di Loket` in `Kiriman › Draf QR`.
 
-### Page 2 Flow — `Kirim dari Rumah` (form at `<slug>.geraimitra.com/kirim`, QR card at `/kirim/8k4m2p7`)
+### Page 2 Flow — `Kirim dari Rumah` (brief at `<slug>.geraimitra.com/kirim`, form at `/kirim/isi`, QR card at `/kirim/8k4m2p7`)
 1. Visitor selects `Non-COD / COD`, fills sender details (and optional dropship store name), recipient name/phone/subdistrict/street, item description, and estimated weight in `gram` (`default: 1000`) or `kg`.
 2. Passing Turnstile immediately issues the unified short **`INV` slug (`INV 8K4M2P7`)** with a large scannable QR card + **`[ Kirim ke WA Saya ]`** and **`[ Lacak Paket ]`**; saving the image is a hint (`Simpan gambar: tekan lama pada QR lalu pilih Simpan, atau ambil tangkapan layar.`), not a button.
 3. Clear Indonesian instruction: *"Tunjukkan QR `INV 8K4M2P7` ini ke kasir Gerai Berkah Jaya dalam 48 jam. Tidak perlu antre ketik alamat — kode yang sama dipakai untuk struk & lacak paket Anda."*
@@ -64,8 +71,8 @@ A masked (dropship) tracking page carries none of this. Booking limits: spec 05 
 
 ### Security check on a gerai's own domain
 The Turnstile widget runs only on hostnames it lists (runbook `production-zones.md` §2.1). On a custom domain, when the
-widget reports an error or the server refuses the check, the three forms (`/`, `/kirim`, the 4-digit gate) show
-`Buka <slug>.geraimitra.com`, the same page on the covered host. `/kirim` carries only the destination area and weight.
+widget reports an error or the server refuses the check, the three forms (`/ongkir`, `/kirim/isi`, the 4-digit gate) show
+`Buka <slug>.geraimitra.com`, the same page on the covered host. `/kirim/isi` carries only the destination area and weight.
 The check is never skipped, and nothing extra shows while it works. A dropship (masked) shipment's tracking page never
 carries the link: the slug would name the gerai (ADR-0005).
 

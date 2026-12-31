@@ -92,7 +92,7 @@ The rules sit in the tenant object (`do/gerai-vault/situs`), so the form and the
 | All new numbers of one gerai together | 40 open codes; the owner gets one notice a day |
 | `Tandai Spam` (owner, Kasir) | removes the number's open codes and refuses it online for 90 days; the owner can lift it; the counter still serves it |
 | The same details sent again | the code that is already open, no new row |
-| Bookings switched off by the owner | refused |
+| Bookings not switched on by the owner (the default, DEC-389) | refused |
 
 A refusal says to come to the gerai or write on WhatsApp. A full, a lapsed and a blocked number get the same
 sentence, so typing somebody's number tells nothing about it. Nobody proves a number here, so lapsed codes never cut back a number the gerai has

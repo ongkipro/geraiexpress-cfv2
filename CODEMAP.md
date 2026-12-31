@@ -458,6 +458,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/email](scripts/email): read-only SPF, DKIM and DMARC deliverability gate (DoH).
 - [scripts/backup](scripts/backup): local D1 dump for the restore drill, and `measure-export.mjs`, the memory cost of a gerai export.
 - [scripts/dev](scripts/dev): `clean:e2e-state` (prunes state folders older than 2 h), preview seeding.
+- [scripts/og-gerai](scripts/og-gerai): renders the neutral share pictures of a gerai without photo and logo, one per accent colour, served at `/bagikan/<colour>.jpg` (needs Chrome).
 - [scripts/panduan](scripts/panduan): local `/panduan` screenshot capture on `wrangler dev` with mock data, then image optimisation.
 
 ## Partner relay and prober — `infra`
