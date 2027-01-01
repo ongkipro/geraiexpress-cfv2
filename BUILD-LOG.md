@@ -3023,3 +3023,4 @@ the rest. Each finding was checked in the code before it was changed.
 - TASK-902 (DEC-407): `ownerDashboard` also answers `statuses`, `hours`, `cities` and `chart[].prev`; the sections below the figures moved out of two
   copies into `routes/index/insights.tsx`. The chart lost its grey tracks (they stood only behind days with COD) and its uneven axis (0, 3, 6, 10).
   A contact keeps its area as one text, so the kota is read from that label when `city_name` is empty.
+- A period without a parcel shows the chart card alone with its one message; the other cards come with the first resi (hosted run 53136222419 still looked for the old second message).

@@ -106,6 +106,7 @@ Below the figures (DEC-407, replaces the chart row of the drawing above), from 1
 - `Posisi paket`: Belum berangkat, Di jalan, Terkirim, Bermasalah, Retur. Every status falls in one place; the ring is for the eye, the counts stand beside it.
 - `Jam ramai`: resi issued per WIB hour over the whole period, the busiest hour on the yellow marker. Hidden for a one-day period, where the chart is already per hour.
 - `Tujuan teratas`: five kota. `Performa ekspedisi` and `Riwayat pengiriman` show five rows; the rest opens with one button.
+- A period without a parcel shows the chart card alone, with one message.
 
 - `Selisih rekonsiliasi` counts only the open rows of `Keuangan › Selisih`; a shift cash difference joins it when
   Shift Loket ships (DEC-241).
