@@ -219,13 +219,13 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-893 (help and WhatsApp support in the topbar of the gerai app, owner 2027-01-01, DEC-402, R1, no migration) — BUILT 2027-01-01.** With TASK-879 and TASK-889.
 - **TASK-889 (guides in search: titles people type, related guides, Article data, one share image per guide, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** With TASK-879, in the release after the one of TASK-884 to TASK-892.
 - **TASK-879 (all 32 guides compared with the app of today, text and pictures refreshed, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01, waits for staging and a release after TASK-880.** Interface by agy on `task-879-panduan`; goes out after TASK-880.
-- **TASK-892 (drawn line under the desktop menu of the brand site, owner 2027-01-01, DEC-401, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
-- **TASK-891 (Masuk and Daftar may be found in search, workspaces and Super Admin stay out, owner 2027-01-01, DEC-400, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
-- **TASK-888 (area search: names with or without spaces, faster first answer, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release; real speed to be measured on staging.
-- **TASK-887 (`Sudah beres` in the console and the bell, WhatsApp help with context, Telegram as alert channel, Workers traces off, owner 2027-01-01, R2, no migration) — BUILT 2027-01-01.** Goes out with the next release. The alert address is set by the owner.
-- **TASK-886 (phone header without the account icon, Masuk in the menu, menu with icons, owner 2027-01-01, DEC-399, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
-- **TASK-885 (console: a shipment that waits for the gerai's balance is follow-up work, not a fault, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
-- **TASK-884 (floating header on the brand site, site address without a frame in Daftar, owner 2027-01-01, DEC-398, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
+- **TASK-892 (drawn line under the desktop menu of the brand site, owner 2027-01-01, DEC-401, R1, no migration) — DONE in production 2027-01-01 (`fb015cef`).**
+- **TASK-891 (Masuk and Daftar may be found in search, workspaces and Super Admin stay out, owner 2027-01-01, DEC-400, R1, no migration) — DONE in production 2027-01-01 (`fb015cef`).**
+- **TASK-888 (area search: names with or without spaces, faster first answer, owner 2027-01-01, R1, no migration) — DONE in production 2027-01-01 (`fb015cef`).**
+- **TASK-887 (`Sudah beres` in the console and the bell, WhatsApp help with context, Telegram as alert channel, Workers traces off, owner 2027-01-01, R2, no migration) — DONE in production 2027-01-01 (`fb015cef`).** The alert address is set by the owner.
+- **TASK-886 (phone header without the account icon, Masuk in the menu, menu with icons, owner 2027-01-01, DEC-399, R1, no migration) — DONE in production 2027-01-01 (`fb015cef`).**
+- **TASK-885 (console: a shipment that waits for the gerai's balance is follow-up work, not a fault, owner 2027-01-01, R1, no migration) — DONE in production 2027-01-01 (`fb015cef`).**
+- **TASK-884 (floating header on the brand site, site address without a frame in Daftar, owner 2027-01-01, DEC-398, R1, no migration) — DONE in production 2027-01-01 (`fb015cef`).**
 - **TASK-883 (area search lists every kecamatan that begins with the typed letters, owner 2027-01-01, DEC-397, R2, no migration) — DONE, in production 2027-01-01 (`69b048a6`).**
 - **TASK-882 (services Mengantar does not serve are hidden, checklist for an unfinished Mengantar account, owner 2027-01-01, DEC-396, R2, no migration) — DONE, in production 2027-01-01 (`69b048a6`).**
 - **TASK-880 (public Cek Ongkir per kecamatan, DEC-391; gerai API off until Super Admin turns it on, DEC-392; owner 2027-01-01, R3: control migration `0033`, one column) — DONE, in production 2027-01-01 (`69b048a6`).** Built and checked locally; goes out with TASK-876 to TASK-878.

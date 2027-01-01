@@ -2972,3 +2972,8 @@ the rest. Each finding was checked in the code before it was changed.
 - `/bantuan` held a second copy of 22 guides; every rule in it was already on `geraiexpress.com/panduan`, so the copy went and the page names who to ask.
 - `routes/kasir/picked-stamp.tsx`: drawn by agy, divider removed. On stacked rows the text leaves the second column to the stamp; a test checks that it covers no text at 390, 768 and 1280.
 - Area search: `gedangsari` and `saptosari` found nothing, because Mengantar writes `Gedang Sari` and `Sapto Sari` (`spaced`). Other joined names may still miss; not checked one by one.
+
+## 2027-01-01 — Release REL-2027-01-01-bantuan-wilayah (`fb015cef`)
+
+- Run 53124248211, Worker `7b1a876c-7922-4faf-a97c-0f32a61cbcc2`, no migration, probes 6/6. TASK-884 to TASK-888, TASK-891 and TASK-892.
+- The cold area search still takes 1 to 2.4 s on a word nobody typed before; the second time 0.4 s.

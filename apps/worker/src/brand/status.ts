@@ -62,6 +62,8 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }
       ["Baru", "Hubungi Bantuan lewat WhatsApp langsung menyebut nama gerai dan INV yang bermasalah."],
       ["Baru", "Lonceng memberi kabar saat tidak ada lagi kiriman yang menunggu saldo."],
       ["Lebih baik", "Nama wilayah ketemu walau spasinya beda, misalnya gunungkidul."],
+      ["Baru", "Tombol Panduan di dashboard membuka panduan halaman yang sedang dibuka, lengkap dengan Chat WhatsApp."],
+      ["Lebih baik", "Ekspedisi yang dipilih di Kasir diberi stempel Dipilih di bawah harganya."],
     ],
   },
   {
