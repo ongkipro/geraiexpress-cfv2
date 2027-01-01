@@ -40,7 +40,7 @@ export async function serviceStatus(db: D1Database, now: number): Promise<Servic
   ]
 }
 
-export type UpdateKind = "Baru" | "Lebih baik" | "Diperbaiki"
+export type UpdateKind = "Baru" | "Lebih Baik" | "Diperbaiki"
 /**
  * Newest first; one entry per release day. Only the few points a gerai or its customer notices most, at most five of at
  * most 70 characters each (owner, DEC-406); the full list stays in BUILD-LOG.md. No gerai, no numbers of others, no
@@ -55,7 +55,7 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, st
       ["Baru", "Siapa saja bisa cek ongkir antar kecamatan di situs ini.", "/cek-ongkir"],
       ["Baru", "Gerai Anda bisa tampil di Gerai Terdekat.", "/gerai-terdekat"],
       ["Baru", "Tombol Panduan dan Chat WhatsApp di dashboard.", "/panduan"],
-      ["Lebih baik", "Kasir hanya menampilkan ekspedisi yang melayani rutenya.", "/panduan/kirim"],
+      ["Lebih Baik", "Kasir hanya menampilkan ekspedisi yang melayani rutenya.", "/panduan/kirim"],
     ],
   },
   {
@@ -63,7 +63,7 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, st
     items: [
       ["Baru", "Panduan bergambar untuk tiap pekerjaan.", "/panduan"],
       ["Baru", "Langkah mengaktifkan akun Mengantar.", "/panduan/aktifkan-mengantar"],
-      ["Lebih baik", "Diskon ongkir mengikuti akun Mengantar Anda."],
+      ["Lebih Baik", "Diskon ongkir mengikuti akun Mengantar Anda."],
       ["Diperbaiki", "Diskon SAP kini terbaca benar."],
     ],
   },

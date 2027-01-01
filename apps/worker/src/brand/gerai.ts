@@ -34,7 +34,7 @@ export function geraiBody(list: ListedGerai[], app: string): string {
 <p class="gcount" id="gerai-info" aria-live="polite"></p>
 ${kota.length > 1 ? `<div class="groles" role="group" aria-label="Saring menurut kota"><button type="button" data-kota="" aria-pressed="true">Semua</button>${kota.map(([k, n]) => `<button type="button" data-kota="${e(k)}" aria-pressed="false">${e(k)}${n > 1 ? ` (${n})` : ""}</button>`).join("")}</div>` : ""}
 </div>
-<div><h2 id="gerai-title" class="sr">Daftar gerai</h2>
+<div><h2 id="gerai-title" class="sr">Daftar Gerai</h2>
 <ul class="glocs" id="gerai-list">${list.map(card).join("\n")}</ul>
 <div class="gempty hidden" id="gerai-kosong"><p>Punya toko di sana? Jadilah yang pertama.</p>${open}</div></div>
 </div></section>`

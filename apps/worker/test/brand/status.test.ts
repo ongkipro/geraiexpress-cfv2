@@ -39,7 +39,7 @@ describe("DEC-380 public status", () => {
     expect(await states()).toEqual({ "Aplikasi gerai": "normal", "Cek ongkir": "terganggu", "Buat kiriman dan resi": "normal", "Status paket": "normal", "Email dan kode masuk": "terganggu", "Pendaftaran gerai baru": "normal" })
     const { r, h } = await page()
     expect(r.headers.get("cache-control")).toBe("no-store")
-    expect(h).toContain('<h1 id="page-title">2 layanan terganggu</h1>')
+    expect(h).toContain('<h1 id="page-title">2 Layanan Terganggu</h1>')
     // No gerai, route, alert key or count leaves the platform.
     for (const secret of ["status-t", "/order", "email_failure_rate", "timeout", "Relay"]) expect(h).not.toContain(secret)
   })
@@ -53,7 +53,7 @@ describe("DEC-380 public status", () => {
 
   it("/status says what works and leaves the changes to /pembaruan, newest first; /log leads there", async () => {
     const status = (await page()).h
-    expect(status).toContain('<h1 id="page-title">Semua layanan normal</h1>')
+    expect(status).toContain('<h1 id="page-title">Semua Layanan Normal</h1>')
     expect(status).toContain('href="/pembaruan"')
     expect(status).not.toContain('class="upd"')
     const log = (await page("/log")).r

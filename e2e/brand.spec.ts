@@ -895,6 +895,8 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
   await page.getByLabel("Cari pertanyaan atau topik panduan").fill("balikan")
   await expect(page.locator('li[data-g-id="retur"]')).toBeVisible()
   expect(await page.locator("li[data-g-id]:not(.hidden)").count()).toBeLessThan(10)
+  await page.getByLabel("Cari pertanyaan atau topik panduan").fill("J&T")
+  expect(await page.locator("li[data-g-id]:not(.hidden)").count()).toBeGreaterThan(0)
   await page.getByLabel("Cari pertanyaan atau topik panduan").fill("kurir belum datang")
   await expect(page.locator('li[data-g-id="pickup"]')).toBeVisible()
   expect(await page.locator("li[data-g-id]:not(.hidden)").count()).toBeLessThan(10)
@@ -919,7 +921,7 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
   // Legacy `/panduan#<id>` redirects cleanly to `/panduan/<id>`.
   await page.goto(`${apex}/panduan#banding-berat`)
   await expect(page).toHaveURL(/\/panduan\/banding-berat$/)
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("banding selisih berat")
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Banding Selisih Berat")
 
   // Visit representative guide pages; check `/panduan/kirim` thoroughly.
   await page.goto(`${apex}/panduan/kirim`)

@@ -3037,3 +3037,6 @@ the rest. Each finding was checked in the code before it was changed.
   - An unsent ticket message and the typed rows of Paket Massal are kept in `sessionStorage` of that tab and cleared on `Keluar`; a chosen file is not kept.
 - TASK-904 (DEC-409): `/cek-ongkir` on the brand site. The row of Mengantar became `pricing/quote/rate-row.ts`, shared by the keyed and the public estimate; `/area` of both public hosts is `couriers/area-route.ts`.
   The keyless answer holds `estimatedSpecialPrice` figures that do not fit the publish price (SAPLite), so only the publish price is read from it.
+- TASK-905 (DEC-410): four parallel agy reviews (main pages, guides in two halves, alt texts) gave 317 proposals, filtered by hand. Rejected: empty alts for the tools on `/cara-kerja`, a longer alt for the JNE logo, a second wording of the `/status` headline.
+  The guide search stored `j&amp;t`, so typing `J&T` missed the payout guide; the blob now holds the plain sign. `/gerai-terdekat` has the phrase of its title in the `h1`.
+  The eight painted share pictures come from `~/Documents/work/content/geraiexpress-og/build.mjs` (outside the repository), the others from `scripts/panduan/og.mjs`.

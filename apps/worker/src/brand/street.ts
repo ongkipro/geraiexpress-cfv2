@@ -123,7 +123,7 @@ export const renderHero = (app: string) => `<section class="hero" data-day="pagi
 <div class="wrap h-grid">
 <div class="h-copy">
 <p class="h-now" id="h-now"></p>
-<h1 id="h-title">Buka agen multi ekspedisi di toko Anda</h1>
+<h1 id="h-title">Buka Agen Multi Ekspedisi di Toko Anda</h1>
 <p>Satu meja kasir, sembilan ekspedisi. Untung dari diskon ongkir <span class="mk">sampai 25%.</span></p>
 </div>
 <div class="h-scene">${SCENE}</div>
@@ -236,7 +236,7 @@ export const SHOPS: Shop[] = [
   { id: "konter-pulsa", name: "Konter pulsa" },
   { id: "fotokopi", name: "Fotokopi & ATK" },
   { id: "warung", name: "Warung & kelontong" },
-  { id: "laundry", name: "Laundry & ruko jasa" },
+  { id: "laundry", name: "Laundry & Ruko Jasa" },
   { id: "koperasi", name: "Koperasi & BUMDes" },
   { id: "toko-online", name: "Toko online & gudang" },
 ]

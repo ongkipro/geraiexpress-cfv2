@@ -61,7 +61,7 @@ export interface Guide {
   /** Things to have ready before starting. */
   need?: string[]
   parts: GuidePart[]
-  /** "Kalau ada kendala" notes: mistakes people actually hit. */
+  /** "Kalau Ada Kendala" notes: mistakes people actually hit. */
   tips?: string[]
   /** Mengantar help article the rules come from, with the day we read it. */
   source?: { href: string; title: string; readOn: string }
@@ -93,19 +93,19 @@ const b = (label: string) => `<strong>${label}</strong>`
 export const GUIDES: Guide[] = [
   {
     id: "daftar",
-    nav: "Daftar gerai",
+    nav: "Daftar Gerai",
     ask: "Cara daftar jadi gerai mitra",
     menu: "Daftar Gerai",
     titleStem: "Cara Isi Formulir Daftar Gerai dan Titik Jemput",
-    description: "Langkah mendaftar gerai mitra GeraiExpress: isi identitas toko, pilih kecamatan titik jemput, buat kata sandi, dan verifikasi kode email 6 angka.",
-    title: "Cara isi formulir daftar gerai",
+    description: "Cara isi formulir daftar gerai GeraiExpress: lengkapi identitas toko, pilih kecamatan titik jemput, buat kata sandi, dan verifikasi kode email 6 angka.",
+    title: "Cara Isi Formulir Daftar Gerai",
     who: "Pemilik",
     intro: "Dilakukan satu kali di awal. Gerai aktif begitu kode email benar, lalu akun pengiriman Mengantar dibuat otomatis.",
     synonyms: ["registrasi", "buka agen", "akun baru", "verifikasi email", "alamat jemput", "otp"],
     need: ["Email aktif untuk menerima kode verifikasi", "Nomor WhatsApp gerai", "Alamat lengkap toko dan nama penanggung jawab penjemputan"],
     parts: [
       {
-        title: "Identitas gerai",
+        title: "Identitas Gerai",
         steps: [
           s(`Isi ${b("Nama gerai")}. Alamat situs <code>namagerai.geraimitra.com</code> muncul otomatis dan bisa diganti lewat ${b("Ubah")}.`),
           s(`Isi ${b("WhatsApp gerai")} dan ${b("Email untuk akun Mengantar")}. Pakai email yang benar-benar Anda pegang.`),
@@ -114,7 +114,7 @@ export const GUIDES: Guide[] = [
         shot: shot("daftar-4-gerai", "Formulir pendaftaran langkah 1: nama gerai, WhatsApp gerai, email akun Mengantar, dan tombol lanjut", "Alamat situs gerai muncul otomatis di bawah nama gerai."),
       },
       {
-        title: "Titik jemput kurir",
+        title: "Titik Jemput Kurir",
         steps: [
           s(`Ketik minimal 3 huruf di ${b("Kecamatan")}, lalu pilih kecamatan toko dari daftar.`),
           s(`Pilih ${b("Kelurahan / desa")}. Kode pos terisi otomatis (pakai ${b("Ubah kode pos")} bila berbeda).`),
@@ -124,7 +124,7 @@ export const GUIDES: Guide[] = [
         shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran langkah 2: Kecamatan, Kelurahan, alamat titik jemput, kontak jemput, dan tombol lanjut", "Alamat ini yang didatangi kurir saat menjemput paket."),
       },
       {
-        title: "Akun pemilik",
+        title: "Akun Pemilik",
         steps: [
           s(`Periksa email pemilik (tekan ${b("Ganti")} bila ingin email lain) dan ${b("Nama lengkap")}.`),
           s(`Buat ${b("Kata sandi")} minimal 8 karakter, lalu catat di tempat aman.`),
@@ -133,7 +133,7 @@ export const GUIDES: Guide[] = [
         shot: shot("daftar-3-akun", "Formulir pendaftaran langkah 3: email, nama lengkap, kata sandi, dan tombol Kirim Kode", "Email dan kata sandi ini dipakai untuk masuk ke aplikasi."),
       },
       {
-        title: "Verifikasi email",
+        title: "Verifikasi Email",
         steps: [
           s(`Buka email, salin kodenya, lalu tempel di kolom ${b("Kode verifikasi")}.`),
           s(`Tekan ${b("Verifikasi & Daftarkan")}. Pendaftaran dikirim dan akun diaktifkan.`),
@@ -141,7 +141,7 @@ export const GUIDES: Guide[] = [
         shot: shot("daftar-2-kode", "Formulir pendaftaran: kolom kode verifikasi 6 angka dan tombol Verifikasi & Daftarkan", "Isian sebelumnya tetap tersimpan selama Anda membuka email."),
       },
       {
-        title: "Gerai aktif",
+        title: "Gerai Aktif",
         steps: [
           s(`Tekan ${b("Masuk ke Beranda")} dari halaman ${b("Status Pendaftaran")}. Email konfirmasi juga masuk ke kotak surat Anda.`),
         ],
@@ -160,8 +160,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara aktifkan akun Mengantar dan verifikasi",
     menu: "Aktifkan akun Mengantar",
     titleStem: "Cara Aktifkan Akun Mengantar dan Verifikasi Gerai",
-    description: "Buat kata sandi Mengantar lewat Lupa Password, kirim data verifikasi identitas, lalu tekan Periksa Akun agar dashboard gerai Anda terbuka.",
-    title: "Cara aktifkan akun Mengantar",
+    description: "Cara aktifkan akun Mengantar: buat kata sandi lewat Lupa Password, kirim data verifikasi identitas, lalu tekan Periksa Akun agar dashboard Anda terbuka.",
+    title: "Cara Aktifkan Akun Mengantar",
     who: "Pemilik",
     intro: "Layar ini tampil saat pertama masuk. Resi, saldo, dan pencairan COD memakai akun Mengantar gerai Anda.",
     synonyms: ["kyc", "verifikasi akun", "verifikasi identitas", "password mengantar", "sandi mengantar", "lupa password", "dashboard terkunci", "tidak bisa masuk mengantar"],
@@ -191,14 +191,14 @@ export const GUIDES: Guide[] = [
     ask: "Apa saja yang disiapkan setelah gerai aktif",
     menu: "Pengaturan",
     titleStem: "Persiapan Loket Paket: Saldo, Printer Label, Kasir",
-    description: "Siapkan profil gerai, pin lokasi jemput, saldo Mengantar, printer label, ketebalan cetak, dan undangan kasir sebelum melayani pelanggan pertama.",
-    title: "Persiapan loket setelah gerai aktif",
+    description: "Persiapan loket paket setelah gerai aktif: atur profil gerai, pin lokasi jemput, saldo Mengantar, printer label, ketebalan cetak, dan akun kasir.",
+    title: "Persiapan Loket Setelah Gerai Aktif",
     who: "Pemilik",
     intro: "Atur profil toko, saldo Mengantar, printer label, dan akun kasir sebelum paket pertama masuk.",
     synonyms: ["setup", "awal", "printer", "undang kasir", "saldo mengantar", "data usaha", "npwp", "nib", "api", "mcp", "pin peta"],
     parts: [
       {
-        title: "Profil gerai dan titik jemput",
+        title: "Profil Gerai dan Titik Jemput",
         steps: [
           s(`Buka ${b("Pengaturan › Profil Gerai")}. Unggah ${b("Logo gerai")} dan isi ${b("Jam buka")} bila perlu.`),
           s(`Tekan ${b("Pakai lokasi saya")} saat di toko atau geser pin peta, lalu tekan ${b("Simpan")}.`),
@@ -206,7 +206,7 @@ export const GUIDES: Guide[] = [
         shot: shot("siap-0-profil", "Halaman Profil Gerai: logo, jam buka, tombol Pakai lokasi saya, dan peta titik jemput", "Pin peta membantu kurir menemukan toko tanpa salah alamat."),
       },
       {
-        title: "Akun Mengantar dan saldo ongkir",
+        title: "Akun Mengantar dan Saldo Ongkir",
         steps: [
           s(`Buka ${b("Pengaturan › Mengantar")}. Tulisan ${b("Status otomatis aktif")}, ${b("Webhook aktif")}, atau ${b("Sinkron otomatis aktif")} berarti gerai sudah terhubung; status kiriman diperbarui otomatis.`),
           s(`Tekan ${b("Buka Mengantar")}. Pertama kali masuk, pakai ${b("Lupa Password")} dengan email akun Mengantar Anda.`),
@@ -215,7 +215,7 @@ export const GUIDES: Guide[] = [
         shot: shot("siap-1-mengantar", "Halaman Pengaturan Mengantar: status Sinkron otomatis aktif dan tombol Buka Mengantar", "Koneksi ke Mengantar dan tautan untuk isi saldo."),
       },
       {
-        title: "Printer label",
+        title: "Printer Label",
         steps: [
           s(`Buka ${b("Pengaturan › Printer & Struk")}.`),
           s(`Pilih ${b("Format label bawaan")} sesuai kertas printer. Jika ragu, pilih ${b("10×15 · Paket + Bukti")}.`),
@@ -224,14 +224,14 @@ export const GUIDES: Guide[] = [
         shot: shot("siap-3-printer", "Halaman Printer & Struk: pilihan format label bawaan, pratinjau label, dan tombol Cetak Uji Contoh", "Pratinjau berubah mengikuti format kertas yang dipilih."),
       },
       {
-        title: "Ketebalan cetak di perangkat ini",
+        title: "Ketebalan Cetak di Perangkat Ini",
         steps: [
           s(`Bila barcode tampak pudar, ubah ${b("Ketebalan cetak")} ke ${b("Tebal")}. Setelan ini langsung tersimpan untuk perangkat ini.`),
         ],
         shot: shot("siap-4-tebal", "Kartu Printer di perangkat ini dengan pilihan ketebalan cetak Normal dan Tebal", "Pilihan Tebal membuat garis barcode lebih pekat saat dipindai."),
       },
       {
-        title: "Mengundang kasir dan izin COD",
+        title: "Mengundang Kasir dan Izin COD",
         steps: [
           s(`Buka ${b("Pengaturan › Anggota")}.`),
           s(`Ketik email kasir di ${b("Undang kasir")}, lalu tekan ${b("Kirim Undangan")}. Undangan berlaku 7 hari.`),
@@ -255,14 +255,14 @@ export const GUIDES: Guide[] = [
     ask: "Di mana letak menu utama di layar",
     menu: "Beranda",
     titleStem: "Mengenal Menu Kasir, Cari Cepat, dan Ukuran Teks",
-    description: "Kenali menu utama Beranda GeraiExpress di HP dan komputer: Buat Kiriman, Cek Ongkir & Resi, Kiriman, pencarian cepat, dan Ukuran Teks.",
-    title: "Mengenal menu kasir di HP dan komputer",
+    description: "Mengenal menu kasir di HP dan komputer: Buat Kiriman, Cek Ongkir & Resi, Kiriman, pencarian cepat, dan Ukuran Teks di Beranda GeraiExpress.",
+    title: "Mengenal Menu Kasir di HP dan Komputer",
     who: "Pemilik & Kasir",
     intro: "Setelah masuk, Beranda menampilkan jalan pintas kerja harian di komputer dan di HP.",
     synonyms: ["beranda", "menu", "huruf besar", "ukuran teks", "zoom", "cari cepat", "tampilan"],
     parts: [
       {
-        title: "Empat bagian yang paling sering dipakai",
+        title: "Empat Bagian yang Paling Sering Dipakai",
         steps: [
           s(`${b("Buat Kiriman")}: mulai transaksi baru. Di komputer ada di kiri (di atasnya ${b("Pindai QR")}); di HP tombol ${b("Buat")}.`),
           s(`${b("Cek Ongkir & Resi")}: cek tarif tanpa buat kiriman, atau lacak resi cepat.`),
@@ -272,7 +272,7 @@ export const GUIDES: Guide[] = [
         shot: shot("mulai-dashboard", "Beranda kasir dengan penanda Buat Kiriman, Cek Ongkir & Resi, Kiriman, dan Perlu dikerjakan", "Di HP, menu lain ada di tombol Menu pojok kanan bawah."),
       },
       {
-        title: "Cari cepat dan memperbesar tulisan",
+        title: "Cari Cepat dan Memperbesar Tulisan",
         steps: [
           s(`Pakai kotak ${b("Cari menu, INV, resi, atau HP…")} di atas (ikon kaca pembesar di HP) untuk lompat ke menu atau paket.`),
           s(`Huruf terasa kecil? Ketuk profil di kanan atas, lalu pilih ${b("Ukuran Teks")} (${b("Normal (100%)")}, ${b("Besar (112%)")}, atau ${b("Sangat Besar (125%)")}).`),
@@ -292,15 +292,15 @@ export const GUIDES: Guide[] = [
     ask: "Berapa ongkir ke kota tujuan",
     menu: "Cek Ongkir & Resi › Cek Ongkir",
     titleStem: "Cara Cek Ongkir Banyak Ekspedisi untuk Pelanggan",
-    description: "Cara cek dan membandingkan tarif ongkir reguler atau kargo untuk pelanggan tanpa membuat kiriman dulu, lengkap dengan filter berat volume.",
-    title: "Cara cek ongkir untuk pelanggan",
+    description: "Cara cek ongkir banyak ekspedisi untuk pelanggan: bandingkan tarif reguler atau kargo dari yang termurah tanpa membuat kiriman, termasuk ukuran P×L×T.",
+    title: "Cara Cek Ongkir untuk Pelanggan",
     who: "Kasir",
     intro: "Jawab pertanyaan harga dari pelanggan dengan cepat sebelum mencatat data pengirim dan penerima.",
     synonyms: ["ongkir", "tarif", "harga kirim", "kargo", "berat volume", "ekspedisi termurah", "biaya kirim"],
     need: ["Kecamatan tujuan", "Berat paket hasil timbangan"],
     parts: [
       {
-        title: "Cari kecamatan tujuan",
+        title: "Cari Kecamatan Tujuan",
         steps: [
           s(`Buka ${b("Cek Ongkir & Resi › Cek Ongkir")}. Ketik minimal 3 huruf nama kecamatan di ${b("Kecamatan tujuan")}.`),
           s(`Pilih kecamatan dari daftar. Perhatikan kota dan provinsinya agar tidak salah tujuan.`),
@@ -308,7 +308,7 @@ export const GUIDES: Guide[] = [
         shot: shot("ongkir-1-kecamatan", "Halaman Cek Ongkir: kolom kecamatan tujuan dan daftar hasil pencarian wilayah", "Pilih kecamatan beserta kota dan provinsinya dari daftar."),
       },
       {
-        title: "Bandingkan dan lanjut kirim",
+        title: "Bandingkan dan Lanjut Kirim",
         steps: [
           s(`Lihat urutan tarif dari yang termurah. Tanda ${b("Termurah")} dan ${b("Tercepat")} membantu pelanggan memilih.`),
           s(`Pelanggan setuju? Tekan ${b("Buat Kiriman")} pada ekspedisi pilihan. Data tujuan dan berat langsung terisi.`),
@@ -328,15 +328,15 @@ export const GUIDES: Guide[] = [
     ask: "Cara buat kiriman baru sampai resi keluar",
     menu: "Buat Kiriman › Kiriman Satuan",
     titleStem: "Cara Kirim Paket dan Cetak Resi di Loket Gerai",
-    description: "Alur lengkap membuat kiriman Non-COD di loket: pilih pengirim dan penerima, isi berat paket, pilih ekspedisi, catat pembayaran, hingga resi terbit.",
-    title: "Cara kirim paket dan cetak resi",
+    description: "Cara kirim paket dan cetak resi Non-COD di loket: pilih pengirim dan penerima, isi berat paket, pilih ekspedisi, catat pembayaran, hingga resi terbit.",
+    title: "Cara Kirim Paket dan Cetak Resi",
     who: "Kasir",
     intro: "Alur utama di meja loket dari pelanggan datang sampai label tertempel di paket.",
     synonyms: ["kirim paket", "resi", "nota", "struk", "non-cod", "awb", "buat order", "draf qr", "barang berbahaya"],
     need: ["Nama dan HP pengirim", "Nama, HP, dan alamat penerima", "Berat paket hasil timbangan"],
     parts: [
       {
-        title: "Pengirim dan penerima",
+        title: "Pengirim dan Penerima",
         steps: [
           s(`Tekan ${b("Buat Kiriman")}. Pilih pengirim di kotak ${b("Pengirim")}, atau tekan ${b("Pengirim Baru")}.`),
           s(`Pilih penerima di kotak ${b("Penerima")}, atau tekan ${b("Penerima Baru")}. Mau cek tarif dulu? Tekan ${b("Cek ongkir tanpa penerima")}.`),
@@ -344,7 +344,7 @@ export const GUIDES: Guide[] = [
         shot: shot("kirim-1-pengirim-penerima", "Layar Kiriman Satuan: pilihan pengirim dan penerima di meja kasir", "Ketik nama atau nomor HP untuk mencari pelanggan lama."),
       },
       {
-        title: "Detail paket",
+        title: "Detail Paket",
         steps: [
           s(`Pilih ${b("Non-COD")} bila ongkir dibayar pelanggan di loket.`),
           s(`Isi berat atau pakai tombol cepat (${b("500 g")}, ${b("1 kg")}, ${b("2 kg")}, ${b("5 kg")}, ${b("10 kg")}).`),
@@ -353,24 +353,24 @@ export const GUIDES: Guide[] = [
         shot: shot("kirim-2-detail-paket", "Kotak Detail Paket: pilihan Non-COD, COD Barang, COD Ongkir, berat paket, dan isi paket", "Berat bisa diisi dalam gram atau kilogram."),
       },
       {
-        title: "Pilih ekspedisi",
+        title: "Pilih Ekspedisi",
         steps: [
           s(`Ketuk baris ekspedisi yang dipilih pelanggan (atau tombol ${b("Pilih")} di komputer). Baris terpilih berwarna biru.`),
         ],
         shot: shot("kirim-3-pilih-ekspedisi", "Kotak Pilihan Ekspedisi: daftar kurir dengan estimasi tiba dan tarif publik", "Ongkir dihitung otomatis mengikuti tujuan dan berat."),
       },
       {
-        title: "Bayar dan terbitkan resi",
+        title: "Bayar dan Terbitkan Resi",
         steps: [
           s(`Pilih cara bayar: ${b("QRIS gerai")}, ${b("Tunai")}, ${b("Transfer")}, atau ${b("Bayar nanti")}.`),
           s(`Bila tunai, isi ${b("Uang diterima")} atau tekan ${b("Uang pas")}. Kembalian tampil otomatis.`),
           s(`Centang ${b("Isi paket bukan barang terlarang atau berbahaya")} setelah bertanya ke pelanggan.`),
           s(`Tekan ${b("Tandai Lunas & Cetak")} (di komputer tampil beserta nominal). Resi diproses ke ekspedisi.`),
         ],
-        shot: shot("kirim-4-bayar", "Kotak Ringkasan dan Pembayaran: total bayar, cara bayar Tunai, uang diterima, kembalian, dan tombol utama", "Angka di tombol sama dengan yang ditagih ke pelanggan."),
+        shot: shot("kirim-4-bayar", "Kotak Ringkasan & Pembayaran: total bayar, cara bayar Tunai, uang diterima, kembalian, dan tombol utama", "Angka di tombol sama dengan yang ditagih ke pelanggan."),
       },
       {
-        title: "Resi terbit",
+        title: "Resi Terbit",
         steps: [
           s(`Nomor resi muncul di layar. Tekan ${b("Salin Resi")} atau ${b("Kirim Bukti via WA")} bila ingin dikirim lewat WhatsApp.`),
           s(`Jendela cetak terbuka otomatis; jika tertutup, tekan ${b("Cetak Label")}. Tempel label lalu serahkan bukti kirim.`),
@@ -378,7 +378,7 @@ export const GUIDES: Guide[] = [
         shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: kembalian, nomor resi, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
       },
       {
-        title: "Pelanggan mengisi dari rumah",
+        title: "Pelanggan Mengisi dari Rumah",
         steps: [
           s(`Kode QR tidak terbaca? Buka ${b("Kiriman")} lalu tab ${b("Draf QR")}, lalu tekan ${b("Proses di Loket")}.`),
         ],
@@ -397,15 +397,15 @@ export const GUIDES: Guide[] = [
     ask: "Cara kirim paket COD dan mencairkan dananya",
     menu: "Kiriman Satuan › COD Barang",
     titleStem: "Cara Kirim Paket COD dan Cairkan Uang ke Pengirim",
-    description: "Cara membuat kiriman COD Barang atau COD Ongkir, menjelaskan tagihan ke penjual, dan mencatat pencairan dana COD ke pengirim di loket.",
-    title: "Cara kirim paket COD dan cairkan uangnya",
+    description: "Cara kirim paket COD Barang atau COD Ongkir: konfirmasi tagihan kurir dan estimasi cair ke pelanggan, lalu catat pencairan dana COD ke pengirim.",
+    title: "Cara Kirim Paket COD dan Cairkan Uangnya",
     who: "Pemilik & Kasir",
     intro: "Pembeli membayar ke kurir saat paket tiba. Setelah dana masuk ke saldo Mengantar, cairkan hak penjual dari detail kiriman.",
     synonyms: ["cod", "bayar di tempat", "pencairan", "uang cod", "utang cod", "cod ongkir", "tagihan kurir", "resi tidak keluar"],
     need: ["WhatsApp pengirim sudah terverifikasi", "Harga barang COD minimal Rp 10.000"],
     parts: [
       {
-        title: "Isi data COD",
+        title: "Isi Data COD",
         steps: [
           s(`Di Detail Paket, pilih ${b("COD Barang")}.`),
           s(`Isi ${b("Harga barang (COD)")} sesuai harga jual pelanggan.`),
@@ -414,7 +414,7 @@ export const GUIDES: Guide[] = [
         shot: shot("cod-1-harga-barang", "Kotak Detail Paket COD: pilihan COD Barang, harga barang COD, dan penanggung biaya COD", "Tiga isian pembeda antara COD dan kiriman biasa."),
       },
       {
-        title: "Konfirmasi angka ke pelanggan",
+        title: "Konfirmasi Angka ke Pelanggan",
         steps: [
           s(`Periksa ${b("Ditagih kurir ke penerima")} dan ${b("Estimasi cair ke pengirim")}.`),
           s(`Bacakan kedua angka tersebut ke pelanggan, lalu tekan ${b("Simpan & Cetak")}.`),
@@ -422,7 +422,7 @@ export const GUIDES: Guide[] = [
         shot: shot("cod-2-ringkasan", "Ringkasan kiriman COD: tagihan kurir ke penerima, estimasi cair ke pengirim, dan bayar di loket Rp 0", "Ongkir tidak dibayar di loket kecuali ada biaya packing."),
       },
       {
-        title: "Cairkan dana COD ke pengirim",
+        title: "Cairkan Dana COD ke Pengirim",
         steps: [
           s(`Setelah paket terkirim dan dana masuk saldo Mengantar, buka detail INV dan lihat ${b("Hak COD pengirim")}.`),
           s(`Isi ${b("Nominal pencairan")} lalu pilih ${b("Tunai")} atau ${b("Transfer")}.`),
@@ -431,7 +431,7 @@ export const GUIDES: Guide[] = [
         shot: shot("cod-3-cairkan", "Detail kiriman COD: Hak COD pengirim, kolom nominal pencairan, cara bayar, dan tombol Cairkan ke Pengirim", "Pencairan tercatat rapi di riwayat kiriman."),
       },
       {
-        title: "Cek COD yang belum dibayarkan",
+        title: "Cek COD yang Belum Dibayarkan",
         steps: [
           s(`Pemilik membuka ${b("Keuangan")}, lalu menekan ${b("Lihat daftar")} di bawah ${b("Utang COD ke pengirim")}. Daftar ${b("Belum dibayarkan ke pengirim")} urut dari yang terlama.`),
         ],
@@ -450,8 +450,8 @@ export const GUIDES: Guide[] = [
     ask: "Tanda paket COD fiktif atau mencurigakan",
     menu: "Kiriman Satuan › COD",
     titleStem: "Ciri Order COD Fiktif dan Cara Memeriksanya",
-    description: "Periksa tanda order COD fiktif sebelum resi terbit agar akun Mengantar gerai tidak terkena peninjauan atau penahanan dana 90 hari.",
-    title: "Ciri order COD fiktif",
+    description: "Ciri order COD fiktif yang perlu Anda periksa sebelum resi terbit agar akun Mengantar gerai tidak terkena peninjauan atau penahanan dana 90 hari.",
+    title: "Ciri Order COD Fiktif",
     who: "Pemilik & Kasir",
     intro: "Kiriman memakai akun Mengantar gerai, sehingga order COD fiktif dari pengirim dapat berdampak pada akun gerai.",
     synonyms: ["fraud", "penipuan", "fiktif", "cod palsu", "tahan dana", "90 hari"],
@@ -477,21 +477,21 @@ export const GUIDES: Guide[] = [
     ask: "Cara tambah pengirim baru dan verifikasi WA",
     menu: "Kiriman Satuan › Pengirim Baru",
     titleStem: "Cara Tambah Pengirim Baru dan Verifikasi WhatsApp",
-    description: "Data pengirim baru cukup sekali, termasuk mode Umum atau Dropship serta verifikasi WhatsApp wajib di loket untuk pengiriman COD.",
-    title: "Cara tambah pengirim baru",
+    description: "Cara tambah pengirim baru di loket: pilih mode Umum atau Dropship, simpan kontak sekali saja, lalu verifikasi WhatsApp yang wajib untuk COD.",
+    title: "Cara Tambah Pengirim Baru",
     who: "Kasir",
     intro: "Pelanggan baru cukup didata satu kali. Kunjungan berikutnya tinggal dipilih dari daftar.",
     synonyms: ["pengirim", "customer baru", "verifikasi wa", "dropship", "whatsapp", "pelanggan baru"],
     parts: [
       {
-        title: "Buka formulir pengirim",
+        title: "Buka Formulir Pengirim",
         steps: [
           s(`Buka ${b("Buat Kiriman › Kiriman Satuan")}, lalu tekan ${b("Pengirim Baru")} di kartu Pengirim.`),
         ],
         shot: shot("kontak-0-buka-pengirim", "Kartu Pengirim di Kiriman Satuan dengan tombol Pengirim Baru", "Pelanggan lama cukup dipilih dari daftar di bawahnya."),
       },
       {
-        title: "Isi dan simpan",
+        title: "Isi dan Simpan",
         steps: [
           s(`Pilih ${b("Umum")}, atau ${b("Dropship")} (nama toko hanya tercetak di label bila fitur ini sudah aktif untuk gerai Anda dan dinyalakan di ${b("Pengaturan › Label & Privasi")}). Isi ${b("Nama pengirim")} (${b("Nama pengirim asli")} untuk Dropship).`),
           s(`Isi ${b("Nomor WhatsApp")} pengirim yang aktif.`),
@@ -500,7 +500,7 @@ export const GUIDES: Guide[] = [
         shot: shot("kontak-1-pengirim-baru", "Formulir pengirim baru: pilihan Umum atau Dropship, nama pengirim, nomor WhatsApp, dan tombol Simpan", "Di komputer terbuka sebagai jendela; di HP terbuka di dalam kartu."),
       },
       {
-        title: "Verifikasi WhatsApp pengirim (wajib untuk COD)",
+        title: "Verifikasi WhatsApp Pengirim (Wajib untuk COD)",
         steps: [
           s(`Tekan ${b("Kirim pesan uji")} di bawah nama pengirim, lalu kirim pesan WhatsApp yang terbuka.`),
           s(`Setelah pengirim memastikan pesan masuk, tekan ${b("Pengirim sudah menerima")}.`),
@@ -520,21 +520,21 @@ export const GUIDES: Guide[] = [
     menu: "Kiriman Satuan › Penerima Baru",
     titleStem: "Cara Tambah Penerima Baru dan Isi Alamat Paket",
     description: "Tambah penerima baru di loket: isi nama dan nomor HP, pilih kecamatan dan kelurahan, kode pos terisi otomatis, lalu tulis alamat lengkapnya.",
-    title: "Cara tambah penerima baru",
+    title: "Cara Tambah Penerima Baru",
     who: "Kasir",
     intro: "Alamat yang lengkap membuat paket tidak salah tujuan. Penerima tersimpan untuk kiriman berikutnya.",
     synonyms: ["penerima", "alamat tujuan", "alamat pembeli", "kecamatan", "kelurahan", "kode pos", "pembeli baru"],
     need: ["Nama dan nomor HP penerima", "Kecamatan, kelurahan, dan alamat jalan"],
     parts: [
       {
-        title: "Buka formulir penerima",
+        title: "Buka Formulir Penerima",
         steps: [
           s(`Buka ${b("Buat Kiriman › Kiriman Satuan")}, lalu tekan ${b("Penerima Baru")} di kartu Penerima.`),
         ],
         shot: shot("penerima-0-buka", "Kartu Penerima di Kiriman Satuan dengan tombol Penerima Baru", "Penerima lama cukup dipilih dari daftar di bawahnya."),
       },
       {
-        title: "Isi dan simpan",
+        title: "Isi dan Simpan",
         steps: [
           s(`Isi ${b("Nama penerima")} dan ${b("Nomor HP penerima")}.`),
           s(`Ketik ${b("Kecamatan")}, pilih dari daftar, lalu pilih ${b("Kelurahan / desa")}. Kode pos terisi otomatis.`),
@@ -556,15 +556,15 @@ export const GUIDES: Guide[] = [
     ask: "Cara kirim banyak paket dari satu pengirim",
     menu: "Buat Kiriman › Paket Massal",
     titleStem: "Cara Kirim Banyak Paket Sekaligus, Ketik atau Excel",
-    description: "Kirim puluhan paket dari satu pengirim sekaligus: ketik manual beberapa baris di layar atau unggah berkas Excel dan CSV hingga 200 baris.",
-    title: "Cara kirim banyak paket sekaligus",
+    description: "Cara kirim banyak paket sekaligus dari satu pengirim: ketik manual di layar atau unggah berkas Excel dan CSV hingga 200 baris.",
+    title: "Cara Kirim Banyak Paket Sekaligus",
     who: "Kasir",
     intro: "Satu pengirim dan satu ekspedisi untuk banyak penerima. Anda bisa mengetik langsung di layar atau mengunggah berkas Excel/CSV.",
     synonyms: ["bulk", "banyak paket", "excel", "csv", "unggah", "massal", "template", "manual", "online shop"],
     need: ["Untuk unggah berkas: Excel (.xlsx) atau CSV, maksimal 200 baris dan 1 MB"],
     parts: [
       {
-        title: "Pilih pengirim, ekspedisi, dan mode COD",
+        title: "Pilih Pengirim, Ekspedisi, dan Mode COD",
         steps: [
           s(`Buka ${b("Buat Kiriman › Paket Massal")}. Pilih pengirim (atau tekan ${b("Pengirim Baru")}).`),
           s(`Pilih satu ekspedisi (${b("Reguler")} atau ${b("Kargo ≥ 5 kg (Non-COD)")}) dan mode COD untuk seluruh baris.`),
@@ -572,15 +572,15 @@ export const GUIDES: Guide[] = [
         shot: shot("massal-1-layanan", "Halaman Paket Massal bagian atas: pilihan pengirim, daftar ekspedisi, dan pilihan mode COD", "Semua paket dalam satu batch memakai pengirim dan ekspedisi ini."),
       },
       {
-        title: "Cara 1 — Ketik manual (beberapa paket)",
+        title: "Cara 1: Ketik Manual (Beberapa Paket)",
         steps: [
           s(`Isi langsung nama penerima, nomor HP, alamat, dan isi paket pada baris pertama.`),
           s(`Tekan ${b("Tambah Baris")} untuk paket berikutnya, lalu lanjut tekan ${b("Periksa Baris")} di bagian bawah.`),
         ],
-        shot: shot("massal-3-manual", "Tabel Paket Massal dengan satu baris penerima terisi manual dan tombol Tambah Baris", "Cocok untuk 2–5 paket tanpa membuat berkas Excel dulu."),
+        shot: shot("massal-3-manual", "Formulir Paket Massal dengan satu baris penerima terisi manual dan tombol Tambah Baris", "Cocok untuk 2–5 paket tanpa membuat berkas Excel dulu."),
       },
       {
-        title: "Cara 2 — Unggah berkas Excel atau CSV",
+        title: "Cara 2: Unggah Berkas Excel atau CSV",
         steps: [
           s(`Tekan ${b("Unggah Excel/CSV")} (atau ${b("Unduh Template")} bila pelanggan belum punya formatnya).`),
           s(`Tekan ${b("Periksa Baris")}. Perbaiki baris yang ditandai kurang lengkap, lalu bayar sekali dan cetak lewat ${b("Cetak Resi Massal")}.`),
@@ -599,8 +599,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara cetak ulang label atau ganti ukuran kertas",
     menu: "Detail Kiriman › Cetak Label",
     titleStem: "Cara Cetak Ulang Label Resi 10×15 dan Thermal 58 mm",
-    description: "Pilih format label 10×15, 10×10, atau roll thermal 58 mm, periksa pratinjau, cetak lewat sistem atau Bluetooth, dan unduh PDF label.",
-    title: "Cara cetak ulang label resi",
+    description: "Cara cetak ulang label resi: pilih format 10×15, 10×10, atau roll thermal 58 mm, periksa pratinjau, cetak lewat sistem atau Bluetooth, dan unduh PDF.",
+    title: "Cara Cetak Ulang Label Resi",
     who: "Kasir",
     intro: "Atur ukuran kertas dan cetak label dari jendela Pratinjau & Atur Cetak setelah resi terbit atau dari detail INV.",
     synonyms: ["print", "thermal", "58 mm", "10x15", "10x10", "label sobek", "cetak ulang", "struk", "pdf", "bluetooth"],
@@ -626,8 +626,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara cetak banyak resi sekaligus dalam satu PDF",
     menu: "Kiriman › Cetak Resi Massal",
     titleStem: "Cara Cetak Banyak Resi Sekaligus dalam Satu PDF",
-    description: "Saring kiriman belum cetak, pilih format label kertas, centang hingga 50 paket sekaligus, dan unduh satu berkas PDF siap cetak.",
-    title: "Cara cetak banyak resi sekaligus",
+    description: "Cara cetak banyak resi sekaligus: saring kiriman di tab Belum Cetak, pilih format kertas, centang hingga 50 paket, lalu buat satu PDF gabungan.",
+    title: "Cara Cetak Banyak Resi Sekaligus",
     who: "Kasir",
     intro: "Hemat waktu saat banyak paket selesai dibuat: cetak hingga 50 label sekaligus dalam satu berkas PDF.",
     synonyms: ["print banyak", "gabung pdf", "cetak massal", "50 label", "belum cetak", "resi banyak"],
@@ -653,14 +653,14 @@ export const GUIDES: Guide[] = [
     ask: "Pelanggan bayar belakangan atau batal kirim",
     menu: "Kiriman › Belum Dibayar / Detail INV",
     titleStem: "Cara Batalkan Kiriman dan Lunasi Bayar Nanti",
-    description: "Catat pelunasan kiriman Bayar nanti di tab Belum Dibayar serta cara membatalkan kiriman atau pembayaran sebelum paket dibawa kurir.",
-    title: "Cara batalkan kiriman dan lunasi tagihan",
+    description: "Cara batalkan kiriman atau pembayaran sebelum paket dijemput kurir, serta catat pelunasan kiriman Bayar nanti di tab Belum Dibayar.",
+    title: "Cara Batalkan Kiriman dan Lunasi Tagihan",
     who: "Pemilik & Kasir",
     intro: "Dipakai saat pelanggan datang melunasi “Bayar nanti” atau meminta batal kirim sebelum paket dijemput.",
     synonyms: ["batal", "void", "cancel", "bayar nanti", "belum bayar", "lunas", "menunggu saldo", "hapus resi"],
     parts: [
       {
-        title: "Melunasi kiriman “Bayar nanti”",
+        title: "Melunasi Kiriman “Bayar nanti”",
         steps: [
           s(`Buka ${b("Kiriman")}, lalu ketuk tab ${b("Belum Dibayar")}.`),
           s(`Tekan ${b("Tandai Lunas")} pada kiriman yang dibayar pelanggan.`),
@@ -669,7 +669,7 @@ export const GUIDES: Guide[] = [
         shot: shot("batal-1-lunas", "Halaman Kiriman tab Belum Dibayar: daftar tagihan tertunda dan tombol Tandai Lunas", "Status langsung berubah menjadi Lunas setelah disimpan."),
       },
       {
-        title: "Membatalkan kiriman atau pembayaran",
+        title: "Membatalkan Kiriman atau Pembayaran",
         steps: [
           s(`Buka detail INV, gulir ke bawah kartu status, lalu tekan ${b("Batalkan kiriman…")} (atau ${b("Batalkan kiriman atau pembayaran…")} bila sudah dibayar).`),
           s(`Tulis ${b("Alasan pembatalan")} minimal 3 karakter (misalnya “pengirim batal kirim”).`),
@@ -691,28 +691,28 @@ export const GUIDES: Guide[] = [
     ask: "Cara serahkan paket ke kurir dan buat Surat Jalan",
     menu: "Kiriman › Pickup & Surat Jalan",
     titleStem: "Cara Serah Paket ke Kurir dan Cetak Surat Jalan",
-    description: "Pindai barcode paket per ekspedisi, catat data dan tanda tangan kurir, atau pilih Diantar Sendiri ke Agen untuk menerbitkan Surat Jalan.",
-    title: "Cara serah paket ke kurir",
+    description: "Cara serah paket ke kurir dan cetak Surat Jalan: pindai barcode per ekspedisi, isi data dan tanda tangan kurir, atau pilih Diantar Sendiri ke Agen.",
+    title: "Cara Serah Paket ke Kurir",
     who: "Kasir",
     intro: "Pindai setiap paket agar tidak tertukar ekspedisi, lalu minta tanda tangan kurir sebagai bukti Surat Jalan.",
     synonyms: ["pickup", "jemput", "kurir datang", "kurir belum datang", "surat jalan", "serah terima", "salah kurir", "drop off", "antar agen"],
     parts: [
       {
-        title: "Pilih ekspedisi yang datang",
+        title: "Pilih Ekspedisi yang Datang",
         steps: [
           s(`Buka ${b("Kiriman › Pickup & Surat Jalan")}. Tekan ${b("Mulai Pindai")} pada ekspedisi yang kurirnya tiba.`),
         ],
         shot: shot("pickup-1-antrean", "Halaman Pickup & Surat Jalan: antrean paket per ekspedisi dan tombol Mulai Pindai", "Paket dikelompokkan terpisah per ekspedisi."),
       },
       {
-        title: "Pindai setiap paket",
+        title: "Pindai Setiap Paket",
         steps: [
           s(`Pindai barcode label di kolom ${b("Pindai barcode resi atau QR INV")} atau ketik nomor resi lalu tekan ${b("Tambah")}. Pastikan ${b("Belum dipindai (0)")}.`),
         ],
         shot: shot("pickup-2-pindai", "Bagian pindai barcode Surat Jalan dengan daftar Belum dipindai nol", "Jika muncul peringatan merah SALAH KURIR, sisihkan paket itu."),
       },
       {
-        title: "Data dan tanda tangan kurir",
+        title: "Data dan Tanda Tangan Kurir",
         steps: [
           s(`Isi ${b("Nama kurir")}, ${b("No HP kurir")}, dan ${b("No. polisi")}.`),
           s(`Minta kurir tanda tangan di ${b("Tanda tangan kurir")} (atau pakai ${b("Cetak untuk Ditandatangani")} dan unggah ${b("Foto Surat Jalan")}).`),
@@ -721,7 +721,7 @@ export const GUIDES: Guide[] = [
         shot: shot("pickup-2-serah", "Kartu Serah terima ke kurir: data kurir, kotak tanda tangan, dan tombol Serahkan ke Kurir", "Pastikan daftar Belum dipindai kosong sebelum kurir pergi."),
       },
       {
-        title: "Simpan dan cetak Surat Jalan",
+        title: "Simpan dan Cetak Surat Jalan",
         steps: [
           s(`Tekan ${b("Cetak Surat Jalan")} bila butuh salinan kertas. Riwayat tersimpan di ${b("Pickup & Surat Jalan")}.`),
         ],
@@ -740,21 +740,21 @@ export const GUIDES: Guide[] = [
     ask: "Di mana daftar kiriman dan status perjalanan paket",
     menu: "Kiriman › Daftar / Detail INV",
     titleStem: "Cara Lihat Daftar Kiriman dan Lacak Status Paket",
-    description: "Cari paket di daftar Kiriman memakai INV, resi, nama, atau HP, saring paket macet, lalu tekan Sinkronkan Status untuk pembaruan langsung.",
-    title: "Cara lihat daftar kiriman dan statusnya",
+    description: "Cara lihat daftar kiriman dan lacak status paket: cari dengan INV, resi, nama, atau HP, saring periode atau kurir, lalu tekan Sinkronkan Status.",
+    title: "Cara Lihat Daftar Kiriman dan Statusnya",
     who: "Pemilik & Kasir",
     intro: "Pantau seluruh paket gerai dan periksa riwayat perjalanannya dari satu daftar.",
     synonyms: ["lacak", "tracking", "status paket", "detail inv", "riwayat", "sinkron", "daftar paket"],
     parts: [
       {
-        title: "Cari di daftar Kiriman",
+        title: "Cari di Daftar Kiriman",
         steps: [
           s(`Buka ${b("Kiriman")}. Ketik INV, resi, nama, atau HP, atau saring periode, kurir, dan ${b("Semua pergerakan")}.`),
         ],
         shot: shot("lacak-2-daftar-kiriman", "Halaman Kiriman: kolom pencarian, filter periode dan pergerakan, serta daftar paket", "Di HP, aksi massal ada di tombol titik tiga di bawah judul Kiriman."),
       },
       {
-        title: "Lihat tahapan dan sinkronkan",
+        title: "Lihat Tahapan dan Sinkronkan",
         steps: [
           s(`Ketuk nomor INV (atau kartunya di HP) untuk membuka riwayat perjalanan paket.`),
           s(`Status terasa lama? Tekan ${b("Sinkronkan Status")} (di HP: ${b("Sinkronkan")}) untuk menarik kabar terbaru dari ekspedisi.`),
@@ -774,14 +774,14 @@ export const GUIDES: Guide[] = [
     ask: "Cara cek satu resi cepat atau resi luar gerai",
     menu: "Cek Ongkir & Resi › Cek Resi",
     titleStem: "Cara Cek Resi untuk Pelanggan dan Resi Luar Gerai",
-    description: "Lacak satu paket dengan nomor INV, resi, atau HP penerima di Cek Resi, termasuk tombol ke situs lacak ekspedisi untuk resi bukan milik gerai.",
-    title: "Cara cek resi untuk pelanggan",
+    description: "Cara cek resi pelanggan memakai INV, nomor resi, atau HP penerima, termasuk tombol situs lacak ekspedisi bila bukan kiriman gerai Anda.",
+    title: "Cara Cek Resi untuk Pelanggan",
     who: "Pemilik & Kasir",
     intro: "Cara tercepat menjawab pertanyaan satu resi, termasuk resi dari luar gerai Anda.",
     synonyms: ["cek resi", "lacak cepat", "resi luar", "bukan kiriman gerai", "nomor awb", "lacak hp"],
     parts: [
       {
-        title: "Cari kiriman gerai Anda",
+        title: "Cari Kiriman Gerai Anda",
         steps: [
           s(`Buka ${b("Cek Ongkir & Resi › Cek Resi")}. Ketik minimal 4 karakter INV, resi, atau HP penerima.`),
           s(`Tekan ${b("Cari")}. Hasil kiriman yang cocok langsung muncul di bawah formulir.`),
@@ -790,7 +790,7 @@ export const GUIDES: Guide[] = [
         shot: shot("cekresi-1-hasil", "Halaman Cek Resi: kolom pencarian INV atau resi, tombol Cari, dan kartu hasil dengan tombol Detail", "Mendukung nomor INV, nomor resi kurir, dan HP penerima."),
       },
       {
-        title: "Bila resi bukan kiriman gerai Anda",
+        title: "Bila Resi Bukan Kiriman Gerai Anda",
         steps: [
           s(`Muncul keterangan resi bukan kiriman gerai. Tekan ${b("Salin Resi")} lalu buka tombol situs lacak ekspedisi di bawahnya.`),
         ],
@@ -809,13 +809,13 @@ export const GUIDES: Guide[] = [
     menu: "Kiriman › Meja Retur",
     titleStem: "Cara Terima Paket Retur dan Serahkan ke Pengirim",
     description: "Terima paket retur dari kurir, foto paket yang penyok atau terbuka, kirim 4 angka Kode Ambil via WhatsApp, dan serahkan ke pengirim asli.",
-    title: "Cara terima paket retur",
+    title: "Cara Terima Paket Retur",
     who: "Kasir",
     intro: "Paket gagal antar dikembalikan ke gerai, bukan ke rumah pengirim. Serahkan hanya dengan 4 angka Kode Ambil.",
     synonyms: ["retur", "balikan", "rts", "gagal antar", "kode ambil", "paket kembali", "penyok", "rusak", "unboxing"],
     parts: [
       {
-        title: "Terima paket dari kurir",
+        title: "Terima Paket dari Kurir",
         steps: [
           s(`Buka ${b("Kiriman › Meja Retur")}. Pindai resi atau INV, lalu pilih kondisi paket (${b("Ambil foto paket")} bila penyok, rusak, atau terbuka).`),
           s(`Tekan ${b("Terima Paket Retur")}. Nama dan nomor pengirim asli tampil di layar.`),
@@ -823,7 +823,7 @@ export const GUIDES: Guide[] = [
         shot: shot("retur-1-terima", "Halaman Meja Retur: kolom pindai resi atau INV, kondisi paket, tombol foto, dan Terima Paket Retur", "Foto wajib untuk kondisi penyok, rusak, atau terbuka."),
       },
       {
-        title: "Kirim Kode Ambil dan serahkan",
+        title: "Kirim Kode Ambil dan Serahkan",
         steps: [
           s(`Tekan ${b("Kirim Kode Ambil")}, lalu ${b("Buka WhatsApp")} (atau ${b("Salin Kode")}) untuk mengirim 4 angka kode.`),
           s(`Saat pengirim datang, ketik kode yang disebutkannya di kolom ${b("Kode Ambil")}.`),
@@ -846,8 +846,8 @@ export const GUIDES: Guide[] = [
     ask: "Paket macet, hilang, rusak, atau mau klaim",
     menu: "Kiriman › Kendala & Klaim",
     titleStem: "Paket Macet, Hilang, atau Rusak: Cara Ajukan Klaim",
-    description: "Pantau paket tidak bergerak, gagal antar, selisih berat, dan batas klaim tiap ekspedisi, lalu siapkan draf dan bukti klaim ke Mengantar.",
-    title: "Paket macet, hilang, atau rusak: cara klaim",
+    description: "Paket macet, hilang, atau rusak? Pantau gagal antar, selisih berat, dan batas waktu klaim, lalu siapkan draf dan bukti klaim ke Mengantar.",
+    title: "Paket Macet, Hilang, atau Rusak: Cara Klaim",
     who: "Pemilik & Kasir",
     intro: "Semua paket bermasalah terkumpul di satu layar lengkap dengan hitung mundur batas waktu klaim.",
     synonyms: ["macet", "nyangkut", "hilang", "rusak", "klaim", "ganti rugi", "bisa klaim", "status bertentangan", "48 jam"],
@@ -877,8 +877,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara buat tiket atau tanya masalah ke Mengantar",
     menu: "Tiket",
     titleStem: "Cara Buat Tiket Mengantar untuk Masalah Kiriman",
-    description: "Ajukan Masalah Pengiriman, balas percakapan di tab Perlu Dibalas, dan ketahui batas klaim yang hanya bisa diajukan oleh pemilik gerai.",
-    title: "Cara buat tiket ke Mengantar",
+    description: "Cara buat tiket Mengantar untuk masalah kiriman: pilih Masalah Pengiriman, lampirkan bukti, dan balas di tab Perlu Dibalas. Klaim khusus pemilik.",
+    title: "Cara Buat Tiket ke Mengantar",
     who: "Pemilik & Kasir",
     intro: "Gunakan Tiket untuk melapor masalah satu resi ke Mengantar agar jawabannya terbaca semua staf loket.",
     synonyms: ["tiket", "cs mengantar", "komplain", "lapor kurir", "bantuan paket", "perlu dibalas", "tidak perlu dibalas"],
@@ -907,21 +907,21 @@ export const GUIDES: Guide[] = [
     ask: "Berat ditagih lebih besar, cara ajukan banding",
     menu: "Kendala & Klaim › Selisih Berat / Tujuan",
     titleStem: "Cara Ajukan Banding Selisih Berat ke Mengantar",
-    description: "Siapkan foto paket di atas timbangan sebelum pickup, cek batas waktu tiap ekspedisi, lalu salin pesan banding selisih berat ke Live Chat Mengantar.",
-    title: "Cara ajukan banding selisih berat",
+    description: "Cara ajukan banding selisih berat: foto paket di atas timbangan sebelum dijemput, cek batas waktu ekspedisi, lalu kirim bukti ke Live Chat Mengantar.",
+    title: "Cara Ajukan Banding Selisih Berat",
     who: "Pemilik & Kasir",
     intro: "Cocok bila berat tagihan ekspedisi lebih besar dari timbangan loket. Kuncinya adalah foto timbangan sebelum kurir menjemput.",
     synonyms: ["selisih berat", "berat beda", "overweight", "volume", "banding", "timbangan", "ongkir naik"],
     parts: [
       {
-        title: "Sebelum paket diserahkan",
+        title: "Sebelum Paket Diserahkan",
         steps: [
           s("Foto paket di atas timbangan. Pastikan resi, kondisi paket, dan angka timbangan terbaca jelas."),
           s("Simpan foto di HP atau komputer gerai. Aplikasi GeraiExpress tidak menyimpan foto timbangan."),
         ],
       },
       {
-        title: "Saat ada selisih berat",
+        title: "Saat Ada Selisih Berat",
         steps: [
           s(`Buka ${b("Kiriman › Kendala & Klaim › Selisih Berat / Tujuan")}, lalu tekan ${b("Ajukan Banding")}.`),
           s(`Periksa batas waktunya. ${WEIGHT_APPEAL_RULES.map((r) => `${b(`${e(r.names)}:`)} ${appealRuleText(r)}.`).join(" ")}`),
@@ -942,14 +942,14 @@ export const GUIDES: Guide[] = [
     ask: "Cara buka shift, tutup kas, dan catat selisih",
     menu: "Bantuan › Shift Loket",
     titleStem: "Cara Buka Shift Loket, Tutup Kas, dan Catat Selisih",
-    description: "Catat modal awal laci saat mulai jaga, hitung uang tunai fisik saat pergantian shift, dan isi alasan bila terjadi selisih di Shift Loket.",
-    title: "Cara buka shift loket dan tutup kas",
+    description: "Cara buka shift loket dan tutup kas: catat modal awal laci saat mulai jaga, hitung uang tunai fisik saat selesai, dan isi alasan bila ada selisih.",
+    title: "Cara Buka Shift Loket dan Tutup Kas",
     who: "Pemilik & Kasir",
     intro: "Buka shift di awal jam jaga dan tutup di akhir hari supaya uang tunai di laci cocok dengan catatan aplikasi.",
     synonyms: ["shift", "kasir", "tutup kas", "buka kas", "laci", "modal awal", "selisih uang", "setoran"],
     parts: [
       {
-        title: "Buka shift saat mulai jaga",
+        title: "Buka Shift Saat Mulai Jaga",
         steps: [
           s(`Buka ${b("Shift Loket")} dari halaman ${b("Bantuan")} (ketik Bantuan di kolom cari). Isi ${b("Modal awal laci")} sesuai uang kembalian di laci.`),
           s(`Tekan ${b("Buka Shift")}. Semua transaksi tunai selama jam jaga ikut dihitung.`),
@@ -957,7 +957,7 @@ export const GUIDES: Guide[] = [
         shot: shot("shift-1-buka", "Halaman Shift Loket bagian buka shift: kolom Modal awal laci dan tombol Buka Shift", "Catat uang kembalian fisik sebelum melayani pelanggan pertama."),
       },
       {
-        title: "Tutup shift dan periksa selisih",
+        title: "Tutup Shift dan Periksa Selisih",
         steps: [
           s(`Saat selesai jaga, hitung uang fisik lalu isi di ${b("Uang tunai fisik dihitung")}.`),
           s(`Ada selisih? Pilih salah satu ${b("Alasan selisih")} dan tulis catatan bila perlu.`),
@@ -977,14 +977,14 @@ export const GUIDES: Guide[] = [
     ask: "Cara lihat laba, utang COD, dan unduh CSV",
     menu: "Keuangan",
     titleStem: "Cara Baca Laporan Keuangan Gerai dan Ekspor CSV",
-    description: "Pantau saldo Mengantar, kas loket, utang COD ke pengirim, sinkronkan mutasi, pilih periode, dan ekspor berkas CSV khusus akun pemilik.",
-    title: "Cara baca laporan keuangan gerai",
+    description: "Cara baca laporan keuangan gerai khusus pemilik: pantau saldo Mengantar, kas loket, dan utang COD, sinkronkan mutasi, pilih periode, lalu ekspor CSV.",
+    title: "Cara Baca Laporan Keuangan Gerai",
     who: "Pemilik",
     intro: "Pantau dua buku secara terpisah: kas loket lokal dan catatan saldo Mengantar. Halaman ini hanya tampil di akun pemilik.",
     synonyms: ["keuangan", "laporan", "laba", "untung", "saldo", "mutasi", "csv", "unduh", "rekonsiliasi", "periode"],
     parts: [
       {
-        title: "Ringkasan saldo dan utang COD",
+        title: "Ringkasan Saldo dan Utang COD",
         steps: [
           s(`Buka ${b("Keuangan")}. Tekan ${b("Sinkronkan Sekarang")} agar saldo dan mutasi Mengantar paling baru.`),
           s(`Lihat kartu ${b("Utang COD ke pengirim")} lalu tekan ${b("Lihat daftar")} untuk melihat kiriman yang belum dibayarkan.`),
@@ -992,7 +992,7 @@ export const GUIDES: Guide[] = [
         shot: shot("keuangan-1-ringkasan", "Halaman Keuangan pemilik: tombol Sinkronkan Sekarang dan kartu ringkasan dengan tautan Lihat daftar utang COD", "Angka contoh hanya untuk akun pemilik dan tidak tampil di kasir."),
       },
       {
-        title: "Pilih periode dan ekspor CSV",
+        title: "Pilih Periode dan Ekspor CSV",
         steps: [
           s(`Buka tab ${b("Mutasi Mengantar")}, lalu pilih rentang waktu lewat tombol ${b("Periode")}.`),
           s(`Tekan ${b("Ekspor CSV")} untuk mengunduh mutasi periode tersebut ke Excel.`),
@@ -1011,21 +1011,21 @@ export const GUIDES: Guide[] = [
     ask: "Cara tampilkan total bayar dan QRIS ke pelanggan",
     menu: "Kiriman Satuan › Layar Pelanggan",
     titleStem: "Cara Pasang Layar Pelanggan untuk Total dan QRIS",
-    description: "Pasangkan HP atau tablet kedua di loket lewat kode QR agar pelanggan melihat rincian ongkir, total bayar, dan QRIS gerai secara langsung.",
-    title: "Cara pasang Layar Pelanggan",
+    description: "Cara pasang Layar Pelanggan di HP atau tablet kedua lewat kode QR agar pelanggan melihat rincian ongkir, total bayar, dan QRIS gerai secara langsung.",
+    title: "Cara Pasang Layar Pelanggan",
     who: "Kasir",
     intro: "Gunakan tablet atau HP kedua menghadap pelanggan untuk menampilkan ongkir, total bayar, dan QRIS tanpa memperlihatkan data pemilik.",
     synonyms: ["layar kedua", "tablet", "qris", "display pelanggan", "qr pair", "total bayar", "monitor"],
     parts: [
       {
-        title: "Pasangkan perangkat kedua",
+        title: "Pasangkan Perangkat Kedua",
         steps: [
           s(`Di ${b("Kiriman Satuan")}, tekan ${b("Layar Pelanggan")} lalu ${b("Pasangkan Layar")}. Pindai QR dengan kamera tablet/HP kedua.`),
         ],
         shot: shot("layar-1-hubung", "Jendela Layar Pelanggan dengan kode QR untuk memasangkan tablet atau HP kedua", "Bisa juga tekan Buka di Jendela Baru pada monitor kedua komputer."),
       },
       {
-        title: "Tampilan di depan pelanggan",
+        title: "Tampilan di Depan Pelanggan",
         steps: [
           s(`Saat Anda memilih kurir, ongkir, ${b("Total Bayar")}, dan QRIS langsung tampil di layar kedua.`),
           s(`Selesai bertugas? Buka jendela Layar Pelanggan lalu tekan ${b("Putuskan Layar")}.`),
@@ -1045,13 +1045,13 @@ export const GUIDES: Guide[] = [
     menu: "Kontak › Data Penerima",
     titleStem: "Cara Cari, Ubah, dan Kirim Ulang ke Penerima Lama",
     description: "Cari penerima lama lewat nama, HP, atau kecamatan, tambah atau ubah alamat penerima, lalu buat kiriman baru langsung dari halaman detailnya.",
-    title: "Cara cari dan ubah penerima lama",
+    title: "Cara Cari dan Ubah Penerima Lama",
     who: "Pemilik & Kasir",
     intro: "Pelanggan yang sering mengirim ke alamat sama tidak perlu mengetik ulang nomor dan kecamatan setiap kunjungan.",
     synonyms: ["penerima", "alamat", "buku alamat", "kontak", "ubah nomor", "pelanggan lama"],
     parts: [
       {
-        title: "Cari dan ubah penerima",
+        title: "Cari dan Ubah Penerima",
         steps: [
           s(`Buka ${b("Kontak › Data Penerima")}. Ketik nama, nomor HP, atau kecamatan di kolom pencarian.`),
           s(`Untuk data baru, tekan ${b("Tambah Penerima")}.`),
@@ -1060,11 +1060,11 @@ export const GUIDES: Guide[] = [
         shot: shot("penerima-1-daftar", "Halaman Data Penerima: kolom pencarian, tombol Tambah Penerima, dan tombol Ubah pada baris", "Ketuk nama penerima untuk melihat riwayat kiriman."),
       },
       {
-        title: "Kirim ulang dari detail penerima",
+        title: "Kirim Ulang dari Detail Penerima",
         steps: [
           s(`Di halaman detail penerima, tekan ${b("Buat Kiriman")}. Alamat dan kecamatan langsung terisi di layar kasir.`),
         ],
-        shot: shot("penerima-2-detail", "Detail penerima dengan nomor HP tersamar, alamat lengkap, dan tombol Buat Kiriman", "Lencana riwayat membantu memeriksa kiriman COD sebelumnya."),
+        shot: shot("penerima-2-detail", "Detail penerima dengan nomor HP, alamat lengkap, dan tombol Buat Kiriman", "Lencana riwayat membantu memeriksa kiriman COD sebelumnya."),
       },
     ],
     tips: [
@@ -1078,8 +1078,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara atur kurir yang tampil dan jam jemput",
     menu: "Pengaturan › Ekspedisi Aktif",
     titleStem: "Cara Atur Ekspedisi Aktif dan Jam Jemput Kurir",
-    description: "Nyalakan atau matikan kurir yang tampil di kasir dan situs gerai, atur Jam jemput utama atau Secepatnya, serta cek status diskon mitra.",
-    title: "Cara atur ekspedisi aktif dan jam jemput",
+    description: "Cara atur ekspedisi aktif di kasir dan situs gerai: nyalakan atau matikan kurir, pilih Jam jemput utama atau Secepatnya, dan cek status diskon mitra.",
+    title: "Cara Atur Ekspedisi Aktif dan Jam Jemput",
     who: "Pemilik",
     intro: "Tentukan kurir mana saja yang bisa dipilih di loket serta jam penjemputan utama paket gerai Anda.",
     synonyms: ["ekspedisi", "kurir", "jam jemput", "pickup", "secepatnya", "matikan kurir", "aktifkan kurir"],
@@ -1104,8 +1104,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara tambah harga bubble wrap, kardus, dan biaya loket",
     menu: "Pengaturan › Packing & Biaya",
     titleStem: "Cara Atur Harga Packing dan Biaya Layanan Loket",
-    description: "Tambahkan item packing seperti plastik, bubble wrap, atau kardus beserta harganya, dan aktifkan biaya layanan loket opsional untuk Non-COD.",
-    title: "Cara atur harga packing dan biaya loket",
+    description: "Cara atur harga packing seperti plastik, bubble wrap, atau kardus, lalu aktifkan biaya layanan loket opsional untuk Non-COD dan COD Ongkir.",
+    title: "Cara Atur Harga Packing dan Biaya Loket",
     who: "Pemilik",
     intro: "Item packing dan biaya layanan loket muncul sebagai baris terpisah di struk pelanggan, khusus pendapatan gerai.",
     synonyms: ["packing", "bubble wrap", "kardus", "plastik", "biaya loket", "biaya tambahan", "jasa bungkus"],
@@ -1130,8 +1130,8 @@ export const GUIDES: Guide[] = [
     ask: "Cara sembunyikan HP penerima atau pakai nama toko di label",
     menu: "Pengaturan › Label & Privasi",
     titleStem: "Cara Samarkan Nomor HP Penerima di Label Paket",
-    description: "Pelajari pengaturan Label & Privasi: pilihan menyamarkan nomor HP penerima COD dan syarat penggunaan nama toko pengirim pada label cetak.",
-    title: "Cara samarkan nomor HP di label",
+    description: "Cara samarkan nomor HP penerima COD di label paket lewat Label & Privasi, termasuk preset cetak dan syarat memakai nama toko pengirim.",
+    title: "Cara Samarkan Nomor HP di Label",
     who: "Pemilik",
     intro: "Pengaturan opsional untuk memilih data pengirim dan penerima yang tercetak pada label paket.",
     synonyms: ["privasi", "label", "samarkan hp", "dropship", "dropshipper", "nama toko", "masking"],
@@ -1157,13 +1157,13 @@ export const GUIDES: Guide[] = [
     menu: "Situs Gerai (namagerai.geraimitra.com)",
     titleStem: "Cara Atur Situs Gerai untuk Cek Ongkir dan Resi",
     description: "Atur situs gerai agar pelanggan menemukan alamat, cek ongkir, dan cek resi sendiri dari HP. Kirim dari Rumah mati dari awal, nyalakan bila perlu.",
-    title: "Cara atur situs gerai Anda",
+    title: "Cara Atur Situs Gerai Anda",
     who: "Pelanggan",
     intro: "Setiap gerai punya halaman publik di namagerai.geraimitra.com untuk mengurangi antrean ketik alamat di loket.",
     synonyms: ["minisite", "kirim dari rumah", "qr", "link gerai", "website gerai", "lacak pelanggan", "antrean", "jam buka", "foto gerai", "spam"],
     parts: [
       {
-        title: "Atur isi situs",
+        title: "Atur Isi Situs",
         steps: [
           s(`Pemilik membuka ${b("Pengaturan › Situs Gerai")}, lalu mengisi yang perlu saja: ${b("Warna Situs")}, ${b("Profil & Foto")}, ${b("Jam & Lokasi")}, ${b("Layanan")}, dan ${b("Info & Tanya Jawab")}.`),
           s(`Nyalakan ${b("Tampilkan gerai saya")} supaya gerai muncul di halaman Gerai Terdekat GeraiExpress. Boleh dimatikan kapan saja.`),
@@ -1172,7 +1172,7 @@ export const GUIDES: Guide[] = [
         shot: shot("situs-1-atur", "Kartu Warna Situs dan Profil & Foto di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
       },
       {
-        title: "Halaman depan situs",
+        title: "Halaman Depan Situs",
         steps: [
           s(`Pelanggan langsung melihat alamat, patokan, jam buka, dan tombol ${b("Petunjuk Arah")}.`),
           s(`Isi patokan supaya gerai mudah dikenali. Tautan Google Maps boleh diisi, boleh tidak.`),
@@ -1180,7 +1180,7 @@ export const GUIDES: Guide[] = [
         shot: shot("minisite-0-beranda", "Halaman depan situs gerai: alamat, jam buka, Petunjuk Arah, Cek Ongkir, dan Cek Resi", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
       },
       {
-        title: "Cek ongkir di situs gerai",
+        title: "Cek Ongkir di Situs Gerai",
         steps: [
           s(`Pelanggan mengisi kecamatan dan berat, lalu menekan ${b("Hitung Ongkir")}. Barang besar? Buka ${b("Paket besar?")} untuk ukuran dan Kargo.`),
         ],
@@ -1195,7 +1195,7 @@ export const GUIDES: Guide[] = [
         shot: shot("minisite-2-kirim-dari-rumah", "Formulir Kirim dari Rumah: data pengirim, penerima, isi paket, dan tombol Buat Kode QR", "Pelanggan mengetik alamat sendiri dari HP."),
       },
       {
-        title: "Pindai QR dan lacak paket",
+        title: "Pindai QR dan Lacak Paket",
         steps: [
           s(`Pelanggan menyimpan kode QR (berlaku 48 jam) lewat ${b("Kirim ke WA Saya")}. Kasir memindainya lewat ${b("Pindai QR")} atau kotak ${b("QR atau INV")}.`),
           s(`Setelah resi terbit, pelanggan melacak paket lewat ${b("Cek Resi")}. ${LAST4_NOTE}`),
@@ -1216,14 +1216,14 @@ export const GUIDES: Guide[] = [
     ask: "Cara pasang domain sendiri dan cetak poster QR",
     menu: "Pengaturan › Situs Gerai",
     titleStem: "Cara Pasang Domain Sendiri dan Cetak Poster QR",
-    description: "Bagikan situs gerai lewat tautan atau poster QR loket, lalu hubungkan domain sendiri (paket Pro) lengkap dengan petunjuk record DNS.",
-    title: "Cara pasang domain sendiri dan poster QR",
+    description: "Cara pasang domain sendiri (paket Pro) dengan petunjuk record DNS, serta bagikan tautan situs gerai dan cetak poster QR untuk meja loket.",
+    title: "Cara Pasang Domain Sendiri dan Poster QR",
     who: "Pemilik",
     intro: "Ubah alamat gerai menjadi domain milik toko Anda (misalnya kirim.tokoanda.com) dan cetak poster QR untuk meja loket.",
     synonyms: ["domain", "dns", "cname", "txt", "https", "ssl", "poster qr", "pro", "alamat situs"],
     parts: [
       {
-        title: "Bagikan alamat dan cetak poster",
+        title: "Bagikan Alamat dan Cetak Poster",
         steps: [
           s(`Buka ${b("Pengaturan › Situs Gerai")}. Tekan ${b("Buka Situs Gerai")} untuk menyalin atau memeriksa halaman publik.`),
           s(`Tekan ${b("Cetak Poster QR")} lalu tempel di meja loket agar pelanggan bisa langsung memindai.`),
@@ -1231,7 +1231,7 @@ export const GUIDES: Guide[] = [
         shot: shot("domain-1-poster", "Kartu Alamat situs gerai dan Poster QR loket dengan tombol Buka Situs Gerai dan Cetak Poster QR", "Poster QR langsung membawa pelanggan ke situs gerai Anda."),
       },
       {
-        title: "Pasang domain sendiri (paket Pro)",
+        title: "Pasang Domain Sendiri (Paket Pro)",
         steps: [
           s(`Di kartu ${b("Domain Sendiri")}, ketik domain atau subdomain Anda di kolom ${b("Domain")}.`),
           s(`Tekan ${b("Tambah Domain")}, buat record DNS sesuai petunjuk (bila ada record ${b("TXT")}, salin juga), lalu tekan ${b("Periksa Lagi")}.`),
@@ -1250,14 +1250,14 @@ export const GUIDES: Guide[] = [
     ask: "Lupa kata sandi, ganti sandi, atau cek perangkat",
     menu: "Masuk / Akun Saya",
     titleStem: "Lupa Kata Sandi, Ganti Sandi, dan Cek Perangkat",
-    description: "Cara masuk bila lupa kata sandi, mengganti kata sandi di menu Akun Saya, dan memeriksa atau mengeluarkan perangkat lain yang masih masuk.",
-    title: "Lupa kata sandi dan cek perangkat masuk",
+    description: "Lupa kata sandi? Masuk lewat tautan atau kode email, ganti sandi di Akun Saya, serta periksa atau keluarkan perangkat lain yang masih masuk.",
+    title: "Lupa Kata Sandi dan Cek Perangkat Masuk",
     who: "Pemilik & Kasir",
     intro: "Lindungi akun gerai dengan kata sandi pribadi dan rutin memeriksa daftar perangkat yang sedang masuk.",
     synonyms: ["lupa sandi", "reset password", "ganti sandi", "kata sandi", "perangkat", "logout", "keluar", "kode email", "keamanan"],
     parts: [
       {
-        title: "Saat tidak bisa masuk",
+        title: "Saat Tidak Bisa Masuk",
         steps: [
           s(`Di halaman Masuk, tekan ${b("Lupa kata sandi?")} bila sandi terlupa. Ikuti tautan di email Anda.`),
           s(`Ingin masuk tanpa mengetik sandi? Tekan ${b("Masuk dengan Kode Email")} untuk memakai kode 8 angka dari email.`),
@@ -1265,7 +1265,7 @@ export const GUIDES: Guide[] = [
         shot: shot("akun-1-masuk", "Halaman Masuk dengan tautan Lupa kata sandi? dan tombol Masuk dengan Kode Email", "Kode email hanya berlaku 10 menit; jangan diberikan ke siapa pun."),
       },
       {
-        title: "Ganti sandi dan periksa perangkat",
+        title: "Ganti Sandi dan Periksa Perangkat",
         steps: [
           s(`Setelah masuk, ketuk profil di kanan atas lalu buka ${b("Akun Saya")}. Di kartu ${b("Ganti Kata Sandi")}, isi sandi lama dan baru lalu tekan ${b("Ganti Kata Sandi")}.`),
           s(`Gulir ke ${b("Perangkat yang masuk")}. Keluarkan perangkat asing atau HP lama yang tidak dipakai lagi.`),
@@ -1284,8 +1284,8 @@ export const GUIDES: Guide[] = [
     ask: "Di mana melihat pemberitahuan penting gerai",
     menu: "Notifikasi",
     titleStem: "Cara Lihat Notifikasi Kiriman dan Kurir di Gerai",
-    description: "Lihat semua kabar penting seputar kiriman, penjemputan kurir, dan koneksi akun Mengantar langsung dari ikon lonceng atau menu Notifikasi.",
-    title: "Cara lihat notifikasi gerai",
+    description: "Cara lihat notifikasi kiriman, penjemputan kurir, dan status akun Mengantar dari ikon lonceng di komputer atau menu profil di HP.",
+    title: "Cara Lihat Notifikasi Gerai",
     who: "Pemilik & Kasir",
     intro: "Kabar penting soal kiriman, jadwal penjemputan, dan status akun Mengantar dikumpulkan di halaman Notifikasi.",
     synonyms: ["notifikasi", "lonceng", "pemberitahuan", "info", "alert", "pesan sistem"],
@@ -1362,7 +1362,7 @@ const WHO_FILTER_KEY: Record<GuideWho, string> = {
   Pelanggan: "pelanggan",
 }
 
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase()
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim().toLowerCase()
 
 function guideSearchBlob(g: Guide): string {
   return plain([
@@ -1425,12 +1425,12 @@ export function renderPanduanIndex(): string {
 </div>
 <div class="gscore" id="gscore" hidden>${benda("surat-jalan")}<p><strong id="gscore-n"></strong><span class="gprog-track" aria-hidden="true"><i id="gscore-bar"></i></span></p></div>
 <section class="gpop" id="gpop" aria-labelledby="gpop-title">
-<h2 id="gpop-title">Paling sering dicari</h2>
+<h2 id="gpop-title">Paling Sering Dicari</h2>
 <ul class="gpop-grid">${popular}</ul>
 </section>
 <div class="gempty hidden" id="panduan-empty"><p>Tidak ada panduan yang cocok dengan pencarian Anda.</p><button type="button" class="cta sm soft" id="panduan-reset">Tampilkan semua panduan</button></div>
 <section class="gall" aria-labelledby="gall-title">
-<h2 id="gall-title">Semua panduan</h2>
+<h2 id="gall-title">Semua Panduan</h2>
 <div class="gtabs" id="gtabs" role="group" aria-label="Kelompok panduan">${tabs}</div>
 <div class="ggrps" id="ggrps">${groupsHtml}</div>
 </section>
@@ -1474,14 +1474,14 @@ export function renderPanduanGuide(g: Guide, host: string): string {
 <ul class="gmeta"><li class="gwho-${wm.cls}">${icon(wm.ic, 18)}${e(wm.note)}</li><li>${icon("choose", 18)}${total} langkah</li><li>${icon("pin", 18)}<span>Menu: ${e(g.menu)}</span></li></ul>
 <p class="gupd">Diperbarui <time datetime="${guideUpdated(g)}">${longDate(guideUpdated(g))}</time></p>
 </div><span class="ghead-art gt-${here.id}">${art(g)}</span></header>
-${g.need ? `<fieldset class="gneed"><legend>Siapkan dulu</legend>${g.need.map((x) => `<label><input type="checkbox"><span>${e(x)}</span></label>`).join("")}<p class="gneed-ok">${icon("check", 20)}Siap, mulai dari langkah 1.</p></fieldset>` : ""}
+${g.need ? `<fieldset class="gneed"><legend>Siapkan Dulu</legend>${g.need.map((x) => `<label><input type="checkbox"><span>${e(x)}</span></label>`).join("")}<p class="gneed-ok">${icon("check", 20)}Siap, mulai dari langkah 1.</p></fieldset>` : ""}
 <div class="gprog" id="gprog" hidden><p><strong id="gprog-txt">Langkah 1 dari ${total}</strong><span id="gprog-part"></span></p><button type="button" id="gprog-prev" aria-label="Bagian sebelumnya">${icon("right", 20)}</button><button type="button" id="gprog-next" aria-label="Bagian berikutnya">${icon("right", 20)}</button><span class="gprog-track" aria-hidden="true"><i id="gprog-bar"></i></span></div>
 <div class="gparts">${parts}</div>
 ${guideShot(g) ? `<p class="gnote-mini"><span class="gdot-ex" aria-hidden="true">1</span> Angka jingga di gambar sama dengan nomor langkah. Ketuk gambar untuk memperbesar.</p>` : ""}
-${g.tips ? `<div class="gtips"><h2>Kalau ada kendala</h2><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
+${g.tips ? `<div class="gtips"><h2>Kalau Ada Kendala</h2><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
 ${g.source ? `<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca ${e(g.source.readOn)}. Ketentuannya bisa berubah; yang terbaru ada di artikelnya. <a href="${e(g.source.href)}" target="_blank" rel="noopener noreferrer">${e(g.source.title)}</a></p>` : ""}
 <div class="gdone" id="gdone" hidden>${benda("surat-jalan")}<p id="gdone-t" aria-live="polite"><strong>Sudah bisa?</strong> Tandai supaya kemajuan Anda tercatat di perangkat ini.</p><button type="button" class="cta" id="gdone-b" aria-pressed="false">Sudah Paham</button></div>
-${guideLinks(SEE[g.id]!, "Panduan terkait")}
+${guideLinks(SEE[g.id]!, "Panduan Terkait")}
 <nav class="gfoot" aria-label="Navigasi panduan">
 ${next ? `<a class="gnext gt-${groupOf(next.id).id}" href="/panduan/${e(next.id)}" data-prefetch><span class="gart">${art(next)}</span><span><small>Berikutnya:</small> <strong>${e(next.nav)}</strong></span>${icon("right", 24)}</a>` : ""}
 <div class="gfoot-act">

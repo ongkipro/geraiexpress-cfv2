@@ -373,7 +373,7 @@ describe("brand site DEC-247", () => {
       expect(h, p).not.toMatch(/class="(?:deep|eyebrow|stage|bento|next-links)"|pill-eyebrow/)
       expect(h, p).not.toMatch(/Pelajari [^<]*→/)
       const c = h.slice(h.indexOf('<section class="closing"'), h.indexOf("</section>", h.indexOf('<section class="closing"')))
-      expect(c, p).toMatch(/<h2 id="tutup-title">Buka loket di toko Anda<\/h2>\n<p>Gerai aktif begitu email terverifikasi\.<\/p>\n<div class="row"><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="cta ghost" href="\/[a-z-]+">[^<]+<\/a><\/div>/)
+      expect(c, p).toMatch(/<h2 id="tutup-title">Buka Loket di Toko Anda<\/h2>\n<p>Gerai aktif begitu email terverifikasi\.<\/p>\n<div class="row"><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="cta ghost" href="\/[a-z-]+">[^<]+<\/a><\/div>/)
       expect([...c.matchAll(/data-tk="(\w)"/g)].map((m) => m[1]), p).toEqual(["i", "p"])
       expect(h, p).toContain('<footer class="ftr">')
       // Figures are decoration: the words beside them carry the meaning.
@@ -402,7 +402,7 @@ describe("brand site DEC-247", () => {
 
   it("home estimate, courier band; /ekspedisi lights the couriers that take what is sent", async () => {
     const h = await html("/")
-    expect(h).toContain('<h2 id="coba-title">Berapa untungnya?</h2>')
+    expect(h).toContain('<h2 id="coba-title">Berapa Untungnya?</h2>')
     expect(h).toContain("Contoh, dihitung dari diskon ongkir mitra sampai 25%. Besarnya mengikuti layanan.")
     // The first answer is there before any script: 25% of Rp 10.500.
     expect(h).toContain("<span>Pelanggan bayar</span><b>Rp 10.500</b>")
@@ -429,7 +429,7 @@ describe("brand site DEC-247", () => {
     expect(h).toContain("s.d. Rp 4.500.000")
     expect(h).toContain("Contoh, bukan jaminan pendapatan. Ongkir rata-rata Rp 20.000, diskon sampai 25% mengikuti layanan.")
     const duo = h.slice(h.indexOf('<div class="duo">'), h.indexOf('<details class="rinci">'))
-    const [std, pro] = [duo.slice(0, duo.indexOf("Hubungi kami")), duo.slice(duo.indexOf("Hubungi kami"))]
+    const [std, pro] = [duo.slice(0, duo.indexOf("Hubungi Kami")), duo.slice(duo.indexOf("Hubungi Kami"))]
     expect(std).toContain("Mitra Gerai Standar")
     expect(std).toContain("Rp 0")
     expect(pro).toContain("Mitra Gerai + Domain Sendiri (Pro)")
@@ -456,7 +456,7 @@ describe("brand site DEC-247", () => {
     const h = await html("/")
     // First screen: what it is, one field that submits to the registration form of the app, and a complete picture.
     const hero = h.slice(h.indexOf('<section class="hero"'), h.indexOf("</section>", h.indexOf('<section class="hero"')))
-    expect(hero).toContain('<h1 id="h-title">Buka agen multi ekspedisi di toko Anda</h1>')
+    expect(hero).toContain('<h1 id="h-title">Buka Agen Multi Ekspedisi di Toko Anda</h1>')
     expect(hero).toMatch(/<form class="h-form" action="[^"]+\/daftar" method="get">\n<label for="h-name">/)
     expect(hero).toContain('<input id="h-name" name="nama" type="text" maxlength="80"')
     expect([...hero.matchAll(/data-d="(\w+)" aria-pressed="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(["pagi true", "siang false", "sore false", "malam false"])
@@ -605,7 +605,7 @@ describe("brand site DEC-247", () => {
 
   it("DEC-342 /hubungi-kami: two doors, partners and people looking for a parcel", async () => {
     const h = await html("/hubungi-kami")
-    expect([...h.matchAll(/<section aria-labelledby="(mitra-title|pengirim-title)">\n<h2 id="\1">([^<]+)<\/h2>/g)].map((m) => m[2])).toEqual(["Mau buka gerai", "Paket saya di mana?"])
+    expect([...h.matchAll(/<section aria-labelledby="(mitra-title|pengirim-title)">\n<h2 id="\1">([^<]+)<\/h2>/g)].map((m) => m[2])).toEqual(["Mau Buka Gerai", "Paket Saya di Mana?"])
     expect(h).toMatch(/<a href="[^"]+\/masuk">Masuk ke Beranda Gerai<\/a>/)
     expect(h).toContain("UU PDP")
   })

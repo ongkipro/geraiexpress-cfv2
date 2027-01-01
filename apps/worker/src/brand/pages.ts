@@ -46,7 +46,7 @@ export const SCREEN_ASSETS = SCREENS.flatMap((s) => [`/layar/${s.id}.webp`, `/la
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
 export const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
 <div class="close-cast">${tokoh("i")}${tokoh("p", "point")}</div>
-<h2 id="tutup-title">Buka loket di toko Anda</h2>
+<h2 id="tutup-title">Buka Loket di Toko Anda</h2>
 <p>Gerai aktif begitu email terverifikasi.</p>
 <div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a><a class="cta ghost" href="${secondHref}">${e(secondLabel)}</a></div>
 </div></div></section>`
@@ -162,7 +162,7 @@ export function renderHome(app: string): string {
   return `${renderHero(app)}
 
 <section class="sec est" id="ringkasan" aria-labelledby="coba-title"><div class="wrap est-grid" data-look>
-<h2 id="coba-title">Berapa untungnya?</h2>
+<h2 id="coba-title">Berapa Untungnya?</h2>
 <div class="est-in" role="group" aria-label="Hitung satu kiriman contoh">
 <span class="fld-lbl" id="h-city-lbl">Kecamatan tujuan</span>
 <div class="sel">
@@ -191,17 +191,17 @@ export function renderHome(app: string): string {
 <p class="est-host">Situs toko Anda: <strong id="e-host">namatoko.geraimitra.com</strong></p>
 </div>
 </div>
-<div class="wrap partners"><h3 class="sr">Sembilan ekspedisi mitra dalam satu loket</h3><div class="pband">
+<div class="wrap partners"><h3 class="sr">Sembilan Ekspedisi Mitra dalam Satu Loket</h3><div class="pband">
 <ul class="mq-list" aria-label="Sembilan ekspedisi mitra Mengantar">${Object.keys(COURIERS).map((k) => `<li class="pbadge">${courierImg(k, 28)}</li>`).join("")}</ul>
 </div></div></section>
 
 <section class="sec shops" aria-labelledby="toko-title"><div class="wrap">
-<h2 id="toko-title">Cocok untuk toko Anda</h2>
+<h2 id="toko-title">Cocok untuk Toko Anda</h2>
 ${streetList()}
 </div></section>
 
 <section class="sec band" aria-labelledby="cara-title"><div class="wrap">
-<h2 id="cara-title">Begini cara kerjanya</h2>
+<h2 id="cara-title">Begini Cara Kerjanya</h2>
 ${flow("Satu paket di loket", HOME_STEPS)}
 <p class="more"><a href="/fitur">Lihat semua fitur ${icon("right", 20)}</a></p>
 </div></section>
@@ -213,7 +213,7 @@ ${marks([["monitor", "Aplikasi kasir"], ["globe", "Situs toko sendiri"], ["users
 </div></section>
 
 <section class="sec faq-home" aria-labelledby="faq-title"><div class="wrap">
-<h2 id="faq-title">Masih ragu?</h2>
+<h2 id="faq-title">Masih Ragu?</h2>
 ${faqList(HOME_FAQ, false)}
 <p class="more"><a href="/tanya-jawab">Semua pertanyaan ${icon("right", 20)}</a></p>
 </div></section>
@@ -227,7 +227,7 @@ const PILLARS: Pillar[] = [
   {
     id: "kasir",
     label: "Kasir loket",
-    title: "Satu layar kasir dari timbang sampai resi terbit",
+    title: "Satu Layar Kasir dari Timbang sampai Resi Terbit",
     points: [
       "Di komputer, layar terbagi 60/40: pengirim, penerima, berat gram, dimensi, dan packing di kiri; tagihan dan tombol terbitkan resi tetap di kanan.",
       "Tarif semua ekspedisi aktif tampil berdampingan sehingga kasir tinggal memilih.",
@@ -237,7 +237,7 @@ const PILLARS: Pillar[] = [
   {
     id: "kirim-dari-rumah",
     label: "Kirim dari rumah",
-    title: "Pelanggan mengisi alamat dari rumah, kasir cukup memindai QR",
+    title: "Pelanggan Isi Alamat dari Rumah, Kasir Pindai QR",
     points: [
       "Nyalakan di Pengaturan › Situs Gerai. Pelanggan mengisi data paket di situs gerai Anda lalu membawa QR <code>INV</code> ke loket dalam 48 jam.",
       "Kasir memindai QR, menimbang ulang, menerima pembayaran, lalu mencetak label.",
@@ -247,7 +247,7 @@ const PILLARS: Pillar[] = [
   {
     id: "paket-massal",
     label: "Paket massal Excel/CSV",
-    title: "Puluhan paket toko online terbit dari satu berkas",
+    title: "Puluhan Paket Toko Online Terbit dari Satu Berkas",
     points: [
       "Kasir mengunggah berkas Excel atau CSV dari pelanggan toko online, hingga 200 baris sekaligus.",
       "Baris dengan alamat atau kecamatan yang kurang tepat ditandai untuk dibetulkan lebih dulu.",
@@ -257,7 +257,7 @@ const PILLARS: Pillar[] = [
   {
     id: "pickup",
     label: "Pickup &amp; Surat Jalan",
-    title: "Serah terima kurir tanpa paket tertukar",
+    title: "Serah Terima Kurir tanpa Paket Tertukar",
     points: [
       "Saat kurir menjemput, kasir memilih ekspedisinya lalu memindai resi satu per satu.",
       "Resi milik ekspedisi lain langsung ditolak dengan bunyi peringatan.",
@@ -267,7 +267,7 @@ const PILLARS: Pillar[] = [
   {
     id: "retur",
     label: "Meja Retur &amp; klaim",
-    title: "Paket retur tercatat rapi dan diserahkan dengan Kode Ambil",
+    title: "Paket Retur Tercatat, Diserahkan dengan Kode Ambil",
     points: [
       "Paket gagal kirim yang kembali dipindai ke Meja Retur dan dicatat kondisinya.",
       "Pengirim asli menerima Kode Ambil lewat WhatsApp untuk menjemput barangnya.",
@@ -277,7 +277,7 @@ const PILLARS: Pillar[] = [
   {
     id: "keuangan",
     label: "Keuangan dua buku",
-    title: "Kas loket dan saldo Mengantar dicocokkan per resi",
+    title: "Kas Loket dan Saldo Mengantar Dicocokkan per Resi",
     points: [
       "Kas loket dicatat terpisah dari mutasi akun Mengantar, lalu dicocokkan per nomor resi.",
       "Saldo Aman menyisihkan cadangan ongkir untuk paket yang sedang diretur atau tertahan.",
@@ -305,19 +305,19 @@ const FITUR_STEPS: FlowStep[] = [
 ]
 
 export function renderFitur(app: string): string {
-  return `${pageHead("Aplikasi agen ekspedisi untuk toko", "Tekan satu ikon untuk melihat kerjanya.", null)}
+  return `${pageHead("Aplikasi Agen Ekspedisi untuk Toko", "Tekan satu ikon untuk melihat kerjanya.", null)}
 <section class="sec band pertama" aria-label="Enam fitur utama"><div class="wrap">${flow("Enam fitur utama", FITUR_STEPS, "six")}</div></section>
 <section class="sec" aria-labelledby="layar-title"><div class="wrap">
-<h2 id="layar-title">Ini layarnya</h2>
-<div class="screens"><fieldset><legend class="sr">Pilih layar</legend>${SCREENS.map((s, i) => `<label><input type="radio" name="layar" value="${s.id}"${i ? "" : " checked"}>${s.name}</label>`).join("")}</fieldset>
+<h2 id="layar-title">Tampilan Aplikasi</h2>
+<div class="screens"><fieldset><legend class="sr">Pilih Layar</legend>${SCREENS.map((s, i) => `<label><input type="radio" name="layar" value="${s.id}"${i ? "" : " checked"}>${s.name}</label>`).join("")}</fieldset>
 ${SCREENS.map((s) => `<picture data-layar="${s.id}"><source media="(max-width:700px)" srcset="/layar/${s.id}-hp.webp" width="780" height="1560"><img class="layar" src="/layar/${s.id}.webp" alt="${s.alt}, dengan data contoh" width="1440" height="900" loading="lazy" decoding="async"></picture>`).join("\n")}</div>
 </div></section>
 <section class="sec" aria-labelledby="harian-title"><div class="wrap">
-<h2 id="harian-title">Dipakai setiap hari</h2>
+<h2 id="harian-title">Fitur yang Dipakai Setiap Hari</h2>
 ${marks([["print", "Label 100 mm dan struk 58 mm"], ["lock", "Modal dan laba hanya untuk Pemilik"], ["monitor", "Layar Pelanggan dengan QRIS"], ["contact", "Buku alamat langganan"], ["history", "Riwayat COD penerima"], ["code", "API toko dan konektor MCP"]])}
 ${detail("Rincian semua fitur", `${PILLARS.map((p) => `<h3>${p.title}</h3><ul>${p.points.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}<dl class="caps">${CAPABILITIES.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}<div><dt>Halaman lacak publik</dt><dd>Tanpa nomor HP, alamat, &amp; COD</dd></div></dl>`)}
 </div></section>
-<div class="wrap gsee-w">${guideLinks(["kirim", "cetak", "massal", "pickup"], "Panduan bergambar")}</div>
+<div class="wrap gsee-w">${guideLinks(["kirim", "cetak", "massal", "pickup"], "Panduan Bergambar")}</div>
 ${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
 }
 
@@ -354,24 +354,24 @@ export function renderEkspedisi(app: string): string {
     ["cod", "COD", all, "Semua bisa, dengan batas nilai tiap ekspedisi."],
     ["battery", "Baterai, cairan", ["sicepat", "idexpress"], "Hanya layanan reguler dua ekspedisi ini."],
   ]
-  return `${pageHead("Daftar ekspedisi untuk agen: reguler, kargo &amp; COD", "Mau kirim apa? Pilih, lalu lihat siapa yang bisa.", null)}
+  return `${pageHead("Daftar Ekspedisi untuk Agen: Reguler, Kargo &amp; COD", "Mau kirim apa? Pilih, lalu lihat siapa yang bisa.", null)}
 <section class="sec band pertama" aria-labelledby="jaringan-title"><div class="wrap kurir" data-kurir>
-<h2 id="jaringan-title" class="sr">Ekspedisi menurut jenis kiriman</h2>
+<h2 id="jaringan-title" class="sr">Ekspedisi Menurut Jenis Kiriman</h2>
 <div class="pick" role="group" aria-label="Jenis kiriman">${kinds.map(([ic, n, on, t], i) => `<button type="button" aria-pressed="${i === 0}" data-on="${on.join(" ")}" data-t="${t}">${icon(ic, 28)}<b>${n}</b></button>`).join("")}</div>
 <ul class="klogo" aria-label="Sembilan ekspedisi mitra Mengantar">${all.map((k) => `<li data-c="${k}">${courierImg(k, 30)}</li>`).join("")}</ul>
 <p class="fl-say" data-kurir-say aria-live="polite">${kinds[0]![3]}</p>
 </div></section>
 
 <section class="sec" aria-labelledby="aturan-title"><div class="wrap">
-<h2 id="aturan-title">Kasir tidak perlu hafal aturan</h2>
+<h2 id="aturan-title">Kasir Tidak Perlu Hafal Aturan</h2>
 ${marks([["weigh", "Berat timbangan dan volume dihitung otomatis"], ["cod", "Batas nilai COD diperiksa sebelum resi terbit"], ["battery", "Barang berbahaya hanya tampil di kurir yang menerima"]])}
 ${detail("Rincian layanan dan aturan", `<div class="tbl-wrap"><table class="tbl stack" role="table">
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Ekspedisi</th><th scope="col" role="columnheader">Reguler &amp; Ekonomi</th><th scope="col" role="columnheader">Kargo</th><th scope="col" role="columnheader">Pembayaran &amp; catatan</th></tr></thead>
 <tbody role="rowgroup">${rows.map(([k, reg, car, cod]) => `<tr role="row"><td role="cell"><span class="tcour"><span class="tlogo">${courierImg(k!, 24, true)}</span><strong>${e(COURIERS[k!]!.name)}</strong></span></td><td role="cell" data-col="Reguler &amp; Ekonomi">${e(reg)}</td><td role="cell" data-col="Kargo">${e(car)}</td><td role="cell" data-col="Pembayaran &amp; catatan" class="wide">${e(cod)}</td></tr>`).join("")}</tbody>
 </table></div>
-<h3>Berat aktual &amp; volumetrik</h3><p>Sistem memakai yang lebih besar antara berat timbangan dan berat volumetrik kotak (pembagi mengikuti layanan: <code>4.000</code> untuk JNE Reguler dan iDexpress Cargo, <code>6.000</code> untuk layanan lain).</p><h3>Batas nilai COD</h3><p>Setiap ekspedisi punya batas tagihan COD dan ketentuan nilai barang, misalnya syarat tingkat terkirim untuk COD Pos Indonesia. Kasir hanya melihat layanan yang memenuhi syarat.</p><h3>Barang berbahaya (DG)</h3><p>Kiriman berisi baterai, cairan, parfum, atau aerosol dapat ditandai di kasir sehingga hanya layanan reguler SiCepat dan iDexpress yang menerimanya yang tampil.</p><p>Ketersediaan rute dan jadwal penjemputan mengikuti cakupan aktif jaringan Mengantar pada titik jemput gerai Anda.</p>`)}
+<h3>Berat Aktual &amp; Volumetrik</h3><p>Sistem memakai yang lebih besar antara berat timbangan dan berat volumetrik kotak (pembagi mengikuti layanan: <code>4.000</code> untuk JNE Reguler dan iDexpress Cargo, <code>6.000</code> untuk layanan lain).</p><h3>Batas Nilai COD</h3><p>Setiap ekspedisi punya batas tagihan COD dan ketentuan nilai barang, misalnya syarat tingkat terkirim untuk COD Pos Indonesia. Kasir hanya melihat layanan yang memenuhi syarat.</p><h3>Barang Berbahaya (DG)</h3><p>Kiriman berisi baterai, cairan, parfum, atau aerosol dapat ditandai di kasir sehingga hanya layanan reguler SiCepat dan iDexpress yang menerimanya yang tampil.</p><p>Ketersediaan rute dan jadwal penjemputan mengikuti cakupan aktif jaringan Mengantar pada titik jemput gerai Anda.</p>`)}
 </div></section>
-<div class="wrap gsee-w">${guideLinks(["cek-ongkir", "ekspedisi-aktif", "banding-berat", "kendala"], "Panduan bergambar")}</div>
+<div class="wrap gsee-w">${guideLinks(["cek-ongkir", "ekspedisi-aktif", "banding-berat", "kendala"], "Panduan Bergambar")}</div>
 ${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
 }
 
@@ -381,7 +381,7 @@ type Step = { label: string; title: string; text: string; who: string; mitra: st
 const STEPS: Step[] = [
   {
     label: "Daftar &amp; Titik Jemput",
-    title: "Daftar akun &amp; ajukan titik jemput",
+    title: "Daftar Akun &amp; Ajukan Titik Jemput",
     text: "Buat akun pemilik di GeraiExpress, pilih nama alamat gerai (misalnya <code>berkahjaya.geraimitra.com</code>), lalu isi alamat lengkap toko beserta kontak penanggung jawab penjemputan kurir.",
     who: "Calon mitra",
     mitra: "Mengisi data pemilik, alamat toko, dan kontak penjemputan kurir.",
@@ -389,7 +389,7 @@ const STEPS: Step[] = [
   },
   {
     label: "Aktif &amp; Akun",
-    title: "Gerai aktif &amp; pembukaan akun Mengantar",
+    title: "Gerai Aktif &amp; Pembukaan Akun Mengantar",
     text: "Gerai Anda aktif begitu formulir dikirim. Akun pengiriman Mengantar dibuat dan dihubungkan secara otomatis; bila email Anda sudah punya akun Mengantar, Anda menghubungkannya sendiri dengan API key.",
     who: "Calon mitra",
     mitra: "Masuk ke beranda gerai dan memantau koneksi Mengantar.",
@@ -397,7 +397,7 @@ const STEPS: Step[] = [
   },
   {
     label: "Profil &amp; Printer",
-    title: "Atur titik jemput, printer &amp; akun kasir",
+    title: "Atur Titik Jemput, Printer &amp; Akun Kasir",
     text: "Status paket diperbarui otomatis dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan/persiapan\">Lihat panduan bergambar →</a>",
     who: "Pemilik gerai",
     mitra: "Menentukan pin lokasi toko, memilih format label 100 mm atau roll 58 mm, dan mengundang kasir.",
@@ -405,7 +405,7 @@ const STEPS: Step[] = [
   },
   {
     label: "Saldo &amp; Pelanggan",
-    title: "Isi saldo kiriman &amp; terima pelanggan",
+    title: "Isi Saldo Kiriman &amp; Terima Pelanggan",
     text: "Top-up saldo akun Mengantar untuk kiriman Non-COD. Pelanggan datang membawa paket (atau QR dari rumah), kasir menimbang lalu menempel label resi. Kiriman Non-COD dibayar di loket, tunai atau QRIS; pada COD Barang dan COD Ongkir, penerima membayar tagihan kurir saat paket tiba.",
     who: "Kasir",
     mitra: "Menimbang paket dan menempel label resi. Non-COD: menerima ongkir plus packing dan biaya jasa loket bila ada. COD Barang: hanya packing bila dipilih. COD Ongkir: packing dan biaya jasa loket bila ada.",
@@ -413,7 +413,7 @@ const STEPS: Step[] = [
   },
   {
     label: "Pickup &amp; Rekonsiliasi",
-    title: "Serah terima pickup &amp; rekonsiliasi",
+    title: "Serah Terima Pickup &amp; Rekonsiliasi",
     text: "Pindai paket per kurir di menu Pickup &amp; Surat Jalan saat kurir tiba, lalu pantau pencairan COD dan laba harian di menu Keuangan pemilik.",
     who: "Kasir &amp; pemilik",
     mitra: "Memindai paket per kurir sebelum Surat Jalan ditandatangani.",
@@ -439,11 +439,11 @@ const CARA_STEPS: FlowStep[] = [
 const chain = (items: Array<[IconName, string]>) => `<ol class="chain">${items.map(([i, t]) => `<li>${icon(i, 30)}<span>${t}</span></li>`).join("")}</ol>`
 
 export function renderCaraKerja(app: string): string {
-  return `${pageHead("Cara daftar agen multi ekspedisi", "Lima langkah, dari daftar sampai kurir berangkat.", null)}
+  return `${pageHead("Cara Daftar Agen Multi Ekspedisi", "Lima langkah, dari daftar sampai kurir berangkat.", null)}
 <section class="sec band pertama" aria-label="Lima langkah membuka loket"><div class="wrap">${flow("Lima langkah membuka loket", CARA_STEPS, "five")}</div></section>
 
 <section class="sec" aria-labelledby="alur-title"><div class="wrap">
-<h2 id="alur-title">Uangnya ke mana?</h2>
+<h2 id="alur-title">Uangnya ke Mana?</h2>
 ${tabs("Cara bayar", [
     { icon: "cash", name: "Bayar di loket", html: chain([["user", "Pelanggan membayar ongkir di loket Anda"], ["print", "Resi terbit, saldo Mengantar terpotong"], ["percent", "Selisih diskonnya jadi untung toko"]]) },
     { icon: "cod", name: "COD", html: chain([["truck", "Penerima membayar kurir saat paket tiba"], ["shield", "Mengantar memotong ongkir dan biaya COD"], ["cash", "Sisanya masuk saldo Mengantar gerai"]]) },
@@ -451,7 +451,7 @@ ${tabs("Cara bayar", [
 </div></section>
 
 <section class="sec" aria-labelledby="alat-title"><div class="wrap">
-<h2 id="alat-title">Alat di meja loket</h2>
+<h2 id="alat-title">Alat di Meja Loket</h2>
 <ul class="alat">
 <li>${benda("hp", "", "HP Android untuk aplikasi kasir agen ekspedisi")}<b>HP Android</b><span>Laptop lebih leluasa</span></li>
 <li>${benda("timbangan", "", "Timbangan digital untuk menimbang paket")}<b>Timbangan digital</b><span>Mulai kapasitas 10 kg</span></li>
@@ -459,8 +459,8 @@ ${tabs("Cara bayar", [
 <li>${benda("pemindai", "", "Pemindai barcode untuk resi paket")}<b>Pemindai</b><span>Tidak wajib</span></li>
 </ul>
 ${detail("Rincian langkah, uang, dan alat", `${STEPS.map((x, i) => `<h3>${i + 1}. ${x.title}</h3><p>${x.text}</p><dl class="who"><div><dt>${x.who}</dt><dd>${x.mitra}</dd></div><div><dt>Sistem GeraiExpress &amp; Mengantar</dt><dd>${x.sistem}</dd></div></dl>`).join("")}
-<h3>Alur satu paket dari meja loket sampai saldo cair</h3><p>Lima titik yang sama untuk Non-COD dan COD. Bedanya: siapa membayar ongkir, dan apakah saldo dipotong saat resi terbit (Non-COD) atau menerima dana COD bersih setelah dipotong Mengantar.</p><ol>${PIPE.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
-<h3>Spesifikasi peralatan</h3><div class="tbl-wrap"><table class="tbl stack" role="table">
+<h3>Alur Satu Paket dari Loket sampai Saldo Cair</h3><p>Lima titik yang sama untuk Non-COD dan COD. Bedanya: siapa membayar ongkir, dan apakah saldo dipotong saat resi terbit (Non-COD) atau menerima dana COD bersih setelah dipotong Mengantar.</p><ol>${PIPE.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
+<h3>Spesifikasi Peralatan</h3><div class="tbl-wrap"><table class="tbl stack" role="table">
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Perangkat</th><th scope="col" role="columnheader">Spesifikasi minimum</th><th scope="col" role="columnheader">Rekomendasi meja kasir harian</th></tr></thead>
 <tbody role="rowgroup">
 <tr role="row"><td role="cell"><strong>Perangkat kasir</strong></td><td role="cell" data-col="Spesifikasi minimum">HP Android (Chrome terbaru) dengan internet stabil</td><td role="cell" data-col="Rekomendasi harian">Laptop atau PC layar ≥ 13 inci agar tampilan kasir 60/40 dan tabel kiriman leluasa</td></tr>
@@ -470,7 +470,7 @@ ${detail("Rincian langkah, uang, dan alat", `${STEPS.map((x, i) => `<h3>${i + 1}
 </tbody>
 </table></div>`)}
 </div></section>
-<div class="wrap gsee-w">${guideLinks(["daftar", "aktifkan-mengantar", "persiapan", "pickup"], "Panduan bergambar")}</div>
+<div class="wrap gsee-w">${guideLinks(["daftar", "aktifkan-mengantar", "persiapan", "pickup"], "Panduan Bergambar")}</div>
 ${closing(app, "/biaya-dan-paket", "Lihat Biaya")}`
 }
 
@@ -527,9 +527,9 @@ function compareTable(): string {
 }
 
 export function renderBiaya(app: string): string {
-  return `${pageHead("Modal &amp; keuntungan agen ekspedisi", "Daftar Rp 0. Modalnya alat loket dan saldo kiriman.", null)}
+  return `${pageHead("Modal &amp; Keuntungan Agen Ekspedisi", "Daftar Rp 0. Modalnya alat loket dan saldo kiriman.", null)}
 <section class="sec band pertama" aria-labelledby="untung-title"><div class="wrap hitung" data-profit data-look>
-<div class="hi-in"><h2 id="untung-title">Hitung untung toko</h2>
+<div class="hi-in"><h2 id="untung-title">Hitung Untung Toko</h2>
 <label for="pkt"><b data-out-vol>30</b> paket sehari</label>
 <input id="pkt" type="range" min="5" max="100" step="5" value="30">
 <div class="pile" aria-hidden="true">${"<i></i>".repeat(20)}</div></div>
@@ -539,14 +539,14 @@ export function renderBiaya(app: string): string {
 </div></section>
 
 <section class="sec" aria-labelledby="paket-title"><div class="wrap">
-<h2 id="paket-title">Pilih cara bermitra</h2>
+<h2 id="paket-title">Pilih Cara Bermitra</h2>
 <div class="duo">
 <div><p class="duo-p">Rp 0</p><h3>Mitra Gerai Standar</h3>${marks([["percent", "Diskon ongkir mitra sampai 25%"], ["monitor", "Aplikasi kasir lengkap"], ["globe", "namagerai.geraimitra.com"], ["users", "Akun kasir terpisah"]], "one")}<div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a></div></div>
-<div><p class="duo-p duo-ask">Hubungi kami</p><h3>Mitra Gerai + Domain Sendiri (Pro)</h3>${marks([["check", "Semua isi Standar"], ["globe", "Domain toko Anda, misalnya tokoberkah.id"], ["lock", "HTTPS dipasang dan diperpanjang otomatis"]], "one")}<div class="row"><a class="cta ghost" href="/hubungi-kami">Tanya harga domain</a></div></div>
+<div><p class="duo-p duo-ask">Hubungi Kami</p><h3>Mitra Gerai + Domain Sendiri (Pro)</h3>${marks([["check", "Semua isi Standar"], ["globe", "Domain toko Anda, misalnya tokoberkah.id"], ["lock", "HTTPS dipasang dan diperpanjang otomatis"]], "one")}<div class="row"><a class="cta ghost" href="/hubungi-kami">Tanya harga domain</a></div></div>
 </div>
 ${detail("Yang didapat dan cara uang bergerak", `<h3>Mitra Gerai Standar</h3><p>Keuntungan gerai datang dari selisih diskon ongkir mitra sampai 25% (besarannya mengikuti layanan), sementara pelanggan tetap membayar tarif publik.</p>${incl(STANDARD_INCLUDES, "Termasuk di Mitra Gerai Standar")}<h3>Mitra Gerai + Domain Sendiri (Pro)</h3><p>Biaya opsi domain Pro disampaikan tim kemitraan sebelum aktivasi.</p>${incl(PRO_INCLUDES, "Termasuk di Mitra Gerai + Domain Sendiri (Pro)")}
-<h3>Margin diskon ongkir sampai 25%</h3><p>Pelanggan di loket membayar tarif publik resmi (misalnya Rp 20.000). Akun mitra gerai Anda mendapatkan potongan diskon ongkir sampai 25% sesuai ketentuan layanan aktif, sehingga saldo yang terpotong lebih rendah dari uang yang masuk di laci kasir.</p>
-<h3>Packing &amp; biaya layanan loket</h3><p>Gerai bebas menetapkan harga bubble wrap, kardus, lakban, atau biaya jasa loket, dan semuanya tercantum rapi di struk pelanggan.</p>
+<h3>Margin Diskon Ongkir sampai 25%</h3><p>Pelanggan di loket membayar tarif publik resmi (misalnya Rp 20.000). Akun mitra gerai Anda mendapatkan potongan diskon ongkir sampai 25% sesuai ketentuan layanan aktif, sehingga saldo yang terpotong lebih rendah dari uang yang masuk di laci kasir.</p>
+<h3>Packing &amp; Biaya Layanan Loket</h3><p>Gerai bebas menetapkan harga bubble wrap, kardus, lakban, atau biaya jasa loket, dan semuanya tercantum rapi di struk pelanggan.</p>
 <h3>Kiriman Non-COD</h3><p>Butuh saldo Mengantar aktif sebesar ongkir bersih mitra saat resi terbit. Uang tunai penuh dari pelanggan Anda terima di meja kasir saat itu juga. GeraiExpress tidak menahan deposit Anda.</p>
 <h3>Kiriman COD</h3><p>Ongkos kirim dipotong saat dana COD cair dari kurir. Jaga Saldo Aman untuk cadangan ongkir bila ada paket retur yang ditolak penerima.</p>`)}
 ${detail("Dibanding cara lain membuka loket", compareTable())}
@@ -727,10 +727,10 @@ export const SEL_SCRIPT = `<script>
 </script>`
 
 export function renderSimulasi(app: string): string {
-  return `${pageHead("Simulasi aplikasi agen ekspedisi", "Coba sendiri. Data contoh, tidak ada tagihan.", null)}
+  return `${pageHead("Simulasi Aplikasi Agen Ekspedisi", "Coba sendiri. Data contoh, tidak ada tagihan.", null)}
 <section class="sec tight"><div class="wrap sim">
 <form class="sim-stage" id="sim" aria-labelledby="sim-1">
-<h2 id="sim-1">1. Rincian paket pelanggan</h2>
+<h2 id="sim-1">1. Rincian Paket Pelanggan</h2>
 <div class="sim-fields">
 <div class="fld"><span class="fld-lbl" id="ex-lbl">Transaksi contoh</span><div class="qw" role="group" aria-labelledby="ex-lbl">${SIM_SAMPLES.map((x, i) => `<button type="button" class="cta sm ghost" data-ex="${i}">${icon(x.icon, 18)}${x.name}</button>`).join("")}</div></div>
 <div class="fld"><label for="toko">Nama toko</label><input id="toko" value="Berkah Jaya Cell" maxlength="28" autocomplete="off"></div>
@@ -747,12 +747,12 @@ ${selBox("pack", "Packing tambahan", [["0", "Tanpa packing"], ["3000", "Bubble w
 </div>
 ${selBox("bayar", "Cara bayar di loket", [["Tunai", "Tunai"], ["QRIS gerai", "QRIS gerai"], ["Transfer", "Transfer"]])}
 </div>
-<h2 class="sim-h">2. Pilih ekspedisi</h2>
+<h2 class="sim-h">2. Pilih Ekspedisi</h2>
 <div class="float sim-rates"><ul class="rates" id="rates"></ul></div>
 </form>
 <div class="sim-sticky">
 <div class="sim-stage">
-<h2>3. Hasil cetak di meja kasir</h2>
+<h2>3. Hasil Cetak di Meja Kasir</h2>
 <div class="sim-tk" data-look>${tokoh("p", "point")}<p class="sim-p">Tekan satu harga. Struk dan label langsung jadi.</p></div>
 <div class="seg sim-seg" role="group" aria-label="Jenis printer"><button type="button" data-paper="lbl" aria-pressed="true">Label 100 mm</button><button type="button" data-paper="struk" aria-pressed="false">Struk 58 mm</button></div>
 <img class="paper" id="lbl" src="data:," alt="Contoh label pengiriman 100 mm" width="100" height="150">
@@ -821,7 +821,7 @@ const HOME_FAQ: Array<[string, string]> = [faqAt(0, 4), faqAt(1, 0), faqAt(2, 0)
 
 /** `/panduan`: lightweight catalogue index. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
-  return `${pageHead("Panduan aplikasi agen ekspedisi", "Pilih pekerjaan atau ketik masalahnya.", ["i", "point"])}
+  return `${pageHead("Panduan Aplikasi Agen Ekspedisi", "Pilih pekerjaan atau ketik masalahnya.", ["i", "point"])}
 ${renderPanduanIndex()}
 ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 }
@@ -835,11 +835,11 @@ ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 export function renderTanyaJawab(app: string): string {
   const ic: IconName[] = ["store", "print", "cash", "back"]
   const index = `<nav class="faq-index" aria-label="Kelompok pertanyaan">${FAQ_GROUPS.map(([id, title], i) => `<a href="#${id}">${icon(ic[i]!, 26)}<span>${title}</span></a>`).join("")}</nav>`
-  return `${pageHead("Syarat jadi agen ekspedisi &amp; tanya jawab", "Tekan pertanyaannya, jawabannya pendek.", ["p", "rest"], index)}
+  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Tekan pertanyaannya, jawabannya pendek.", ["p", "rest"], index)}
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
 </div></section>
-<div class="wrap gsee-w">${guideLinks(["daftar", "cod", "massal", "retur"], "Panduan bergambar")}</div>
+<div class="wrap gsee-w">${guideLinks(["daftar", "cod", "massal", "retur"], "Panduan Bergambar")}</div>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
@@ -851,20 +851,20 @@ export function renderStatus(app: string, l: Legal | null, services: Service[], 
   const c = contactOf(l)
   const down = services.filter((s) => s.state === "terganggu")
   const unread = services.some((s) => s.state === "tidak_terbaca")
-  const title = down.length ? `${down.length} layanan terganggu` : unread ? "Sebagian status belum terbaca" : "Semua layanan normal"
+  const title = down.length ? `${down.length} Layanan Terganggu` : unread ? "Sebagian Status Belum Terbaca" : "Semua Layanan Normal"
   const at = new Date(now).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })
   return `${pageHead(title, `Dibaca pukul ${at} WIB.`, ["p", "rest"], `<p class="upd-d"><a class="cta soft" href="/status">${icon("history", 18)}Muat Ulang</a></p>`)}
-<section class="sec band pertama" id="layanan" aria-labelledby="layanan-title"><div class="wrap"><h2 id="layanan-title" class="sr">Status layanan</h2>
+<section class="sec band pertama" id="layanan" aria-labelledby="layanan-title"><div class="wrap"><h2 id="layanan-title" class="sr">Status Layanan</h2>
 <ul class="svc">${services.map((s) => `<li${s.state === "terganggu" ? ' class="bad"' : ""}><span class="r-i">${icon(s.icon, 20)}</span><span>${e(s.name)}</span><b class="svc-${s.state}">${icon(STATE_ICON[s.state], 14)}${STATE_WORD[s.state]}</b></li>`).join("")}</ul>
 </div></section>
 <section class="sec tight"><div class="wrap"><div class="svc">
-<div class="card"><h3>Ada kendala di loket Anda?</h3><p>Normal berarti tidak ada gangguan yang tercatat.</p><p class="more"><a href="https://wa.me/${c.intl}" rel="noopener">${whatsappMark(18)}<span>&nbsp;Hubungi lewat WhatsApp</span></a></p></div>
+<div class="card"><h3>Ada Kendala di Loket Anda?</h3><p>Normal berarti tidak ada gangguan yang tercatat.</p><p class="more"><a href="https://wa.me/${c.intl}" rel="noopener">${whatsappMark(18)}<span>&nbsp;Hubungi lewat WhatsApp</span></a></p></div>
 <div class="card"><h3>Versi ${VERSION}</h3><p>Diperbarui ${longDate(UPDATES[0]!.date)}.</p><p class="more"><a href="/pembaruan">Lihat pembaruan${icon("right", 18)}</a></p></div>
 </div></div></section>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
-const KIND_CLASS: Record<UpdateKind, string> = { Baru: "baru", "Lebih baik": "baik", Diperbaiki: "fix" }
+const KIND_CLASS: Record<UpdateKind, string> = { Baru: "baru", "Lebih Baik": "baik", Diperbaiki: "fix" }
 
 /** What changed, in one short list per version, newest first (DEC-405, DEC-406). */
 export function renderPembaruan(app: string): string {
@@ -873,17 +873,17 @@ export function renderPembaruan(app: string): string {
     return `<article id="v${v}" aria-labelledby="t${v}"><h2 id="t${v}">Versi ${v}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
 <div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => `<li>${href ? `<a href="${href}">${e(text)}</a>` : e(text)}</li>`).join("")}</ul></section>`).join("")}</div></article>`
   }
-  return `${pageHead("Pembaruan aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", ["p", "rest"])}
+  return `${pageHead("Pembaruan Aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", ["p", "rest"])}
 <section class="sec band pertama" aria-label="Daftar versi"><div class="wrap"><div class="upd">${UPDATES.map(version).join("\n")}</div></div></section>
 ${closing(app, "/status", "Lihat Status Layanan")}`
 }
 
 export function renderHubungi(l: Legal | null, app: string): string {
   const c = contactOf(l)
-  return `${pageHead("Hubungi kami", "Mau buka gerai, atau mencari paket?", ["i", "rest"])}
+  return `${pageHead("Hubungi Kami", "Mau buka gerai, atau mencari paket?", ["i", "rest"])}
 <section class="sec band pertama"><div class="wrap dua">
 <section aria-labelledby="mitra-title">
-<h2 id="mitra-title">Mau buka gerai</h2>
+<h2 id="mitra-title">Mau Buka Gerai</h2>
 <p>Tanya pendaftaran, domain sendiri, atau bantuan teknis.</p>
 <ul class="reach">
 <li><a href="https://wa.me/${c.intl}" rel="noopener">${whatsappMark()}<span><b>WhatsApp</b>${e(c.phone)}</span></a></li>
@@ -899,7 +899,7 @@ ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_ad
 <p class="cp-note">Sudah punya gerai? <a href="${e(app)}/masuk">Masuk ke Beranda Gerai</a>.</p>
 </section>
 <section aria-labelledby="pengirim-title">
-<h2 id="pengirim-title">Paket saya di mana?</h2>
+<h2 id="pengirim-title">Paket Saya di Mana?</h2>
 <p>Hubungi gerai tempat Anda mengirim. Data kirimannya ada di sana.</p>
 ${marks([["search", "Buka <strong>Cek Resi</strong> di situs gerai, masukkan nomor resi"], ["phone", LAST4_NOTE], ["shield", "Permintaan data pribadi (UU PDP) kami teruskan ke gerai terkait"]], "one")}
 </section>
@@ -910,16 +910,16 @@ ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 
 export function renderKetentuan(l: Legal | null, app: string): string {
   const brand = l?.brand_name || "GeraiExpress"
-  return `${pageHead("Ketentuan layanan perangkat lunak gerai mitra", "Mengatur hak dan tanggung jawab operasional antara penyelenggara platform dan pemilik gerai mitra.", null)}
+  return `${pageHead("Ketentuan Layanan Perangkat Lunak Gerai Mitra", "Mengatur hak dan tanggung jawab operasional antara penyelenggara platform dan pemilik gerai mitra.", null)}
 <section class="sec tight"><div class="wrap prose">
 <p>Ketentuan ini mengatur penggunaan layanan ${e(brand)}${l?.legal_name ? `, dioperasikan oleh ${e(l.legal_name)}` : ""}, oleh gerai mitra terdaftar.</p>
-<h2>1. Peran perangkat lunak</h2>
+<h2>1. Peran Perangkat Lunak</h2>
 <p>${e(brand)} menyediakan perangkat lunak meja kasir, pencetakan label/struk, halaman publik gerai, serta alat bantu rekonsiliasi data kiriman. Pengangkutan fisik paket dilakukan oleh perusahaan ekspedisi melalui akun seller Mengantar milik masing-masing gerai. Pembayaran ongkos kirim dari pelanggan loket diterima langsung oleh gerai; ${e(brand)} hanya menyediakan sistem pencatatannya.</p>
-<h2>2. Kewajiban operasional gerai</h2>
+<h2>2. Kewajiban Operasional Gerai</h2>
 <p>Pemilik gerai dan petugas kasir wajib memastikan fisik paket ditimbang dan diukur secara benar, isi kiriman bukan barang terlarang menurut hukum maupun aturan ekspedisi, identitas pengirim dan penerima dicatat akurat, serta tanda terima serah kurir disimpan secara tertib.</p>
-<h2>3. Keamanan akun dan akses kasir</h2>
+<h2>3. Keamanan Akun dan Akses Kasir</h2>
 <p>Pemilik gerai bertanggung jawab menjaga kerahasiaan kata sandi, kunci API toko, dan Webhook Secret, serta segera mencabut akses anggota kasir yang sudah tidak bertugas di gerai.</p>
-<h2>4. Pembaruan ketentuan</h2>
+<h2>4. Pembaruan Ketentuan</h2>
 <p>Ketentuan layanan dapat disesuaikan mengikuti perkembangan regulasi pos, pelindungan data, dan fitur sistem. Versi yang berlaku selalu dipublikasikan secara terbuka pada halaman ini.</p>
 </div></section>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
@@ -932,20 +932,20 @@ const months = (ms: number) => (days(ms) / 365) * 12
 
 export function renderPrivasi(l: Legal | null, app: string): string {
   const contact = l?.privacy_contact_email || l?.support_email || "bantuan@geraiexpress.com"
-  return `${pageHead("Kebijakan privasi &amp; pelindungan data kiriman", "Komitmen pengelolaan dan penyamaran data pribadi sesuai Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).", null)}
+  return `${pageHead("Kebijakan Privasi &amp; Pelindungan Data Kiriman", "Komitmen pengelolaan dan penyamaran data pribadi sesuai Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).", null)}
 <section class="sec tight"><div class="wrap prose">
 <p>Kami mengolah data pribadi pengirim, penerima paket, pemilik gerai, dan staf kasir semata-mata untuk menyelenggarakan pengiriman paket, penagihan COD, pengembalian barang retur, keamanan sistem, dan pemenuhan kewajiban hukum di Indonesia.</p>
-<h2>1. Jenis data yang diolah</h2>
+<h2>1. Jenis Data yang Diolah</h2>
 <p>Data meliputi nama dan kredensial akun mitra, alamat titik jemput gerai, NPWP gerai bila diisi, nama, nomor telepon, dan alamat lengkap penerima, nama dan nomor telepon pengirim serta alamatnya bila diisi, isi dan nilai barang, nilai COD, catatan pembayaran loket, data serta tanda terima kurir (nama, nomor HP, nomor kendaraan, tanda tangan, dan foto) pada Surat Jalan, foto paket untuk retur atau klaim, serta data teknis untuk mencegah penyalahgunaan.</p>
 <p>Data yang diperlukan untuk pengiriman diteruskan ke Mengantar dan perusahaan ekspedisi yang dipilih agar paket dapat diantar.</p>
-<h2>2. Pelacakan publik yang aman privasi</h2>
+<h2>2. Pelacakan Publik yang Aman Privasi</h2>
 <p>Halaman lacak resi publik pada domain gerai mitra hanya menampilkan inisial nama serta kota/kecamatan. ${LAST4_NOTE}</p>
-<h2>3. Penyimpanan dan pengamanan</h2>
+<h2>3. Penyimpanan dan Pengamanan</h2>
 <p>Data operasional tiap gerai diisolasi dalam basis data terpisah per gerai, rahasia kunci API dienkripsi dengan standar kriptografi terautentikasi (AEAD), dan sesi ruang kerja dilindungi cookie khusus host.</p>
-<h2>4. Hak subjek data</h2>
+<h2>4. Hak Subjek Data</h2>
 <p>Anda dapat meminta akses, perbaikan, penghentian pemrosesan, penghapusan, atau menarik persetujuan. Permintaan dipenuhi sepanjang tidak bertentangan dengan kewajiban hukum dan penyelesaian kiriman.</p>
 <p>Untuk permintaan itu atau pertanyaan terkait pemrosesan data pribadi, silakan hubungi petugas kami melalui <a href="mailto:${e(contact)}">${e(contact)}</a>.</p>
-<h2>5. Masa penyimpanan</h2>
+<h2>5. Masa Penyimpanan</h2>
 <ul>
 <li>Data masuk (sesi, kode verifikasi, dan tautan atur ulang kata sandi): dihapus ${days(PRUNE_GRACE_MS)} hari setelah kedaluwarsa, kecuali sesi terakhir tiap akun.</li>
 <li>Catatan email yang kami kirim: ${days(EMAIL_OUTBOX_KEEP_MS)} hari.</li>
@@ -960,13 +960,13 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
 export function renderJenisUsaha(app: string): string {
-  return `${pageHead("Usaha agen paket di toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
+  return `${pageHead("Usaha Agen Paket di Toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
 ${jenisUsahaBody()}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 
 export function renderGerai(list: ListedGerai[], app: string): string {
-  return `${pageHead("Gerai kirim paket terdekat", list.length ? "Cari kota Anda, lalu buka situs gerainya." : "Punya toko? Jadilah gerai pertama di kota Anda.", ["p", "point"])}
+  return `${pageHead("Agen Ekspedisi Terdekat", list.length ? "Cari kota Anda, lalu buka situs gerainya." : "Punya toko? Jadilah gerai pertama di kota Anda.", ["p", "point"])}
 ${geraiBody(list, app)}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
