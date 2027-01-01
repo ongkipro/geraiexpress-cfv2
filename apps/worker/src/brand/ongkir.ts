@@ -93,11 +93,11 @@ export async function renderOngkir(env: Env, request: Request, app: string, gera
   const invalid = (k: Side | "berat") => (errors[k] ? ` aria-invalid="true" aria-describedby="${k}-err"` : "")
   const area = ([k, label]: [Side, string]) => `<div class="fld"><label for="${k}">${label}</label><div class="sel"><input id="${k}" name="${k}" value="${e(v[k])}" data-area required minlength="3" maxlength="120" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Masukkan kecamatan" data-msg-missing="Isi ${label.toLowerCase()}."${invalid(k)}></div>${error(k)}${choices[k]?.length ? `<ul class="ck-pick">${choices[k]!.map((c) => `<li><a rel="nofollow" href="${e(address({ ...v, [k]: c.label }))}">${e(c.label)}</a></li>`).join("")}</ul>` : ""}</div>`
   const radio = (value: string, label: string) => `<label><input type="radio" name="layanan" value="${value}"${v.layanan === value ? " checked" : ""}><span>${label}</span></label>`
-  const empty = `<h2>${Object.keys(COURIERS).length} ekspedisi dicek sekaligus</h2><ul class="ck-logos">${Object.keys(COURIERS).map((k) => `<li>${courierImg(k, 26)}</li>`).join("")}</ul>`
+  const empty = `<h2>${Object.keys(COURIERS).length} Ekspedisi Dicek Sekaligus</h2><ul class="ck-logos">${Object.keys(COURIERS).map((k) => `<li>${courierImg(k, 26)}</li>`).join("")}</ul>`
   return {
     status,
     asked,
-    body: `${pageHead("Cek ongkir dan tarif pengiriman", "Isi kecamatan asal, tujuan, dan berat. Yang termurah tampil paling atas.")}
+    body: `${pageHead("Cek Ongkir dan Tarif Pengiriman", "Isi kecamatan asal, tujuan, dan berat. Yang termurah tampil paling atas.")}
 <section class="sec tight" aria-label="Cek ongkir"><div class="wrap ck">
 <form class="sim-stage" action="${ONGKIR_PATH}#hasil" method="get" id="ck">
 ${SIDES.map(area).join("\n")}
@@ -108,7 +108,7 @@ ${SIDES.map(area).join("\n")}
 </form>
 <div class="ck-out" id="hasil">${result || empty}</div>
 </div></section>
-<section class="sec" aria-labelledby="ck-faq"><div class="wrap"><h2 id="ck-faq">Yang sering ditanyakan</h2>
+<section class="sec" aria-labelledby="ck-faq"><div class="wrap"><h2 id="ck-faq">Yang Sering Ditanyakan</h2>
 ${faqList(FAQ)}</div></section>
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`,
   }

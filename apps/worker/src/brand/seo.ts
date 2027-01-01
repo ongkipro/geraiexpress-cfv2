@@ -133,7 +133,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     titleStem: "Cek Ongkir JNE, J&T, SiCepat, SAP, POS, SPX, iDexpress",
     description: "Cek tarif pengiriman JNE, J&T, SiCepat, SAP, POS, SPX, iDexpress, Lion Parcel, dan Anteraja antar kecamatan, Reguler atau Kargo, dari yang termurah.",
     og: "cek-ongkir",
-    ogAlt: "Penjaga toko di meja loket, dengan tulisan Cek ongkir dan tarif pengiriman serta logo ekspedisi",
+    ogAlt: "Kurir naik motor membawa paket, dengan tulisan Cek Ongkir dan Tarif Pengiriman serta logo ekspedisi",
     updated: "2027-01-01",
   },
   "/gerai-terdekat": {
@@ -195,18 +195,18 @@ const moreNav = (l: Legal | null) => MORE_NAV.filter(([h]) => h !== GERAI || l?.
 export const PRIMARY_NAV: Array<[string, string]> = [
   ["/fitur", "Fitur"],
   ["/ekspedisi", "Ekspedisi"],
-  ["/cara-kerja", "Cara Kerja"],
   ["/biaya-dan-paket", "Biaya & Paket"],
   ["/simulasi-kasir", "Simulasi Kasir"],
+  ["/cek-ongkir", "Cek Ongkir"],
 ]
 
 /** The rest of the site: behind `Lainnya` on wide screens, in the lower half of the phone menu. */
 export const MORE_NAV: Array<[string, string]> = [
-  ["/cek-ongkir", "Cek Ongkir"],
-  ["/gerai-terdekat", "Gerai Terdekat"],
+  ["/cara-kerja", "Cara Kerja"],
   ["/jenis-usaha", "Jenis Usaha"],
   ["/panduan", "Panduan Pakai"],
   ["/tanya-jawab", "Tanya Jawab"],
+  ["/gerai-terdekat", "Gerai Terdekat"],
   ["/tentang-kami", "Tentang Kami"],
   ["/hubungi-kami", "Hubungi Kami"],
 ]
@@ -217,7 +217,7 @@ export const MENU_ROWS: Array<[string, string, IconName]> = [
   ["/ekspedisi", "Ekspedisi", "truck"],
   ["/biaya-dan-paket", "Biaya & Paket", "percent"],
   ["/simulasi-kasir", "Simulasi Kasir", "laptop"],
-  ["/cara-kerja", "Cara Kerja", "choose"],
+  ["/cek-ongkir", "Cek Ongkir", "weigh"],
   ["/panduan", "Panduan Pakai", "book"],
 ]
 /**

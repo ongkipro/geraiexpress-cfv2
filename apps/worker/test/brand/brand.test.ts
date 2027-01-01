@@ -342,7 +342,7 @@ describe("brand site DEC-247", () => {
       expect(h.match(/<header class="hdr"[^>]*>/g)?.length, p).toBe(1)
       expect(h.includes('<header class="hdr" data-top'), p).toBe(p === "/") // DEC-343: only the home header stands in the sky
       const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
-      expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/cek-ongkir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
+      expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/biaya-dan-paket", "/simulasi-kasir", "/cek-ongkir", "/cara-kerja", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
       if (!["/", "/status", "/pembaruan", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
       else expect(nav, p).not.toContain("aria-current")
       expect(h, p).toContain('<a class="login-lk" href="http://app.geraiexpress.localhost:8787/masuk">Masuk</a>')

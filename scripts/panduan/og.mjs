@@ -24,7 +24,6 @@ const art = Object.fromEntries([...(/const ART: [^\n]+\n([\s\S]*?)\n\}/.exec(src
 const guides = titles.map((g) => ({ ...g, art: art[g.id], tint: new RegExp(`\\.gt-${groups.find((x) => x.ids.includes(g.id))?.id}\\{--gt:(#\\w+)`).exec(css)?.[1] }))
 // Brand pages that share this look.
 const pages = [
-  { id: "cek-ongkir", file: "cek-ongkir", title: "Cek ongkir dan tarif pengiriman", logos: ["jne", "jt", "sicepat", "sap", "pos", "spx", "idexpress", "lion", "anteraja"], tint: "#dceaff" },
   { id: "gerai-terdekat", file: "gerai-terdekat", title: "Gerai kirim paket terdekat", art: "motor", tint: "#dceaff" },
   { id: "status", file: "status", title: "Status layanan hari ini", art: "laptop", tint: "#dceaff" },
   { id: "pembaruan", file: "pembaruan", title: "Yang baru di GeraiExpress", art: "hp", tint: "#dceaff" },
@@ -41,19 +40,35 @@ img{position:absolute;display:block}
 .things{right:40px;bottom:66px;width:230px}
 .logo{left:465px;top:40px;width:270px}
 h1{position:absolute;left:${(1200 - TITLE_W) / 2}px;top:104px;width:${TITLE_W}px;height:${TITLE_H}px;display:grid;place-content:center;text-align:center;text-wrap:balance;font-weight:700;line-height:1.14;letter-spacing:-.02em;color:#012676}
-.art{left:490px;bottom:72px;width:220px}
-.logos{position:absolute;left:325px;bottom:66px;width:550px;padding:22px 26px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px 30px;place-items:center;border-radius:26px;background:#fff;box-shadow:0 18px 40px -18px rgba(1,38,118,.45)}.logos img{position:static;height:36px;max-width:136px;object-fit:contain}</style>
+.art{left:490px;bottom:72px;width:220px}</style>
 <img class="keeper" src="${svg("tokoh/i")}"><div class="desk"></div>
 <img class="things" src="${svg(g.art === "paket" ? "benda/printer-label" : "benda/paket")}">
-<img class="logo" src="${svg("logo")}"><h1><span>${g.title}</span></h1>${g.logos ? `<div class="logos">${g.logos.map((l) => `<img src="${svg(`couriers/${l}`)}">`).join("")}</div>` : `<img class="art" src="${svg(`benda/${g.art}`)}">`}`
+<img class="logo" src="${svg("logo")}"><h1><span>${g.title}</span></h1><img class="art" src="${svg(`benda/${g.art}`)}">`
+
+// A painted scene (agy, 2027-01-01) with the title and the real courier logos set on its calm blue side.
+const sceneHtml = (g) => `<!doctype html><style>*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;position:relative;overflow:hidden;background:#0b4fe3 url(data:image/webp;base64,${readFileSync(`${root}scripts/panduan/art/${g.scene}.webp`).toString("base64")}) 50% 60%/cover;font-family:"Noto Sans",sans-serif;color:#fff}
+.logo{position:absolute;left:56px;top:46px;width:232px;filter:brightness(0) invert(1)}
+h1{position:absolute;left:56px;top:118px;width:520px;font-weight:800;font-size:60px;line-height:1.12;letter-spacing:-.02em}
+h1 b{position:relative;isolation:isolate;display:inline-block;margin:0 0 20px -4px;padding:0 14px 4px;font-size:84px;line-height:1.1;color:#012676}
+h1 b::before{content:"";position:absolute;z-index:-1;inset:6px -6px -10px;background:#ffe66b;clip-path:polygon(1.5% 10%,27% 5%,46% 1%,68% 4%,98.5% 1%,97.4% 21%,100% 40%,98% 61%,99.4% 78%,97% 96%,61% 94%,39% 100%,2.5% 97%,.6% 74%,2.2% 50%,0 30%)}
+h1 span{display:block}
+.logos{position:absolute;left:56px;bottom:46px;width:464px;padding:20px 24px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px 24px;place-items:center;border-radius:22px;background:#fff;box-shadow:0 20px 40px -16px rgba(0,16,60,.6)}
+.logos img{height:31px;max-width:116px;object-fit:contain}</style>
+<img class="logo" src="${svg("logo")}"><h1><span><b>${g.title[0]}</b>${g.title.slice(1).map((t) => `<br>${t}`).join("")}</span></h1>
+<div class="logos">${g.logos.map((l) => `<img src="${svg(`couriers/${l}`)}">`).join("")}</div>`
+const scenes = [
+  { id: "cek-ongkir", file: "cek-ongkir", scene: "kurir-motor", title: ["Cek Ongkir", "dan Tarif", "Pengiriman"], logos: ["jne", "jt", "sicepat", "sap", "pos", "spx", "idexpress", "lion", "anteraja"] },
+]
 
 const browser = await chromium.launch({ channel: "chrome" })
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
-for (const g of [...guides, ...pages]) {
-  await page.setContent(html(g))
-  const size = await page.evaluate(async ({ w, h }) => {
+for (const g of [...guides, ...pages, ...scenes]) {
+  await page.setContent(g.scene ? sceneHtml(g) : html(g))
+  const size = await page.evaluate(async ({ w, h, fixed }) => {
     await document.fonts.ready
     await Promise.all([...document.images].map((i) => i.decode()))
+    if (fixed) return fixed
     const box = document.querySelector("h1")
     const text = box.firstElementChild
     for (let px = 68; px >= 44; px -= 2) {
@@ -62,9 +77,9 @@ for (const g of [...guides, ...pages]) {
       if (r.width <= w && r.height <= h) return px
     }
     return 0
-  }, { w: TITLE_W, h: TITLE_H })
+  }, { w: TITLE_W, h: TITLE_H, fixed: g.scene ? 84 : 0 })
   if (!size) throw new Error(`${g.id}: the title does not fit the middle square: ${g.title}`)
-  const jpg = await page.screenshot({ type: "jpeg", quality: 88 })
+  const jpg = await page.screenshot({ type: "jpeg", quality: g.scene ? 82 : 88 })
   const png = (await page.screenshot()).toString("base64")
   const webp = await page.evaluate(async (png) => {
     const img = new Image()

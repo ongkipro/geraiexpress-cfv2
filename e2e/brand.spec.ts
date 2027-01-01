@@ -373,7 +373,7 @@ test("Brand DEC-247: menu ponsel [Daftar] [Menu] buka, Escape, klik luar, fokus"
   await expect(menu).not.toHaveAttribute("inert", "")
   await expect(page.locator("#mnav a").first()).toBeFocused()
   await expect(menu.getByRole("link", { name: /Fitur/ })).toHaveAttribute("aria-current", "page")
-  await expect(menu.locator("li a")).toHaveText(["Fitur", "Ekspedisi", "Biaya & Paket", "Simulasi Kasir", "Cara Kerja", "Panduan Pakai"])
+  await expect(menu.locator("li a")).toHaveText(["Fitur", "Ekspedisi", "Biaya & Paket", "Simulasi Kasir", "Cek Ongkir", "Panduan Pakai"])
   await expect(menu.getByRole("link", { name: "Daftar Gerai", exact: true })).toHaveAttribute("href", `${APP}/daftar`)
   await expect(menu.getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", `${APP}/masuk`)
   const vw = page.viewportSize()!.width
@@ -419,7 +419,7 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
   await expect(page.locator("#mnav-btn")).toBeHidden()
   await expect(page.locator(".hdr .login-lk")).toBeVisible()
   await expect(page.locator(".hdr .hact .cta")).toHaveText("Daftar Gerai")
-  await expect(nav.getByRole("link")).toHaveText(["Fitur", "Ekspedisi", "Cara Kerja", "Biaya & Paket", "Simulasi Kasir"])
+  await expect(nav.getByRole("link")).toHaveText(["Fitur", "Ekspedisi", "Biaya & Paket", "Simulasi Kasir", "Cek Ongkir"])
   const more = nav.getByText("Lainnya")
   await more.click()
   await expect(nav.getByRole("link", { name: "Panduan Pakai" })).toBeVisible()

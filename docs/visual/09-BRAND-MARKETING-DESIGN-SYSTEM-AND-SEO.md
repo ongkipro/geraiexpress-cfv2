@@ -82,7 +82,7 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 | `/` | Logo / Beranda | agen multi ekspedisi, buka agen ekspedisi | `GeraiExpress: Buka Agen Multi Ekspedisi, Diskon Ongkir Sampai 25%` (65) |
 | `/fitur` | Menu Utama | aplikasi agen ekspedisi, aplikasi cetak resi | `Aplikasi Agen Ekspedisi: Cek Ongkir, Cetak Resi, COD - GeraiExpress` (67) |
 | `/ekspedisi` | Menu Utama | daftar ekspedisi, ekspedisi kargo dan COD | `Daftar Ekspedisi untuk Agen: Reguler, Kargo & COD - GeraiExpress` (64) |
-| `/cara-kerja` | Menu Utama | cara daftar agen ekspedisi, cara jadi agen multi ekspedisi | `Cara Daftar Agen Multi Ekspedisi dan Alat Loketnya - GeraiExpress` (65) |
+| `/cara-kerja` | Lainnya | cara daftar agen ekspedisi, cara jadi agen multi ekspedisi | `Cara Daftar Agen Multi Ekspedisi dan Alat Loketnya - GeraiExpress` (65) |
 | `/biaya-dan-paket` | Menu Utama | modal buka agen ekspedisi, keuntungan agen ekspedisi | `Modal & Keuntungan Agen Ekspedisi, Daftar Rp 0 - GeraiExpress` (61) |
 | `/simulasi-kasir` | Menu Utama (Aksen) | aplikasi agen ekspedisi, coba tanpa login | `Simulasi Aplikasi Agen Ekspedisi, Coba Tanpa Login - GeraiExpress` (65) |
 | `/jenis-usaha` | Lainnya & Footer | usaha agen paket, peluang usaha konter | `Usaha Agen Paket untuk Konter, Fotokopi & Warung - GeraiExpress` (63) |
@@ -126,13 +126,13 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
   - Mengambang mulus di atas panggung 3D `100svh` dan tetap transparan kabur saat halaman di-scroll.
   - Seluruh transisi antar-seksi (Hero → Ringkasan & Kalkulator → Keunggulan → Ekspedisi & Alat → Pita Navy → Footer) murni memakai pergantian warna latar dan ruang napas (*zero horizontal border/rule lines*).
   - Kiri: Logo SVG `GE` (`/logo.svg`) + teks merek **GeraiExpress**.
-  - Tengah (Desktop ≥ 920px): `Fitur` · `Ekspedisi` · `Cara Kerja` · `Biaya & Paket` · `Simulasi Kasir`.
+  - Tengah (Desktop ≥ 920px): `Fitur` · `Ekspedisi` · `Biaya & Paket` · `Simulasi Kasir` · `Cek Ongkir`; `Lainnya`: `Cara Kerja` · `Jenis Usaha` · `Panduan Pakai` · `Tanya Jawab` · `Gerai Terdekat` · `Tentang Kami` · `Hubungi Kami` (DEC-409).
   - Kanan: tautan teks `Masuk` (`app.geraiexpress.com/masuk`) + satu tombol utama `Daftar Gerai` (`app.geraiexpress.com/daftar-akun`).
   - Ponsel (`< 920px`): Logo + tombol `Daftar Gerai` ringkas + tombol `<details>`/`button` `Menu` tanpa bergantung pada framework berat.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ [GE] GeraiExpress    Fitur   Ekspedisi   Cara Kerja   Biaya & Paket   Simulasi Kasir   Masuk [Daftar]│
+│ [GE] GeraiExpress    Fitur   Ekspedisi   Biaya & Paket   Simulasi Kasir   Cek Ongkir   Masuk [Daftar]│
 │  #stageWrapper — PANGGUNG 3D STUDIO MOTION MURNI 100SVH (Tanpa Blok Copywriting di Dalam Panggung)   │
 │                                                                                                      │
 │  ┌─ #spatialCallout ─────────────────┐                              ┌─ .stage-pill (Desktop) ───────┐│
