@@ -16,6 +16,7 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { askable, CAUSE_TILE, gapText, groupRows, inFilter, keyOf, leftOutText, recheckText, REQUEST_MAX, requestRows, requestText, searchRows, stillAskable, type CauseCounts, type ReqFilter, type ReqGroup, type ReqRow } from "../../lib/discount"
 import { takeDraft, type Values } from "../../lib/step-up"
 import { useApi } from "../../lib/use-api"
+import { useSearchWords } from "../../lib/use-search-words"
 
 interface Data {
   items: ReqRow[]
@@ -33,7 +34,7 @@ const recheckDone = (d: unknown) => recheckText(d as Parameters<typeof recheckTe
 /** `Permintaan ke Mengantar`: every open discount with its reason, grouped, and the one message to Mengantar. */
 export function RequestList() {
   const { data, error, loading, reload } = useApi<Data>("/tarif/permintaan")
-  const { sebab, tampil } = useSearch({ strict: false }) as { sebab?: ReqFilter; tampil?: "layanan" }
+  const { sebab, tampil, q: words } = useSearch({ strict: false }) as { sebab?: ReqFilter; tampil?: "layanan"; q?: string }
   const filter: ReqFilter = sebab ?? "semua"
   const view: View = tampil ?? "gerai"
   const navigate = useNavigate()
@@ -41,7 +42,7 @@ export function RequestList() {
   const [picked, setPicked] = useState<{ on: ReqFilter; keys: ReadonlySet<string> }>({ on: filter, keys: new Set() })
   const selected = picked.on === filter ? picked.keys : NONE
   const setSelected = (keys: ReadonlySet<string>) => setPicked({ on: filter, keys })
-  const [q, setQ] = useState("")
+  const [q, setQ] = useSearchWords(words, (w) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, q: w }, replace: true }))
   const [preparing, setPreparing] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
@@ -95,7 +96,7 @@ export function RequestList() {
 
   const resend = filter === "terkirim"
   const selectable = (r: ReqRow) => askable(r, resend)
-  const go = (next: { sebab?: ReqFilter; tampil?: "layanan" }) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, ...next }, replace: true })
+  const go = (next: { sebab?: ReqFilter; tampil?: "layanan" }) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, q: q.trim() || undefined, ...next }, replace: true })
   const toggle = (rows: ReqRow[], on: boolean) => {
     const n = new Set(selected)
     for (const r of rows.filter(selectable)) {

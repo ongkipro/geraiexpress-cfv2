@@ -177,6 +177,11 @@ test("Permintaan: the message follows the search, opens in view, and a kept one 
   await page.getByRole("button", { name: "Tutup", exact: true }).click()
   await expect(box).toHaveCount(0)
   await expect(opener).toBeFocused()
+  // The words stand in the address: a reload keeps them.
+  await expect(page).toHaveURL(/q=contoh-b/)
+  await page.reload()
+  await expect(page.getByLabel("Cari permintaan")).toHaveValue("contoh-b")
+  await expect(list.getByRole("button", { name: /Gerai/ })).toHaveCount(1)
   await page.getByLabel("Cari permintaan").fill("")
   await expect(list.getByRole("button", { name: /Gerai Uji/ })).toHaveCount(14)
 

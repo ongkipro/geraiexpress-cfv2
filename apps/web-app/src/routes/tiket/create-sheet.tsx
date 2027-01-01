@@ -20,7 +20,7 @@ import { withPhotos } from "../kiriman/kendala/packet"
 import { ATTACH_HINT, AttachButton, AttachmentList, useAttachments } from "./attachments"
 import { CATEGORIES, CATEGORY_HINT, CREATE_MIN, draftKey, initialType, isClaim, LATE_CLAIM, MAX_ATTACHMENTS, MESSAGE_MAX, messageError, PRIORITIES, takenTickets, TYPE_LABEL, typeBlock, type Category, type Priority, type TicketRow, type TicketType } from "./model"
 import { readEvidence } from "./evidence"
-import { appendDraft, errorMessage, invalidateLists, lateClaims, useShipmentTickets } from "./queries"
+import { appendDraft, errorMessage, invalidateLists, lateClaims, readDraft, useShipmentTickets, writeDraft } from "./queries"
 
 export interface TicketShipment {
   slug: string
@@ -133,7 +133,13 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
   const [priority, setPriority] = useState<Priority>("Medium")
   const [received, setReceived] = useState<"received" | "not_received" | null>(prefill?.packageReceived ?? null)
   /** What the operator wrote; null while the prepared text is untouched. */
-  const [written, setWritten] = useState<string | null>(null)
+  // An unsent message is kept per INV in this tab, as a reply is. Not that of a prepared claim: its text is made anew.
+  const unsent = (slug: string) => draftKey(w.tenant.id, w.user.id, `baru:${slug}`)
+  const [written, setWritten] = useState<string | null>(() => (initial && !prefill && readDraft(unsent(initial.slug))) || null)
+  const write = (text: string) => {
+    setWritten(text)
+    if (ship && !prefill) writeDraft(unsent(ship.slug), text)
+  }
   const [errors, setErrors] = useState<Record<string, string>>({})
   // The button stands outside the scroll area: without this an error above the message stays out of sight.
   const [formRef, focusInvalid] = useFocusInvalid()
@@ -187,6 +193,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
         ...(a.urls.length ? { attachments: a.urls } : {}),
       }
       const r = await api<{ ticket: TicketRow; warning: string | null; messageSent?: boolean }>("/tickets", { body })
+      writeDraft(unsent(ship.slug), "")
       if (r.warning) lateClaims.add(r.ticket.ticketId)
       // The ticket already existed and Mengantar added nothing to it: keep the message as that ticket's reply draft.
       if (r.messageSent === false) {
@@ -242,7 +249,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
               {initial.slug.toUpperCase()} · {courierLabel(initial.courier)} · {initial.trackingId ?? "Belum ada resi"}
             </p>
           ) : (
-            <ShipmentPicker value={ship} onChange={(s) => { setShip(s); setType(null); setErrors({}) }} />
+            <ShipmentPicker value={ship} onChange={(s) => { setShip(s); setType(null); setErrors({}); if (s && !written) setWritten(readDraft(unsent(s.slug)) || null) }} />
           )}
           {errors.slug ? <FieldError>{errors.slug}</FieldError> : null}
           {ship && elig.isError ? <p role="alert" className="text-sm text-danger">{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</p> : null}
@@ -318,7 +325,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
                 aria-describedby="tiket-pesan-hitung"
                 aria-invalid={Boolean(errors.message) || undefined}
                 placeholder="Jelaskan kendalanya: sejak kapan, apa yang sudah dicek, apa yang diminta."
-                onChange={(ev) => setWritten(ev.target.value)}
+                onChange={(ev) => write(ev.target.value)}
               />
               <p id="tiket-pesan-hitung" className={cn("text-xs tabular-nums", count > 0 && count < CREATE_MIN ? "text-warn" : "text-muted-foreground")}>
                 {count.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")} · min. {CREATE_MIN} karakter

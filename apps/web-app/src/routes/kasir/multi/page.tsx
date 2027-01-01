@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { DownloadIcon, PlusIcon, Trash2Icon, UploadIcon, UserPlusIcon } from "lucide-react"
-import { AreaPicker, type Area } from "../../../components/area-picker"
+import { AreaPicker } from "../../../components/area-picker"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -18,6 +18,7 @@ import { SectionCard, StickyActionBar } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { CourierLogo } from "../../../components/admin/courier-logo"
 import { PickupChip } from "../pickup-chip"
+import { bulkKey, readBulkDraft, writeBulkDraft, type Cells } from "./draft"
 import { usePosConfig } from "../../../lib/pos-config"
 import { readXlsxToCsv, XLSX_MIME, XlsxError } from "../../../lib/xlsx-reader"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
@@ -28,7 +29,6 @@ import { cn } from "cn"
 // DEC-251: pickup chip in the header, courier cards (Reguler / Cargo tabs; cargo is Non-COD only, `service_class` from
 // `GET /bulk/services`), and `.xlsx` read in the browser into the same CSV the endpoint already accepts.
 interface Service { code: string; name: string; cargo: boolean; cod: boolean; minGoodsIdr: number | null; maxGoodsIdr: number | null }
-type Cells = { id: string; name: string; phone: string; street: string; area: Area | null; weightGram: string; codIdr: string; declaredIdr: string; content: string }
 let nextRowId = 1
 const makeRow = (): Cells => ({ id: `r${nextRowId++}`, name: "", phone: "", street: "", area: null, weightGram: "1000", codIdr: "", declaredIdr: "", content: "" })
 const MODES = [
@@ -41,18 +41,23 @@ export function PaketMassalPage() {
   const navigate = useNavigate()
   const w = useWorkspace()
   const { pos: cfg, failed: cfgFailed } = usePosConfig()
-  const [sender, setSender] = useState<Contact | null>(null)
-  const [preset, setPreset] = useState<MaskPreset>("standar_gerai")
+  // Typed before a reload or a look at another page: the same tab brings it back.
+  const key = bulkKey(w.tenant.id, w.user.id)
+  const [kept] = useState(() => readBulkDraft(key))
+  const [restored, setRestored] = useState(kept !== null)
+  const [sender, setSender] = useState<Contact | null>(kept?.sender ?? null)
+  const [preset, setPreset] = useState<MaskPreset>(kept?.preset ?? "standar_gerai")
   // As at the counter: another sender starts again from the gerai's default preset.
   const pickSender = (c: Contact | null) => {
     setPreset("standar_gerai")
     setSender(c)
   }
   const [services, setServices] = useState<Service[] | null>(null)
-  const [service, setService] = useState("")
-  const [tab, setTab] = useState<"regular" | "cargo">("regular")
-  const [mode, setMode] = useState("none")
-  const [rows, setRows] = useState<Cells[]>(() => [makeRow()])
+  const [service, setService] = useState(kept?.service ?? "")
+  const [tab, setTab] = useState<"regular" | "cargo">(kept?.tab ?? "regular")
+  const [mode, setMode] = useState(kept?.mode ?? "none")
+  const [rows, setRows] = useState<Cells[]>(() => kept?.rows.map((r) => ({ ...r, id: makeRow().id })) ?? [makeRow()])
+  useEffect(() => writeBulkDraft(key, { sender, preset, service, tab, mode, rows }), [key, sender, preset, service, tab, mode, rows])
   const [file, setFile] = useState<{ name: string; text: string } | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [servicesError, setServicesError] = useState<string | null>(null)
@@ -79,6 +84,13 @@ export function PaketMassalPage() {
     closeNewSender()
     if (item) pickSender(item)
   }
+  function startOver() {
+    setRestored(false)
+    pickSender(null)
+    setRows([makeRow()])
+    setErrors({})
+    setMsg(null)
+  }
   const svcGen = useRef(0)
   // Sol R2-4: the services may arrive after the operator already opened the Cargo tab — the default comes from the tab
   // open at that moment (none when that tab is empty), never a hidden Reguler service.
@@ -93,7 +105,8 @@ export function PaketMassalPage() {
       setServicesError(null)
       setServices(r.items)
       const cargo = tabRef.current === "cargo"
-      setService((cur) => cur || r.items.find((s) => s.cargo === cargo)?.code || "")
+      // A restored service may have been switched off since.
+      setService((cur) => (r.items.some((s) => s.code === cur) ? cur : (r.items.find((s) => s.cargo === cargo)?.code ?? "")))
     }).catch((e) => {
       if (mine !== svcGen.current) return
       setServicesError(e instanceof ApiError ? e.body.message : "Daftar ekspedisi tidak dapat dimuat.")
@@ -204,6 +217,7 @@ export function PaketMassalPage() {
             }),
       }
       const r = await api<{ id: string }>("/bulk", { body })
+      writeBulkDraft(key, null)
       await navigate({ to: "/kiriman/massal/$batch", params: { batch: r.id } })
     } catch (e) {
       if (e instanceof ApiError) {
@@ -221,6 +235,12 @@ export function PaketMassalPage() {
         <PickupChip outlet={cfg?.outlet} owner={isOwner(w)} loaded={cfg !== null} failed={cfgFailed} />
       </PageTitle>
       <div className="flex flex-col gap-4 md:gap-5">
+        {restored ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-tint px-4 py-2 text-base md:text-sm">
+            Isian terakhir dikembalikan.
+            <Button type="button" variant="outline" size="sm" className="max-md:h-11" onClick={startOver}>Mulai Baru</Button>
+          </div>
+        ) : null}
         <SectionCard
           id="pengirim"
           title={<StepTitle n={1} done={!!sender} title="Pengirim" />}

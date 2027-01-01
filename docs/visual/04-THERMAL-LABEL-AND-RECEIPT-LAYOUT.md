@@ -180,8 +180,8 @@ Cair setelah paket diterima
 > 4. **Destination** — full-width black bar `DESTINASI : <kelurahan, kecamatan, kota, provinsi> (<sorting code>)`; on COD an
 >    outlined notice `Dilarang buka paket sebelum bayar kurir · Konfirmasi pengirim sebelum retur`.
 > 5. **Parties** — two columns `Dari:` | `Kepada:` with no boxes or divider. The street carries the saved `Patokan`
->    and the area ends with the postcode, which stays when a long area is cut.
-> 6. **Contents** — `ISI PAKET:` (with dimensions and insurance), `CATATAN:`, then `Order ID` with a Code 128 of the
+>    and the area ends with the postcode, which stays when a long area is cut. A long recipient name gets a smaller size, then a second line (a third on 10×15 parcel-only) where the address still fits.
+> 6. **Contents** — `ISI PAKET:` (with dimensions and insurance; `(N pcs)` always stays, the words before it are shortened, over two lines on 10×15 parcel-only where the order barcode keeps its place), `CATATAN:`, then `Order ID` with a Code 128 of the
 >    INV. Only `10×15 · Paket saja` adds a `LACAK & BUKTI DIGITAL` strip with a QR, and not on a Dropship label: the
 >    address would name the gerai. The compact parcel label has no QR.
 >

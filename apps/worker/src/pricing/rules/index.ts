@@ -287,7 +287,7 @@ export async function updatePlatformPolicy(env: Env, input: { band: unknown; app
   const b = input.band as { defaultBps: unknown; minBps: unknown; maxBps: unknown }
   const band = parseDiscountBand(b ?? {})
   const sla = input.applySlaMinutes
-  if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: minimum ≤ default ≤ maksimum, 0–100%.")
+  if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: Minimum ≤ Awal ≤ Maksimum, 0–100%.")
   if (typeof sla !== "number" || !Number.isSafeInteger(sla) || sla < 1 || sla > 7 * 24 * 60) throw new AppError(422, "INVALID_SLA", "Waktu penerapan tidak valid.")
   await env.DB.batch([
     // The audit row reads `from` inside this batch, so it names what this save replaced, whatever another admin saved a
@@ -332,7 +332,7 @@ export async function upsertCourierPolicy(env: Env, input: { courierCode: string
     return (await courierBands(env.DB)).get(input.courierCode) ?? null
   }
   const band = parseDiscountBand((input.band ?? {}) as { defaultBps: unknown; minBps: unknown; maxBps: unknown })
-  if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: minimum ≤ default ≤ maksimum, 0–100%.")
+  if (!band) throw new AppError(422, "INVALID_BAND", "Batas diskon tidak valid: Minimum ≤ Awal ≤ Maksimum, 0–100%.")
   await env.DB.batch([
     bandWrite(env, input.courierCode, band, input),
     auditStatement(env, { actorId: input.actorId, action: "pricing.courier_policy_update", targetType: "courier_discount_policy", targetId: input.courierCode, reason: input.reason, metadata: band, now: input.now }),

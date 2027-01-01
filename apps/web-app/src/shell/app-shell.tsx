@@ -227,8 +227,8 @@ async function logout() {
   sessionStorage.removeItem("gx-daftar-draft")
   sessionStorage.removeItem("gx-mengantar-nudge")
   // Unsent ticket replies stay with the member who wrote them (a shared counter PC hands over in the same tab).
-  // Literal of `DRAFT_PREFIX` (routes/tiket/model.ts), not imported: the shell entry stays free of the tiket chunk.
-  for (const k of Object.keys(sessionStorage)) if (k.startsWith("tiket-draft:")) sessionStorage.removeItem(k)
+  // Literals of `DRAFT_PREFIX` (routes/tiket/model.ts) and `BULK_PREFIX` (kasir/multi/draft.ts), not imported: the shell entry stays free of those chunks.
+  for (const k of Object.keys(sessionStorage)) if (k.startsWith("tiket-draft:") || k.startsWith("massal-draft:")) sessionStorage.removeItem(k)
   window.location.assign("/masuk")
 }
 

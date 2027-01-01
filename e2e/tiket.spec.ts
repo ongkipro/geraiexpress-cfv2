@@ -78,6 +78,13 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
   await section.getByRole("button", { name: "Buat Tiket" }).click()
   // The owner may also raise claims; a type that does not apply to this INV is disabled with its reason.
   await expect(page.getByRole("dialog", { name: "Buat Tiket" }).getByRole("radio", { name: /Klaim Rusak\/Hilang/ })).toHaveCount(1)
+  // Closed or reloaded before it was sent: the message of this INV is still there.
+  await page.getByLabel("Pesan *").fill("Belum selesai ditulis")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog", { name: "Buat Tiket" })).toHaveCount(0)
+  await page.reload()
+  await section.getByRole("button", { name: "Buat Tiket" }).click()
+  await expect(page.getByLabel("Pesan *")).toHaveValue("Belum selesai ditulis")
   await fillShipmentTicket(page)
 
   // The sheet closes on the new ticket's conversation.

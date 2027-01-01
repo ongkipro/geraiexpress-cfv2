@@ -158,7 +158,7 @@ const geraiDashboardRoute = createRoute({
 const tarifRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/tarif",
-  // `q`, `saring` and `halaman` belong to `Diskon per Gerai`, so `Kembali` returns to the same list.
+  // `saring` and `halaman` belong to `Diskon per Gerai`, `q` to its search and to that of `Permintaan`, so `Kembali` returns to the same list.
   // `sebab` and `tampil` belong to `Permintaan`: which discounts, grouped by gerai (default) or by service.
   validateSearch: (s: Record<string, unknown>): { tab?: "permintaan" | "kebijakan"; sebab?: ReqFilter; tampil?: "layanan"; q?: string; saring?: "perlu" | "margin" | "sesuai"; halaman?: number } => ({
     tab: s.tab === "permintaan" || s.tab === "kebijakan" ? s.tab : undefined,

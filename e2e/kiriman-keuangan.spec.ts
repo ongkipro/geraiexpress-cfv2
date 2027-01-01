@@ -197,7 +197,7 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   await main.getByRole("button", { name: "Diterima di Alamat Retur Lain" }).click()
   await main.getByLabel(/Alasan menutup/).fill("Diterima gudang toko")
   await main.getByRole("button", { name: "Ya, Tutup Retur" }).click()
-  await expect(main.getByText(/dicatat diterima di alamat retur lain/)).toBeVisible()
+  await expect(page.getByText(/dicatat diterima di alamat retur lain/)).toBeVisible()
   await page.goto(`${APP}/kiriman/${b}`)
   await expect(main.getByText(/^Ditutup .* diterima di alamat retur lain\./)).toBeVisible()
   await expect(main.getByText(/Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai\./).filter({ visible: true })).toBeVisible()

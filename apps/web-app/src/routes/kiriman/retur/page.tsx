@@ -12,6 +12,7 @@ import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { useIsMobile } from "../../../hooks/use-mobile"
 import { useWibDay } from "../../../hooks/use-wib-day"
+import { toast } from "sonner"
 import { api, ApiError } from "../../../lib/api"
 import { prepareImage } from "../../../lib/prepare-image"
 import { courierLabel } from "../../../lib/status"
@@ -70,7 +71,6 @@ export function MejaRetur() {
   const [returnedPage, setReturnedPage] = usePageParam("selesai")
   const [error, setError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
-  const [msg, setMsg] = useState<string | null>(null)
   const [last, setLast] = useState<Intake | null>(null)
   const { loadedAt, mark } = useLoadedAt()
   const gen = useRef(0)
@@ -96,6 +96,12 @@ export function MejaRetur() {
     setRetrying(true)
     load()
   }
+  // A toast: the row that answered is gone and can stand several screens below the top. What was received before is old news, unless it still asks for attention.
+  const done = (text: string) => {
+    toast.success(text, { position: "top-center" })
+    setLast((cur) => (cur?.conflict ? cur : null))
+    load()
+  }
   // A failed refresh keeps the desk: the operator may be halfway through a parcel, with its photo taken.
   if (!d) return error ? <ErrorState message={error} onRetry={retry} pending={retrying} /> : <LoadingState label="Memuat Meja Retur" />
   const openPaged = paginate(d.open, openPage, DEFAULT_PAGE_SIZE)
@@ -104,14 +110,13 @@ export function MejaRetur() {
     <div className="mb-6 flex flex-col gap-6">
       {error ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : <FreshLine at={loadedAt} onRefresh={load} />}
       {d.incomingPage.total > 0 ? <ElsewhereBanner owner={isOwner(w)} /> : null}
-      <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
+      <IntakeForm onDone={(r) => { setLast(r); load() }} />
       {last ? <LastIntake r={last} /> : null}
-      {msg ? <FormAlert tone="safe">{msg}</FormAlert> : null}
       <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`} flush>
         {d.open.length === 0 ? <EmptyState icon={PackageCheckIcon} title="Tidak ada paket retur yang menunggu." /> : (
           <>
             <ul className="divide-y divide-slate-100">
-              {openPaged.items.map((r) => <OpenRow key={r.slug} r={r} owner={isOwner(w)} onChange={(m) => { setMsg(m); load() }} />)}
+              {openPaged.items.map((r) => <OpenRow key={r.slug} r={r} owner={isOwner(w)} onChange={done} />)}
             </ul>
             {openPaged.totalPages > 1 ? (
               <div className="border-t border-slate-100 px-4 py-3 md:px-5">
@@ -129,11 +134,8 @@ export function MejaRetur() {
                 key={i.slug}
                 i={i}
                 owner={isOwner(w)}
-                onClosed={() => {
-                  setMsg(`INV ${i.slug.toUpperCase()} dicatat diterima di alamat retur lain.`)
-                  // When the last row of a page leaves, the server answers with the page before it.
-                  load()
-                }}
+                // When the last row of a page leaves, the server answers with the page before it.
+                onClosed={() => done(`INV ${i.slug.toUpperCase()} dicatat diterima di alamat retur lain.`)}
               />
             ))}
           </ul>
@@ -372,6 +374,9 @@ function DamagedClaim({ r, owner }: { r: Row; owner: boolean }) {
       ) : (
         <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline">Buka Bisa Klaim</LinkButton>
       )}
+      {rts ? (
+        <LinkButton to="/tiket/$ticketId" params={{ ticketId: rts.ticketId } as never} variant="outline">Lihat Tiket{damaged ? " Retur" : ""} · {shownStatus(rts).label}</LinkButton>
+      ) : null}
       {owner && r.awb_number && r.cod && r.courier_code !== "spx" && !rts ? (
         <>
           <Button variant="outline" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>

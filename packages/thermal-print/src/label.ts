@@ -65,6 +65,16 @@ function fitSize(text: string, maxMm: number, maxPt: number, minPt: number, font
   return pt
 }
 
+/** Text with an ending that always stays (`Peralatan dapur, gel… (3 pcs)`), in at most `max` lines. */
+function linesWithEnd(text: string, end: string, maxMm: number, sizePt: number, max: number): string[] {
+  const clean = text.replace(/\s+/g, " ").trim()
+  const all = (s: string) => wrapMm(s, maxMm, sizePt, "B", 99)
+  const fits = (lines: string[]) => lines.length <= max && lines.every((l) => textWidthMm(l, sizePt, "B") <= maxMm)
+  let lines = all(clean + end)
+  for (let n = clean.length - 1; !fits(lines) && n > 0; n--) lines = all(`${clean.slice(0, n).trimEnd()}…${end}`)
+  return lines
+}
+
 /** The area in at most `max` lines; when it is cut, the postcode at its end stays (`Sukamaju, Kec… 40999`). */
 function areaLines(area: string, maxMm: number, sizePt: number, max: number): string[] {
   const lines = wrapMm(area, maxMm, sizePt, "B", max)
@@ -240,29 +250,39 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
   p.text(rightX, ry, roomy ? 7.6 : 6.8, "Kepada:")
   const rNamePt = roomy ? 11.2 : 9.4
   ry += roomy ? 4.6 : 3.7
-  p.text(rightX, ry, rNamePt, clampText(d.recipient.name.toUpperCase(), rightW, rNamePt, "B"), { font: "B" })
-  const rPhonePt = roomy ? 9.4 : 8.2
-  ry += roomy ? 4.0 : 3.3
-  p.text(rightX, ry, rPhonePt, clampText(d.recipient.phone, rightW, rPhonePt, "B"), { font: "B" })
   const streetPt = roomy ? 8.4 : 7.3
   const street = wrapMm(d.recipient.street, rightW, streetPt, "R", roomy ? 4 : 3)
   // The compact COD label has room for four lines in all: a long street takes one from the area, which the bar repeats.
   const maxAreaLines = !roomy && d.cod && street.length > 2 ? 1 : 2
+  const areaPt = roomy ? 8.2 : 7.0
+  const area = d.recipient.area ? areaLines(d.recipient.area, rightW, areaPt, maxAreaLines) : []
+  const areaLead = roomy ? leadR : 2.95
+  const maxFooterTop = roomy ? 108 : 80.2
+  // A long name gets a smaller size, then more lines (two, three on the roomy label) where the address below still ends above the contents.
+  const rName = d.recipient.name.replace(/\s+/g, " ").trim().toUpperCase()
+  const rSize = fitSize(rName, rightW, rNamePt, roomy ? 8.6 : 7.9, "B")
+  const nameLead = roomy ? 3.9 : 3.1
+  const below = (roomy ? 4.0 : 3.3) + street.length * leadR + area.length * areaLead + (roomy ? 3.2 : 1.8)
+  const more = Math.max(0, Math.floor((maxFooterTop - ry - below) / nameLead))
+  const nameLines = wrapMm(rName, rightW, rSize, "B", 1 + Math.min(more, roomy ? 2 : 1))
+  for (const [i, line] of nameLines.entries()) {
+    if (i) ry += nameLead
+    p.text(rightX, ry, rSize, clampText(line, rightW, rSize, "B"), { font: "B" })
+  }
+  const rPhonePt = roomy ? 9.4 : 8.2
+  ry += roomy ? 4.0 : 3.3
+  p.text(rightX, ry, rPhonePt, clampText(d.recipient.phone, rightW, rPhonePt, "B"), { font: "B" })
   for (const line of street) {
     ry += leadR
     p.text(rightX, ry, streetPt, line)
   }
-  if (d.recipient.area) {
-    const areaPt = roomy ? 8.2 : 7.0
-    for (const line of areaLines(d.recipient.area, rightW, areaPt, maxAreaLines)) {
-      ry += roomy ? leadR : 2.95
-      p.text(rightX, ry, areaPt, line, { font: "B" })
-    }
+  for (const line of area) {
+    ry += areaLead
+    p.text(rightX, ry, areaPt, line, { font: "B" })
   }
 
   // === 6. ISI PAKET + CATATAN (thin clean dividers) ===
   y = Math.max(ly, ry) + (roomy ? 3.2 : 1.8)
-  const maxFooterTop = roomy ? 108 : 80.2
   if (y > maxFooterTop) y = maxFooterTop
   hline(p, y, 0.3)
 
@@ -275,17 +295,20 @@ function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
   const isiPt = roomy ? 8.2 : 7.4
   const isiLabelW = textWidthMm("ISI PAKET: ", isiPt, "R")
   p.text(PAD, y, isiPt, "ISI PAKET:")
-  p.text(PAD + isiLabelW, y, isiPt, clampText(`${d.content}${qty}`, Math.max(20, IW - isiLabelW - (extraW ? extraW + 3 : 0)), isiPt, "B"), { font: "B" })
-
   const noteParts = [d.deliveryInstruction ? `Kurir: ${d.deliveryInstruction}` : null, d.remark || null].filter(Boolean)
-  if (noteParts.length) {
-    y += roomy ? 4.0 : 3.2
-    const notePt = roomy ? 7.6 : 6.8
-    const noteText = `CATATAN: ${noteParts.join(" · ")}`
-    for (const [i, line] of wrapMm(noteText, IW, notePt, "B", roomy ? 2 : 1).entries()) {
-      if (i) y += 3.2
-      p.text(PAD, y, notePt, line, { font: "B" })
-    }
+  const notePt = roomy ? 7.6 : 6.8
+  const notes = noteParts.length ? wrapMm(`CATATAN: ${noteParts.join(" · ")}`, IW, notePt, "B", roomy ? 2 : 1) : []
+  // A second line only on the roomy label, and only while the order barcode below (at 119 mm at the latest) keeps its place.
+  const second = roomy && y + 3.6 + (notes.length ? 4.0 + (notes.length - 1) * 3.2 : 0) + 2.4 + 4.5 <= 119
+  for (const [i, line] of linesWithEnd(d.content, qty, Math.max(20, IW - isiLabelW - (extraW ? extraW + 3 : 0)), isiPt, second ? 2 : 1).entries()) {
+    if (i) y += 3.6
+    p.text(PAD + isiLabelW, y, isiPt, line, { font: "B" })
+  }
+
+  if (notes.length) y += roomy ? 4.0 : 3.2
+  for (const [i, line] of notes.entries()) {
+    if (i) y += 3.2
+    p.text(PAD, y, notePt, line, { font: "B" })
   }
 
   y += roomy ? 2.4 : 1.6
@@ -367,11 +390,11 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
   // Cut line at y0 with clean white gap around the label so dashes never cross the words.
   const cutY = y0
   if (cutLine) {
-    for (let x = PAD; x < W - PAD; x += 2.6) {
-      if (x > 37 && x < 63) continue
-      p.rect(x, cutY, 1.5, 0.3)
-    }
-    p.text(W / 2, cutY + 1.0, 6.2, "POTONG DI SINI", { font: "B", align: "center" })
+    const word = "POTONG DI SINI"
+    const end = W / 2 - textWidthMm(word, 6.2, "B") / 2 - 2
+    // Both sides from their own edge inwards, so they are each other's mirror and end at the margin.
+    for (let x = PAD; x + 1.5 <= end; x += 2.6) p.rect(x, cutY, 1.5, 0.3).rect(W - x - 1.5, cutY, 1.5, 0.3)
+    p.text(W / 2, cutY + 1.0, 6.2, word, { font: "B", align: "center" })
   }
 
   // Header row: BUKTI KIRIM · INV + Brand/Outlet name

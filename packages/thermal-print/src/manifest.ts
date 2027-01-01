@@ -65,11 +65,15 @@ function footer(p: PdfPage, d: ManifestData, y: number): void {
   }
   const by = y + 14
   p.text(M, by, 9, "Kurir", { font: "B" })
-  p.text(M, by + 6, 9, `Nama: ${d.driver.name ?? "________________"}`)
-  p.text(M, by + 11, 9, `HP: ${d.driver.phone ?? "________________"}`)
-  p.text(M, by + 16, 9, `No. polisi: ${d.driver.vehicleNo ?? "________________"}`)
-  if (d.handedOverAt === null) p.text(M, by + 21, 9, "Waktu serah: ________________")
   const boxW = 60
+  // The text column ends before the first signature box; a long name goes on below itself.
+  const textW = W - 2 * M - 2 * boxW - 6 - 3
+  const names = wrapMm(`Nama: ${d.driver.name ?? "________________"}`, textW, 9, "R", 3)
+  names.forEach((line, i) => p.text(M, by + 6 + i * 4, 9, line))
+  const ty = by + 6 + (names.length - 1) * 4
+  p.text(M, ty + 5, 9, `HP: ${d.driver.phone ?? "________________"}`)
+  p.text(M, ty + 10, 9, wrapMm(`No. polisi: ${d.driver.vehicleNo ?? "________________"}`, textW, 9, "R", 1)[0]!)
+  if (d.handedOverAt === null) p.text(M, ty + 15, 9, "Waktu serah: ________________")
   for (const [i, label] of ["Tanda tangan kurir", "Tanda tangan gerai"].entries()) {
     const x = W - M - boxW * (2 - i) - (i === 0 ? 6 : 0)
     p.rect(x, by - 3, boxW, 0.3).rect(x, by + 22, boxW, 0.3).rect(x, by - 3, 0.3, 25).rect(x + boxW - 0.3, by - 3, 0.3, 25)
