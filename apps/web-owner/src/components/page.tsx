@@ -4,6 +4,7 @@ import { CircleCheckIcon, RefreshCwIcon, RotateCwIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { api, ApiError } from "../lib/api"
+import { totpRedirect } from "../lib/step-up"
 import { CAUSE_TILE, discountBadge, WORK_CAUSES, type CauseCounts, type DiscountCause, type DiscountState } from "../lib/discount"
 import { SignInLink, StatusBadge, type StatusTone } from "@shared/components/admin/page"
 import { SESSION_ENDED } from "@shared/lib/return-path"
@@ -104,7 +105,7 @@ export function RecheckButton({ label, busyLabel = "Memeriksa…", path, body, o
       else toast.success(text)
       onDone?.(data)
     } catch (e) {
-      if (e instanceof ApiError && e.body.code === "TOTP_RECENT_REQUIRED") return window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+      if (e instanceof ApiError && e.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect(kembali)
       const ended = e instanceof ApiError && e.body.code === "UNAUTHENTICATED"
       toast.error(e instanceof ApiError ? e.body.message : "Pemeriksaan ulang gagal. Coba lagi.", ended ? { action: { label: "Masuk", onClick: () => void navigate({ to: "/masuk", state: { kembali } }) } } : undefined)
     } finally {

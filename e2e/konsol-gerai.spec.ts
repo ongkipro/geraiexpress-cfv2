@@ -122,7 +122,7 @@ test("Permintaan: tiles open their list, one message, clipboard refused, TOTP st
   await page.getByRole("button", { name: "Tandai Sudah Dikirim" }).click()
   await page.getByRole("dialog").getByLabel(/Alasan/).fill("dikirim lewat email ke Mengantar")
   await page.getByRole("dialog").getByRole("button", { name: "Tandai sekarang" }).click()
-  await expect(page).toHaveURL(/\/totp/)
+  await expect(page).toHaveURL(`${OWNER}/totp?mode=required`)
   // Only IDs and the reason wait in this tab.
   expect(await page.evaluate(() => JSON.stringify({ ...window.sessionStorage }))).not.toMatch(/Gerai Contoh|SELLER-/)
   await page.getByLabel("Kode TOTP").fill(totp(secret, Date.now() + 30_000))
@@ -198,7 +198,7 @@ test("Permintaan: the message follows the search, opens in view, and a kept one 
     await page.getByRole("button", { name: "Tandai Sudah Dikirim" }).click()
     await dialog.getByLabel(/Alasan/).fill("dikirim lewat email ke Mengantar")
     await dialog.getByRole("button", { name: "Tandai sekarang" }).click()
-    await expect(page).toHaveURL(/\/totp/)
+    await expect(page).toHaveURL(`${OWNER}/totp?mode=required`)
   }
   await mark()
   await page.goto(`${OWNER}/tarif?tab=permintaan`)

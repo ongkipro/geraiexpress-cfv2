@@ -34,8 +34,12 @@ export function takeDraft(key: string, now = Date.now()): Values | null {
 /** Leaves for the TOTP page and comes back to `back`, keeping `draft` (default: only the "not saved" notice). */
 export function stepUp(back: string, draft: { key: string; values?: Values } = { key: NOT_SAVED }): void {
   saveDraft(draft.key, draft.values)
-  window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(back)}`)
+  totpRedirect(back)
 }
 
-/** For a read that needs a fresh TOTP: nothing was typed, so there is no draft and no "not saved" notice. */
-export const totpRedirect = (back: string): void => window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(back)}`)
+/**
+ * For a read that needs a fresh TOTP: nothing was typed, so there is no draft and no "not saved" notice. `back` goes in
+ * the history entry, never in the URL. The router is read when it is needed, because it imports this module.
+ */
+export const totpRedirect = (back: string): void =>
+  void import("../router").then(({ router }) => router.navigate({ to: "/totp", search: { mode: "required" }, state: { kembali: back, stepUp: true } }))

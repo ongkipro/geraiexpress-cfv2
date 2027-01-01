@@ -180,7 +180,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await page.unroute("**/api/owner/sistem/email/cari")
   await page.route("**/api/owner/sistem/email/cari", (r) => r.fulfill(STALE))
   await check.click()
-  await expect(page).toHaveURL(/\/totp/)
+  await expect(page).toHaveURL(`${OWNER}/totp?mode=required`)
   expect(await page.evaluate(() => JSON.stringify({ ...window.sessionStorage }))).not.toContain("contoh.test")
   expect(urls.filter((u) => /contoh\.test|contoh%2Etest|%40/.test(u))).toEqual([])
   expect(errors).toEqual([])
@@ -259,7 +259,7 @@ test("Log Audit: details in place, period in the URL, and the filters survive th
   stale = true
   await page.reload()
   await page.getByRole("button", { name: "Verifikasi TOTP" }).click()
-  await expect(page).toHaveURL(/\/totp/)
+  await expect(page).toHaveURL(`${OWNER}/totp?mode=required`)
   stale = false
   await page.getByLabel("Kode TOTP").fill(totp(secret, Date.now() + 30_000))
   await page.getByRole("button", { name: "Verifikasi" }).click()
@@ -315,7 +315,7 @@ test("Pengawasan and Gerai: condition per gerai on request, owner contact, refus
   await expect(contact.getByRole("button", { name: "Tampilkan Kontak" })).toBeVisible()
   await expect(page.getByText("ani@contoh.test")).toHaveCount(0)
   await contact.getByRole("button", { name: "Tampilkan Kontak" }).click()
-  await expect(page).toHaveURL(/\/totp/)
+  await expect(page).toHaveURL(`${OWNER}/totp?mode=required`)
   stale = false
   await page.getByLabel("Kode TOTP").fill(totp(secret, Date.now() + 30_000))
   await page.getByRole("button", { name: "Verifikasi" }).click()

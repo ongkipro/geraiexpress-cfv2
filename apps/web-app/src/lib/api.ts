@@ -18,11 +18,13 @@ export class ApiError extends Error {
 const CLIENT = { "x-gx-client": "2" }
 const NETWORK_MESSAGE = "Koneksi terputus. Periksa internet lalu coba lagi."
 
-let ended = false
-/** The last answer said the session is over: a refresh cannot help, only signing in (`RefreshFailed`). */
-export const sessionEnded = () => ended
+/** When a 401 said that the session is over; 0 once a later request succeeded. An answer already on its way back does not count. */
+let endedAt = 0
+/** The session is over: a refresh cannot help, only signing in (`RefreshFailed`). */
+export const sessionEnded = () => endedAt > 0
 
 export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string; keepalive?: boolean } = {}): Promise<T> {
+  const started = performance.now()
   let res: Response
   try {
     res = await fetch(`/api/app${path}`, {
@@ -37,7 +39,9 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST"; body
   }
   const json = (await res.json().catch(() => null)) as { ok: true; data: T } | { ok: false; error: ApiErrorBody } | null
   if (!json) throw new ApiError(res.status, { code: "BAD_RESPONSE", message: "Terjadi kesalahan pada sistem. Silakan coba lagi.", field_errors: {} })
-  ended = !json.ok && res.status === 401 && json.error.code === "UNAUTHENTICATED"
+  if (json.ok) {
+    if (started > endedAt) endedAt = 0
+  } else if (res.status === 401 && json.error.code === "UNAUTHENTICATED") endedAt = performance.now()
   if (!json.ok) throw new ApiError(res.status, json.error)
   return json.data
 }

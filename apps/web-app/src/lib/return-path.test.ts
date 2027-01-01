@@ -24,7 +24,7 @@ describe("safeReturnPath (DEC-246 Sol R1 #3)", () => {
       expect(safeReturnPath(bad, O), bad).toBeUndefined()
   })
   it("never goes back to a sign-in, TOTP, registration or sign-out address", () => {
-    for (const bad of ["/masuk", "/masuk/", "/masuk/kode", "/masuk?kembali=%2Fakun", "/MASUK", "/%6Dasuk", "/x/../masuk", "/totp?mode=enrol", "/daftar", "/daftar-akun", "/daftar/status", "/keluar", "/logout", "/api/app/auth/logout", "/api/owner/auth/logout"])
+    for (const bad of ["/masuk", "/masuk/", "/masuk/kode", "/masuk?kembali=%2Fakun", "/MASUK", "/%6Dasuk", "/x/../masuk", "/totp?mode=enrol", "/daftar", "/daftar-akun", "/daftar/status", "/keluar", "/logout", "/api/app/auth/logout", "/api/owner/auth/logout", "/lupa-sandi", "/atur-sandi?token=x", "/undangan?token=x", "/x/..%2fmasuk", "/x/..%2Fapi/app/auth/logout"])
       expect(safeReturnPath(bad, O), bad).toBeUndefined()
     for (const ok of ["/", "/kiriman?tab=draf-qr", "/kiriman?q=%22a//b%22", "/gerai/pengajuan/a1", "/gerai/masuk-jaya"]) expect(safeReturnPath(ok, O)).toBe(ok)
   })

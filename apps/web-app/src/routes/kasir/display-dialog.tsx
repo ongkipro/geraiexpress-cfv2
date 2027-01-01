@@ -25,6 +25,9 @@ const permanent = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.
  * above the pairing's stored mark from status/pair/state answers (R3-F2). A same-PC display is told to refresh through
  * the channel — it then reads its own view; the message carries no state (F2).
  */
+/** One publication: the pairing, the content, and how often this page was left and brought back. */
+type Shown = { pairId: string; key: string; visit: number }
+
 export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
   const [status, setStatus] = useState<Status | null>(null)
   // The highest stored publication mark seen from the server (status, pair, state answers); the publisher's floor.
@@ -63,10 +66,12 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
     shown.current = { pairId, kind: input.kind }
   }, [pairId, input.kind])
   // One publisher per mounted counter (created before the publishing effect below runs; stopped on unmount).
-  const publisher = useRef<ReturnType<typeof createPublisher<{ pairId: string; key: string }>> | null>(null)
+  const publisher = useRef<ReturnType<typeof createPublisher<Shown>> | null>(null)
+  // Raised when the browser brings a left page back (bfcache): the same checkout is then published again.
+  const [visit, setVisit] = useState(0)
   useEffect(() => {
-    const p = createPublisher<{ pairId: string; key: string }>({
-      keyOf: ({ pairId: pid, key: k }) => `${pid}|${k}`,
+    const p = createPublisher<Shown>({
+      keyOf: ({ pairId: pid, key: k, visit: v }) => `${pid}|${v}|${k}`,
       floor: () => serverSeq.current,
       send: async ({ pairId: pid, key: k }, seq) => {
         try {
@@ -94,12 +99,22 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
     publisher.current = p
     // The counter left this checkout: its total and QRIS go with it. Above every mark, so a late checkout is stale.
     // Once only (best effort): a retry could overwrite the next checkout. `paid` ends by itself after 20 s.
+    let left = false
     const leave = () => {
+      if (left) return
+      left = true
       if (shown.current.pairId && shown.current.kind === "checkout") void api("/customer-display/state", { body: { kind: "idle", seq: Math.max(Date.now(), serverSeq.current + 1) + 1 }, keepalive: true }).catch(() => undefined)
     }
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return
+      left = false
+      setVisit((n) => n + 1)
+    }
     window.addEventListener("pagehide", leave)
+    window.addEventListener("pageshow", back)
     return () => {
       window.removeEventListener("pagehide", leave)
+      window.removeEventListener("pageshow", back)
       p.stop()
       publisher.current = null
       leave()
@@ -107,9 +122,9 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
   }, [])
   useEffect(() => {
     if (!pairId) return
-    const id = setTimeout(() => publisher.current?.publish({ pairId, key }), 250)
+    const id = setTimeout(() => publisher.current?.publish({ pairId, key, visit }), 250)
     return () => clearTimeout(id)
-  }, [key, pairId])
+  }, [key, pairId, visit])
   const onPaired = authoritative
   return { status, refresh, onPaired }
 }

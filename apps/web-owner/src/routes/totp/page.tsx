@@ -23,7 +23,7 @@ interface Rotation extends Enrolment {
 type Step = "code" | "recovery" | "rotate" | "codes"
 
 export function TotpPage() {
-  const { mode, kembali } = useSearch({ strict: false }) as { mode?: "required" | "enrol"; kembali?: string }
+  const { mode } = useSearch({ strict: false }) as { mode?: "required" | "enrol" }
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>("code")
   const [enrol, setEnrol] = useState<Enrolment | null>(null)
@@ -34,10 +34,9 @@ export function TotpPage() {
   const [resetTotp, setResetTotp] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // A step-up starts on a page the admin may go back to; a sign-in does not, so only `kembali` in the URL is a link here.
-  const backUrl = safeReturnPath(kembali, window.location.origin)
-  const signInFrom = useLocation({ select: (l) => safeReturnPath(l.state.kembali, window.location.origin) })
-  const target = backUrl ?? signInFrom
+  const target = useLocation({ select: (l) => safeReturnPath(l.state.kembali, window.location.origin) })
+  // A step-up starts on a page the admin may go back to; a sign-in does not, so only a step-up has a link here.
+  const backUrl = useLocation({ select: (l) => l.state.stepUp === true }) ? target : undefined
   const signInAgain = () => void navigate({ to: "/masuk", state: { kembali: target } })
   // An effect event: the QR is asked for once per `mode`, never again because the target changed.
   const expired = useEffectEvent(signInAgain)

@@ -10,7 +10,6 @@ import { toast } from "@shared/components/ui/sonner"
 import { ErrorState } from "@shared/components/admin/page"
 import { OwnerMasukPage } from "./routes/masuk/page"
 import { ConsoleShell } from "./shell/console-shell"
-import { safeReturnPath } from "@shared/lib/return-path"
 
 // Route-level code splitting (TASK-747): each console page is its own chunk, so the sign-in screen does not download
 // Recharts or the tariff editor. The router preloads a chunk on link intent; a stale chunk after a deploy reaches
@@ -57,10 +56,10 @@ async function loadMe({ location }: { location: { href: string } }) {
     return { me, pending: summary.pending }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
-      const kembali = location.href
-      if (err.body.code === "TOTP_REQUIRED") throw redirect({ to: "/totp", search: { mode: "required", kembali } })
-      if (err.body.code === "TOTP_ENROL_REQUIRED") throw redirect({ to: "/totp", search: { mode: "enrol", kembali } })
-      throw redirect({ to: "/masuk", state: kembali === "/" ? {} : { kembali } })
+      const state = location.href === "/" ? {} : { kembali: location.href }
+      if (err.body.code === "TOTP_REQUIRED") throw redirect({ to: "/totp", search: { mode: "required" }, state })
+      if (err.body.code === "TOTP_ENROL_REQUIRED") throw redirect({ to: "/totp", search: { mode: "enrol" }, state })
+      throw redirect({ to: "/masuk", state })
     }
     throw err
   }
@@ -194,11 +193,8 @@ const masukRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk"
 const totpRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/totp",
-  // `kembali` = where a step-up came from; only same-site relative paths are kept (no open redirect).
-  validateSearch: (s: Record<string, unknown>): { mode: "required" | "enrol"; kembali?: string } => ({
-    mode: s.mode === "enrol" ? "enrol" : "required",
-    kembali: safeReturnPath(s.kembali, location.origin),
-  }),
+  // Where it came from travels in `state.kembali`, never here: the Worker's logs keep URLs, and a page carries search words.
+  validateSearch: (s: Record<string, unknown>): { mode: "required" | "enrol" } => ({ mode: s.mode === "enrol" ? "enrol" : "required" }),
   component: TotpPage,
 })
 
@@ -220,6 +216,8 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** The page that asked for the sign-in. Read it through `safeReturnPath` only. */
     kembali?: string
+    /** `/totp` was asked for by an action on `kembali`, not by a sign-in: that page is then a link back. */
+    stepUp?: boolean
   }
   interface Register {
     router: typeof router
