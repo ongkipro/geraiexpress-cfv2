@@ -62,7 +62,7 @@ Responsive rules: the layout may not rely on one width ([web.dev](https://web.de
 side (height up to 480 px, [Android](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)) the header scrolls away and the sides keep clear of the notch.
 Checked by `identity.test.ts` (every rule in the served CSS) and `e2e/situs.spec.ts` (card padding, gaps and headings as drawn). A new value means changing this table first.
 
-Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
+Nothing is pinned to the bottom of the screen (DEC-394): on phones the `Menu` button holds every page, `Lokasi & Jam Buka` and WhatsApp. The booking form has three parts and works without JavaScript.
 A masked (dropship) tracking page carries none of this. Booking limits: spec 05 §2.2. `Tandai Spam` sits beside `Proses di Loket` in `Kiriman › Draf QR`.
 
 ### Page 2 Flow — `Kirim dari Rumah` (brief at `<slug>.geraimitra.com/kirim`, form at `/kirim/isi`, QR card at `/kirim/8k4m2p7`)

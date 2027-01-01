@@ -44,11 +44,11 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(sw.getByRole("tab", { name: "Cek Ongkir" })).toHaveAttribute("href", "/ongkir")
   await expect(sw.getByRole("tab", { name: "Cek Resi" })).toHaveAttribute("href", "/lacak")
   if (isPhone(info)) {
-    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const fold = page.viewportSize()!.height
     const card = (await page.locator(".addr-card").boundingBox())!
     const dir = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
-    expect(card.y + card.height).toBeLessThanOrEqual(bbarTop)
-    expect(dir.y + dir.height).toBeLessThanOrEqual(bbarTop)
+    expect(card.y + card.height).toBeLessThanOrEqual(fold)
+    expect(dir.y + dir.height).toBeLessThanOrEqual(fold)
   }
   await expect(page.getByText("Jam buka mingguan")).toHaveCount(0)
   for (const name of ["Layanan di gerai ini", "Cara kirim", "Tentang gerai", "Tanya Jawab"]) await expect(page.getByRole("heading", { name })).toBeVisible()
@@ -147,16 +147,22 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   expect(sitemapOff).not.toContain("/kirim")
   await flat()
   if (isPhone(info)) {
-    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const fold = page.viewportSize()!.height
     const card = (await page.locator(".addr-card").boundingBox())!
     const dir = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
-    expect(card.y + card.height).toBeLessThanOrEqual(bbarTop)
-    expect(dir.y + dir.height).toBeLessThanOrEqual(bbarTop)
-    const bbar = page.locator(".bbar a")
-    await expect(bbar).toHaveCount(4)
-    expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Lokasi"])
-    await expect(bbar.nth(3)).toHaveAttribute("href", "/#lokasi")
-    for (const b of await bbar.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect(card.y + card.height).toBeLessThanOrEqual(fold)
+    expect(dir.y + dir.height).toBeLessThanOrEqual(fold)
+    // DEC-394: a landing page, not an app. Nothing is pinned to the bottom; the Menu holds every page and the place.
+    expect(await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).position === "fixed" && getComputedStyle(el).display !== "none").length)).toBe(0)
+    await page.locator("#mnav-btn").click()
+    expect(await page.locator("#mnav a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi", "Lokasi & Jam Buka"])
+    await shot("menu", false)
+    await page.locator("#mnav a", { hasText: "Lokasi" }).click()
+    await expect(page.locator("#mnav")).toBeHidden()
+    await expect(page.locator("#visit")).toBeInViewport()
+    const clear = await page.evaluate(() => document.querySelector("#visit")!.getBoundingClientRect().top - document.querySelector("header.hdr")!.getBoundingClientRect().bottom)
+    expect(clear).toBeGreaterThanOrEqual(8)
+    await page.evaluate(() => window.scrollTo(0, 0))
     // DEC-390 r7: 1 quiet action (Salin Alamat without WhatsApp) is balanced and matches Petunjuk Arah width.
     const salin = (await page.locator(".addr-acts button").boundingBox())!
     expect(Math.abs(salin.x - dir.x)).toBeLessThanOrEqual(2)
@@ -184,15 +190,9 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     await page.setViewportSize(phoneSize)
     expect((await api.post(`${APP}/api/app/settings/profile`, { headers: h, data: { ...prevProf, whatsapp: null } })).status()).toBe(200)
     await page.goto(`${site}/?baru=1`)
-    // Footer reserves ONLY .bbar height (no excess whitespace strip under footer).
-    const footGeom = await page.evaluate(() => {
-      const f = document.querySelector("footer")!.getBoundingClientRect()
-      const fw = document.querySelector("footer .wrap")!.getBoundingClientRect()
-      const bb = document.querySelector("nav.bbar")!.getBoundingClientRect()
-      return { reserved: f.bottom - fw.bottom, bbarH: bb.height }
-    })
-    expect(footGeom.reserved).toBeGreaterThanOrEqual(footGeom.bbarH - 1)
-    expect(footGeom.reserved - footGeom.bbarH).toBeLessThanOrEqual(4)
+    // No strip of empty space is kept under the footer for a bar that is not there.
+    const under = await page.evaluate(() => document.querySelector("footer")!.getBoundingClientRect().bottom - document.querySelector("footer .wrap")!.getBoundingClientRect().bottom)
+    expect(under).toBeLessThanOrEqual(24)
   } else if (page.viewportSize()!.width >= 960) {
     expect(await page.locator("header nav.tabs a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi"])
     // DEC-390 r7: desktop hero column bottoms level without stretching empty space inside .addr-card.
@@ -309,10 +309,10 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   }
   expect(Math.abs(ongkirStart - homeStart)).toBeLessThanOrEqual(2)
   if (isPhone(info)) {
-    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const fold = page.viewportSize()!.height
     for (const loc of [page.locator("#destText"), page.locator("#weight"), page.getByRole("button", { name: "Hitung Ongkir" })]) {
       const box = (await loc.boundingBox())!
-      expect(box.y + box.height).toBeLessThanOrEqual(bbarTop)
+      expect(box.y + box.height).toBeLessThanOrEqual(fold)
     }
     const factsGeom = await page.evaluate(() => {
       const card = document.querySelector(".hero .card")!.getBoundingClientRect()
@@ -369,7 +369,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
       }
     }
     expect(wrong).toEqual([])
-    // A phone on its side is short: the header scrolls away, so only the bottom bar stays.
+    // A phone on its side is short: the header scrolls away.
     await page.setViewportSize({ width: 844, height: 390 })
     await page.evaluate(() => window.scrollTo(0, 400))
     expect(await page.locator("header.hdr").evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(0)
@@ -392,14 +392,12 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   expect(sitemap).not.toContain("/kirim/isi")
   await page.goto(`${site}/?buka=1`)
   if (isPhone(info)) {
-    const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
+    const fold = page.viewportSize()!.height
     const card = (await page.locator(".addr-card").boundingBox())!
     const dir = (await page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" }).boundingBox())!
-    expect(card.y + card.height).toBeLessThanOrEqual(bbarTop)
-    expect(dir.y + dir.height).toBeLessThanOrEqual(bbarTop)
-    const bbar = page.locator(".bbar a")
-    await expect(bbar).toHaveCount(4)
-    expect(await bbar.allInnerTexts()).toEqual(["Beranda", "Ongkir", "Cek Resi", "Kirim"])
+    expect(card.y + card.height).toBeLessThanOrEqual(fold)
+    expect(dir.y + dir.height).toBeLessThanOrEqual(fold)
+    expect((await page.locator("#mnav a").allTextContents()).slice(0, 4)).toEqual(["Beranda", "Cek Ongkir", "Cek Resi", "Kirim dari Rumah"])
   } else if (page.viewportSize()!.width >= 960) {
     expect(await page.locator("header nav.tabs a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi", "Kirim dari Rumah"])
   }

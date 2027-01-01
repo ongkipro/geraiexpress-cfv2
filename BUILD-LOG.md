@@ -2880,4 +2880,5 @@ the rest. Each finding was checked in the code before it was changed.
 - Sizes compared with GOV.UK, Carbon, Material, USWDS and six live sites: address and opening hours were 14 px on phones, now 16 (at least 16 for body text, USWDS).
 - Checked against published rules (sources in `docs/visual/03`): closed `/kirim` ran to 127 characters a line on a wide screen, now `64ch` at most; the `kg` choice was 39 px wide
   at 320, now 44. Known and kept: at 320 px a long gerai name is cut with an ellipsis when the reader forces wide text spacing.
+- Owner then dropped the bar pinned to the bottom (DEC-394): bar, its keyboard script and the empty strip under the footer removed; `Lokasi & Jam Buka` added to the phone menu.
 - Not done: no independent review of this delta (layout only).

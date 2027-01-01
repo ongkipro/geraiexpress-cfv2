@@ -586,7 +586,7 @@ describe("mini-site identity (DEC-247)", () => {
     // booking: false removes every Kirim entry from header, phone menu and bottom bar.
     const closedBooking = render({ ...baseOutlet, situs: { ...FULL_SITUS, booking: false } }, { now: thursdayOpen })
     expect(closedBooking).not.toContain('href="/kirim"')
-    expect(closedBooking).toContain('href="/#lokasi"')
+    expect(closedBooking).toContain('href="#lokasi"')
 
     // ADR-0005 masked tracking strips theme colour, notice, hours, landmark, reviews, social, WA and bottom-bar Lokasi.
     const masked = render(baseOutlet, { masked: true, now: thursdayOpen })
