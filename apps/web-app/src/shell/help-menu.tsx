@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
-import { BookOpenIcon, CircleHelpIcon, ExternalLinkIcon, SearchIcon, TicketIcon } from "lucide-react"
+import { BookOpenIcon, ExternalLinkIcon, SearchIcon, TicketIcon } from "lucide-react"
+import { LinkButton } from "../components/admin/link-button"
 import { Button } from "../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu"
 import { brandOrigin } from "../lib/brand-origin"
@@ -20,20 +21,20 @@ export function SupportMenuItem({ tenant, className }: { tenant: Workspace["tena
   const { href, ...rest } = supportLink(support, tenant)
   return (
     <DropdownMenuItem className={className} disabled={!support} render={<a href={support ? href : undefined} {...rest} />}>
-      <WhatsappIcon /> {support && !support.whatsapp ? "Email Bantuan" : "Chat Bantuan"}
+      <WhatsappIcon /> {support && !support.whatsapp ? "Kirim Email" : "Chat WhatsApp"}
     </DropdownMenuItem>
   )
 }
 
 const row = "min-h-11 md:min-h-9"
 
-/** DEC-402: `?` in the topbar from 768 px. The first row is the guide of the page that is open; phones use the account menu. */
+/** DEC-402: `Panduan` with a book in the topbar from 768 px; the word stays visible, as an icon alone has to be guessed. The first row is the guide of the page that is open; phones use the menu sheet and the account menu. */
 export function HelpMenu({ path, tab, tenant }: { path: string; tab?: string; tenant: Workspace["tenant"] }) {
   const guide = guideFor(path, tab)
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Bantuan" className="hidden rounded-lg text-slate-500 hover:bg-brand-tint hover:text-primary data-popup-open:bg-brand-tint data-popup-open:text-primary md:inline-flex" />}>
-        <CircleHelpIcon aria-hidden />
+      <DropdownMenuTrigger render={<Button variant="ghost" className="hidden rounded-lg px-2 text-slate-700 hover:bg-brand-tint hover:text-primary data-popup-open:bg-brand-tint data-popup-open:text-primary md:inline-flex" />}>
+        <BookOpenIcon aria-hidden data-icon="inline-start" /> Panduan
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-60">
         <DropdownMenuGroup>
@@ -51,5 +52,14 @@ export function HelpMenu({ path, tab, tenant }: { path: string; tab?: string; te
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** The same word and book in the menu sheet of a phone, where the topbar has no room for it. */
+export function GuideSheetLink({ onClick }: { onClick: () => void }) {
+  return (
+    <LinkButton variant="outline" to="/bantuan" onClick={onClick} className="flex-1 md:hidden">
+      <BookOpenIcon aria-hidden /> Panduan
+    </LinkButton>
   )
 }

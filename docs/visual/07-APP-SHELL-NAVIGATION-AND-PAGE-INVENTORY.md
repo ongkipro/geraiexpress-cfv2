@@ -51,12 +51,12 @@
 
 Account menu (`Ani ▾`, DEC-244): header (name, email, `Pemilik · <gerai>` / `Kasir · <gerai>`) · `Halaman Publik Gerai` (the
 gerai's mini-site host, new tab; Super Admin: none since DEC-246) · `Akun Saya` (console: `Profil Saya`) · `Ukuran Teks: Normal (100%) / Besar (112%) / Sangat Besar (125%)`
-(same three steps as `docs/visual/01`) · `Bantuan & Panduan` · `Chat Bantuan` (phones, DEC-402) · `Keluar`. Text size scales the root rem (never
+(same three steps as `docs/visual/01`) · `Bantuan & Panduan` · `Chat WhatsApp` (phones, DEC-402) · `Keluar`. Text size scales the root rem (never
 `zoom`, never locks browser zoom).
 
-Help (DEC-402): `?` beside the bell from 768 px opens `Panduan Halaman Ini` (the public guide of the open page,
-`lib/guide-for.ts`), `Cari Panduan`, `Chat Bantuan` (WhatsApp with gerai name and slug filled in, else email) and
-`Tiket Kendala Paket`. Phones have the same contact in the account menu.
+Help (DEC-402): `Panduan` with a book beside the bell from 768 px, word always visible, opens `Panduan Halaman Ini` (the public guide of the open page,
+`lib/guide-for.ts`), `Cari Panduan`, `Chat WhatsApp` (WhatsApp with gerai name and slug filled in, else email) and
+`Tiket Kendala Paket`. Phones have `Panduan` beside `Pindai QR` in the menu sheet and the chat in the account menu.
 
 ### 1.2 Tablet 768–1023 px
 

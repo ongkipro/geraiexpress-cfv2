@@ -18,7 +18,7 @@ import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 import { MengantarAccountGate, MengantarAccountReminder, useAccountGate } from "./mengantar-account"
-import { HelpMenu, SupportMenuItem } from "./help-menu"
+import { GuideSheetLink, HelpMenu, SupportMenuItem } from "./help-menu"
 import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241, DEC-276): the shared AdminShell — menus
@@ -533,6 +533,7 @@ function SidebarQuickActions({ path }: { path: string }) {
       <Button variant="outline" className="flex-1" onClick={() => go({ to: "/kasir", search: { scan: "1" } })}>
         <QrCodeIcon aria-hidden data-icon="inline-start" /> Pindai QR
       </Button>
+      <GuideSheetLink onClick={() => setOpenMobile(false)} />
     </div>
   )
 }

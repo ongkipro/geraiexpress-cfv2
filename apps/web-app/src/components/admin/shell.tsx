@@ -1,7 +1,7 @@
 import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ForwardedRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, useLinkProps, useLocation, useNavigate } from "@tanstack/react-router"
 import { normalizeSlug } from "@gx/domain/slug"
-import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, HelpCircleIcon, Loader2Icon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon, XIcon } from "lucide-react"
+import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, BookOpenIcon, Loader2Icon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon, XIcon } from "lucide-react"
 import { applyShellWide, applyTextSize, SHELL_WIDE_EVENT, storedShellWide, storedTextSize, syncShellWideDom, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "../../shell/workspace"
 import { BrandWordmark } from "../brand-wordmark"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "../ui/breadcrumb"
@@ -848,7 +848,7 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, pr
           ) : null}
           {helpTo ? (
             <DropdownMenuItem render={<Link to={helpTo} />}>
-              <HelpCircleIcon aria-hidden /> Bantuan & Panduan
+              <BookOpenIcon aria-hidden /> Bantuan & Panduan
             </DropdownMenuItem>
           ) : null}
           {helpExtra}

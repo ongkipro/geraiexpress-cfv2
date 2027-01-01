@@ -2962,6 +2962,7 @@ the rest. Each finding was checked in the code before it was changed.
 
 ## 2027-01-01 — Help in the topbar (TASK-893, DEC-402)
 
+- The trigger is a book with the word `Panduan`, never an icon alone; on phones it shares the row of `Pindai QR`, as a row of its own pushed `Pengaturan` out of view.
 - `shell/help-menu.tsx` and `lib/guide-for.ts`: the first row opens the guide of the open page; a unit test checks that every guide id exists.
   The support contact is read when the menu opens, not on every page. `Bantuan` shows the contact above the long guide list.
 - Checks: admin-shell and settings at 1280 and 390, admin-shell and brand at 768: 63 passed. Only the worktree with the local variables file can run them.
