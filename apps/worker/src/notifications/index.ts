@@ -65,10 +65,31 @@ const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; b
   },
 }
 
+/**
+ * What the bell says once nothing waits any more, for the kinds where the gerai was told that something is wrong. A
+ * cancelled shipment, or a webhook that only got a new secret, also ends the wait, so the copy claims no more than that.
+ */
+const RESOLVED: Partial<Record<WaitingKind, { title: string; body: string }>> = {
+  provider_unpaid_hold: { title: "Tidak ada lagi kiriman yang menunggu saldo", body: "Daftar Menunggu Saldo sudah kosong." },
+  reconciliation_needed: { title: "Tidak ada lagi kiriman yang status penerbitannya belum pasti", body: "Tidak ada penerbitan yang perlu dicocokkan lagi." },
+  webhook_inactive: { title: "Webhook Mengantar tidak dijeda lagi", body: "Status webhook terbaru ada di pengaturan Mengantar." },
+}
+/** Ids of these items. They are news, not work: never unread (`listNotifications`), and cleaned up after 90 days. */
+export const RESOLVED_PREFIX = "resolved:"
+
+/** A wait shorter than this (an unknown result that the same request cleared up) was never news, so its end is none. */
+export const RESOLVED_MIN_WAIT_MS = 2 * 60_000
+
+const remove = (sql: SqlStorage, id: string) => {
+  sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", id)
+  sql.exec("DELETE FROM notifications WHERE id = ?", id)
+}
+
 /** Something new waits: puts the kind's single item on top and makes it unread again. Safe inside `transactionSync`. */
 export function raiseWaiting(sql: SqlStorage, tenantId: string, kind: WaitingKind, now: number): void {
   const w = WAITING[kind]
   const id = `waiting:${kind}`
+  remove(sql, `${RESOLVED_PREFIX}${kind}`)
   sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", id)
   sql.exec(
     `INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -84,13 +105,20 @@ export function raiseWaiting(sql: SqlStorage, tenantId: string, kind: WaitingKin
   )
 }
 
-/** Removes the kind's item once nothing waits any more, so the bell never asks for work that is already done. */
+/**
+ * Removes the kind's item once nothing waits any more, so the bell never asks for work that is already done, and leaves
+ * the kind's `RESOLVED` item in its place when the newest case waited long enough to be seen.
+ */
 export function settleWaiting(sql: SqlStorage, kind: WaitingKind, now = Date.now()): void {
-  if (sql.exec("SELECT 1 FROM notifications WHERE id = ?", `waiting:${kind}`).toArray().length === 0) return
-  const { open } = WAITING[kind]
+  const id = `waiting:${kind}`
+  const waiting = sql.exec<{ tenant_id: string; created_at: number }>("SELECT tenant_id, created_at FROM notifications WHERE id = ?", id).toArray()[0]
+  if (!waiting) return
+  const { open, audience, link } = WAITING[kind]
   if (typeof open === "string" ? sql.exec(open).toArray().length > 0 : open(sql, now)) return
-  sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", `waiting:${kind}`)
-  sql.exec("DELETE FROM notifications WHERE id = ?", `waiting:${kind}`)
+  remove(sql, id)
+  const done = RESOLVED[kind]
+  // `raiseWaiting` removed the previous one, so the id is free.
+  if (done && now - waiting.created_at >= RESOLVED_MIN_WAIT_MS) sql.exec("INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, 'system', ?, ?, ?, ?, ?)", `${RESOLVED_PREFIX}${kind}`, waiting.tenant_id, audience, done.title, done.body, link, now)
 }
 
 /** Only same-origin app paths are accepted as links (no open redirect through notifications). */

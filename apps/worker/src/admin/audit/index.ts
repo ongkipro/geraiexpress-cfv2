@@ -20,6 +20,7 @@ import { recentAlerts } from "./alerts"
 import { auditDetail, auditNames } from "./detail"
 import { emailLookup, emailSignal, emailSummary, releaseEmail } from "./email"
 import { publicApiHealth } from "./public-api"
+import { resolvedSignals } from "./resolved"
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   try {
@@ -135,6 +136,12 @@ export async function platformHealth(env: Env, now: number) {
   }
 }
 
+/** What the console shows: the live signals, and the ones that recovered in the last 7 days. */
+export async function healthView(env: Env, now: number) {
+  const health = await platformHealth(env, now)
+  return { ...health, resolved: await resolvedSignals(env, health.signals, now) }
+}
+
 const badDay = () => new AppError(422, "INVALID_PERIOD", "Tanggal tidak valid.")
 /** A `YYYY-MM-DD` query value, null when absent. */
 function dayParam(raw: string | undefined): string | null {
@@ -149,7 +156,7 @@ export function registerSystem(app: Hono<any>): void {
   const r = (method: "GET" | "POST", path: string, auth: "owner_aal2" | "owner_recent", handler: (c: OwnerCtx) => Promise<Response>) =>
     register(app, { context: "owner", method, path, auth, projection: "role" }, ownerGuard, (c) => handler(c as OwnerCtx))
 
-  r("GET", "/sistem/kesehatan", "owner_aal2", async (c) => ok(await platformHealth(c.env, Date.now())))
+  r("GET", "/sistem/kesehatan", "owner_aal2", async (c) => ok(await healthView(c.env, Date.now())))
   // `Periksa Ulang Semua Sinyal` (DEC-244): run the operator checks now — relay probe, the 5-minute alert checks,
   // due transactional email retries and the Cloudflare hostname quota — then answer the fresh view. Rate-limited.
   r("POST", "/sistem/kesehatan/periksa", "owner_aal2", async (c) => {
@@ -158,7 +165,7 @@ export function registerSystem(app: Hono<any>): void {
     if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum memeriksa ulang.")
     await Promise.allSettled([runChecks(c.env, now), dispatchDue(c.env, now), checkQuota(c.env, now)])
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "platform.health_recheck", targetType: "platform", reason: "Periksa ulang sinyal sistem", now }).run()
-    return ok(await platformHealth(c.env, Date.now()))
+    return ok(await healthView(c.env, Date.now()))
   })
 
   // `Peringatan 7 hari`: every alert of the week by kind, with the gerai or domain a scoped key names.

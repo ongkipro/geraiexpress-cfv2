@@ -95,6 +95,27 @@ pass `@gx/telemetry` redaction (keys in URL paths, bearer/`gx_live_` keys, phone
 fields). Staging/production channel: owner provides the webhook URL and sets it with `wrangler secret put
 ALERT_WEBHOOK_URL --env <env>` (owner-approved action).
 
+**Telegram as the channel:** `ALERT_WEBHOOK_URL` also takes a Telegram bot address. `sendAlert` sees the host
+`api.telegram.org` and posts `{chat_id, text}` to [`sendMessage`](https://core.telegram.org/bots/api#making-requests); any
+other address gets `{text, key, severity}`.
+
+1. In Telegram, create a bot with `@BotFather` and use it for these alerts only. Its token is a secret.
+2. Send the bot one message, or add it to the group that should get the alerts: a bot cannot write first.
+3. Read the chat id from `getUpdates` of that bot (`message.chat.id`; a group id is negative).
+4. Run `pnpm exec wrangler secret put ALERT_WEBHOOK_URL --env <env>` and paste
+   `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat id>` at its prompt, never on the command line.
+5. Check with `Kirim Uji Peringatan` in `Sistem › Kesehatan`. `failed` means a wrong token or chat id, or that step 2 is missing.
+
+The app never logs the address. Workers traces (`observability.traces`, 10 % of invocations) record the
+[full URL of every fetch](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/), so people with
+access to the Cloudflare account can see the token there; revoke it in `@BotFather` if that access changes. Only the app
+Worker knows this format: the external prober and the GitHub probes post `{text}` and need an incoming chat webhook.
+
+**`Sudah beres` (TASK-887):** on every 15th minute the same cron reads the console's health signals (`platformHealth`) and keeps
+in KV (`health:resolved:v1`) which are open and since when. One that is healthy again is listed for 7 days on Ringkasan and
+`Sistem › Kesehatan`. `unknown` neither opens nor resolves a signal. When KV or a signal read fails, that run is skipped with an
+`alert.fired` `check_failed` event, and the console only misses the list.
+
 `probe` is a platform-owned synthetic tenant (reserved slug, no real data) that exists only to prove tenant routing: `/robots.txt` is answered only after the D1 host lookup (`/healthz` answers before it). Staging uses the same probes on the staging
 hosts of spec 07 §7.
 

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { ActivityIcon, CircleCheckIcon, GaugeIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
-import { formatDate, HashTarget, ONBOARDING_LABEL, RecheckButton } from "../../components/page"
+import { formatDate, HashTarget, ONBOARDING_LABEL, RecheckButton, ResolvedRows, type ResolvedSignal } from "../../components/page"
 import type { AlertGroup } from "../../lib/alerts"
 import type { ApiHealth } from "../../lib/api-health"
 import { healthLook, OWNER_OPS_KEY } from "../../lib/ops-status"
@@ -20,6 +20,7 @@ interface HealthData {
   onboarding: Array<{ onboarding_state: string; n: number }>
   tenantsInRecovery: number
   signals: Signal[]
+  resolved: ResolvedSignal[]
   overall: { tone: "healthy" | "problem"; title: string; checkedAt: number }
   icon: OpsIcon
 }
@@ -131,6 +132,11 @@ export function Health() {
                   </article>
                 ))}
               </div>
+            </SectionCard>
+          ) : null}
+          {h.resolved.length ? (
+            <SectionCard icon={CircleCheckIcon} tone="safe" title="Sudah beres" description="7 hari terakhir, dicatat tiap 15 menit" flush>
+              <ResolvedRows items={h.resolved} />
             </SectionCard>
           ) : null}
         </div>

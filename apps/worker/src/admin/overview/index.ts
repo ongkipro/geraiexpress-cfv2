@@ -3,7 +3,7 @@
 import type { Hono } from "hono"
 import { register } from "../../api/registry"
 import { ownerGuard, type OwnerCtx } from "../../api/owner"
-import { platformHealth } from "../audit"
+import { healthView } from "../audit"
 import { recentAlerts } from "../audit/alerts"
 import { ok } from "../../http/envelope"
 import { directoryCounts } from "../gerai/directory"
@@ -34,7 +34,7 @@ export function registerOverview(app: Hono<any>): void {
         .all<{ day: number; n: number }>(),
       recentAlerts(ctx.env.DB, now),
       // One verdict for the landing page, the topbar icon and `Sistem & Audit` (DEC-244).
-      platformHealth(ctx.env, now),
+      healthView(ctx.env, now),
       directoryCounts(ctx.env.DB, now),
     ])
     const byDay = new Map(trend.results.map((r) => [r.day, r.n]))
@@ -48,6 +48,7 @@ export function registerOverview(app: Hono<any>): void {
       // `peringatan` has no counted row of its own on the page; the other `attention` signal (diskon) does.
       signals: health.signals.filter((s) => s.state === "degraded" || (s.id === "peringatan" && s.state === "attention")).map(({ id, title, detail }) => ({ id, title, detail })),
       unknown_signals: health.signals.filter((s) => s.state === "unknown").length,
+      resolved: health.resolved,
       icon: health.icon,
     })
   })

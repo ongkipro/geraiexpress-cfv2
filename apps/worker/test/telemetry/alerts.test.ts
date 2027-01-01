@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers"
 import { createScheduledController, createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { ALERT_DEDUP_MS, sendAlert } from "../../src/telemetry/alerts"
 import { runChecks } from "../../src/telemetry/checks"
 import worker from "../../src/index"
@@ -31,6 +31,33 @@ describe("owner alert channel (TASK-110)", () => {
     expect(await sendAlert(e, { key: "test_throw", severity: "error", text: "x" }, 1, async () => { throw new Error("down") })).toBe("failed")
     expect(await sendAlert({ ...e, ALERT_WEBHOOK_URL: "   " }, { key: "test_blank", severity: "warn", text: "x" }, 1)).toBe("logged")
     await expect(sendAlert(e, { key: "Bad Key!", severity: "warn", text: "x" }, 1)).rejects.toThrow()
+  })
+
+  it("a Telegram bot address gets chat_id and text at sendMessage, and the token is never logged", async () => {
+    const logged: string[] = []
+    const spies = (["log", "warn", "error"] as const).map((m) => vi.spyOn(console, m).mockImplementation((...a) => void logged.push(a.map(String).join(" "))))
+    const sent: { url: string; body: string }[] = []
+    const answer = (status: number, ok: boolean): typeof fetch => async (url, init) => {
+      sent.push({ url: String(url), body: String(init?.body) })
+      return Response.json({ ok }, { status })
+    }
+    const send = (key: string, hook: string, f: typeof fetch) => sendAlert({ DB: env.DB, GX_ENV: "staging" as const, ALERT_WEBHOOK_URL: hook }, { key, severity: "error", text: "Uji" }, 1, f)
+    try {
+      expect(await send("tg_ok", "https://api.telegram.org/bot1:CONTOH/sendMessage?chat_id=-100200", answer(200, true))).toBe("sent")
+      expect(sent).toEqual([{ url: "https://api.telegram.org/bot1:CONTOH/sendMessage", body: JSON.stringify({ chat_id: "-100200", text: "[GeraiExpress staging] Uji" }) }])
+      expect(await send("tg_short", "https://api.telegram.org/bot1:CONTOH?chat_id=@kanal", answer(200, true))).toBe("sent")
+      expect(sent[1]!.url).toBe("https://api.telegram.org/bot1:CONTOH/sendMessage")
+      expect(await send("tg_refused", "https://api.telegram.org/bot1:CONTOH/sendMessage?chat_id=1", answer(200, false))).toBe("failed")
+      expect(await send("tg_status", "https://api.telegram.org/bot1:CONTOH/sendMessage?chat_id=1", answer(401, false))).toBe("failed")
+      sent.length = 0
+      expect(await send("tg_nochat", "https://api.telegram.org/bot1:CONTOH/sendMessage", answer(200, true))).toBe("failed")
+      expect(await send("tg_nourl", "bukan alamat CONTOH", answer(200, true))).toBe("failed")
+      expect(sent).toEqual([])
+    } finally {
+      spies.forEach((x) => x.mockRestore())
+    }
+    expect(logged.join("\n")).toContain("delivery_failed")
+    expect(logged.join("\n")).not.toContain("CONTOH")
   })
 
   it("the webhook payload is redacted", async () => {

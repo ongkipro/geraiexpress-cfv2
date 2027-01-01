@@ -71,7 +71,7 @@ export async function saveWebhookSecret(host: VaultHost, tenantId: string, secre
       enc,
       now,
     )
-    settleWaiting(host.storage.sql, "webhook_inactive")
+    settleWaiting(host.storage.sql, "webhook_inactive", now)
     host.storage.sql.exec(
       "INSERT INTO audit_logs (id, tenant_id, at, actor_type, actor_id, action, target_type, metadata_json) VALUES (?, ?, ?, 'user', ?, 'mengantar.webhook_secret_saved', 'mengantar_connection', '{}')",
       crypto.randomUUID(),
@@ -102,7 +102,7 @@ function storeEvent(sql: SqlStorage, e: { eventKey: string; timestamp: string; e
         e.rawBody,
       )
       .toArray().length === 0
-  settleWaiting(sql, "webhook_inactive")
+  settleWaiting(sql, "webhook_inactive", now)
   // Safety net for a lost Queue message or a failed enqueue after this commit.
   setTimer(sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
   return duplicate

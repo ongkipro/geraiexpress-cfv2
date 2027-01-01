@@ -62,6 +62,7 @@ const ALERTS = [
   alertRow("hostname_quota"),
   alertRow("relay_down", { drill: true }),
 ]
+const RESOLVED = ["Antrean Kiriman", "Diskon di Mengantar", "Cadangan Harian Gerai", "Kanal Peringatan"].map((title, i) => ({ id: `s${i}`, title, since: Date.UTC(2026, 11, 19, 3), resolvedAt: Date.UTC(2026, 11, 20 - i, 3) }))
 const calls = (o: Record<string, number> = {}) => ({ total: 0, ok: 0, timeout: 0, error: 0, refused: 0, ip: 0, limited: 0, rejected: 0, ...o })
 const HOUR = calls({ total: 1240, ok: 1200, timeout: 10, error: 6, refused: 14, rejected: 10 })
 
@@ -73,6 +74,13 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
     const b = (await res.json()) as { data: { kpi: Record<string, unknown>; alerts: unknown } }
     b.data.alerts = ALERTS
     b.data.kpi.email_failed_7d = 3
+    Object.assign(b.data, { resolved: RESOLVED })
+    await r.fulfill({ response: res, json: b })
+  })
+  await page.route("**/api/owner/sistem/kesehatan", async (r) => {
+    const res = await r.fetch()
+    const b = (await res.json()) as { data: Record<string, unknown> }
+    b.data.resolved = RESOLVED
     await r.fulfill({ response: res, json: b })
   })
   await page.route("**/api/owner/sistem/peringatan", (r) => r.fulfill(ok({ items: ALERTS })))
@@ -90,6 +98,10 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   const attention = page.getByRole("region", { name: "Perlu perhatian" })
   await expect(attention.getByRole("link").first()).toContainText("Sinkron keuangan terlambat")
   await expect(attention.getByRole("link").first()).toContainText("Masih terjadi")
+  // What recovered stands under the work, three at most, with its time in WIB.
+  const resolved = attention.getByRole("list", { name: "Sudah beres" }).getByRole("listitem")
+  await expect(resolved).toHaveCount(3)
+  await expect(resolved.first()).toHaveText(/Antrean Kiriman sudah beres.*20 Des 2026.*10\.00 WIB/)
   await page.screenshot({ path: info.outputPath("ringkasan.png"), fullPage: true })
   await attention.getByRole("link", { name: /3 email gagal atau terpental \(7 hari\)/ }).click()
   await expect(page).toHaveURL(/\/sistem#email$/)
@@ -106,6 +118,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await expect(list.getByText("paket.contoh-b.test")).toBeVisible()
   await expect(list.getByRole("link", { name: "Gerai Contoh A", exact: true })).toHaveAttribute("href", "/gerai/contoh-a")
   await expect(page.getByText("Pemantau luar mengirim peringatannya sendiri")).toBeVisible()
+  await expect(page.getByRole("list", { name: "Sudah beres" }).getByRole("listitem")).toHaveCount(4)
 
   // The test message says what happened to it.
   const answers = ["sent", "suppressed", "failed", "not_configured"]
