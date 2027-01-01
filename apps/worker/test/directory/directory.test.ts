@@ -67,6 +67,20 @@ describe("Gerai Terdekat", () => {
     expect(await row(t.tenantId)).toEqual({ listed: 0, name: null, street: null, district: null, city: null, latitude: null })
   })
 
+  it("a form that does not name the consent never changes it; a copy that fails is said, not hidden", async () => {
+    const t = await checkoutGerai("dekatenam")
+    await post("/settings/profile", t.cookie, PROFILE)
+    await post("/settings/situs", t.cookie, { listed: true })
+    await post("/settings/situs", t.cookie, { tagline: "Dekat pasar" })
+    expect(await row(t.tenantId)).toMatchObject({ listed: 1 })
+    await env.DB.prepare("ALTER TABLE gerai_directory RENAME TO gerai_directory_x").run()
+    const r = await post("/settings/situs", t.cookie, { listed: false })
+    await env.DB.prepare("ALTER TABLE gerai_directory_x RENAME TO gerai_directory").run()
+    expect([r.status, await r.text()]).toEqual([503, expect.stringContaining("belum ikut berubah")])
+    await post("/settings/situs", t.cookie, { tagline: "Dekat stasiun" })
+    expect(await row(t.tenantId)).toMatchObject({ listed: 0, name: null })
+  })
+
   it("a late older answer changes nothing; the daily run repairs a copy that was missed", async () => {
     const t = await checkoutGerai("dekatdua")
     await post("/settings/profile", t.cookie, PROFILE)

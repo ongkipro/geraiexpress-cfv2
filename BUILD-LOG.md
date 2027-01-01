@@ -2993,3 +2993,19 @@ the rest. Each finding was checked in the code before it was changed.
 - `Nomor yang aktif di WhatsApp.` under the WhatsApp field at registration is gone: it repeated the label and the tick needs its room.
 - Icon rail: the hidden group label pulled the menu up by 8 px more than its height, so the first tile was cut; header and tiles had
   different centres; icons sat 3.5 px left of theirs; a short window could not scroll. A test now measures all four.
+
+## 2027-01-01 — `/status` and `/pembaruan` apart (TASK-898, DEC-405)
+
+- One page answered two questions; the changes now have their own page, title, share picture and sitemap date. `/log` leads there with 301.
+
+## 2027-01-01 — Gerai Terdekat after a bug hunt (TASK-896), logo in the floating header (TASK-899)
+
+- Consent: an old open form, a restore and a failed copy could leave or bring back a gerai that had switched off. All three closed, with tests.
+- Search finds `gunungkidul` and `kab. sidoarjo`; a gerai without a pin stands with the nearest one of its kota; no result is also read out;
+  a rejected applicant finds the tick again; the tick survives a registration that was cut off.
+- Brand header: the logo is 1.1 (phones) or 1.2 times its size at the top and 0.88 in the floating card, where `by Mengantar` fades.
+  Transforms only: menu and buttons do not move.
+- Rules of `/status`, `/pembaruan` and `/gerai-terdekat` travel with those pages only (`PAGE_CSS`): the home had passed its 40,000 B limit.
+- Icon rail after a visual hunt (TASK-897): half of two tiles did not answer a click (the hidden label lay over them), icons jumped while the
+  menu closed, sat 5 px off at 125% text, waiting work had no dot, and only some tiles had the shared tooltip. All measured by the test now.
+- Hosted CI 53129792273 failed on the non-impersonation scan: `listAtRegistration` was not on the allowlist. It writes only the applicant's own tick.

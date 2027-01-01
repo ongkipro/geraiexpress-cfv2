@@ -3,7 +3,7 @@ import type { ListedGerai } from "../directory"
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
 import { icon, type IconName, whatsappMark } from "./icons"
-import { BRAND_CSS } from "./styles"
+import { BRAND_CSS, PAGE_CSS } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
 import { WORDMARK_SYMBOL, wordmark } from "./wordmark"
@@ -136,10 +136,18 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     og: "gerai-terdekat",
   },
   "/status": {
-    crumb: "Status & Pembaruan",
-    titleStem: "Status Layanan dan Catatan Pembaruan Aplikasi",
-    description: "Status layanan GeraiExpress saat ini, dari aplikasi gerai, cek ongkir, sampai cetak resi, beserta versi dan catatan pembaruan untuk gerai.",
-    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
+    crumb: "Status Layanan",
+    titleStem: "Status Layanan Aplikasi Agen Ekspedisi Hari Ini",
+    description: "Status layanan GeraiExpress saat ini: aplikasi gerai, cek ongkir, buat kiriman dan resi, status paket, email, dan pendaftaran gerai baru.",
+    og: "status",
+    ogAlt: "Penjaga toko di meja loket, dengan tulisan Status layanan hari ini",
+  },
+  "/pembaruan": {
+    crumb: "Pembaruan",
+    titleStem: "Pembaruan Aplikasi: Fitur Baru dan Perbaikan",
+    description: "Catatan pembaruan GeraiExpress per versi: fitur baru, yang dibuat lebih baik, dan yang diperbaiki di aplikasi kasir dan situs gerai Anda.",
+    og: "pembaruan",
+    ogAlt: "Penjaga toko di meja loket, dengan tulisan Yang baru di GeraiExpress",
     updated: UPDATES[0]!.date,
   },
   "/tentang-kami": {
@@ -467,7 +475,7 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta property="article:published_time" content="${o.meta.article.published}">
 <meta property="article:modified_time" content="${o.meta.article.modified}">` : ""}
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l, o.gerai)}</script>
-<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}${PAGE_CSS[o.path] ?? ""}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
@@ -510,7 +518,8 @@ ${breadcrumbHtml}
 <li><a href="/panduan">Panduan Pakai</a></li>
 <li><a href="/tanya-jawab">Tanya Jawab</a></li>
 ${l?.any_listed ? `<li><a href="${GERAI}">Gerai Terdekat</a></li>
-` : ""}<li><a href="/status">Status &amp; Pembaruan</a></li>
+` : ""}<li><a href="/pembaruan">Pembaruan</a></li>
+<li><a href="/status">Status Layanan</a></li>
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
 <li><a href="/tentang-kami">Tentang Kami</a></li>
 </ul></nav>

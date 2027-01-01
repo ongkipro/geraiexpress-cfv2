@@ -22,6 +22,7 @@ const PAGES = [
   "/panduan",
   "/tanya-jawab",
   "/status",
+  "/pembaruan",
   "/tentang-kami",
   "/hubungi-kami",
   "/ketentuan",
@@ -86,7 +87,7 @@ describe("brand site", () => {
       }
       own.add(shown[0]![0]!)
     }
-    expect(own.size).toBe(8)
+    expect(own.size).toBe(10)
   })
 
   it("sitemap lists all fourteen brand pages plus thirty guide pages, with a day only where the content change was recorded; robots points to it", async () => {
@@ -341,7 +342,7 @@ describe("brand site DEC-247", () => {
       expect(h.includes('<header class="hdr" data-top'), p).toBe(p === "/") // DEC-343: only the home header stands in the sky
       const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
       expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
-      if (!["/", "/status", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
+      if (!["/", "/status", "/pembaruan", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
       else expect(nav, p).not.toContain("aria-current")
       expect(h, p).toContain('<a class="login-lk" href="http://app.geraiexpress.localhost:8787/masuk">Masuk</a>')
       expect(h, p).not.toContain('class="hround acct"') // DEC-399: on phones Masuk is in the menu

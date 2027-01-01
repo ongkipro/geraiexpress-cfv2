@@ -354,7 +354,7 @@ function SidebarNav({ label, groups, href }: { label: string; groups: ShellNavGr
       {groups.map((g) => (
         <SidebarGroup key={g.label} className="py-1">
           <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
-          <SidebarMenu className="gap-0.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-1">
+          <SidebarMenu className="gap-0.5 group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:pl-[calc(0.5rem+1px)]">
             {g.items.map((n) => (
               <NavItem key={n.key} item={n} />
             ))}
@@ -364,6 +364,9 @@ function SidebarNav({ label, groups, href }: { label: string; groups: ShellNavGr
     </nav>
   )
 }
+
+/** Work waits behind this tile: the count itself has no room on the icon rail. */
+const RailDot = () => <span aria-hidden className="absolute top-1.5 right-1.5 hidden size-2 rounded-full bg-primary ring-2 ring-sidebar group-data-active/menu-button:bg-white group-data-active/menu-button:ring-primary group-data-[collapsible=icon]:block group-data-[collapsible=icon]:opacity-100!" />
 
 function NavItem({ item: n }: { item: ShellNavItem }) {
   const { isMobile, setOpenMobile, state } = useSidebar()
@@ -385,6 +388,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
       className="relative data-active:bg-primary data-active:text-white data-active:hover:bg-brand-deep data-active:hover:text-white data-active:active:bg-brand-deep data-active:active:text-white"
       render={<NavLink target={n.to} aria-current={self ? "page" : undefined} onClick={close} />}
     >
+      {n.badge ? <RailDot /> : null}
       <n.icon aria-hidden />
       <span>{n.label}</span>
     </SidebarMenuButton>
@@ -407,13 +411,13 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
             render={
               <SidebarMenuButton
                 isActive={n.active}
-                title={n.label}
+                tooltip={n.label}
                 aria-label={n.badge ? `${n.label} (${n.badge.label})` : n.label}
                 className="relative overflow-visible data-active:bg-primary data-active:text-white data-active:hover:bg-brand-deep data-active:hover:text-white data-active:active:bg-brand-deep data-active:active:text-white"
               />
             }
           >
-            {n.badge ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-sidebar" /> : null}
+            {n.badge ? <RailDot /> : null}
             <n.icon aria-hidden />
             <span className="sr-only">{n.label}</span>
           </DropdownMenuTrigger>

@@ -166,6 +166,8 @@ test("rel ikon: logo, kotak, dan ikon satu garis tengah, jarak sama, tidak terpo
       tiles: tiles.map((t) => [mid(t), rect(t).width, rect(t).height]),
       icons: tiles.map((t) => { const i = rect(t.querySelector("svg")!), b = rect(t); return [i.x + i.width / 2 - b.x - b.width / 2, i.y + i.height / 2 - b.y - b.height / 2] }),
       steps: tiles.slice(1).map((t, i) => rect(t).y - rect(tiles[i]!).y),
+      dead: tiles.filter((t) => [0.1, 0.5, 0.9].some((f) => !t.contains(document.elementFromPoint(mid(t), rect(t).y + rect(t).height * f)))).length,
+      gap: [rect(tiles[0]!).x, rect(document.querySelector("[data-slot=sidebar-inset]")!).x - rect(tiles[0]!).right],
       cut: rect(content).y - rect(tiles[0]!).y,
     }
   })
@@ -177,6 +179,25 @@ test("rel ikon: logo, kotak, dan ikon satu garis tengah, jarak sama, tidak terpo
   for (const [x, y] of r.icons) { near(x!, 0); near(y!, 0) }
   for (const s of r.steps) near(s, 44)
   expect(r.cut).toBeLessThanOrEqual(-2)
+  expect(r.dead, "every part of a tile answers a click").toBe(0)
+  near(r.gap[0]!, r.gap[1]!)
+  // Every tile names itself the same way, by pointer and by keyboard.
+  await box.locator("li > button").first().hover()
+  await expect(page.locator("[data-slot=tooltip-content]").filter({ hasText: "Buat Kiriman", visible: true })).toBeVisible()
+  await page.mouse.move(400, 400)
+  // While the menu closes, an icon stays in its column.
+  await page.keyboard.press("Control+b")
+  await expect.poll(() => box.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBeGreaterThan(200)
+  await expect.poll(() => box.evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition).length)).toBe(0)
+  const drift = await box.evaluate(async (root) => {
+    const x = () => { const i = root.querySelector("[data-slot=sidebar-content] li svg")!.getBoundingClientRect(); return i.x + i.width / 2 }
+    const seen = [x()]
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }))
+    for (let n = 0; n < 40; n++) { await new Promise((ok) => requestAnimationFrame(ok)); seen.push(x()) }
+    return Math.max(...seen) - Math.min(...seen)
+  })
+  expect(drift, "px the first icon moves").toBeLessThanOrEqual(6)
+  await expect.poll(() => box.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(74)
   // A short window scrolls to the last tile.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 360 })
   const last = box.locator("li > a, li > button").last()

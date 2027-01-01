@@ -11,11 +11,15 @@ const CHIPS = 10
 /** About 100 m: enough to sort by. */
 const near = (n: number) => n.toFixed(3)
 
-const card = (g: ListedGerai) => `<li data-kota="${e(g.city)}" data-cari="${e(`${g.name} ${g.district} ${g.city}`.toLowerCase())}"${g.latitude !== null && g.longitude !== null ? ` data-pos="${near(g.latitude)},${near(g.longitude)}"` : ""}><a class="gloc" href="${e(g.url)}">
+/** Found with and without the spaces: people type `gunungkidul`. */
+const words = (s: string) => `${s} ${s.replace(/\s+/g, "")}`.toLowerCase()
+
+const card = (g: ListedGerai) => `<li data-kota="${e(g.city)}" data-cari="${e(words(`${g.name} ${g.district} ${g.city}`))}"${g.latitude !== null && g.longitude !== null ? ` data-pos="${near(g.latitude)},${near(g.longitude)}"` : ""}><a class="gloc" href="${e(g.url)}">
 <span class="gloc-i" aria-hidden="true">${e(initials(g.name))}</span>
 <span class="gloc-b"><span class="gloc-k">${e(g.city)}</span><strong>${e(g.name)}</strong><span class="gloc-a">${icon("pin", 18)}<span>${e(g.street)}, ${e(g.district)}</span></span></span>
 <span class="gloc-f"><span class="gloc-d" hidden></span><span class="gloc-go">Lihat Gerai${icon("right", 18)}</span></span></a></li>`
 
+// lazy: every gerai in one page (about 50 KB gzip at 300); pages per kota when a kota has enough of them.
 export function geraiBody(list: ListedGerai[], app: string): string {
   const open = `<a class="cta" href="${e(app)}/daftar">Buka Gerai di Sini</a>`
   if (!list.length)
@@ -32,7 +36,7 @@ ${kota.length > 1 ? `<div class="groles" role="group" aria-label="Saring menurut
 </div>
 <div><h2 id="gerai-title" class="sr">Daftar gerai</h2>
 <ul class="glocs" id="gerai-list">${list.map(card).join("\n")}</ul>
-<div class="gempty hidden" id="gerai-kosong"><p>Belum ada gerai di daerah itu.</p><p class="gloc-n">Punya toko di sana? Jadilah yang pertama.</p>${open}</div></div>
+<div class="gempty hidden" id="gerai-kosong"><p>Punya toko di sana? Jadilah yang pertama.</p>${open}</div></div>
 </div></section>`
 }
 
@@ -41,10 +45,10 @@ export const GERAI_SCRIPT = `<script>
   var d=document,inp=d.getElementById("gerai-cari");if(!inp)return;
   var ul=d.getElementById("gerai-list"),rows=[].slice.call(ul.children),info=d.getElementById("gerai-info"),none=d.getElementById("gerai-kosong"),btn=d.getElementById("gerai-lokasi"),chips=[].slice.call(d.querySelectorAll(".groles button")),kota="",sorted=false;
   function show(){
-    var words=inp.value.toLowerCase().split(/[\\s,]+/).filter(Boolean),n=0;
+    var words=inp.value.toLowerCase().replace(/\\b(kabupaten|kab|kecamatan|kec)\\b\\.?/g," ").split(/[\\s,]+/).filter(Boolean),n=0;
     rows.forEach(function(r){var ok=(!kota||r.dataset.kota===kota)&&words.every(function(w){return r.dataset.cari.indexOf(w)>-1});r.hidden=!ok;if(ok)n++});
     none.classList.toggle("hidden",n>0);ul.hidden=!n;
-    info.textContent=n?(words.length||kota?n+" gerai ditemukan. ":"")+(sorted?"Urut dari yang terdekat. Lokasi Anda tidak disimpan.":""):"";
+    info.textContent=n?(words.length||kota?n+" gerai ditemukan. ":"")+(sorted?"Urut dari yang terdekat. Lokasi Anda tidak disimpan.":""):"Belum ada gerai di daerah itu.";
   }
   function pick(k){kota=k;chips.forEach(function(c){c.setAttribute("aria-pressed",String(c.dataset.kota===k))})}
   inp.addEventListener("input",function(){if(inp.value)pick("");show()});
@@ -57,7 +61,10 @@ export const GERAI_SCRIPT = `<script>
     navigator.geolocation.getCurrentPosition(function(p){
       var me=[p.coords.latitude,p.coords.longitude];btn.disabled=false;sorted=true;
       rows.forEach(function(r){r.km=r.dataset.pos?km(me,r.dataset.pos.split(",").map(Number)):Infinity;if(r.km<Infinity){var o=r.querySelector(".gloc-d");o.textContent="± "+(r.km<10?r.km.toFixed(1).replace(".",","):Math.round(r.km).toLocaleString("id-ID"))+" km";o.hidden=false}});
-      rows.sort(function(a,b){return a.km===b.km?0:a.km-b.km}).forEach(function(r){ul.appendChild(r)});
+      // A gerai without a pin stands with the nearest one of its kota.
+      var city={};rows.forEach(function(r){var k=r.dataset.kota;city[k]=Math.min(r.km,k in city?city[k]:Infinity)});
+      var at=function(r){return r.km<Infinity?r.km:city[r.dataset.kota]+.001};
+      rows.sort(function(a,b){var x=at(a),y=at(b);return x===y?0:x-y}).forEach(function(r){ul.appendChild(r)});
       pick("");inp.value="";show();
     },function(){btn.disabled=false;info.textContent="Lokasi tidak terbaca. Ketik kota Anda saja."},{timeout:10000,maximumAge:300000});
   });

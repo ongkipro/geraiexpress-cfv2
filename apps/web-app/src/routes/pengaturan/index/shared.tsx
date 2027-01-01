@@ -222,7 +222,7 @@ export function SaveBar({ dirty, pending, onCancel, onSave }: { dirty: boolean; 
   if (!dirty) return null
   return (
     <StickyActionBar mode="always">
-      <span className="mr-auto flex items-center gap-2 text-sm text-muted-foreground"><span aria-hidden className="size-2 rounded-full bg-warn" />Ada perubahan belum disimpan</span>
+      <span className="mr-auto flex items-center gap-2 text-sm text-muted-foreground"><span aria-hidden className="size-2 rounded-full bg-warn" />Belum disimpan</span>
       <Button variant="outline" onClick={onCancel} disabled={pending}>Batal</Button>
       <Button onClick={onSave} disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>
     </StickyActionBar>

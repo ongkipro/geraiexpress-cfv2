@@ -20,6 +20,7 @@ import {
   renderKetentuan,
   renderPrivasi,
   renderSimulasi,
+  renderPembaruan,
   renderStatus,
   renderTanyaJawab,
   renderTentang,
@@ -71,6 +72,7 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
   "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),
   "/gerai-terdekat": (app, _l, _s, gerai) => ({ body: renderGerai(gerai, app), script: GERAI_SCRIPT }),
   "/status": (app, l, services) => ({ body: renderStatus(app, l, services, Date.now()) }),
+  "/pembaruan": (app) => ({ body: renderPembaruan(app) }),
   "/tentang-kami": (app, l) => ({ body: renderTentang(l, app) }),
   "/hubungi-kami": (app, l) => ({ body: renderHubungi(l, app) }),
   "/ketentuan": (app, l) => ({ body: renderKetentuan(l, app) }),
@@ -78,6 +80,8 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
 }
 
 const GERAI_PATH = "/gerai-terdekat"
+/** Short address people type → the page (DEC-405). */
+const MOVED: Record<string, string> = { "/log": "/pembaruan" }
 
 export async function handleBrand(request: Request, env: Env, host: string): Promise<Response> {
   const url = new URL(request.url)
@@ -92,6 +96,8 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       headers: { location: `https://${apex}${url.pathname}${url.search}`, "cache-control": "public, max-age=86400" },
     })
   }
+
+  if (MOVED[path]) return new Response(null, { status: 301, headers: { location: MOVED[path], "cache-control": "public, max-age=86400" } })
 
   // Serve shared brand static assets from the app SPA bundle directory (`/app/<asset>`).
   if (BRAND_ASSETS.has(path)) {

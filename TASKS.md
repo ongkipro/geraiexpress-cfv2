@@ -218,6 +218,8 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-895 (gerai site: placeholder in every field, button beside the field on Cek Resi, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-893.
 - **TASK-896 (`/gerai-terdekat`: gerai by kota, consent of the owner, updates itself, DEC-404, owner 2027-01-01, R3, control migration `0035`) — BUILT 2027-01-01.** Independent review not done. Open: pages per kota when a kota has enough gerai.
 - **TASK-897 (icon rail of the sidebar: one centre line, equal steps, nothing cut, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**
+- **TASK-898 (`/status` and `/pembaruan` apart, `/log` leads to the second, DEC-405, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**
+- **TASK-899 (logo of the brand header: large at the top, small and centred in the floating card, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**
 - **TASK-894 (stamp `DIPILIH` on the chosen courier in Kasir, owner 2027-01-01, DEC-403, R1, no migration) — BUILT 2027-01-01.** With TASK-893.
 - **TASK-893 (help and WhatsApp support in the topbar of the gerai app, owner 2027-01-01, DEC-402, R1, no migration) — BUILT 2027-01-01.** With TASK-879 and TASK-889.
 - **TASK-889 (guides in search: titles people type, related guides, Article data, one share image per guide, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** With TASK-879, in the release after the one of TASK-884 to TASK-892.

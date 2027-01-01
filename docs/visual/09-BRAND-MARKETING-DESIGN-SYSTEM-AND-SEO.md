@@ -89,7 +89,8 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 | `/tentang-kami` | Lainnya & Footer | siapa GeraiExpress, siapa memegang uang | `Tentang Kami, Aplikasi Agen Multi Ekspedisi - GeraiExpress` (58) |
 | `/panduan` | Lainnya & Footer | cara pakai aplikasi agen, cara cetak resi (§7) | `Panduan Aplikasi Agen Ekspedisi dan Cetak Resi - GeraiExpress` (61) |
 | `/tanya-jawab` | Tautan Konteks & Footer | syarat jadi agen ekspedisi | `Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra - GeraiExpress` (61) |
-| `/status` | Footer & Bantuan di aplikasi | status layanan, versi, catatan pembaruan (DEC-380) | `Status Layanan dan Catatan Pembaruan Aplikasi - GeraiExpress` (60) |
+| `/status` | Footer & Bantuan di aplikasi | status layanan saat ini (DEC-380) | `Status Layanan Aplikasi Agen Ekspedisi Hari Ini - GeraiExpress` (62) |
+| `/pembaruan` (`/log` → 301) | Footer, `/status` & Bantuan di aplikasi | versi dan catatan pembaruan (DEC-405) | `Pembaruan Aplikasi: Fitur Baru dan Perbaikan - GeraiExpress` (59) |
 | `/hubungi-kami` | Menu Bawah & CTA Konteks | kontak daftar mitra dan bantuan | `Hubungi Kami: Daftar Mitra Agen & Bantuan Gerai - GeraiExpress` (62) |
 | `/ketentuan` | Tautan Bawah (Legal) | Ketentuan layanan perangkat lunak gerai mitra | `Ketentuan Layanan Perangkat Lunak Gerai Mitra - GeraiExpress` (60) |
 | `/privasi` | Tautan Bawah (Legal) | Kebijakan privasi & kepatuhan UU PDP No. 27 Tahun 2022 | `Kebijakan Privasi & Pelindungan Data Kiriman - GeraiExpress` (59) |
@@ -424,3 +425,7 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 - Cari (kota, kecamatan, nama), paling banyak 10 kota sebagai tombol, `Pakai Lokasi Saya` bila browser mendukung. Jarak dihitung di browser; posisi pengunjung tidak dikirim.
 - Kartu: inisial, kota, nama, alamat, `Lihat Gerai` ke situs gerai itu. Nomor telepon tidak ditampilkan.
 - Kota tanpa gerai mengajak membuka gerai di sana. Tanpa satu pun gerai: halaman `noindex`, tidak ditautkan, tidak ada di sitemap.
+
+### 9.9 Logo header (TASK-899)
+
+- Di puncak halaman logo besar dengan `by Mengantar`; begitu header melayang, logo mengecil, turun ke tengah kartu, dan `by Mengantar` memudar. Hanya `transform` dan `opacity`, 0,42 dtk; tanpa gerak bila pengunjung memintanya. Menu dan tombol tidak bergeser.

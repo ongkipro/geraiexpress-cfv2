@@ -5,8 +5,14 @@ import { syncDirectory } from "../../directory"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { type AppCtx, type Route, now, body, vaultErr } from "./context"
 
-/** The save itself stands when the public copy cannot be written; the daily run writes it then. */
-const copyToDirectory = (c: AppCtx, tenantId: string) => syncDirectory(c.env, tenantId).catch(() => console.error("DIRECTORY_SYNC_FAILED"))
+/** The save stands when the public copy cannot be written twice; the owner hears it, since name and address may still be public. */
+const copyToDirectory = (c: AppCtx, tenantId: string) =>
+  syncDirectory(c.env, tenantId)
+    .catch(() => syncDirectory(c.env, tenantId))
+    .catch(() => {
+      console.error("DIRECTORY_SYNC_FAILED")
+      throw new AppError(503, "DIRECTORY_SYNC_FAILED", "Perubahan tersimpan, tetapi halaman Gerai Terdekat belum ikut berubah. Simpan sekali lagi.")
+    })
 
 export function mountSettings(r: Route): void {
   // Situs Gerai (TASK-876, DEC-387): the owner's content of the public site, its photos and the numbers blocked for spam.

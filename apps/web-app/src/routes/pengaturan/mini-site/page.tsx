@@ -77,9 +77,10 @@ export function MiniSitePage() {
 
   /** The server's content replaces the form unless the owner has edited it. */
   const adopt = useCallback((next: Situs) => {
-    const was = JSON.stringify(base.current)
+    const was = base.current
     base.current = next
-    setForm((prev) => (prev === null || JSON.stringify(prev) === was ? next : prev))
+    // The consent for Gerai Terdekat follows the server unless it was switched here: an old form never turns it back on.
+    setForm((prev) => (prev === null || JSON.stringify(prev) === JSON.stringify(was) ? next : was && prev.listed === was.listed && prev.listed !== next.listed ? { ...prev, listed: next.listed } : prev))
   }, [])
 
   /** Adds, never replaces: a photo uploaded while saving is not in the answer yet. */
@@ -142,7 +143,7 @@ export function MiniSitePage() {
     setSPending(true)
     setSFields({})
     try {
-      const next = await api<SitusView>("/settings/situs", { body: sent })
+      const next = await api<SitusView>("/settings/situs", { body: { ...sent, listed: sent.listed === base.current?.listed ? undefined : sent.listed } })
       gen.current++
       base.current = next.situs
       // Also when the owner has already left the page; newer typing keeps its draft.

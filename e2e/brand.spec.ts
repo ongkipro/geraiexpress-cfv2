@@ -318,7 +318,7 @@ test("Brand estimasi interaktif: berat, tujuan, pilih kurir, langkah kasir, dan 
 
 // DEC-247 Borderless White-Gallery: every page with zero console/page/CSP errors and zero horizontal overflow on every
 // viewport project; the product screenshot loads.
-const BRAND_PAGES = ["/", "/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/status", "/tentang-kami", "/hubungi-kami", "/ketentuan", "/privasi"]
+const BRAND_PAGES = ["/", "/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/status", "/pembaruan", "/tentang-kami", "/hubungi-kami", "/ketentuan", "/privasi"]
 test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizontal", async ({ page }) => {
   const apex = APP.replace("app.", "")
   const errors: string[] = []
@@ -535,6 +535,27 @@ test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua uk
   await expect.poll(card).toBe("1 rgba(255, 255, 255, 0.88)") // DEC-398: lifted off as a card
   await expect.poll(bar).toBe("#ffffff")
   await expect(page.locator(".hdr .brand-by")).not.toHaveCSS("color", "rgb(255, 255, 255)")
+
+  // TASK-899: the logo is large at the top and small, alone and centred in the floating card; nothing beside it moves.
+  const logo = () => page.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); const w = r(".hdr .wm"), t = r(".hdr .top"), a = r(".hdr .hact"); return { h: w.height, off: Math.abs(w.top + w.height / 2 - (t.top + t.height / 2)), room: a.left - w.right, right: a.right, tap: r(".hdr .brand").height, by: Number(getComputedStyle(document.querySelector(".hdr .brand-by")!).opacity) } })
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+    await expect.poll(async () => (await logo()).by, `${width}`).toBe(1)
+    await page.waitForFunction(() => document.querySelector(".hdr")!.getAnimations({ subtree: true }).every((x) => !(x instanceof CSSTransition)))
+    const big = await logo()
+    await page.screenshot({ path: test.info().outputPath(`logo-${width}-atas.png`), clip: { x: 0, y: 0, width, height: 120 } })
+    await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }))
+    await expect.poll(async () => (await logo()).by, `${width}`).toBe(0)
+    await page.waitForFunction(() => document.querySelector(".hdr")!.getAnimations({ subtree: true }).every((x) => !(x instanceof CSSTransition)))
+    const small = await logo()
+    await page.screenshot({ path: test.info().outputPath(`logo-${width}-melayang.png`), clip: { x: 0, y: 0, width, height: 120 } })
+    expect(small.h, `${width}`).toBeLessThan(big.h * 0.82)
+    expect(small.off, `${width}`).toBeLessThanOrEqual(1.5)
+    expect(big.room, `${width}`).toBeGreaterThanOrEqual(8)
+    expect(small.right, `${width}`).toBe(big.right)
+    expect(small.tap, `${width}`).toBeGreaterThanOrEqual(44)
+  }
 
   // 390x664 is what Safari leaves visible on a 390x844 iPhone, 360x640 a small Android; 844x340 is a phone on its side.
   for (const [width, height] of [[360, 640], [390, 664], [390, 844], [430, 932], [768, 954], [844, 340], [1280, 720], [1920, 1000]] as const) {

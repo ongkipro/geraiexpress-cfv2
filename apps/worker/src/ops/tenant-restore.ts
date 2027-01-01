@@ -10,6 +10,7 @@
 import { emit } from "@gx/telemetry"
 import { auditStatement, confirmOpsCall, requireReason } from "../api/owner"
 import type { FinanceMessage } from "../cron/finance"
+import { syncDirectory } from "../directory"
 import { moveRestore, openRestore, readRestore, restoreSnapshotKey, type RestoreRow, type RestoreState } from "../do/gerai-vault/restore/state"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { hostCache } from "../host/lookup"
@@ -212,6 +213,7 @@ async function release(env: Env, t: Tenant, row: RestoreRow, now: number, audit:
   hostCache.clear()
   // Every invoice changed since the restored mark; the 15-minute sync alone reads only the newest pages.
   if (row.prior_status === "active") await env.FINANCE_SYNC_QUEUE.send({ tenant_id: t.id, trigger: "pending_rescan" } satisfies FinanceMessage).catch(() => undefined)
+  await syncDirectory(env, t.id).catch(() => console.error("DIRECTORY_SYNC_FAILED"))
   emit("tenant.object", { outcome: "restore_released" }, { tenantId: t.id }, { env: env.GX_ENV, severity: "warn" })
   return { restoreId: row.id, state: "released" as const, status: row.prior_status }
 }

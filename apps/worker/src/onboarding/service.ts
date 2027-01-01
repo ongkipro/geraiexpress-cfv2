@@ -573,8 +573,9 @@ async function doProvision(env: Env, input: SellerInput): Promise<{ state: Onboa
   const hasOutlet = await vault.defaultOutlet(input.tenantId)
   if (hasOutlet.ok && !hasOutlet.value) {
     await vault.upsertDefaultOutlet(input.tenantId, { name: input.outlet.name, whatsapp: input.contactWhatsapp ?? null, picName: input.outlet.picName, picPhone: input.outlet.picPhone, areaId: input.outlet.areaId, areaLabel: input.outlet.areaLabel, street: input.outlet.streetAddress, postalCode: input.outlet.postalCode ?? null, latitude: input.outlet.latitude ?? null, longitude: input.outlet.longitude ?? null }, input.now)
-    await listIfAsked(env, input.tenantId, input.outlet, input.now)
   }
+  // Also on a retry: the tick is written once, and an owner who has saved Situs Gerai since keeps that choice.
+  await listIfAsked(env, input.tenantId, input.outlet, input.now)
   const environment = providerEnv(env)
   const record = async (state: OnboardingState, extra: { sellerId?: string | null; apiKey?: string | null } = {}, code: string | null = null) => {
     const r = await vault.recordOnboarding(input.tenantId, { environment, state, externalUserId: input.tenantId, ...extra })

@@ -71,6 +71,8 @@ export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   "recordOnboarding",
   // approval provisions the gerai's own pickup outlet from the owner's application (no shipment, no money)
   "upsertDefaultOutlet",
+  // DEC-404: writes the applicant's own tick from the application, once; a saved Situs Gerai wins (no shipment, no money)
+  "listAtRegistration",
   // read-only: provisioning retry checks whether that outlet exists before creating it
   "defaultOutlet",
   "webhookStatus",

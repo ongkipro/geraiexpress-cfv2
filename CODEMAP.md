@@ -108,7 +108,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Text of the /panduan guide](apps/worker/src/brand/panduan.ts): `GUIDES`, the index `/panduan` and one page per guide `/panduan/<id>` (DEC-384); its pictures come from [scripts/panduan](scripts/panduan).
 - [Pictures and steps of the public pages](apps/worker/src/brand/stage.ts): `flow`, `tabs`, `marks`; moved by [tokoh.js](apps/web-app/public/tokoh.js); drawings and icons come in through [scripts/brand](scripts/brand).
 - [Hero (first screen) of geraiexpress.com](apps/worker/src/brand/street.ts): `renderHero`; page copy is in [pages.ts](apps/worker/src/brand/pages.ts).
-- [Public status, version and list of changes (`/status`)](apps/worker/src/brand/status.ts): `serviceStatus` reads the call counters and alerts; a release people notice adds a line to `UPDATES` (DEC-380).
+- [Public status (`/status`), version and list of changes (`/pembaruan`)](apps/worker/src/brand/status.ts): `serviceStatus` reads the call counters and alerts; a release people notice adds a line to `UPDATES` (DEC-380).
 - [Sitemap, robots.txt and brand static files](apps/worker/src/brand/index.ts): served by `handleBrand` with the page CSP; only production may be indexed. The mini-site serves its own from [minisite](apps/worker/src/minisite/index.ts).
 - [Gerai Terdekat (`/gerai-terdekat`): which gerai show and how the copy is kept](apps/worker/src/directory): `syncDirectory`, `listedGerai`; the page is [gerai.ts](apps/worker/src/brand/gerai.ts) (DEC-404).
 - [Titles, meta description, og image, JSON-LD and site menus](apps/worker/src/brand/seo.ts): `BRAND_PAGES` holds one row per public page.

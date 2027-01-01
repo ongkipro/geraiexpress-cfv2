@@ -13,14 +13,14 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
 
   await page.goto(`${APP}/pengaturan/data-usaha`)
   await expect(page.getByRole("heading", { name: "Data Usaha", level: 1 }).last()).toBeVisible()
-  await expect(page.getByText("Ada perubahan belum disimpan")).toHaveCount(0)
+  await expect(page.getByText("Belum disimpan", { exact: true })).toHaveCount(0)
   await page.getByLabel("Nama resmi").fill("UD Atur Jaya")
   await page.getByLabel("NPWP", { exact: true }).fill("01.234.567.8-901.234")
-  await expect(page.getByText("Ada perubahan belum disimpan")).toBeVisible()
+  await expect(page.getByText("Belum disimpan", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Simpan" }).click()
   await expect(page.getByText("Perubahan tersimpan.")).toBeVisible()
   await expect(page.getByText("Tersimpan: •••••••••••1234")).toBeVisible()
-  await expect(page.getByText("Ada perubahan belum disimpan")).toHaveCount(0)
+  await expect(page.getByText("Belum disimpan", { exact: true })).toHaveCount(0)
   await expect(page.locator("body")).not.toContainText("012345678901234")
 
   // A rejected save brings the wrong field into view and focus; `Batal` restores the saved form.
@@ -45,9 +45,9 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
     await rail.getByRole("link", { name: /Data Usaha/ }).click()
     await expect(page.getByLabel("Nama merek")).toHaveValue("Atur Kirim")
     await expect(page.getByLabel("Ganti NPWP")).toHaveValue("")
-    await expect(page.getByText("Ada perubahan belum disimpan")).toBeVisible()
+    await expect(page.getByText("Belum disimpan", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Batal", exact: true }).click()
-    await expect(page.getByText("Ada perubahan belum disimpan")).toHaveCount(0)
+    await expect(page.getByText("Belum disimpan", { exact: true })).toHaveCount(0)
   }
 
   // Headless Chrome cannot open the system print dialog; a real print() in the test-print iframe can stall the page and

@@ -19,7 +19,7 @@ function place(e: DirectoryEntry | null) {
 /** Absolute and versioned: an older answer that arrives later changes nothing. */
 export async function syncDirectory(env: Env, tenantId: string): Promise<void> {
   const r = await vaultFor(env, tenantId).directoryEntry(tenantId)
-  if (!r.ok) return
+  if (!r.ok) throw new Error("directory entry refused")
   const p = place(r.value.entry)
   await env.DB.prepare(
     `INSERT INTO gerai_directory (tenant_id, listed, name, street, district, city, latitude, longitude, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)

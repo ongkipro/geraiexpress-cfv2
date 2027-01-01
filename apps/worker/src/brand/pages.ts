@@ -4,7 +4,7 @@
 // artifact on the page is synthetic example data; the demos make no network call.
 import type { ListedGerai } from "../directory"
 import { geraiBody } from "./gerai"
-import { UPDATES, type Service, type ServiceState } from "./status"
+import { UPDATES, VERSION, type Service, type ServiceState, type UpdateKind } from "./status"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
@@ -844,26 +844,40 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
 const STATE_WORD: Record<ServiceState, string> = { normal: "Normal", terganggu: "Terganggu", tidak_terbaca: "Belum terbaca" }
+const STATE_ICON: Record<ServiceState, IconName> = { normal: "check", terganggu: "alert", tidak_terbaca: "clock" }
 
-/** Status now, version and changes on one page (DEC-380). A disturbance is said in the title, not only by a colour. */
+/** Status now (DEC-380, DEC-405). A disturbance is said in the title, not only by a colour. */
 export function renderStatus(app: string, l: Legal | null, services: Service[], now: number): string {
   const c = contactOf(l)
   const down = services.filter((s) => s.state === "terganggu")
   const unread = services.some((s) => s.state === "tidak_terbaca")
   const title = down.length ? `${down.length} layanan terganggu` : unread ? "Sebagian status belum terbaca" : "Semua layanan normal"
   const at = new Date(now).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })
-  return `${pageHead(title, `Dibaca pukul ${at} WIB. Muat ulang untuk status terbaru.`, ["p", "rest"])}
-<section class="sec tight"><div class="wrap fgroups">
-<section class="fgroup" id="layanan" aria-labelledby="layanan-title"><h2 id="layanan-title">Status layanan</h2><div>
-<ul class="svc">${services.map((s) => `<li>${icon(s.icon, 22)}<span>${e(s.name)}</span><b class="svc-${s.state}">${STATE_WORD[s.state]}</b></li>`).join("")}</ul>
-<p class="cp-note">Normal berarti tidak ada gangguan yang tercatat. Ada kendala? <a href="https://wa.me/${c.intl}" rel="noopener">Hubungi lewat WhatsApp</a>.</p>
+  return `${pageHead(title, `Dibaca pukul ${at} WIB.`, ["p", "rest"], `<p class="upd-d"><a class="cta soft" href="/status">${icon("history", 18)}Muat Ulang</a></p>`)}
+<section class="sec band pertama" id="layanan" aria-labelledby="layanan-title"><div class="wrap"><h2 id="layanan-title" class="sr">Status layanan</h2>
+<ul class="svc">${services.map((s) => `<li${s.state === "terganggu" ? ' class="bad"' : ""}><span class="r-i">${icon(s.icon, 20)}</span><span>${e(s.name)}</span><b class="svc-${s.state}">${icon(STATE_ICON[s.state], 14)}${STATE_WORD[s.state]}</b></li>`).join("")}</ul>
 </div></section>
-<section class="fgroup" id="pembaruan" aria-labelledby="pembaruan-title"><h2 id="pembaruan-title">Pembaruan</h2><div class="upd">
-${UPDATES.map((u, i) => `<article><h3>Versi ${u.date.replaceAll("-", ".")}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h3><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
-<ul>${u.items.map(([kind, text]) => `<li><b class="k-${kind === "Baru" ? "baru" : kind === "Diperbaiki" ? "fix" : "baik"}">${kind}</b><span>${e(text)}</span></li>`).join("")}</ul></article>`).join("\n")}
-</div></section>
-</div></section>
+<section class="sec tight"><div class="wrap"><div class="svc">
+<div class="card"><h3>Ada kendala di loket Anda?</h3><p>Normal berarti tidak ada gangguan yang tercatat.</p><p class="more"><a href="https://wa.me/${c.intl}" rel="noopener">${whatsappMark(18)}<span>&nbsp;Hubungi lewat WhatsApp</span></a></p></div>
+<div class="card"><h3>Versi ${VERSION}</h3><p>Diperbarui ${longDate(UPDATES[0]!.date)}.</p><p class="more"><a href="/pembaruan">Lihat pembaruan${icon("right", 18)}</a></p></div>
+</div></div></section>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+}
+
+const KIND_ORDER: Array<[UpdateKind, string, IconName]> = [["Baru", "baru", "plus"], ["Lebih baik", "baik", "up"], ["Diperbaiki", "fix", "check"]]
+
+/** Version and what changed, newest first (DEC-405). */
+export function renderPembaruan(app: string): string {
+  const version = (u: (typeof UPDATES)[number], i: number) => {
+    const groups = KIND_ORDER.map(([k, cls, ic]) => [k, cls, ic, u.items.filter(([kind]) => kind === k).map(([, text]) => text)] as const).filter((g) => g[3].length)
+    return `<details${i === 0 ? " open" : ""}><summary><div><h2>Versi ${u.date.replaceAll("-", ".")}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time> · ${u.items.length} catatan</p></div><span class="upd-s">${groups.map(([k, cls, ic, list]) => `<b class="k-${cls}">${icon(ic, 14)}${list.length} ${k}</b>`).join("")}</span></summary>
+<div class="upd-b">${groups.map(([k, cls, ic, list]) => `<section><h3 class="k-${cls}">${icon(ic, 16)}${k}</h3><ul>${list.map((t) => `<li>${e(t)}</li>`).join("")}</ul></section>`).join("")}</div></details>`
+  }
+  const older = UPDATES.slice(1)
+  return `${pageHead("Pembaruan aplikasi", `Versi ${VERSION}, ${longDate(UPDATES[0]!.date)}. Urut dari yang terbaru.`, ["p", "rest"], `<p class="upd-d"><a class="cta soft" href="/status">Status Layanan${icon("right", 18)}</a></p>`)}
+<section class="sec band pertama" aria-label="Versi terbaru"><div class="wrap"><div class="upd">${version(UPDATES[0]!, 0)}</div></div></section>
+${older.length ? `<section class="sec tight" aria-label="Versi sebelumnya"><div class="wrap"><div class="upd"><p class="upd-d"><strong>Versi sebelumnya</strong></p>${older.map((u, i) => version(u, i + 1)).join("\n")}</div></div></section>` : ""}
+${closing(app, "/status", "Lihat Status Layanan")}`
 }
 
 export function renderHubungi(l: Legal | null, app: string): string {
@@ -954,7 +968,7 @@ ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 
 export function renderGerai(list: ListedGerai[], app: string): string {
-  return `${pageHead("Gerai kirim paket terdekat", "Cari kota Anda, lalu buka situs gerainya.", ["p", "point"])}
+  return `${pageHead("Gerai kirim paket terdekat", list.length ? "Cari kota Anda, lalu buka situs gerainya." : "Punya toko? Jadilah gerai pertama di kota Anda.", ["p", "point"])}
 ${geraiBody(list, app)}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }

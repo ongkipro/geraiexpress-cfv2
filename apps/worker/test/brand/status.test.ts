@@ -1,4 +1,4 @@
-// `geraiexpress.com/status` (DEC-380): what counts as a disturbance, and what the public page may never show.
+// `geraiexpress.com/status` and `/pembaruan` (DEC-380, DEC-405): what counts as a disturbance, and what the public page may never show.
 import { env, exports } from "cloudflare:workers"
 import { afterEach, describe, expect, it } from "vitest"
 import { serviceStatus, UPDATES, VERSION } from "../../src/brand/status"
@@ -10,8 +10,8 @@ const call = (route: string, outcome: string, count: number, at = minute - 5, te
   env.DB.prepare("INSERT INTO public_api_events (tenant_id, minute, outcome, route, count) VALUES (?, ?, ?, ?, ?)").bind(tenant, at, outcome, route, count).run()
 const alert = (key: string, at: number) => env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?, ?, 1)").bind(key, at).run()
 const states = async () => Object.fromEntries((await serviceStatus(env.DB, now)).map((s) => [s.name, s.state]))
-const page = async () => {
-  const r = await exports.default.fetch("http://geraiexpress.localhost:8787/status")
+const page = async (path = "/status") => {
+  const r = await exports.default.fetch(`http://geraiexpress.localhost:8787${path}`, { redirect: "manual" })
   return { r, h: await r.text() }
 }
 
@@ -51,10 +51,15 @@ describe("DEC-380 public status", () => {
     expect(s.slice(1).every((x) => x.state === "tidak_terbaca")).toBe(true)
   })
 
-  it("shows the version and the changes, newest first", async () => {
+  it("/status says what works and leaves the changes to /pembaruan, newest first; /log leads there", async () => {
+    const status = (await page()).h
+    expect(status).toContain('<h1 id="page-title">Semua layanan normal</h1>')
+    expect(status).toContain('href="/pembaruan"')
+    expect(status).not.toContain(UPDATES[0]!.items[0]![1])
+    const log = (await page("/log")).r
+    expect([log.status, log.headers.get("location")]).toEqual([301, "/pembaruan"])
     expect(UPDATES.map((u) => u.date)).toEqual(UPDATES.map((u) => u.date).sort().reverse())
-    const { h } = await page()
-    expect(h).toContain('<h1 id="page-title">Semua layanan normal</h1>')
+    const { h } = await page("/pembaruan")
     expect(h).toContain(`Versi ${VERSION}`)
     for (const u of UPDATES) expect(h).toContain(`<time datetime="${u.date}">`)
   })

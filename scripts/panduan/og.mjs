@@ -23,7 +23,11 @@ const groups = [...src.matchAll(/^ {2}\{ id: "(\w+)", label: [^\n]* ids: \[([^\]
 const art = Object.fromEntries([...(/const ART: [^\n]+\n([\s\S]*?)\n\}/.exec(src)?.[1] ?? "").matchAll(/"?([a-z-]+)"?: "([a-z-]+)"/g)].map(([, id, file]) => [id, file]))
 const guides = titles.map((g) => ({ ...g, art: art[g.id], tint: new RegExp(`\\.gt-${groups.find((x) => x.ids.includes(g.id))?.id}\\{--gt:(#\\w+)`).exec(css)?.[1] }))
 // Brand pages that share this look.
-const pages = [{ id: "gerai-terdekat", file: "gerai-terdekat", title: "Gerai kirim paket terdekat", art: "motor", tint: "#dceaff" }]
+const pages = [
+  { id: "gerai-terdekat", file: "gerai-terdekat", title: "Gerai kirim paket terdekat", art: "motor", tint: "#dceaff" },
+  { id: "status", file: "status", title: "Status layanan hari ini", art: "laptop", tint: "#dceaff" },
+  { id: "pembaruan", file: "pembaruan", title: "Yang baru di GeraiExpress", art: "hp", tint: "#dceaff" },
+]
 const listed = groups.flatMap((g) => g.ids).length
 if (!guides.length || guides.length !== listed || guides.some((g) => !g.art || !g.tint)) throw new Error(`panduan.ts was not read completely: ${guides.length} titles, ${listed} listed`)
 

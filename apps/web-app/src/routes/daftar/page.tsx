@@ -35,7 +35,7 @@ interface Draft {
   picName: string
   picPhone: string
   picPhoneEdited: boolean
-  listed: boolean
+  listed: boolean | undefined
   street: string
   area: Area | null
   postalCode: string
@@ -88,7 +88,8 @@ export function DaftarPage() {
   // A late prefill never overwrites an area or kode pos the applicant already touched (they travel as one pair).
   const areaTouched = useRef(Boolean(draft.area))
   const [consent, setConsent] = useState(false)
-  const [listed, setListed] = useState(draft.listed ?? false)
+  // Undefined until the applicant touches it: only then a rejected application may not fill it.
+  const [listed, setListed] = useState<boolean | undefined>(draft.listed)
   // Changed in step 3 (often a typo of step 1): the seller account must not be made on the old address unasked.
   const [loginEmail, setLoginEmail] = useState(draft.loginEmail ?? "")
   const emailChoice = Boolean(loginEmail) && loginEmail.toLowerCase() !== sellerEmail.trim().toLowerCase()
@@ -145,7 +146,7 @@ export function DaftarPage() {
         decision_reason: string | null
         contact_whatsapp?: string | null
         seller_email?: string | null
-        outlet?: { picName?: string; picPhone?: string; areaId?: string; areaLabel?: string; streetAddress?: string; postalCode?: string | null } | null
+        outlet?: { picName?: string; picPhone?: string; areaId?: string; areaLabel?: string; streetAddress?: string; postalCode?: string | null; listed?: boolean } | null
       } | null
       suspendedGerai?: string | null
     }>("/onboarding/status")
@@ -171,6 +172,7 @@ export function DaftarPage() {
         if (a.seller_email) setSellerEmail((cur) => cur || a.seller_email!)
         const o = a.outlet
         if (o) {
+          if (o.listed) setListed((cur) => cur ?? true)
           if (o.picName) setPicName((cur) => cur || o.picName!)
           if (o.picPhone) {
             setPicPhone((cur) => cur || o.picPhone!)
@@ -225,7 +227,7 @@ export function DaftarPage() {
           contactWhatsapp: whatsapp,
           sellerEmail,
           consentMengantar: consent,
-          showInDirectory: listed,
+          showInDirectory: listed === true,
           outlet: { name: businessName, picName, picPhone, areaId: area?.id ?? "", areaLabel: area?.label ?? "", areaQuery: area?.q, streetAddress: street, postalCode: postalCode || area?.postalCode || null, latitude: null, longitude: null },
         },
       })
@@ -365,8 +367,8 @@ export function DaftarPage() {
           </div>
           <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} required />
           <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" autoComplete="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Email aktif Anda: satu-satunya jalan ke saldo dan COD." required />
-          <CheckboxField id={listedId} align="start" className="py-0.5" checked={listed} onCheckedChange={setListed}>
-            <span className="text-[13px] leading-[1.35]">Tampilkan nama & alamat gerai di Gerai Terdekat (opsional).</span>
+          <CheckboxField id={listedId} align="start" className="py-0.5" checked={listed === true} onCheckedChange={setListed}>
+            <span className="block text-[13px] leading-[1.35]">Tampilkan nama & alamat gerai di Gerai Terdekat (opsional).</span>
           </CheckboxField>
           <Button type="submit" size="lg">
             Lanjut ke Titik Jemput
