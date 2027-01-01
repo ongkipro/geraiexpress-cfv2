@@ -273,6 +273,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
           }}
           variant="outline"
           size="sm"
+          className="max-w-full flex-wrap"
           aria-label="Jenis contoh label"
         >
           {KINDS.map((x) => (

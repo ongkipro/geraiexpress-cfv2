@@ -3064,3 +3064,4 @@ the rest. Each finding was checked in the code before it was changed.
   `FlateDecode` from `CompressionStream`. `barLine` and `destinationLine` are gone: `splitArea` reads the area once.
 - TASK-911 (DEC-413): map page by agy in two rounds (round 1 had a small map and a hard edge at the Papua border). Page with 15 gerai 25,023 B gzip, with 300 46,145 B. TASK-910 had sent the zone itself to the brand; that rule is gone, `www` and HTTP still move in one step.
 - TASK-914 (DEC-415): the eight `layar/*.webp` and `e2e/layar.spec.ts` are gone; the inline drawings are under 10 KB each and the stage keeps one height in all four moments at 360 to 1440 px.
+- TASK-913, found by hosted CI: the third sample button made the printer card wider than its column at 1024 px with text at 125%. A page under `Pengaturan` needs `admin-shell.spec.ts` in the local run as well as `settings.spec.ts`.

@@ -86,7 +86,7 @@ function KasirFormatInfo({ density }: { density: "normal" | "tebal" }) {
           <Button type="button" variant="outline" size="sm" onClick={load}>Coba Lagi</Button>
         </div>
       ) : fmt ? (
-        <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div className="flex flex-col gap-2">
             <p className="text-sm"><span className="font-medium text-slate-950">{FORMAT_LABEL[fmt]}</span> — {PAPER_HINT[fmt]}.</p>
             <p className="text-xs text-muted-foreground">Gunakan tombol Cetak Uji Contoh untuk memastikan ukuran kertas dan skala 100% printer loket sudah pas sebelum mulai melayani.</p>
@@ -122,7 +122,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
   return (
     <>
       <SectionCard icon={PrinterIcon} title="Format label & isi struk">
-        <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium text-slate-950">Format label bawaan</span>
