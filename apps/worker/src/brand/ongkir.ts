@@ -122,11 +122,18 @@ export const ONGKIR_SCRIPT = `<script>
   function sync(){var n=parseFloat(w.value.replace(",","."));kgs.forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.kg===n))})}
   kgs.forEach(function(b){b.addEventListener("click",function(){w.value=b.dataset.kg;w.dispatchEvent(new Event("input",{bubbles:true}))})});
   w.addEventListener("input",sync);sync();
-  var out=d.getElementById("hasil"),ask=0,all=function(s,r){return [].slice.call((r||d).querySelectorAll(s))};
-  function idle(){go.disabled=false;go.textContent="Cek Ongkir";out.removeAttribute("aria-busy")}
+  var out=d.getElementById("hasil"),ask=0,rv=0,busy=false,all=function(s,r){return [].slice.call((r||d).querySelectorAll(s))};
+  function idle(){busy=false;go.disabled=false;go.textContent="Cek Ongkir";out.style.minHeight="";out.removeAttribute("aria-busy");var ld=out.querySelector(".ck-load");if(ld)ld.remove()}
+  function stale(){if(!out.querySelector(".rates")||busy)return;out.dataset.stale="1";if(!out.querySelector(".ck-stale")){var p=d.createElement("p");p.className="ck-stale";p.setAttribute("role","status");p.textContent="Isian berubah. Tekan Cek Ongkir untuk tarif terbaru.";out.prepend(p)}}
+  function touched(){rv++;if(!busy)stale()}
+  f.addEventListener("input",touched);f.addEventListener("change",touched);
   out.setAttribute("aria-live","polite");
   function load(url){
-    var me=++ask;go.disabled=true;go.textContent="Mengecek…";out.setAttribute("aria-busy","true");
+    var me=++ask,at=rv;busy=true;go.disabled=true;go.textContent="Mengecek\u2026";
+    out.style.minHeight=Math.round(out.getBoundingClientRect().height)+"px";
+    var old=out.querySelector(".ck-stale");if(old)old.remove();delete out.dataset.stale;
+    out.setAttribute("aria-busy","true");
+    if(!out.querySelector(".ck-load")){var ld=d.createElement("p");ld.className="ck-load";ld.setAttribute("role","status");var sp=d.createElement("span");sp.className="ck-spin";sp.setAttribute("aria-hidden","true");ld.append(sp,"Memeriksa tarif ekspedisi\u2026");out.prepend(ld)}
     fetch(url.split("#")[0]).then(function(r){return r.text()}).then(function(t){
       if(me!==ask)return;
       var n=new DOMParser().parseFromString(t,"text/html"),no=n.getElementById("hasil"),nf=n.getElementById("ck");if(!no||!nf)throw 0;
@@ -135,10 +142,10 @@ export const ONGKIR_SCRIPT = `<script>
         all(".ck-err,.ck-pick",x).forEach(function(y){was[i].append(d.importNode(y,true))});
         var a=was[i].querySelector("input"),b=x.querySelector("input");a.value=b.value;
         ["aria-invalid","aria-describedby"].forEach(function(k){if(b.hasAttribute(k))a.setAttribute(k,b.getAttribute(k));else a.removeAttribute(k)})});
-      sync();out.replaceChildren.apply(out,all("*",no).filter(function(x){return x.parentNode===no}).map(function(x){return d.importNode(x,true)}));
-      history.replaceState(null,"",url);idle();
+      sync();out.style.minHeight="";out.replaceChildren.apply(out,all("*",no).filter(function(x){return x.parentNode===no}).map(function(x){return d.importNode(x,true)}));
+      history.replaceState(null,"",url);idle();if(at!==rv)stale();
       var bad=f.querySelector("[aria-invalid]");if(bad)bad.focus();else{var top=out.getBoundingClientRect().top;if(top<80||top>innerHeight/2)out.scrollIntoView()}
-    }).catch(function(){if(me===ask)location.assign(url)});
+    }).catch(function(){if(me===ask){out.style.minHeight="";location.assign(url)}});
   }
   f.addEventListener("submit",function(ev){ev.preventDefault();load(f.getAttribute("action").split("#")[0]+"?"+new URLSearchParams(new FormData(f))+"#hasil")});
   f.addEventListener("click",function(ev){var a=ev.target.closest(".ck-pick a");if(a&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey){ev.preventDefault();load(a.getAttribute("href"))}});

@@ -2,7 +2,7 @@ import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
-import { CheckIcon, CopyIcon, ExternalLinkIcon, LoaderCircleIcon, SearchIcon, SearchXIcon } from "lucide-react"
+import { ArrowUpRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LoaderCircleIcon, PackageIcon, SearchIcon, SearchXIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
 import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
@@ -11,7 +11,7 @@ import { Input } from "../../../components/ui/input"
 import { useIsMobile } from "../../../hooks/use-mobile"
 import { api, ApiError } from "../../../lib/api"
 import { EmptyState, LoadingState, PageTitle } from "../../../shell/states"
-import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { Panel, SectionCard, StatusBadge, type Tone } from "../../../components/admin/page"
 import { CourierLogo, type CourierKey } from "../../../components/admin/courier-logo"
 import { shipmentColour } from "../../../lib/status"
 
@@ -34,7 +34,7 @@ const COURIER_TRACK: Array<{ key: CourierKey; name: string; url: string }> = [
   { key: "pos", name: "Pos Indonesia", url: "https://www.posindonesia.co.id/id/tracking" },
   { key: "spx", name: "SPX Express", url: "https://spx.co.id/track" },
 ]
-const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)
+const when = (ms: number) => `${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)} WIB`
 /**
  * Courier history row: the page's date format, the event's own Indonesian name (never the shipment's summary status)
  * and the courier's detail text beside it. An unknown category shows the courier's text alone.
@@ -217,22 +217,29 @@ export function CekResiPage() {
           <ol className="flex flex-col gap-4">
             {res.items.map((it) => {
               const effective = it.dispatchState === "issued" ? it.status : it.dispatchState
+              const rawTone = shipmentColour(it.dispatchState, it.status)
+              const cardTone: Tone = rawTone === "muted" ? "primary" : rawTone
+              const serviceNote = it.service && it.service.toLowerCase() !== it.courier.toLowerCase() ? it.service : null
               return (
                 <li key={it.slug}>
                   <SectionCard
                     id={`hasil-${it.slug}`}
+                    icon={PackageIcon}
+                    tone={cardTone}
                     title={
-                      <span className="flex flex-wrap items-center gap-2">
-                        <Link to="/kiriman/$slug" params={{ slug: it.slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">
+                        <Link to="/kiriman/$slug" params={{ slug: it.slug }} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">
                           INV {it.slug.toUpperCase()}
                         </Link>
-                        <StatusBadge tone={shipmentColour(it.dispatchState, it.status)}>{statusLabel(effective)}</StatusBadge>
+                    }
+                    description={
+                      <span className="flex flex-col items-start gap-1.5">
+                        <StatusBadge tone={rawTone} className="bg-white">{statusLabel(effective)}</StatusBadge>
+                        <span>{`${it.recipient ?? "—"}${it.area ? ` · ${it.area}` : ""} · dibuat ${when(it.createdAt)}`}</span>
                       </span>
                     }
-                    description={`${it.recipient ?? "—"}${it.area ? ` · ${it.area}` : ""} · dibuat ${when(it.createdAt)}`}
                     action={
                       <LinkButton variant="outline" size="sm" to="/kiriman/$slug" params={{ slug: it.slug } as never}>
-                        Detail
+                        Detail <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
                       </LinkButton>
                     }
                     inlineAction
@@ -240,8 +247,12 @@ export function CekResiPage() {
                     <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
                       <CourierLogo code={it.courier} name={courierLabel(it.courier)} decorative />
                       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="font-medium text-slate-900">{courierLabel(it.courier)}</span>
-                        <span className="font-mono break-all text-muted-foreground tabular-nums">{it.awb ?? "Belum ada resi"}</span>
+                        <span className="font-medium text-slate-900">
+                          {courierLabel(it.courier)}{serviceNote ? ` · ${serviceNote}` : ""}
+                        </span>
+                        <span className={it.awb ? "font-mono text-sm font-medium break-all text-slate-900 tabular-nums" : "text-sm text-muted-foreground"}>
+                          {it.awb ?? "Belum ada resi"}
+                        </span>
                       </div>
                       {it.awb ? (
                         <Button type="button" variant="outline" size="sm" onClick={() => copyAwb(it.awb!)}>
@@ -249,13 +260,39 @@ export function CekResiPage() {
                         </Button>
                       ) : null}
                     </div>
-                    {live ? <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircleIcon aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Memeriksa status terbaru…</p> : null}
+                    <div className="mb-3 flex min-h-6 items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Riwayat</h3>
+                      <span aria-live="polite" className={`inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-opacity ${live ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+                        <LoaderCircleIcon aria-hidden className={live ? "size-3.5 shrink-0 animate-spin motion-reduce:animate-none" : "size-3.5 shrink-0"} />
+                        <span className="truncate">{live ? "Memeriksa status terbaru…" : ""}</span>
+                      </span>
+                    </div>
                     <ol className="flex flex-col">
                       {(it.history ?? []).slice().reverse().map(historyLine).map((h, j) => (
-                        <li key={`h${j}`} className={TIMELINE_ROW}><EventIcon category={h.raw} status={h.mapped} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{h.label}</span>{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}<span className="block text-xs tabular-nums text-muted-foreground">{h.date}</span></span></li>
+                        <li key={`h${j}`} className={TIMELINE_ROW}>
+                          <EventIcon category={h.raw} status={h.mapped} latest={j === 0} />
+                          <span className="min-w-0 pt-0.5 text-base md:text-sm">
+                            <span className={j === 0 ? "font-semibold text-slate-950" : "font-medium text-slate-700"}>{h.label}</span>
+                            {h.detail ? <span className="mt-0.5 block text-sm text-slate-600 md:text-xs">{h.detail}</span> : null}
+                            <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">{h.date}</span>
+                          </span>
+                        </li>
                       ))}
-                      {!it.history?.length && it.events.length === 0 ? <li className="text-base md:text-sm text-muted-foreground">Belum ada riwayat perjalanan. Status akan terisi setelah kurir memindai paket.</li> : null}
-                      {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className={TIMELINE_ROW}><EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{eventLabel(e.raw_category, e.mapped_status) ?? e.status_text ?? statusLabel(e.mapped_status)}</span><span className="block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span></span></li>) : null}
+                      {!it.history?.length && it.events.length === 0 ? (
+                        <li className={TIMELINE_ROW}>
+                          <EventIcon status={effective} latest />
+                          <span className="min-w-0 pt-1 text-base text-muted-foreground md:text-sm">Belum ada riwayat perjalanan. Status akan terisi setelah kurir memindai paket.</span>
+                        </li>
+                      ) : null}
+                      {!it.history?.length ? it.events.map((e, j) => (
+                        <li key={`e${j}`} className={TIMELINE_ROW}>
+                          <EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} />
+                          <span className="min-w-0 pt-0.5 text-base md:text-sm">
+                            <span className={j === 0 ? "font-semibold text-slate-950" : "font-medium text-slate-700"}>{eventLabel(e.raw_category, e.mapped_status) ?? e.status_text ?? statusLabel(e.mapped_status)}</span>
+                            <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span>
+                          </span>
+                        </li>
+                      )) : null}
                     </ol>
                   </SectionCard>
                 </li>

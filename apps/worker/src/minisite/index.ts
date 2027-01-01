@@ -30,7 +30,7 @@ import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notInclud
 import { medals } from "../pricing/quote/engine"
 import { district } from "@gx/domain/geo"
 import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
-import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, LACAK_SCRIPT, LOKET_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
+import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, LACAK_SCRIPT, LOKET_SCRIPT, mapUrl, ONGKIR_SCRIPT, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
@@ -307,7 +307,7 @@ ${result}</div>`
   const oHead = `<div class="o-head"><h1>${e(ongkirH1)}</h1><div class="o-facts">${fromLine(s.outlet, null)}${stateBadge || map ? `<div class="o-now">${stateBadge}${map ? `<a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</div>` : ""}${cutoffLineOf(situs, now)}</div></div>`
   const oMeta = `<div class="o-meta">${leadPts}${leadStrip}</div>`
   const body = `<section class="hero-band"><div class="wrap hero">${oHead}${form}${oMeta}</div></section>`
-  return html(env, page(request.method === "POST" ? { ...s, noShare: true } : s, body, LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
+  return html(env, page(request.method === "POST" ? { ...s, noShare: true } : s, body, LOKET_SCRIPT + ONGKIR_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
 }
 
 // ---- Kirim dari Rumah -----------------------------------------------------------------------------------------

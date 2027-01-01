@@ -3,7 +3,7 @@ import type { ListedGerai } from "../directory"
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
 import { icon, type IconName, whatsappMark } from "./icons"
-import { BRAND_CSS, PAGE_CSS } from "./styles"
+import { BRAND_CSS, pageCss } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
 import { WORDMARK_SYMBOL, wordmark } from "./wordmark"
@@ -201,15 +201,20 @@ export const PRIMARY_NAV: Array<[string, string]> = [
 ]
 
 /** The rest of the site: behind `Lainnya` on wide screens, in the lower half of the phone menu. */
-export const MORE_NAV: Array<[string, string]> = [
-  ["/cara-kerja", "Cara Kerja"],
-  ["/jenis-usaha", "Jenis Usaha"],
-  ["/panduan", "Panduan Pakai"],
-  ["/tanya-jawab", "Tanya Jawab"],
-  ["/gerai-terdekat", "Gerai Terdekat"],
-  ["/tentang-kami", "Tentang Kami"],
-  ["/hubungi-kami", "Hubungi Kami"],
+const MORE_GROUPS: Array<Array<[string, string, IconName]>> = [
+  [
+    ["/cara-kerja", "Cara Kerja", "choose"],
+    ["/jenis-usaha", "Jenis Usaha", "store"],
+    ["/panduan", "Panduan Pakai", "book"],
+    ["/tanya-jawab", "Tanya Jawab", "chat"],
+  ],
+  [
+    ["/tentang-kami", "Tentang Kami", "users"],
+    ["/hubungi-kami", "Hubungi Kami", "call"],
+    ["/gerai-terdekat", "Gerai Terdekat", "pin"],
+  ],
 ]
+export const MORE_NAV: Array<[string, string]> = MORE_GROUPS.flat().map(([h, t]) => [h, t])
 
 /** Phone menu (DEC-399): what people come for, one icon and one name each; the rest as small links under it. */
 export const MENU_ROWS: Array<[string, string, IconName]> = [
@@ -260,7 +265,7 @@ export const SHELL_SCRIPT = `<script>
     paint();addEventListener("scroll",paint,{passive:true});new MutationObserver(paint).observe(hero,{attributes:true,attributeFilter:["data-day"]});
   }
   var x=d.querySelector(".dmore");
-  if(x){d.addEventListener("pointerdown",function(e){if(!x.contains(e.target))x.open=false});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){x.open=false;x.firstElementChild.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget))x.open=false})}
+  if(x){var dt=0,ho=0,ht=0,sm=x.firstElementChild;x.addEventListener("pointerenter",function(e){if(e.pointerType==="mouse"){clearTimeout(dt);if(!x.open){x.open=true;ho=1;ht=Date.now()}}});x.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse"&&ho){clearTimeout(dt);dt=setTimeout(function(){x.open=false;ho=0},120)}});sm.addEventListener("click",function(e){if(ho&&Date.now()-ht<350){e.preventDefault();ho=0}else ho=0});d.addEventListener("pointerdown",function(e){if(!x.contains(e.target)){clearTimeout(dt);x.open=false;ho=0}});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){clearTimeout(dt);x.open=false;ho=0;sm.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget)){clearTimeout(dt);x.open=false;ho=0}})}
   var mq=matchMedia("(min-width:1100px)");
   if(mq.addEventListener)mq.addEventListener("change",function(e){if(e.matches&&isO())set(false)});
 })();
@@ -484,12 +489,12 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta property="article:published_time" content="${o.meta.article.published}">
 <meta property="article:modified_time" content="${o.meta.article.modified}">` : ""}
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l, o.gerai)}</script>
-<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}${PAGE_CSS[o.path] ?? ""}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}${pageCss(o.path)}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
-<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${moreNav(l).map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div></details></nav>
+<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div class="dm-p"><svg class="dm-tip" width="32" height="10" viewBox="0 0 32 10" aria-hidden="true"><path d="M0 10C9 10 12 1 16 1s7 9 16 9Z" fill="#fff"/></svg>${MORE_GROUPS.map((g) => `<div class="dm-g">${g.filter(([h]) => h !== GERAI || l?.any_listed).map(([h, t, i]) => `<div class="dm-r"><span class="r-i">${icon(i, 18)}</span><a href="${h}"${navCur(h)}>${e(t)}</a></div>`).join("")}</div>`).join("")}</div></details></nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>

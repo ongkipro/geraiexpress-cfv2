@@ -118,6 +118,7 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await page.getByLabel("Nomor INV, resi, atau HP penerima").fill(inv)
   await page.getByRole("button", { name: "Cari", exact: true }).click()
   await expect(page.getByRole("link", { name: inv })).toBeVisible()
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/cek-resi-${page.viewportSize()!.width}.png`, fullPage: true })
   await page.getByLabel("Nomor INV, resi, atau HP penerima").fill("JX9999999999")
   await page.getByRole("button", { name: "Cari", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Resi ini bukan kiriman gerai Anda" })).toBeVisible()

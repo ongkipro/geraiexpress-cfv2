@@ -944,6 +944,16 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
   await page.getByRole("button", { name: "Bagian berikutnya" }).click()
   await expect(page.locator("#gprog-txt")).toHaveText("Langkah 3 dari 13")
   await expect(page.locator('li[data-step-n="3"]')).toHaveClass(/\bon\b/)
+  // The marker holds the chosen step while the page is still scrolling to it.
+  const shown = () => page.evaluate(() => new Promise<string[]>((done) => {
+    const seen = new Set<string>(), end = performance.now() + 900
+    const look = () => { seen.add(document.getElementById("gprog-txt")!.textContent!); if (performance.now() < end) requestAnimationFrame(look); else done([...seen]) }
+    look()
+  }))
+  await page.getByRole("button", { name: "Bagian sebelumnya" }).click()
+  expect(await shown()).toEqual(["Langkah 1 dari 13"])
+  await page.getByRole("button", { name: "Bagian berikutnya" }).click()
+  expect(await shown()).toEqual(["Langkah 3 dari 13"])
   await page.getByRole("button", { name: "Bagian sebelumnya" }).click()
   await expect(page.locator("#gprog-txt")).toHaveText("Langkah 1 dari 13")
   await page.getByRole("button", { name: "Sudah Paham" }).click()
@@ -1072,8 +1082,10 @@ test("menu Lainnya: baris yang disorot berbeda dari halaman aktif dan tidak mene
   const [hover, current] = [await look("Tanya Jawab"), await look("Tentang Kami")]
   expect(current.bg).toBe("rgba(0, 0, 0, 0)")
   expect(current.ink).not.toBe(hover.ink)
-  const [a, b] = [(await row("Tanya Jawab").boundingBox())!, (await row("Tentang Kami").boundingBox())!]
+  // Two columns (TASK-909): rows of one column keep their distance, and so do the columns.
+  const [a, b, c] = [(await row("Panduan Pakai").boundingBox())!, (await row("Tanya Jawab").boundingBox())!, (await row("Tentang Kami").boundingBox())!]
   expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(4)
+  expect(c.x - (b.x + b.width)).toBeGreaterThanOrEqual(8)
   await page.screenshot({ path: info.outputPath("menu.png"), clip: { x: 480, y: 0, width: 800, height: 360 } })
 })
 

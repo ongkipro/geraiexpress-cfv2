@@ -1619,12 +1619,17 @@ export const PANDUAN_GUIDE_SCRIPT = `<script>
       bPrev.hidden=bNext.hidden=secs.length<2;bPrev.disabled=at===0;bNext.disabled=at===secs.length-1;
     }
     setStep(1);
-    function go(n){var s=secs[n];if(!s)return;s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});setStep(Number(s.getAttribute("data-from")))}
+    // A jump keeps its own step until the page has come to rest there; the reader's own scrolling ends it at once.
+    var aim=null,rest=0;
+    function settle(){var s=aim;aim=null;if(s)s.scrollIntoView({behavior:"instant",block:"start"})}
+    function wait(){clearTimeout(rest);rest=setTimeout(settle,160)}
+    function go(n){var s=secs[n];if(!s)return;aim=s;s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});setStep(Number(s.getAttribute("data-from")));wait()}
+    ["wheel","touchmove","keydown"].forEach(function(t){addEventListener(t,function(){aim=null},{passive:true})});
     bPrev.addEventListener("click",function(){go(at-1)});bNext.addEventListener("click",function(){go(at+1)});
     // The current step is the last one whose top has passed the line under the sticky bar.
     var line=228,due=0;
     function read(){due=0;var n=1;items.forEach(function(li){if(li.getBoundingClientRect().top<=line)n=Number(li.getAttribute("data-step-n"))});setStep(n)}
-    addEventListener("scroll",function(){if(!due)due=requestAnimationFrame(read)},{passive:true});
+    addEventListener("scroll",function(){if(aim)wait();else if(!due)due=requestAnimationFrame(read)},{passive:true});
   }
 
 ${DONE_JS}

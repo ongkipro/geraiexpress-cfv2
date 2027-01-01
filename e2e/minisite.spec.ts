@@ -332,8 +332,11 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
   await page.getByLabel("Lebar (cm)").fill("30")
   await page.getByLabel("Tinggi (cm)").fill("20")
   await page.getByLabel("Kargo (mulai 5 kg, Non-COD)").check()
+  // TASK-909: only the result changes, the page itself stays.
+  await page.evaluate(() => { (window as unknown as { tetap?: boolean }).tetap = true })
   await page.getByRole("button", { name: "Hitung Ongkir" }).click()
   await expect(page.getByRole("heading", { name: "Ongkir Kargo ke Tebet, Jakarta Selatan, DKI Jakarta" })).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { tetap?: boolean }).tetap)).toBe(true)
   await expect(page.locator(".rates li").first()).toContainText("Cargo")
   await loaded(".rates .clogo img")
   expect(await overflow()).toBe(0)

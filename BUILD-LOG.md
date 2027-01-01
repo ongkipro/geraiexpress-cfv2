@@ -3045,3 +3045,6 @@ the rest. Each finding was checked in the code before it was changed.
 - TASK-907 (DEC-412): on staging the first search of a word took 1.1 to 5.0 s and the same word again 0.2 to 0.6 s: the kecamatan names were ours, but their ids were asked at Mengantar for every new word. The copy is filled by the cron, never by a migration: the ids come from a live account and differ per environment.
   `/lacak` has its own small script (`LACAK_SCRIPT`): sharing `loket.js` broke that file's size limit.
   Review of TASK-906 closed with APPROVE in round 2 (`docs/review/task-906/`).
+- TASK-907, first run on staging: 60 kecamatan per tick, 55 of them matched. The other 5 are spelled differently by Mengantar (`TUMINITING`) or still counted to an older kecamatan; they are now stored through the kelurahan of that name in the same kota.
+- TASK-909: a message copied into the `sr-only` status line is read twice when the message itself is on the page as well: that line repeats headings and the status, never an error. Guide-only CSS moved out of `BRAND_CSS` into `pageCss()`: brand home 39,646 B to 36,750 B gzip before the bubble.
+- Guide pages: the step marker was read from the scroll position during a smooth jump as well, so `Langkah 3` fell back to 1 or 2 on the way, and a test failed now and then (Chromium phone and WebKit). A jump now holds its step until the page rests.
