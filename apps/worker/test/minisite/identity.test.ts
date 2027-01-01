@@ -2,6 +2,7 @@
 // `logo`, initials favicon and monogram, never the platform mark), `Buka Peta`, the enabled-courier strip with
 // same-origin courier logos, Reguler/Kargo + P×L×T quote, the COD field toggle, WhatsApp only outside the header (Lokasi card + phone menu, DEC-247B), the footer attribution rule,
 // Indonesian constraint validation, < 35 KB pages and no cookies anywhere.
+import { whatsappMark } from "../../src/brand/icons"
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -352,6 +353,9 @@ describe("mini-site identity (DEC-247)", () => {
     expect(spriteRes.headers.get("x-content-type-options")).toBe("nosniff")
     expect(spriteRes.headers.get("set-cookie")).toBeNull()
     const spriteBody = await spriteRes.text()
+    // The WhatsApp button carries the real mark, the same one as on geraiexpress.com, in the colour of its button.
+    const mark = /d="([^"]+)"/.exec(whatsappMark())![1]!
+    expect(spriteBody).toContain(`<symbol id="wa" viewBox="-1 -1 26 26"><path fill="currentColor" stroke="none" d="${mark}"/>`)
     const symIds = [...spriteBody.matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]!)
     expect(new Set(symIds).size).toBe(symIds.length)
     expect((await get(`${t.base}/situs/ikon.svg`, "POST")).status).toBe(404)
