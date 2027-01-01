@@ -2959,3 +2959,9 @@ the rest. Each finding was checked in the code before it was changed.
 - Lighthouse mobile on `kirim`, `situs-gerai`, `cetak`: accessibility 98 to 100, picture finding cleared, performance 100.
 - After a title change run `node scripts/panduan/og.mjs`: the image carries the title and no test sees a stale one.
   `GUIDES_UPDATED` moves only with a real change.
+
+## 2027-01-01 — Help in the topbar (TASK-893, DEC-402)
+
+- `shell/help-menu.tsx` and `lib/guide-for.ts`: the first row opens the guide of the open page; a unit test checks that every guide id exists.
+  The support contact is read when the menu opens, not on every page. `Bantuan` shows the contact above the long guide list.
+- Checks: admin-shell and settings at 1280 and 390, admin-shell and brand at 768: 63 passed. Only the worktree with the local variables file can run them.
