@@ -2900,3 +2900,11 @@ the rest. Each finding was checked in the code before it was changed.
 - Root cause of J&T ECO `Belum terbaca` everywhere: Mengantar leaves the key out where there is no ECO tariff; the probe only knew rows marked unsupported, so nothing was ever stored.
 - Now: absent counts as refused and the other routes are tried; not served has no row in the console, `Ekspedisi Aktif` or Kasir; `Verifikasi Ulang` no longer warns about it; Beranda keeps a checklist after the Mengantar steps are put off.
 - Evidence: unit 690, Worker pricing 70, minisite + contract + pickup 97; e2e 12 passed on each of 390, 768 and 1280; typecheck, eslint and build clean; renders looked at.
+
+## 2027-01-01 — Release REL-2027-01-01-situs-gerai
+
+- `69b048a6`, hosted CI 53111012288 green, staging Worker `54cd35db`, production run 53112292764, Worker `aa7b35f0`. Control `0033`, 14 of 14
+  tenant objects to schema 30 (4 retries), probes 6/6.
+- SAP Reguler read again after 15:32: three gerai went from 1,42 % or 7,14 % to 20 % and 30 %. The cause was the flat-rate route (DEC-379).
+- Known, for the next release: the first search of a word takes 2 to 4 s (up to 20 reads at Mengantar, then cached 7 days);
+  `gunungkidul` without a space finds nothing.

@@ -1,24 +1,26 @@
-Release-ID: REL-2026-12-31-panduan
-Base: 9cfdbcdf
-Head: e04cbf33
+Release-ID: REL-2027-01-01-situs-gerai
+Base: e04cbf33
+Head: 69b048a6
 Environment: production
-Declared-Risk: R1
-Staging-Worker: 184c34c4-fa07-4df1-81de-b7cb1c368293
-Production-Worker: 42b901fd-cc83-49db-abf2-c122ca55b121
-Rollback-Ref: 47901850-436c-47f6-a58f-d045c69f822c (`9cfdbcdf`, same tenant schema 29 and control `0032`)
-Rollback-Command: wrangler rollback 47901850-436c-47f6-a58f-d045c69f822c --env production (code-only release, DEC-255; owner approval)
-Backup-Proof: not needed; no D1 or tenant migration in this range.
-Status: DEPLOYED (2026-12-31 WIB, run finished 2026-12-31T11:01:29Z)
+Declared-Risk: R3
+Staging-Worker: 54cd35db-0e11-4739-8550-456e248fb00a
+Production-Worker: aa7b35f0-adea-4a6f-a861-d9ba45d2050c
+Rollback-Ref: none. Roll-forward only: tenant schema 30 (`0030_situs.sql`); `42b901fd-cc83-49db-abf2-c122ca55b121` (`e04cbf33`, schema 29) refuses every gerai.
+Rollback-Command: none; fix forward and release again (DEC-255)
+Backup-Proof: D1 Time Travel bookmark `0000327d-00000020-00005153-ef11cb306e63bbe8d5a83d39cbbbcecb`, read before the deploy
+Status: DEPLOYED (2027-01-01 WIB, run finished 2027-01-01T08:57:09Z)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-TASK-869 (guide catalogue and header menu), TASK-874 (softer borders), TASK-875 (interactive guides). The GitHub `production`
+TASK-876 (gerai site set up by its owner), TASK-877 (hero follows the clock), TASK-878 (gerai front page), TASK-880 (Cek Ongkir per
+kecamatan, gerai API off by default), TASK-882 (services not served are hidden) and TASK-883 (area search). The GitHub `production`
 environment was approved.
 
-- Released by `deploy-production.yml`, run 52945845384: `verify`, then `deploy`; D1 without new migrations, 13 of 13 tenant
-  objects already current, probes 6/6. Checked after the release: the guides used at 1280 and 390 without errors, all 132 guide
-  pictures answer 200, the public pages serve the new field style, source maps of `app.` and `owner.` answer 404.
-- **Independent review:** none for this range; the owner did not ask for one.
-- **Not tried:** Kasir signed in on production after the border change; a real iPhone.
-- **Rollback rule:** back to `be8ac2bc` at the oldest; a Worker from before tenant schema 29 refuses every gerai.
+- Released by `deploy-production.yml`, run 53112292764: `verify`, then `deploy`; control migration `0033_api_enabled.sql`, 14 of 14
+  tenant objects migrated to schema 30, probes 6/6. Checked after the release on the demo gerai in Chrome: `/`, `/ongkir` and `/lacak` at
+  390, 768 and 1280 without sideways scroll, one active row in the phone menu, `suko` lists Sukodono and Sukoharjo; demo, `/lacak` and
+  `/kirim` say noindex; the API is off for all 14 gerai; source maps of `app.` and `owner.` answer 404.
+- **Independent review:** TASK-878 and TASK-880, `docs/review/task-878-880/`. Not read by a second family: the layout and colour work after
+  it, TASK-882 and TASK-883.
+- **Not tried:** a price from `Hitung Ongkir` (Turnstile stops the check), a signed-in Kasir on production, a real iPhone on production.
