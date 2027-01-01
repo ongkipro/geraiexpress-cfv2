@@ -18,7 +18,8 @@ import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 import { MengantarAccountGate, MengantarAccountReminder, useAccountGate } from "./mengantar-account"
-import { GuideSheetLink, HelpMenu, SupportMenuItem } from "./help-menu"
+import { brandOrigin } from "../lib/brand-origin"
+import { HelpMenu, SupportMenuItem } from "./help-menu"
 import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241, DEC-276): the shared AdminShell — menus
@@ -154,7 +155,7 @@ const SECTIONS: Array<[RegExp, Crumb[]]> = [
   [/^\/pengaturan/, [{ label: "Pengaturan" }]],
   [/^\/notifikasi/, [{ label: "Notifikasi" }]],
   [/^\/akun/, [{ label: "Akun Saya" }]],
-  [/^\/bantuan/, [{ label: "Bantuan & Panduan" }]],
+  [/^\/bantuan/, [{ label: "Bantuan" }]],
   [/^\/status/, [{ label: "Status Operasional" }]],
 ]
 
@@ -270,7 +271,7 @@ export function commandsFor(menus: string[], owner = false, api = false): ShellC
     { label: "Lacak INV, resi, atau HP", description: "Cek Resi", group: "Tugas", to: "/kasir/cek-resi", keywords: "cari resi awb inv lacak", icon: SearchIcon },
     { label: "Notifikasi", group: "Tugas", to: "/notifikasi", icon: BellIcon },
     { label: "Akun Saya", description: "Profil, kata sandi & sesi", group: "Tugas", to: "/akun", keywords: "profil password sandi sesi ukuran teks", icon: SettingsIcon },
-    { label: "Bantuan & Panduan", group: "Tugas", to: "/bantuan", keywords: "panduan bantuan kontak cs", icon: GlobeIcon },
+    { label: "Bantuan", description: "Hubungi kami & panduan", group: "Tugas", to: "/bantuan", keywords: "panduan bantuan kontak cs", icon: GlobeIcon },
     ...(owner ? [{ label: "Status Operasional", description: "Kesehatan & kesiapan gerai", group: "Tugas", to: "/status", keywords: "status kesehatan health periksa ulang webhook sinkron", icon: ActivityIcon }] : []),
   )
   return out
@@ -429,7 +430,7 @@ export function AppShell() {
         attention: Boolean(unread) || opsNeedsAttention(ops),
         profileTo: "/akun",
         profileLabel: "Akun Saya",
-        helpTo: "/bantuan",
+        helpHref: `${brandOrigin()}/panduan`,
         helpExtra: <SupportMenuItem tenant={w.tenant} className="md:hidden" />,
         // DEC-244: the gerai's customer-facing mini-site, on every screen size (the topbar pill is gone).
         externalLinks: [{ label: "Halaman Publik Gerai", sublabel: w.tenant.miniSiteHost, href: `https://${w.tenant.miniSiteHost}`, icon: GlobeIcon }],
@@ -533,7 +534,6 @@ function SidebarQuickActions({ path }: { path: string }) {
       <Button variant="outline" className="flex-1" onClick={() => go({ to: "/kasir", search: { scan: "1" } })}>
         <QrCodeIcon aria-hidden data-icon="inline-start" /> Pindai QR
       </Button>
-      <GuideSheetLink onClick={() => setOpenMobile(false)} />
     </div>
   )
 }

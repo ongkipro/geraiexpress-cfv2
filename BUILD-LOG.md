@@ -2962,7 +2962,13 @@ the rest. Each finding was checked in the code before it was changed.
 
 ## 2027-01-01 — Help in the topbar (TASK-893, DEC-402)
 
-- The trigger is a book with the word `Panduan`, never an icon alone; on phones it shares the row of `Pindai QR`, as a row of its own pushed `Pengaturan` out of view.
+- The trigger is a book with the word `Panduan`, never an icon alone; on phones it is the first row of the account menu and nowhere else.
 - `shell/help-menu.tsx` and `lib/guide-for.ts`: the first row opens the guide of the open page; a unit test checks that every guide id exists.
   The support contact is read when the menu opens, not on every page. `Bantuan` shows the contact above the long guide list.
 - Checks: admin-shell and settings at 1280 and 390, admin-shell and brand at 768: 63 passed. Only the worktree with the local variables file can run them.
+
+## 2027-01-01 — One set of guides, the stamp on the chosen courier (TASK-893, TASK-894, DEC-402, DEC-403)
+
+- `/bantuan` held a second copy of 22 guides; every rule in it was already on `geraiexpress.com/panduan`, so the copy went and the page names who to ask.
+- `routes/kasir/picked-stamp.tsx`: drawn by agy, divider removed. On stacked rows the text leaves the second column to the stamp; a test checks that it covers no text at 390, 768 and 1280.
+- Area search: `gedangsari` and `saptosari` found nothing, because Mengantar writes `Gedang Sari` and `Sapto Sari` (`spaced`). Other joined names may still miss; not checked one by one.

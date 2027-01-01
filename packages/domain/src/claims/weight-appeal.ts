@@ -1,5 +1,5 @@
 // Per-courier deadlines for a weight appeal (`banding selisih berat`, spec 04 §3.3): the one source for Kendala,
-// `/bantuan` and `/panduan`. Rules are data from the Mengantar Help article below. A courier the article gives no
+// `/panduan`. Rules are data from the Mengantar Help article below. A courier the article gives no
 // date for (Anteraja; Pos Indonesia has its own procedure) stays unknown, never guessed.
 import { wibDay } from "../period"
 

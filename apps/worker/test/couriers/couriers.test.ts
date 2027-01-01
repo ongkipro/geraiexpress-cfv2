@@ -277,3 +277,7 @@ describe("area search: joined names and reads at Mengantar (TASK-888)", () => {
     await expect(searchDistricts(live, "ked")).rejects.toMatchObject({ code: "AREA_SEARCH_FAILED" })
   })
 })
+
+it("spaced: joined official names are asked the way Mengantar writes them, other words stay whole", () => {
+  expect(["Gedangsari", "Saptosari", "Gunungkidul", "Gedangan", "Wonosari"].map(spaced)).toEqual(["Gedang sari", "Sapto sari", "Gunung kidul", "Gedangan", "Wonosari"])
+})

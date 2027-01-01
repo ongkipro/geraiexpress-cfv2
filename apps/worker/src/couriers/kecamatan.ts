@@ -54,10 +54,10 @@ export function matchKecamatan(q: string): Kecamatan[] {
 }
 
 /**
- * The official list joins what Mengantar writes apart (`GUNUNG KIDUL`, `PEMATANG SIANTAR`, `TANJUNG KARANG BARAT`), and
+ * The official list joins what Mengantar writes apart (`GUNUNG KIDUL`, `PEMATANG SIANTAR`, `GEDANG SARI`), and
  * Mengantar finds nothing for the joined word. Asked apart it finds both spellings, because it looks for parts of words.
  */
-export const spaced = (s: string) => s.replace(/\b(tanjung|gunung|teluk|pematang)(?=[a-z]{3})/gi, "$1 ")
+export const spaced = (s: string) => s.replace(/\b(tanjung|gunung|teluk|pematang|gedang|sapto)(?=[a-z]{3})/gi, "$1 ")
 
 /** Mengantar writes `GANTORANG/GANTARANG (GANGKING)` and `GUNUNG KIDUL`: any of its spellings, spaces aside. */
 export const sameKecamatan = (k: Kecamatan, district: string | null | undefined) => !!district && [district, ...district.split(/[/()]/)].some((x) => tight(x) === tight(k.name))

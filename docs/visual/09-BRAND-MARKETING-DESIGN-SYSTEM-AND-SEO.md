@@ -331,7 +331,7 @@ Judul memakai kata yang diketik pemilik toko (`Cara …`, `Ciri …`, `Lupa …`
   sebagai centang serta `X dari 32` di indeks.
 - Gambar yang dimuat sebelum menggulir di ponsel paling banyak 150 KB.
 - Masuk dari desktop (`Lainnya` › `Panduan Pakai`), menu ponsel (`Panduan Pakai`), footer (`Panduan Pakai`), tautan
-  `/cara-kerja`, serta halaman in-app `/bantuan`; **tidak** masuk lima menu utama desktop.
+  `/cara-kerja`, serta tombol `Panduan` di aplikasi gerai; **tidak** masuk lima menu utama desktop.
 - Tanpa JavaScript halaman tetap utuh (tautan perbesar gambar membuka berkas `.webp` resolusi penuh; bilah cari/saring
   disembunyikan lewat `html:not(.js)` sehingga tidak ada kontrol mati). Saat JavaScript aktif:
   1. Meneruskan tautan lama `/panduan#<id>`.

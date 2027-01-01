@@ -242,6 +242,9 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
 @keyframes gx-fade {
   from { opacity: 0; }
 }
+@keyframes gx-stamp {
+  from { opacity: 0; scale: 1.25; }
+}
 @keyframes gx-stroke {
   from { transform: scaleX(0); }
 }
@@ -255,6 +258,13 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   /* A row or card whose value just changed: a pale tint that fades away, no change of size. */
   .gx-mark {
     animation: gx-mark var(--t-mark) var(--ease-out);
+  }
+  /* The stamp of a chosen row lands from slightly above the paper, once. */
+  .gx-stamp {
+    animation: gx-stamp var(--t-arrive) var(--ease-out);
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
   /* What a tab shows after a change: opacity only. */
   .gx-swap {

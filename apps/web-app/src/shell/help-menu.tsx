@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { BookOpenIcon, ExternalLinkIcon, SearchIcon, TicketIcon } from "lucide-react"
-import { LinkButton } from "../components/admin/link-button"
+import { BookOpenIcon, ExternalLinkIcon, LibraryIcon, TicketIcon } from "lucide-react"
 import { Button } from "../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu"
 import { brandOrigin } from "../lib/brand-origin"
@@ -28,7 +27,14 @@ export function SupportMenuItem({ tenant, className }: { tenant: Workspace["tena
 
 const row = "min-h-11 md:min-h-9"
 
-/** DEC-402: `Panduan` with a book in the topbar from 768 px; the word stays visible, as an icon alone has to be guessed. The first row is the guide of the page that is open; phones use the menu sheet and the account menu. */
+const GuideItem = ({ href, icon: Icon, label }: { href: string; icon: typeof BookOpenIcon; label: string }) => (
+  <DropdownMenuItem className={row} render={<a href={`${brandOrigin()}${href}`} target="_blank" rel="noopener noreferrer" />}>
+    <Icon aria-hidden /> <span className="flex-1">{label}</span>
+    <ExternalLinkIcon aria-hidden className="size-3.5! text-muted-foreground" />
+  </DropdownMenuItem>
+)
+
+/** DEC-402: `Panduan` with a book in the topbar from 768 px; the word stays visible, as an icon alone has to be guessed. The first row is the guide of the page that is open; phones have the same word in the account menu. */
 export function HelpMenu({ path, tab, tenant }: { path: string; tab?: string; tenant: Workspace["tenant"] }) {
   const guide = guideFor(path, tab)
   return (
@@ -38,13 +44,8 @@ export function HelpMenu({ path, tab, tenant }: { path: string; tab?: string; te
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-60">
         <DropdownMenuGroup>
-          <DropdownMenuItem className={row} render={<a href={`${brandOrigin()}/panduan${guide ? `/${guide}` : ""}`} target="_blank" rel="noopener noreferrer" />}>
-            <BookOpenIcon aria-hidden /> <span className="flex-1">{guide ? "Panduan Halaman Ini" : "Panduan Bergambar"}</span>
-            <ExternalLinkIcon aria-hidden className="size-3.5! text-muted-foreground" />
-          </DropdownMenuItem>
-          <DropdownMenuItem className={row} render={<Link to="/bantuan" />}>
-            <SearchIcon aria-hidden /> Cari Panduan
-          </DropdownMenuItem>
+          {guide ? <GuideItem href={`/panduan/${guide}`} icon={BookOpenIcon} label="Panduan Halaman Ini" /> : null}
+          <GuideItem href="/panduan" icon={LibraryIcon} label="Semua Panduan" />
           <SupportMenuItem tenant={tenant} className={row} />
           <DropdownMenuItem className={row} render={<Link to="/tiket" />}>
             <TicketIcon aria-hidden /> Tiket Kendala Paket
@@ -52,14 +53,5 @@ export function HelpMenu({ path, tab, tenant }: { path: string; tab?: string; te
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** The same word and book in the menu sheet of a phone, where the topbar has no room for it. */
-export function GuideSheetLink({ onClick }: { onClick: () => void }) {
-  return (
-    <LinkButton variant="outline" to="/bantuan" onClick={onClick} className="flex-1 md:hidden">
-      <BookOpenIcon aria-hidden /> Panduan
-    </LinkButton>
   )
 }

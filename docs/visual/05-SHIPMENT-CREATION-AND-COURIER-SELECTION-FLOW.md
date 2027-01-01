@@ -87,7 +87,7 @@ pre-bookings and issued shipments.
   rows last seen are painted first, the header is stacked, so `Detail Paket` stays where it is when data arrives.
 - **Weight:** the `= … g` line shows only in `kg` mode.
 - **Pilihan Ekspedisi:** the list is a table only when its own panel is ≥ 48 rem (container query `@3xl`), else
-  stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row shows `✓ Dipilih`). `Cek Ongkir` /
+  stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row carries the stamp `DIPILIH` under its price, DEC-403). `Cek Ongkir` /
   `Hitung Ulang` exist only when the request is complete (`ready`); until then the panel says
   `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`), and the `Tujuan` chip appears once an area is
   chosen. When the counter settings cannot be read nothing is quoted: `Biaya loket gagal dimuat.` with `Coba lagi`.

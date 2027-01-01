@@ -60,7 +60,7 @@ infra/partner-relay/*
 | `apps/worker/src/do/gerai-vault/*` | 32 |
 | `apps/web-app/src/*` | 12 |
 | `apps/web-app/src/routes/*` | 16 |
-| `apps/web-app/src/routes/kasir/*` | 18 |
+| `apps/web-app/src/routes/kasir/*` | 19 |
 | `apps/web-app/src/routes/kiriman/*` | 12 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
 | `apps/web-app/src/components/*` | 10 |
@@ -307,7 +307,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/routes/kasir/quote-panel.tsx](apps/web-app/src/routes/kasir/quote-panel.tsx): weight, COD and options form with the courier price table; shared with Cek Ongkir, and drops answers to a superseded quote.
 - [apps/web-app/src/routes/kasir/quote-model.ts](apps/web-app/src/routes/kasir/quote-model.ts): quote form state (`useQuoteForm`), types, who pays the COD fee (`COD_FEE_MODES`), and the weight, pickup and packing rules.
 - [apps/web-app/src/routes/kasir/package-fields.tsx](apps/web-app/src/routes/kasir/package-fields.tsx): the package fields and packing choice.
-- [apps/web-app/src/routes/kasir/courier-results.tsx](apps/web-app/src/routes/kasir/courier-results.tsx): the courier price list, sortable.
+- [apps/web-app/src/routes/kasir/courier-results.tsx](apps/web-app/src/routes/kasir/courier-results.tsx), [apps/web-app/src/routes/kasir/picked-stamp.tsx](apps/web-app/src/routes/kasir/picked-stamp.tsx): the courier price list, sortable.
 - [apps/web-app/src/routes/kasir/cek-cepat.tsx](apps/web-app/src/routes/kasir/cek-cepat.tsx): `Cek Ongkir`: calculator without an INV; a row opens Kiriman Satuan prefilled.
 - [apps/web-app/src/routes/kasir/cek-resi](apps/web-app/src/routes/kasir/cek-resi): `Cek Resi`: one search by INV, AWB or phone; another seller's AWB gets the courier's public page.
 - [apps/web-app/src/routes/kasir/multi](apps/web-app/src/routes/kasir/multi): `Paket Massal` setup: sender, courier, rows by hand or an Excel/CSV upload (≤ 200 rows); checking continues on the batch page.

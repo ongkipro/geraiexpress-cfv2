@@ -277,7 +277,7 @@ export const GUIDES: Guide[] = [
           s(`Pakai kotak ${b("Cari menu, INV, resi, atau HP…")} di atas (ikon kaca pembesar di HP) untuk lompat ke menu atau paket.`),
           s(`Huruf terasa kecil? Ketuk profil di kanan atas, lalu pilih ${b("Ukuran Teks")} (${b("Normal (100%)")}, ${b("Besar (112%)")}, atau ${b("Sangat Besar (125%)")}).`),
         ],
-        shot: shot("mengenal-2-akun", "Bilah atas dan menu akun dengan kolom cari cepat serta pilihan Ukuran Teks 100, 112, dan 125 persen", "Tersedia juga tautan Halaman Publik Gerai dan Bantuan & Panduan."),
+        shot: shot("mengenal-2-akun", "Bilah atas dan menu akun dengan kolom cari cepat serta pilihan Ukuran Teks 100, 112, dan 125 persen", "Tersedia juga tautan Halaman Publik Gerai dan Panduan."),
       },
     ],
     tips: [
@@ -898,7 +898,7 @@ export const GUIDES: Guide[] = [
       "Jawaban sudah jelas? Buka tiket lalu tekan Tidak Perlu Dibalas (muncul lagi jika ada balasan baru).",
       "Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar, bukan di aplikasi ini.",
       "Jangan menjanjikan ganti rugi ke pelanggan sebelum ada keputusan Mengantar dan ekspedisi.",
-      "Masalah aplikasi atau akun GeraiExpress tidak lewat Tiket: buka Bantuan & Panduan lalu Hubungi Bantuan.",
+      "Masalah aplikasi atau akun GeraiExpress tidak lewat Tiket: tekan Chat WhatsApp di menu Panduan, atau di menu akun bila memakai HP.",
     ],
   },
   {
@@ -940,7 +940,7 @@ export const GUIDES: Guide[] = [
     id: "shift-kas",
     nav: "Shift loket",
     ask: "Cara buka shift, tutup kas, dan catat selisih",
-    menu: "Bantuan & Panduan › Shift Loket",
+    menu: "Bantuan › Shift Loket",
     titleStem: "Cara Buka Shift Loket, Tutup Kas, dan Catat Selisih",
     description: "Catat modal awal laci saat mulai jaga, hitung uang tunai fisik saat pergantian shift, dan isi alasan bila terjadi selisih di Shift Loket.",
     title: "Cara buka shift loket dan tutup kas",
@@ -951,7 +951,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Buka shift saat mulai jaga",
         steps: [
-          s(`Buka ${b("Shift Loket")} lewat ${b("Bantuan & Panduan")}. Isi ${b("Modal awal laci")} sesuai uang kembalian di laci.`),
+          s(`Buka ${b("Shift Loket")} dari halaman ${b("Bantuan")} (ketik Bantuan di kolom cari). Isi ${b("Modal awal laci")} sesuai uang kembalian di laci.`),
           s(`Tekan ${b("Buka Shift")}. Semua transaksi tunai selama jam jaga ikut dihitung.`),
         ],
         shot: shot("shift-1-buka", "Halaman Shift Loket bagian buka shift: kolom Modal awal laci dan tombol Buka Shift", "Catat uang kembalian fisik sebelum melayani pelanggan pertama."),

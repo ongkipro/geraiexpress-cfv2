@@ -51,12 +51,12 @@
 
 Account menu (`Ani ▾`, DEC-244): header (name, email, `Pemilik · <gerai>` / `Kasir · <gerai>`) · `Halaman Publik Gerai` (the
 gerai's mini-site host, new tab; Super Admin: none since DEC-246) · `Akun Saya` (console: `Profil Saya`) · `Ukuran Teks: Normal (100%) / Besar (112%) / Sangat Besar (125%)`
-(same three steps as `docs/visual/01`) · `Bantuan & Panduan` · `Chat WhatsApp` (phones, DEC-402) · `Keluar`. Text size scales the root rem (never
+(same three steps as `docs/visual/01`) · `Panduan` and, on phones, `Chat WhatsApp` (first rows, DEC-402) · `Keluar`. Text size scales the root rem (never
 `zoom`, never locks browser zoom).
 
-Help (DEC-402): `Panduan` with a book beside the bell from 768 px, word always visible, opens `Panduan Halaman Ini` (the public guide of the open page,
-`lib/guide-for.ts`), `Cari Panduan`, `Chat WhatsApp` (WhatsApp with gerai name and slug filled in, else email) and
-`Tiket Kendala Paket`. Phones have `Panduan` beside `Pindai QR` in the menu sheet and the chat in the account menu.
+Help (DEC-402): `Panduan` with a book beside the bell from 768 px, word always visible, opens `Panduan Halaman Ini` (the
+public guide of the open page, `lib/guide-for.ts`), `Semua Panduan` (`/panduan`), `Chat WhatsApp` (gerai name and slug filled
+in, else email) and `Tiket Kendala Paket`. Phones have `Panduan` and the chat as the first rows of the account menu.
 
 ### 1.2 Tablet 768–1023 px
 
@@ -185,7 +185,7 @@ alert boxes for routine notices.
 | `/pengaturan/<item>` | O (K: `printer`) | Pengaturan › <item> | `Simpan` in sticky save bar, only when dirty | TokoPhi rail (DEC-240): framed `Card` rail (group labels, icon tile + title + one-line subtitle, amber dot on `Mengantar` only while the webhook is `secret_mismatch` or `paused` — statuses otherwise arrive by hourly polling with no setup) beside a flush-left `max-w-4xl` column of `SectionCard`s with 2-col form grids; phones: `← Semua Pengaturan` back link | 403 for Kasir except `printer` |
 | `/akun` | O K | Akun Saya | `Simpan` | profile (name, phone) → `Ganti Kata Sandi` → `Ganti Email` (OTP to new email, spec 12) → active sessions with `Keluarkan` per device and `Keluarkan Semua Perangkat Lain` → text-size preference | opened from the account menu, not the sidebar |
 | `/status` | O | Status Operasional (DEC-244) | `Periksa Ulang` (live: finance sync + domain refresh, 6/min) | verdict banner (emerald/amber/rose: healthy / setup / problem) → `Perlu Ditangani` (degraded signals with direct actions) → `Kesiapan Loket` checklist (`n/4 siap`; the optional webhook is a signal card, not a step) → `Semua Sinyal Sistem` 2-col cards (penerbitan resi, webhook, sinkron saldo, halaman publik & domain). Topbar icon beside the bell (owner only; cached 5 min, no polling) and `Lihat status` in the sidebar status | Kasir: no icon, route 403, API 403 |
-| `/bantuan` | O K | Bantuan & Panduan | `Hubungi Bantuan` (WhatsApp, else support email) | searchable guides: first setup, printer on PC (100 mm driver, paper size, 100 % scale), custom domain DNS, COD flow, fictitious COD orders, returns, tickets and claims, weight appeals; `Masih butuh bantuan?` sends parcel problems to `Tiket` and app or account problems to platform support | opened from the account menu |
+| `/bantuan` | O K | Bantuan | `Hubungi Bantuan` (WhatsApp, else support email) | who to ask: parcel problems go to `Tiket`, app or account problems to platform support; `Status & Pembaruan`; `Buka Panduan` opens `geraiexpress.com/panduan`, the only place with guides (DEC-402); a quiet link to the deferred `Shift Loket` | opened from the search and the Mengantar account step |
 | `/notifikasi` | O K | Notifikasi | `Tandai Semua Dibaca` | one card, grouped by day; each item deep-links | — |
 | `*` 403 / 404 / offline | O K | — | `Kembali ke Beranda` | plain explanation + who can grant access (403) | Offline: POS queues nothing silently; shows `Koneksi terputus` banner |
 

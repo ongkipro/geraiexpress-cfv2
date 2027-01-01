@@ -10,6 +10,7 @@ import { Button } from "../../components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { ErrorState, LoadingState } from "../../shell/states"
 import { StepTitle } from "./package-fields"
+import { PickedStamp } from "./picked-stamp"
 import { type QuoteCard, type QuoteRequest, rp, pickupNote, courierRule, serviceOf, cardWeightAdvisory, type QuoteForm } from "./quote-model"
 
 const COLS = "@3xl:grid-cols-[minmax(0,10.5rem)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,7.5rem)_5.5rem]"
@@ -142,6 +143,8 @@ export function CourierResults({
                       const medals = [termurah === c.serviceCode && "Termurah", tercepat === c.serviceCode && "Tercepat", cairTerbesar === c.serviceCode && "Cair terbesar"].filter((x): x is string => !!x)
                       // DEC-372: every price stands on the marker; once a courier is chosen the other prices step back.
                       const price = cn("gx-stabilo text-base font-bold text-slate-950", select?.selected && !checked && "gx-stabilo-thin")
+                      // The text of the chosen stacked row leaves the second column to the stamp.
+                      const beside = checked ? "col-span-1 @max-[18rem]:col-span-2" : "col-span-2"
                       const rule = courierRule(c.serviceCode, mode !== "none")
                       const advisory = cardWeightAdvisory(c)
                       return (
@@ -175,7 +178,7 @@ export function CourierResults({
                             </span>
                           </span>
                           {/* Layanan, its badges and the courier rule; on phones the price sits at the row end. */}
-                          <span className="col-span-2 flex min-w-0 flex-col gap-1 @3xl:col-span-1">
+                          <span className={cn("flex min-w-0 flex-col gap-1 @3xl:col-span-1", beside)}>
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-800">
                               <span className="hidden min-w-0 break-words @3xl:inline">{serviceOf(c)}</span>
                               {c.available ? medals.map((x) => <span key={x} className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-semibold text-safe">{x}</span>) : null}
@@ -189,7 +192,7 @@ export function CourierResults({
                           {/* Rules and refusal reasons wrap (never truncated) and describe the radio for assistive tech. */}
                           {/* Stacked rows: the estimate and `Buat Kiriman` share one line, so the button never widens the price column
                               (and squeezes the courier name); in the table both are cells again (`contents`, button last). */}
-                          <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
+                          <span className={cn("flex min-w-0 items-center justify-between gap-3 @3xl:contents", beside)}>
                             <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
                               {c.available ? [c.eta ?? "—", `tagih ${(c.billedWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? null : pickupNote(c.nextPickupAt, c.courierCode ?? c.serviceCode)].filter(Boolean).join(" · ") : c.unavailableReason}
                               {/* PR-05: how the size becomes weight for this service, from the quoted request (never the edited fields). */}
@@ -217,7 +220,7 @@ export function CourierResults({
                             </span>
                           ) : null}
                           {margin && c.available ? (
-                            <span className="col-span-2 text-xs text-muted-foreground tabular-nums @3xl:col-span-1 @3xl:text-right">
+                            <span className={cn("text-xs text-muted-foreground tabular-nums @3xl:col-span-1 @3xl:text-right", beside)}>
                               {c.providerNetShippingIdr !== undefined ? (
                                 <>
                                   Modal {rp(c.providerNetShippingIdr)}{typeof c.observedBps === "number" ? ` · ${(c.observedBps / 100).toLocaleString("id-ID")}%` : ""}
@@ -229,9 +232,12 @@ export function CourierResults({
                           ) : margin ? <span className="hidden @3xl:block" /> : null}
                           {select ? (
                             c.available ? (
-                              <span aria-hidden className={cn("h-8 items-center justify-center rounded-md border px-2.5 text-xs font-medium @3xl:inline-flex @3xl:justify-self-end", checked ? "col-span-2 inline-flex w-fit border-primary bg-primary text-primary-foreground @3xl:col-span-1 @3xl:w-auto" : "hidden border-slate-200 bg-white text-slate-700", !selectable && "opacity-50")}>
-                                {checked ? "✓ Dipilih" : "Pilih"}
-                              </span>
+                              checked ? (
+                                // DEC-403: the stamp stands under the price, in the space the stacked row has there; in the table it takes the cell of `Pilih`.
+                                <PickedStamp className={cn("col-start-2 row-start-2 w-[5.25rem] self-center justify-self-end @max-[18rem]:col-start-1 @max-[18rem]:row-start-auto @max-[18rem]:justify-self-start @3xl:col-start-auto @3xl:row-span-1 @3xl:row-start-auto", margin ? "row-span-3" : "row-span-2")} />
+                              ) : (
+                                <span aria-hidden className={cn("hidden h-8 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 @3xl:inline-flex @3xl:justify-self-end", !selectable && "opacity-50")}>Pilih</span>
+                              )
                             ) : null
                           ) : null}
                         </div>

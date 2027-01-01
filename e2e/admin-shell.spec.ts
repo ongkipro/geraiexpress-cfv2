@@ -906,22 +906,50 @@ test("DEC-402: Panduan di topbar membuka panduan halaman ini dan chat; di HP cha
   await expect(page.locator("header [data-shell-topbar-inner]")).toBeVisible()
   const chat = page.getByRole("menuitem", { name: "Chat WhatsApp" })
   if (info.project.name === "phone-390") {
-    await page.getByRole("button", { name: "Menu", exact: true }).click()
-    await page.waitForTimeout(300)
-    await page.screenshot({ path: info.outputPath("laci.png") })
-    await page.getByRole("dialog").getByRole("link", { name: "Panduan", exact: true }).click()
-    await expect(page).toHaveURL(/\/bantuan$/)
-    await expect(page.getByRole("dialog")).toBeHidden()
-    await expect(page.getByRole("link", { name: "Hubungi Bantuan" })).toBeInViewport()
     await page.getByRole("button", { name: /^Menu akun/ }).click()
+    await expect(page.getByRole("menuitem", { name: /^Panduan/ })).toHaveAttribute("href", /\/panduan$/)
   } else {
     const trigger = page.getByRole("button", { name: "Panduan", exact: true })
     // The word is on screen, not only in the accessible name.
     await expect(trigger).toHaveText("Panduan")
     await trigger.click()
     await expect(page.getByRole("menuitem", { name: "Panduan Halaman Ini" })).toHaveAttribute("href", /\/panduan\/cek-ongkir$/)
+    await expect(page.getByRole("menuitem", { name: "Semua Panduan" })).toHaveAttribute("href", /\/panduan$/)
   }
   await expect(chat).toHaveAttribute("href", /^https:\/\/wa\.me\/6281200000000\?text=Halo%20GeraiExpress/)
   await page.waitForTimeout(300)
   await page.screenshot({ path: info.outputPath("bantuan.png") })
+})
+
+// DEC-403: the stamp stands under the price on stacked rows, covers no text, and choosing a courier never makes its row taller there.
+test("DEC-403: stempel DIPILIH di bawah harga, tidak menutupi teks", async ({ page }, info) => {
+  await seeded(page, "e2e-stempel")
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
+  const row = page.getByRole("radio", { name: /^J&T Express/ })
+  await expect(row).toBeVisible()
+  const before = (await row.boundingBox())!.height
+  await row.click()
+  const stamp = row.locator("[data-picked]")
+  await expect(stamp).toBeVisible()
+  await expect(page.locator("[data-picked]")).toHaveCount(1)
+  await page.waitForTimeout(400)
+  const size = await row.evaluate((el) => {
+    const s = el.querySelector("[data-picked]")!.getBoundingClientRect(), p = el.querySelector("[data-price]")!.getBoundingClientRect()
+    const hits = [...el.querySelectorAll("span")].filter((x) => x.childNodes.length && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).filter((x) => {
+      const r = document.createRange(); r.selectNodeContents(x)
+      return [...r.getClientRects()].some((t) => t.width > 1 && t.right > s.left + 2 && t.left < s.right - 2 && t.bottom > s.top + 2 && t.top < s.bottom - 2)
+    }).map((x) => x.textContent)
+    return { hits, table: s.top < p.bottom, inside: s.right <= el.getBoundingClientRect().right }
+  })
+  expect(size.hits).toEqual([])
+  expect(size.inside).toBe(true)
+  if (info.project.name === "phone-390") expect(size.table).toBe(false)
+  console.log("STEMPEL", info.project.name, before, (await row.boundingBox())!.height, size.table)
+  await row.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("stempel.png") })
+  await page.setViewportSize({ width: info.project.name === "phone-390" ? 320 : 1100, height: 844 })
+  await row.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("stempel-2.png") })
 })

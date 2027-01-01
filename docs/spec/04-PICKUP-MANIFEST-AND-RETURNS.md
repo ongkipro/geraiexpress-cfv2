@@ -132,7 +132,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
    - Evidence photos over 2 MB or not JPG/PNG are reduced in the browser before upload (`lib/prepare-image.ts`: longest side 2,560 px, JPG, under 2 MB), here, in Meja Retur, in tickets and for the signed Surat Jalan.
 3. **Weight Appeal (`Banding selisih berat`, Mengantar Help [`14715375`](https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar), updated 2026-12-16, read 2026-12-25):**
    - An appeal goes through **Mengantar Live Chat**, not a ticket: the ticket API has no weight type. The app sends nothing and records no appeal; Mengantar and the courier decide, and the copy promises no approval and no money back.
-   - Deadlines are data in `@gx/domain/claims` (`WEIGHT_APPEAL_RULES`), the one source for this screen, `/bantuan` and `/panduan#banding-berat`. The date is a WIB calendar day in the month after the anchor's month and is itself still on time:
+   - Deadlines are data in `@gx/domain/claims` (`WEIGHT_APPEAL_RULES`), the one source for this screen and `/panduan#banding-berat`. The date is a WIB calendar day in the month after the anchor's month and is itself still on time:
 
      | Courier | Last day | Counted from the month of |
      |---|---|---|
