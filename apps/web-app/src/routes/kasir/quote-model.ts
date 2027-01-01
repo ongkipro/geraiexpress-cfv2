@@ -30,6 +30,8 @@ export interface QuoteCard {
   minipack?: boolean
   available: boolean
   unavailableReason: string | null
+  /** Not sold on this route: never a row of its own (DEC-396). */
+  notServed?: "absent" | "refused"
   publishShippingIdr: number
   codFeeIdr: number
   counterDueIdr: number
@@ -296,13 +298,14 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
 
   const inTab = data?.cards.filter((c) => c.serviceClass === tab) ?? []
   // Cheapest first among the available services; the ones that do not qualify (with their reason) at the bottom.
-  const cards = [...inTab].sort((a, b) => Number(b.available) - Number(a.available) || (a.available && b.available ? priceOf(req?.mode ?? mode, a) - priceOf(req?.mode ?? mode, b) : 0))
+  const cards = inTab.filter((c) => !c.notServed).sort((a, b) => Number(b.available) - Number(a.available) || (a.available && b.available ? priceOf(req?.mode ?? mode, a) - priceOf(req?.mode ?? mode, b) : 0))
+  const notServed = inTab.filter((c) => c.notServed === "refused").map((c) => c.name)
   const counts = { regular: data?.cards.filter((c) => c.serviceClass === "regular" && c.available).length ?? 0, cargo: data?.cards.filter((c) => c.serviceClass === "cargo" && c.available).length ?? 0 }
 
   return {
     owner, pos, posFailed, retryPos, kind, setKind, feeMode, setFeeMode, area, setArea, gram, setGram, dims, setDims, goods, setGoods, declared, setDeclared, dg, setDg,
     tab, setTab, showMargin, toggleMargin, packing, setPacking, serviceFee, setServiceFee, feeAllowed, mode,
-    data, req, errors, error, loading, stale, ready, missing, submit, cards, counts, clearQuoteDestination,
+    data, req, errors, error, loading, stale, ready, missing, submit, cards, notServed, counts, clearQuoteDestination,
   }
 }
 export type QuoteForm = ReturnType<typeof useQuoteForm>

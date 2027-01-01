@@ -560,7 +560,7 @@ test("Profil Gerai: titik jemput — Pakai lokasi saya, peta ikut wilayah, cara 
 test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   await stubWorkspace(page, "gerai_admin")
   let hour: number | null = null
-  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: 2000, state: "sesuai" } }], note: null }] } } }))
+  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: 2000, state: "sesuai" } }, { serviceCode: "JTEco", name: "J&T ECO", serviceClass: "regular", cod: true, discount: { assignedBps: 2500, observedBps: null, offered: false, state: "selisih" } }], note: null }, { courierCode: "SiCepat", name: "SiCepat", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup"], services: [{ serviceCode: "SiCepat", name: "SiCepat Reguler", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: null, offered: false, state: "selisih" } }], note: null }] } } }))
   await page.route("**/api/app/settings/pickup-hour", (r) => {
     hour = (r.request().postDataJSON() as { hour: number | null }).hour
     return r.fulfill({ json: { ok: true, data: { pickupHour: hour } } })
@@ -569,6 +569,11 @@ test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   const field = page.getByRole("combobox", { name: "Jam jemput utama" })
   await expect(page.getByText("diskon 20% · sesuai")).toBeVisible()
   await expect(field).toHaveText("Secepatnya")
+  // Not served at the pickup point: no row and no chip, one line names the courier (DEC-396).
+  await expect(page.getByText("Tidak melayani titik jemput Anda: SiCepat.")).toBeVisible()
+  await expect(page.getByText("1 dari 1 aktif")).toBeVisible()
+  await expect(page.getByText("J&T ECO")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("ekspedisi.png"), fullPage: true })
   await expect(page.getByText("Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.")).toBeVisible()
   if (isPhone(info)) expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   // In a narrow list the switch stands at the end of the courier's title row.

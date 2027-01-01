@@ -17,7 +17,7 @@ import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspa
 import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
-import { MengantarAccountGate, useAccountGate } from "./mengantar-account"
+import { MengantarAccountGate, MengantarAccountReminder, useAccountGate } from "./mengantar-account"
 import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241, DEC-276): the shared AdminShell — menus
@@ -474,6 +474,7 @@ export function AppShell() {
           </CalloutAlert>
         </div>
       ) : null}
+      {gate.postponed && path === "/" ? <MengantarAccountReminder step={gate.postponed} onResume={gate.resume} /> : null}
       {gate.step ? <MengantarAccountGate key={w.tenant.id} w={w} step={gate.step} onLater={gate.later} /> : <Outlet />}
       <KeyboardShortcuts />
     </AdminShell>

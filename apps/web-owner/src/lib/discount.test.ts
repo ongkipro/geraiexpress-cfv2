@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { applyText, discountBadge, gapText, groupRows, inFilter, keyOf, leftOutText, recheckAllText, recheckText, requestRows, requestText, searchRows, stillAskable, syncText, type ReqRow } from "./discount"
+import { applyText, discountBadge, gapText, groupRows, inFilter, keyOf, leftOutText, recheckAllText, recheckText, requestRows, requestText, searchRows, splitServed, stillAskable, syncText, type ReqRow } from "./discount"
 
 const row = (o: Partial<ReqRow> = {}): ReqRow => ({
   tenant_id: "a", tenant_name: "Gerai Contoh A", slug: "contoh-a", seller_id: "S-1", service_code: "JNE", service_class: "regular", display_name: "JNE Reguler", courier_code: "JNE",
@@ -61,6 +61,14 @@ describe("request to Mengantar", () => {
     expect(all.filter((r) => inFilter(r, "terkirim"))).toEqual([sent])
     expect(inFilter(row({ cause: "promo_ekstra" }), "semua")).toBe(false)
     expect(inFilter(row({ cause: "promo_ekstra" }), "lainnya")).toBe(true)
+  })
+})
+
+describe("services Mengantar does not serve at the pickup point (DEC-396)", () => {
+  it("are no rows and no warning, only names", () => {
+    const items = [{ display_name: "JNE Reguler", is_offered: 1 }, { display_name: "J&T ECO", is_offered: 0 }, { display_name: "Lion Parcel", is_offered: null }]
+    expect(splitServed(items)).toEqual({ served: [items[0], items[2]], gone: ["J&T ECO"] })
+    expect(recheckText({ tenants: 1, observed: 13, unread: [{ reason: "Tidak dilayani di titik jemput" }] })).toEqual({ text: "13 layanan terbaca dari Mengantar.", warn: false })
   })
 })
 

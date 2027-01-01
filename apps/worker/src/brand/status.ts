@@ -54,6 +54,8 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }
       ["Baru", "Tautan Google Maps atau Profil Bisnis bisa dipasang di situs gerai, tidak wajib."],
       ["Lebih baik", "Halaman depan situs gerai menampilkan alamat, Cek Ongkir, dan Cek Resi lebih jelas."],
       ["Lebih baik", "Cek Ongkir di situs gerai cukup memilih kecamatan tujuan."],
+      ["Lebih baik", "Kasir dan pengaturan hanya menampilkan ekspedisi yang melayani rute atau titik jemput Anda."],
+      ["Baru", "Beranda menampilkan daftar langkah akun Mengantar yang belum lengkap."],
       ["Lebih baik", "Judul dan deskripsi situs gerai di Google memakai nama, kecamatan, dan kota gerai Anda."],
       ["Lebih baik", "Kirim dari Rumah kini dinyalakan sendiri oleh pemilik di Pengaturan › Situs Gerai."],
     ],

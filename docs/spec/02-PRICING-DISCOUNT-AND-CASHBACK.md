@@ -162,7 +162,11 @@ it off the debit at once, so nothing is paid back later and the console never sa
 - **Not served (DEC-379):** `is_offered = 0` when Mengantar refuses a service from the gerai's pickup point on every test
   route (own area, a hub, the far route, all answered). The percentage it declares for such a service (J&T ECO 10 %) is
   stored as observed; the cause is `tidak_dilayani`, which nobody has to act on. A check or a quote that finds a price
-  sets it back to `1`; a route without an answer changes nothing.
+  sets it back to `1`; a route without an answer changes nothing. J&T ECO is left out of the answer where it has no
+  tariff; missing on every test route counts as refused (DEC-396).
+- **Not served is no row (DEC-396):** Detail Gerai, `Diskon per Layanan` and `Ekspedisi Aktif` leave such a service out and
+  name it in one line; Kasir leaves out what Mengantar does not list for the route (`notServed: "absent"`) and names what
+  it refuses (`"refused"`) in one line. The stored rule stays, so the service returns by itself once Mengantar serves it.
 - **Adopt from Mengantar (`Tarik & Terapkan dari Mengantar`, DEC-255 amends DEC-233):** for a gerai with a connected
   seller key, Super Admin can read the live per-service discount from that gerai's Mengantar account and adopt it
   (`POST /api/owner/tarif/gerai/:tenantId/tarik-mengantar`, `owner_recent` + reason, 6 per minute per admin, audit

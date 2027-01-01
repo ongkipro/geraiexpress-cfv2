@@ -1,9 +1,9 @@
 import { useRouter } from "@tanstack/react-router"
-import { CheckIcon, ExternalLinkIcon, ShieldCheckIcon } from "lucide-react"
+import { CheckIcon, CircleCheckIcon, CircleIcon, ExternalLinkIcon, ShieldCheckIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { wibDay } from "@gx/domain/period"
 import { AnchorButton, LinkButton } from "../components/admin/link-button"
-import { CheckboxField, StatusBadge, type StatusTone } from "../components/admin/page"
+import { CalloutAlert, CheckboxField, StatusBadge, type StatusTone } from "../components/admin/page"
 import { FormAlert } from "../components/auth/auth-card"
 import { Button } from "../components/ui/button"
 import { api, ApiError } from "../lib/api"
@@ -24,12 +24,14 @@ const readLater = (w: Workspace) => {
   }
 }
 
-export function useAccountGate(w: Workspace, path: string): { step: MengantarAccountStep | null; later: () => void } {
+export function useAccountGate(w: Workspace, path: string): { step: MengantarAccountStep | null; /** Put off for today: Beranda keeps saying what is left. */ postponed: MengantarAccountStep | null; later: () => void; resume: () => void } {
   const [skipped, setSkipped] = useState<string | null>(() => (readLater(w) ? w.tenant.id : null))
   const step = w.hints.mengantarAccount ?? null
   const open = OPEN.some((p) => path === p || path.startsWith(`${p}/`))
   return {
     step: step && !open && skipped !== w.tenant.id ? step : null,
+    postponed: step && skipped === w.tenant.id ? step : null,
+    resume: () => setSkipped(null),
     later: () => {
       try {
         localStorage.setItem(laterKey(w), wibDay(Date.now()))
@@ -39,6 +41,26 @@ export function useAccountGate(w: Workspace, path: string): { step: MengantarAcc
       setSkipped(w.tenant.id)
     },
   }
+}
+
+/** Beranda, while the steps are put off for today (DEC-396): what is done, what is left, and the way back. */
+export function MengantarAccountReminder({ step, onResume }: { step: MengantarAccountStep; onResume: () => void }) {
+  const kycSent = step.kyc === "pending" || step.kyc === "verified"
+  const items = [{ done: step.password, text: "Kata sandi Mengantar" }, { done: kycSent, text: step.kyc === "rejected" ? "Verifikasi akun (KYC): ditolak, kirim ulang" : "Verifikasi akun (KYC)" }]
+  return (
+    <div className="mb-5">
+      <CalloutAlert title="Akun Mengantar belum lengkap" action={<Button type="button" size="sm" onClick={onResume}>Lengkapi</Button>}>
+        <ul className="flex flex-col gap-1 pt-1">
+          {items.map((i) => (
+            <li key={i.text} className="flex items-center gap-2">
+              {i.done ? <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-safe" /> : <CircleIcon aria-hidden className="size-4 shrink-0 text-warn" />}
+              <span>{i.text}<span className="sr-only">{i.done ? ", selesai" : ", belum"}</span></span>
+            </li>
+          ))}
+        </ul>
+      </CalloutAlert>
+    </div>
+  )
 }
 
 const KYC: Record<string, { label: string; tone: StatusTone }> = {

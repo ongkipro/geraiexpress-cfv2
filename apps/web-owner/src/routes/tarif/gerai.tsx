@@ -17,7 +17,7 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
 import { stepUp, takeDraft } from "../../lib/step-up"
-import { applyText, bpsText, offeredText, recheckText, syncText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
+import { applyText, bpsText, recheckText, splitServed, syncText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
 
 interface PartnerSchedule {
   masterDiscountBps: number
@@ -65,12 +65,13 @@ export function TarifGeraiPage() {
     })
   }, [data])
 
+  const { served, gone } = useMemo(() => splitServed(data?.items ?? []), [data])
   const summary = useMemo(() => {
-    const items = data?.items ?? []
+    const items = served
     const sesuai = items.filter((r) => r.cause === null).length
     const perlu = items.filter((r) => r.cause !== null && WORK_CAUSES.includes(r.cause)).length
     return { total: items.length, sesuai, perlu, lain: items.length - sesuai - perlu }
-  }, [data])
+  }, [served])
 
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Diskon Gerai" /><LoadingState /></div>
   if (!data) return <div className="flex flex-col gap-4"><PageHeader title="Diskon Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
@@ -111,7 +112,7 @@ export function TarifGeraiPage() {
       key: "assigned",
       header: "Diskon Gerai",
       align: "right",
-      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}{offeredText(r) ? <span className="block">{offeredText(r)}</span> : null}{r.observed_at ? <span className="block">Dibaca {formatDate(r.observed_at)}</span> : null}</span></>,
+      cell: (r) => <><span className="font-semibold text-slate-950">{bpsText(r.assigned_bps)}</span><span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">Terbaca {bpsText(r.observed_bps)}{r.observed_at ? <span className="block">Dibaca {formatDate(r.observed_at)}</span> : null}</span></>,
     },
     {
       key: "margin",
@@ -133,7 +134,6 @@ export function TarifGeraiPage() {
       cell: (r) => (
         <div className="flex flex-col">
           <span>{bpsText(r.observed_bps)}</span>
-          {offeredText(r) ? <span className="text-xs text-muted-foreground">{offeredText(r)}</span> : null}
           {r.observed_at ? <span className="text-xs text-muted-foreground">Dibaca {formatDate(r.observed_at)}</span> : null}
         </div>
       ),
@@ -213,7 +213,7 @@ export function TarifGeraiPage() {
           bare
           caption={`Aturan diskon ${data.tenant.name}`}
           columns={cols}
-          rows={data.items}
+          rows={served}
           rowKey={(r) => r.service_code}
           mobile={(r) => {
             const spread = r.service_class === "regular" && r.schedule ? r.schedule.masterDiscountBps - r.assigned_bps : null
@@ -246,7 +246,6 @@ export function TarifGeraiPage() {
                     <div className="font-medium">{bpsText(r.observed_bps)}</div>
                   </div>
                 </div>
-                {offeredText(r) ? <p className="text-xs text-muted-foreground tabular-nums">{offeredText(r)}</p> : null}
                 {r.observed_at ? <p className="text-xs text-muted-foreground tabular-nums">Dibaca {formatDate(r.observed_at)}</p> : null}
                 <div className="flex items-center justify-between text-xs">
                   <DiscountBadge rule={r} />
@@ -263,6 +262,7 @@ export function TarifGeraiPage() {
             )
           }}
         />
+        {gone.length ? <p className="px-4 py-3 text-xs text-muted-foreground md:px-5">Tidak dilayani di titik jemput: {gone.join(", ")}.</p> : null}
       </SectionCard>
 
       {editing ? (

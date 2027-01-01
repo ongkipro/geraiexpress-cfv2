@@ -157,7 +157,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       // Before a reason the counter could fix: filling in the goods value would not make the courier come.
       if (reason) return void cards.push(unavailable({ ...base, unavailableReason: noBooking ?? reason }))
       if (pass1.get(weightKg) === null) return void cards.push(unavailable({ ...base, rateUnread: true, unavailableReason: RATE_UNREAD_MESSAGE }))
-      if (!row) return void cards.push(unavailable({ ...base, unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
+      if (!row) return void cards.push(unavailable({ ...base, notServed: "absent", unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
       base.minipack = row.minipack === true
@@ -165,7 +165,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       // A Minipack row carries Minipack's own discount: the gerai's Lion rate does not cap it (cost = Mengantar's net).
       const rate = base.minipack ? null : (assigned.get(entry.service_code) ?? null)
       const p1 = priceOf(entry.service_class, row)
-      if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
+      if (!p1) return void cards.push(unavailable({ ...base, notServed: "refused", unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
       // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
       // Nor is a flat rate: its fixed amount is no percentage of the account (DEC-379).
       if (p1.observedBps !== null && !base.minipack && !row.flat) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps, offered: true })
@@ -261,6 +261,7 @@ export function cashierCard(c: QuoteCard) {
     volumetricDivisor: divisorFor(c.serviceCode),
     advisoryMaxWeightGram: c.advisoryMaxWeightGram,
     weightAdvisory: c.weightAdvisory,
+    ...(c.notServed ? { notServed: c.notServed } : {}),
     eta: c.eta,
     dropOffOnly: c.dropOffOnly,
     nextPickupAt: c.nextPickupAt ?? null,

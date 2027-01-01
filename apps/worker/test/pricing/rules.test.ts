@@ -452,6 +452,23 @@ describe("flat rates are no discount (DEC-379)", () => {
     expect(await ruleOf(g.tenantId, "SiCepat")).toMatchObject({ observed_bps: 2000, is_offered: 1 })
   })
 
+  it("J&T ECO left out of every answer is `tidak dilayani`, not unread; a later price ends that (DEC-396)", async () => {
+    const g = await approved("tanpaeco")
+    mockUnsupported.add("JTEco")
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 2500, observed_bps = NULL, observed_at = NULL, is_offered = NULL, verification_state = 'selisih' WHERE tenant_id = ? AND service_code = 'JTEco'").bind(g.tenantId).run()
+    const check = async () => {
+      await env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = 1 WHERE tenant_id = ?").bind(g.tenantId).run()
+      return runDiscountVerifier(env, Date.now(), 1, g.tenantId)
+    }
+    expect((await check()).unread).toEqual([{ tenantId: g.tenantId, serviceCode: "JTEco", name: expect.any(String), reason: "Tidak dilayani di titik jemput" }])
+    expect(await ruleOf(g.tenantId, "JTEco")).toMatchObject({ observed_bps: null, is_offered: 0 })
+    expect((await rules(g.admin, g.tenantId)).find((r) => r.service_code === "JTEco")).toMatchObject({ cause: "tidak_dilayani" })
+    mockUnsupported.delete("JTEco")
+    mockDiscountBps.set("JTEco", 1000)
+    await check()
+    expect(await ruleOf(g.tenantId, "JTEco")).toMatchObject({ assigned_bps: 1000, observed_bps: 1000, is_offered: 1 })
+  })
+
   it("an answer without the flag is still told by 0 % with an amount; a real 0 % is not flat", () => {
     expect(isFlatRate({ discountPercent: 0, discount: 500 })).toBe(true)
     expect(isFlatRate({ isFlat: true, discountPercent: 0, discount: 0 })).toBe(true)

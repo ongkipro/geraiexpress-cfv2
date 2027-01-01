@@ -2884,3 +2884,11 @@ the rest. Each finding was checked in the code before it was changed.
 - WhatsApp buttons now carry the real mark from `brand/icons.ts` (sprite `#wa` and the settings preview), in the button colour; the preview lost its bottom bar too.
 - DEC-395: one colour choice now reaches surfaces, fields and shadows (they stayed blue on every scheme before); `Warna Situs` is its own section with a drawing per scheme, `Tampilan` became `Profil & Foto`; header floats on desktop too; menu opens and closes softly.
 - Not done: no independent review of this delta (layout only).
+
+## 2027-01-01 — Discounts of all gerai read again; services not served are hidden (TASK-882, DEC-396)
+
+- Read only, production and the public estimate (5 routes, 1 and 10 kg): J&T ECO declared 10 % but unsupported on all 5, J&T Cargo in no answer, SAP Reguler and SAP Cargo 20 %.
+  All 12 gerai hold the figures of their own account except SAP Reguler at 4 of them (1.42 % and 7.14 %, flat-rate readings from before DEC-379, corrected by their next check).
+- Root cause of J&T ECO `Belum terbaca` everywhere: Mengantar leaves the key out where there is no ECO tariff; the probe only knew rows marked unsupported, so nothing was ever stored.
+- Now: absent counts as refused and the other routes are tried; not served has no row in the console, `Ekspedisi Aktif` or Kasir; `Verifikasi Ulang` no longer warns about it; Beranda keeps a checklist after the Mengantar steps are put off.
+- Evidence: unit 690, Worker pricing 70, minisite + contract + pickup 97; e2e 12 passed on each of 390, 768 and 1280; typecheck, eslint and build clean; renders looked at.

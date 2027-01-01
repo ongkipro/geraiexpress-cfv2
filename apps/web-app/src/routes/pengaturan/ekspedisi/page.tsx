@@ -31,9 +31,7 @@ interface CourierRow {
  * and a plain status. A lower account discount is "menunggu penyesuaian", never an error: the partner rate is applied
  * by Mengantar's team, and costs always use the lower of the two.
  */
-export function discountText(d: { assignedBps: number; observedBps: number | null; offered?: boolean | null; state: string }): { text: string; done: boolean } {
-  // Nothing to wait for: the courier does not serve the pickup point.
-  if (d.offered === false) return { text: "tidak dilayani di titik jemput Anda", done: true }
+export function discountText(d: { assignedBps: number; observedBps: number | null; state: string }): { text: string; done: boolean } {
   const target = `target mitra ${pct(d.assignedBps)}`
   if (d.state === "sesuai") return { text: `diskon ${pct(d.observedBps ?? d.assignedBps)} · sesuai`, done: true }
   if (d.observedBps === null) return { text: `${target} · menunggu penyesuaian`, done: false }
@@ -147,8 +145,11 @@ export function PengaturanEkspedisiPage() {
     }
   }
 
-  const active = rows?.filter((r) => r.enabled).length ?? 0
-  const waiting = rows?.some((r) => r.services.some((s) => s.discount && !discountText(s.discount).done))
+  // What the courier does not serve at the pickup point is left out (DEC-396).
+  const shown = rows?.map((r) => ({ ...r, services: r.services.filter((s) => s.discount?.offered !== false) })).filter((r) => r.services.length) ?? []
+  const gone = rows?.filter((r) => !shown.some((x) => x.courierCode === r.courierCode)).map((r) => r.name) ?? []
+  const active = shown.filter((r) => r.enabled).length
+  const waiting = shown.some((r) => r.services.some((s) => s.discount && !discountText(s.discount).done))
 
   return (
     <SettingsLayout title="Ekspedisi Aktif" description={`Ekspedisi yang tampil di kasir dan situs gerai. Diskon menjadi laba gerai.${waiting ? " Diskon mitra diterapkan bertahap oleh tim Mengantar." : ""}`}>
@@ -164,8 +165,8 @@ export function PengaturanEkspedisiPage() {
       {/* Shown once read: a cached list never shows an hour that may be old. */}
       {hour !== undefined ? <PickupHour value={hour} onSaved={(h) => { gen.current++; setHour(h) }} /> : rows && !error ? <Skeleton className="h-32 w-full" /> : null}
       {rows ? (
-        <SectionCard icon={TruckIcon} title="Daftar ekspedisi" description={<span className="tabular-nums">{active} dari {rows.length} aktif</span>} flush>
-          {rows.length === 0 ? (
+        <SectionCard icon={TruckIcon} title="Daftar ekspedisi" description={<span className="tabular-nums">{active} dari {shown.length} aktif</span>} flush>
+          {shown.length === 0 ? (
             <EmptyState
               icon={TruckIcon}
               title="Belum ada ekspedisi tersedia"
@@ -175,7 +176,7 @@ export function PengaturanEkspedisiPage() {
           ) : (
           // The row follows the width of the list, not of the screen: beside the rail, or with large text, it is narrow.
           <ul className="@container divide-y divide-slate-100">
-            {rows.map((r) => {
+            {shown.map((r) => {
               const id = `kurir-${r.courierCode}`
               return (
                 <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-3.5 md:px-5 @[40rem]:grid-cols-[minmax(0,1fr)_auto_auto]", !r.enabled && "bg-slate-50/60")}>
@@ -191,7 +192,7 @@ export function PengaturanEkspedisiPage() {
                           <span key={s.serviceCode} className="inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs leading-5 text-slate-700">
                             <span className="font-medium">{serviceLabel(r, s)}</span>
                             {s.cod ? <span className="text-muted-foreground"> · COD</span> : null}
-                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done && s.discount.offered !== false ? "text-safe" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
+                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done ? "text-safe" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
                           </span>
                         ))}
                       </span>
@@ -226,6 +227,7 @@ export function PengaturanEkspedisiPage() {
             })}
           </ul>
           )}
+          {gone.length ? <p className="px-4 py-3 text-xs text-muted-foreground md:px-5">Tidak melayani titik jemput Anda: {gone.join(", ")}.</p> : null}
         </SectionCard>
       ) : null}
     </SettingsLayout>

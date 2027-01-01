@@ -21,8 +21,10 @@ export const CAUSE_TILE: Record<DiscountCause, string> = {
 }
 
 export const bpsText = (b: number | null | undefined) => (b === null || b === undefined ? "—" : `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
-/** Said under the reading when the badge names something else (`Sesuai`, `Akun sendiri`). */
-export const offeredText = (r: { cause?: DiscountCause | null; is_offered?: number | null }) => (r.is_offered === 0 && r.cause !== "tidak_dilayani" ? CAUSE_TILE.tidak_dilayani : null)
+/** Services the gerai can sell, and the names of those Mengantar does not serve at its pickup point: no rows of their own (DEC-396). */
+export function splitServed<T extends { is_offered?: number | null; display_name: string }>(items: readonly T[]): { served: T[]; gone: string[] } {
+  return { served: items.filter((r) => r.is_offered !== 0), gone: items.filter((r) => r.is_offered === 0).map((r) => r.display_name) }
+}
 const points = (bps: number) => (Math.abs(bps) / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })
 
 export interface DiscountState {
@@ -155,10 +157,12 @@ export function leftOutText(rows: ReqRow[]): string | null {
 
 /** Answer of `POST /tarif/verifikasi-ulang` for one gerai: what was read, and why the rest was not. */
 export function recheckText(d: { tenants: number; observed: number; unread?: Array<{ reason: string }> }): { text: string; warn: boolean } {
+  // Not served at the pickup point is an answer, not a failed reading (DEC-396).
+  const unread = d.unread?.filter((u) => u.reason !== CAUSE_TILE.tidak_dilayani)
   // The check itself broke off: "0 layanan terbaca" would sound like an answer from Mengantar.
   if (d.tenants === 0) return { text: "Pemeriksaan diskon belum selesai. Coba lagi sebentar lagi.", warn: true }
   const by = new Map<string, number>()
-  for (const u of d.unread ?? []) by.set(u.reason, (by.get(u.reason) ?? 0) + 1)
+  for (const u of unread ?? []) by.set(u.reason, (by.get(u.reason) ?? 0) + 1)
   const parts = [d.observed || !by.size ? `${d.observed} layanan terbaca dari Mengantar` : null, ...[...by].map(([reason, n]) => `${n} layanan belum terbaca: ${reason}`)].filter(Boolean)
   return { text: `${parts.join(". ")}.`, warn: by.size > 0 }
 }
