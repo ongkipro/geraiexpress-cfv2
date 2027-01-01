@@ -337,6 +337,21 @@ export function BantuanPage() {
           Buka Panduan Bergambar <ExternalLinkIcon aria-hidden />
         </AnchorButton>
       </Panel>
+      <Panel className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><LifeBuoyIcon className="size-4" /></span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="text-sm font-semibold md:text-base">Butuh bantuan?</h2>
+            <p className="text-sm text-muted-foreground">Masalah paket atau klaim: buat Tiket.</p>
+            <p className="text-sm text-muted-foreground">Masalah aplikasi atau akun: hubungi GeraiExpress{support && !support.whatsapp ? <> di <span className="break-words">{support.email}</span></> : null}.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <AnchorButton variant="outline" href={`${brandOrigin()}/status`} target="_blank" rel="noopener noreferrer">Status & Pembaruan <ExternalLinkIcon aria-hidden /></AnchorButton>
+          <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
+          <AnchorButton {...supportLink(support, w.tenant)}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
+        </div>
+      </Panel>
       <Panel className="flex flex-col gap-2">
         <Field>
           <FieldLabel htmlFor="cari-panduan">Cari panduan</FieldLabel>
@@ -395,21 +410,6 @@ export function BantuanPage() {
           ))}
         </ul>
       </SectionCard>
-      <Panel className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><LifeBuoyIcon className="size-4" /></span>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h2 className="text-sm font-semibold md:text-base">Masih butuh bantuan?</h2>
-            <p className="text-sm text-muted-foreground">Masalah paket atau klaim: buat Tiket.</p>
-            <p className="text-sm text-muted-foreground">Masalah aplikasi atau akun: hubungi GeraiExpress{support && !support.whatsapp ? <> di <span className="break-words">{support.email}</span></> : null}.</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <AnchorButton variant="outline" href={`${brandOrigin()}/status`} target="_blank" rel="noopener noreferrer">Status & Pembaruan <ExternalLinkIcon aria-hidden /></AnchorButton>
-          <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
-          <AnchorButton {...supportLink(support, w.tenant)}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
-        </div>
-      </Panel>
     </div>
   )
 }

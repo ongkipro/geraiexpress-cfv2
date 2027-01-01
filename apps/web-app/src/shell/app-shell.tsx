@@ -18,6 +18,7 @@ import { AnchorButton, LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 import { MengantarAccountGate, MengantarAccountReminder, useAccountGate } from "./mengantar-account"
+import { HelpMenu, SupportMenuItem } from "./help-menu"
 import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241, DEC-276): the shared AdminShell — menus
@@ -393,6 +394,7 @@ export function AppShell() {
       ) : null}
       {/* DEC-276: one-layer pop-over on ≥ 768 px; phones reach notifications from the account menu (DEC-260). */}
       <NotificationsBell unread={w.badges.notifications} />
+      <HelpMenu path={path} tab={tabStr} tenant={w.tenant} />
     </>
   )
 
@@ -428,6 +430,7 @@ export function AppShell() {
         profileTo: "/akun",
         profileLabel: "Akun Saya",
         helpTo: "/bantuan",
+        helpExtra: <SupportMenuItem tenant={w.tenant} className="md:hidden" />,
         // DEC-244: the gerai's customer-facing mini-site, on every screen size (the topbar pill is gone).
         externalLinks: [{ label: "Halaman Publik Gerai", sublabel: w.tenant.miniSiteHost, href: `https://${w.tenant.miniSiteHost}`, icon: GlobeIcon }],
       }}

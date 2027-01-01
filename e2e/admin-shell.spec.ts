@@ -897,3 +897,21 @@ test("menu HP: Pengaturan terlihat tanpa digulir (DEC-373)", async ({ page }, in
   await expect(sheet.getByRole("link", { name: "Pengaturan" })).toBeInViewport({ ratio: 1 })
   await expect(sheet.getByRole("link", { name: "Lihat status" })).toBeVisible()
 })
+
+// DEC-402: help is one tap away on every page: the guide of the open page and a WhatsApp chat that names the gerai.
+test("DEC-402: Bantuan di topbar membuka panduan halaman ini dan chat; di HP chat ada di menu akun", async ({ page }, info) => {
+  await seeded(page, "e2e-bantuan")
+  await page.route("**/api/app/support", (r) => r.fulfill({ json: { ok: true, data: { whatsapp: "6281200000000", email: "tolong@contoh.test" } } }))
+  await page.goto(`${APP}/kasir/cek-cepat`)
+  await expect(page.locator("header [data-shell-topbar-inner]")).toBeVisible()
+  const chat = page.getByRole("menuitem", { name: "Chat Bantuan" })
+  if (info.project.name === "phone-390") {
+    await expect(page.getByRole("button", { name: "Bantuan", exact: true })).toBeHidden()
+    await page.getByRole("button", { name: /^Menu akun/ }).click()
+  } else {
+    await page.getByRole("button", { name: "Bantuan", exact: true }).click()
+    await expect(page.getByRole("menuitem", { name: "Panduan Halaman Ini" })).toHaveAttribute("href", /\/panduan\/cek-ongkir$/)
+  }
+  await expect(chat).toHaveAttribute("href", /^https:\/\/wa\.me\/6281200000000\?text=Halo%20GeraiExpress/)
+  await page.screenshot({ path: info.outputPath("bantuan.png") })
+})

@@ -749,6 +749,8 @@ export interface NavUserProps {
   /** The name of the page behind `profileTo`. */
   profileLabel?: string
   helpTo?: string
+  /** A row after `Bantuan & Panduan`, mounted only while the menu is open. */
+  helpExtra?: ReactNode
   /** DEC-244: public pages opened in a new tab (Gerai: `Halaman Publik Gerai`). The console has none (DEC-246). */
   externalLinks?: Array<{ label: string; sublabel?: string; href: string; icon?: typeof UserIcon }>
   /**
@@ -770,7 +772,7 @@ const initials = (name: string) =>
     .join("") || "?"
 
 /** Top-right account chip (AdsBookCMS / TokoPhi): avatar + name/role; menu with profile, text size, wide mode, help and Keluar. */
-export function AccountMenu({ name, email, role, status, onLogout, profileTo, profileLabel = "Profil Saya", helpTo, externalLinks, phoneLinks, attention = false, labelFrom = "xl", wide = false, onWideChange }: NavUserProps & { wide?: boolean; onWideChange?: (wide: boolean) => void }) {
+export function AccountMenu({ name, email, role, status, onLogout, profileTo, profileLabel = "Profil Saya", helpTo, helpExtra, externalLinks, phoneLinks, attention = false, labelFrom = "xl", wide = false, onWideChange }: NavUserProps & { wide?: boolean; onWideChange?: (wide: boolean) => void }) {
   const [textSize, setTextSize] = useState<TextSize>(storedTextSize)
   useEffect(() => applyTextSize(textSize), [textSize])
   useEffect(() => {
@@ -849,6 +851,7 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, pr
               <HelpCircleIcon aria-hidden /> Bantuan & Panduan
             </DropdownMenuItem>
           ) : null}
+          {helpExtra}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

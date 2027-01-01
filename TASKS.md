@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-893 (help and WhatsApp support in the topbar of the gerai app, owner 2027-01-01, DEC-402, R1, no migration) — BUILT 2027-01-01.** With TASK-879 and TASK-889.
 - **TASK-889 (guides in search: titles people type, related guides, Article data, one share image per guide, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** With TASK-879, in the release after the one of TASK-884 to TASK-892.
 - **TASK-879 (all 32 guides compared with the app of today, text and pictures refreshed, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01, waits for staging and a release after TASK-880.** Interface by agy on `task-879-panduan`; goes out after TASK-880.
 - **TASK-892 (drawn line under the desktop menu of the brand site, owner 2027-01-01, DEC-401, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
