@@ -16,7 +16,7 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   const domain = `${slug}-${info.project.name.replace(/[^a-z0-9]/g, "")}.id`
   // A headless click that lands inside print() skips the page's own submit handler; the real dialog blocks such clicks.
   await page.addInitScript(() => {
-    window.print = () => undefined
+    window.print = () => window.top!.document.documentElement.setAttribute("data-printed", "1")
   })
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByRole("heading", { name: "Situs Gerai", level: 1 }).last()).toBeVisible()
@@ -26,6 +26,8 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   await page.getByRole("radio", { name: "A5" }).click()
   await page.getByRole("button", { name: "Cetak Poster QR" }).click()
   await expect(page.locator('iframe[data-print-frame="label"]')).toHaveCount(1)
+  // The print frame takes the focus just before it prints; text typed earlier can land in that frame instead of the field.
+  await expect(page.locator("html[data-printed]")).toHaveCount(1)
   await page.getByLabel("Domain").fill(domain)
   await expect(page.getByRole("radio", { name: new RegExp(`^${domain.replace(".", "\\.")} \\(www`) })).toHaveAttribute("aria-checked", "true")
   await page.getByRole("button", { name: "Tambah Domain" }).click()
