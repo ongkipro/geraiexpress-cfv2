@@ -3059,3 +3059,6 @@ the rest. Each finding was checked in the code before it was changed.
   Guide 3.4.2 (delivery address at least 10 pt, other text smaller, 10 modules beside a barcode) and the UPU sheet for Indonesia (addressee, street, sub-localities, then locality with postcode). Printing the area twice had pushed the street to
   7 pt; with the bar as last line of the address it is 10 pt and more for ordinary addresses. No public page shows the layout of a Shopee label. Checked with a code reader at 203 dpi, 9 couriers in 3 formats; paper and a real scanner are still open.
   PDF of 50 labels with stub: 1,585 KB before, 662 KB after sharing marks and logo (measured before the last redraw).
+- TASK-913, final layout: the owner found the one-column version messy and sent a label as the example; its order with fixed places is what is built now. Lessons: ask for an example label before a second redraw; draw every courier with its real
+  resi length (an SPX number of 17 letters ran off the paper, no test had one); a layout made from a sample loses fields the sample lacks (size, print date, insurance), the old tests showed it. PDF of 50 labels with stub 170 KB, `10×10` 78 KB with
+  `FlateDecode` from `CompressionStream`. `barLine` and `destinationLine` are gone: `splitArea` reads the area once.

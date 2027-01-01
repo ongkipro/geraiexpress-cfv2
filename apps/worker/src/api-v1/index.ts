@@ -14,7 +14,7 @@ import { normalizeSlug } from "@gx/domain/slug"
 import { zodFieldErrors, zodMessage } from "../http/zod-errors"
 import { projectFor } from "../dto/projection"
 import { vaultFor } from "../do/gerai-vault/stub"
-import { escposBytes, labelsPdf, rollLines } from "@gx/thermal-print"
+import { escposBytes, labelPage, packedPdf, rollLines } from "@gx/thermal-print"
 import { enqueue, parseRows, platformOf } from "../bulk/service"
 import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
 import type { NoResiCode } from "../do/gerai-vault/dispatch/cause"
@@ -966,7 +966,8 @@ async function labels(c: Ctx, slugs: string[]): Promise<Response> {
   const { items, refused } = r.value
   const headers = { "cache-control": "no-store", "x-refused": String(refused.length), ...(refused.length ? { "x-refused-inv": refused.slice(0, 50).map((x) => `${x.slug}:${x.code}`).join(",") } : {}) }
   if (b.format === "roll_58mm") return new Response(new Uint8Array(items.flatMap((d) => [...escposBytes(rollLines(d))])), { headers: { ...headers, "content-type": "application/octet-stream" } })
-  return new Response(labelsPdf(items, b.format), { headers: { ...headers, "content-type": "application/pdf" } })
+  const format = b.format
+  return new Response(await packedPdf(items.map((d) => labelPage(d, format))), { headers: { ...headers, "content-type": "application/pdf" } })
 }
 
 const match = (pattern: string, path: string): Record<string, string> | null => {

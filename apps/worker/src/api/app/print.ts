@@ -1,6 +1,6 @@
 // Preview and print labels and receipts, and list what still has to be printed.
 import { AppError, ok } from "../../http/envelope"
-import { escposBytes, labelsPdf, labelSvg, proofPage, receiptLines, renderPdf, renderSvg, rollLines, rollText } from "@gx/thermal-print"
+import { escposBytes, labelPage, labelSvg, packedPdf, proofPage, receiptLines, renderSvg, rollLines, rollText } from "@gx/thermal-print"
 import { signMediaUrl } from "../../media"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { isDemoTenantSlug } from "../../demo/constants"
@@ -71,7 +71,7 @@ export function mountPrint(r: Route): void {
       const svg = proof ? renderSvg(proofPage(r.value.items[0]!)) : labelSvg(r.value.items[0]!, format)
       return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
     }
-    const pdf = proof ? renderPdf(r.value.items.map(proofPage)) : labelsPdf(r.value.items, format)
+    const pdf = await packedPdf(r.value.items.map((d) => (proof ? proofPage(d) : labelPage(d, format))))
     return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${proof ? "bukti" : "label"}-${slugs.length === 1 ? slugs[0] : "massal"}.pdf"`, "cache-control": "no-store", "x-refused": String(r.value.refused.length), ...(r.value.refused.length ? { "x-refused-detail": refusedDetail(r.value.refused) } : {}) } })
   })
   r("GET", "/print/list", "app_member", "role", async (c) => {

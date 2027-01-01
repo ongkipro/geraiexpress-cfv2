@@ -19,7 +19,7 @@ describe("long names and contents on 100 mm labels (TASK-903)", () => {
       for (const f of formats) {
         const page = labelPage({ ...base, ...long }, f)
         for (const t of texts(page).filter((x) => (x.align ?? "left") === "left")) expect(t.x + textWidthMm(t.text, t.size, t.font), `${f} ${t.text}`).toBeLessThanOrEqual(97.5)
-        const column = texts(page).filter((t) => t.x > 40 && t.x < 43 && t.y < 82).sort((a, b) => a.y - b.y)
+        const column = texts(page).filter((t) => t.x === 33 && t.y < 110).sort((a, b) => a.y - b.y)
         for (const [i, t] of column.entries()) if (i) expect(t.y - column[i - 1]!.y, `${f} ${t.text}`).toBeGreaterThan(2.5)
       }
     expect(texts(labelPage({ ...nonCodStandard, ...long }, "label_10x15")).filter((t) => /^Muhammad Abdurrahman Wahid Santoso .*…$/.test(t.text))).toHaveLength(1)

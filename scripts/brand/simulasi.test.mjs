@@ -74,7 +74,7 @@ describe("/simulasi-kasir script (SITE-08, DEC-377)", () => {
     p.set("toko", "Warung <Sari>")
     expect(p.struk()).toContain("WARUNG <SARI>")
     expect(p.struk()).toContain("warungsari.geraimitra.com")
-    expect(p.label()).toContain("WARUNG &lt;SARI&gt;")
+    expect(p.label()).toContain("Warung &lt;Sari&gt;")
   })
   it("each courier prints a resi in its own format", () => {
     const FORMAT = { "J&T Express": /^J[PXOD]\d{10}$/, SiCepat: /^00\d{10}$/, "JNE · REG": /^[A-Z]{3}\d{11}$/, "Lion Parcel": /^11LP\d{13}$/, "JNE Cargo": /^\d{15}$/, "SiCepat Cargo": /^00\d{10}$/, "SAP Cargo": /^[A-Z]{3}\d{11}$/, "iDexpress Cargo": /^ID[ES]\d{12}$/ }

@@ -575,11 +575,11 @@ const SIM_CITIES: Array<[string, number]> = [
   ["Medan Kota, Kota Medan", 1.6],
 ]
 /** Synthetic recipients, one per city above (AGENTS.md example data policy). */
-const SIM_TO: Array<[name: string, phone: string, street: string, zip: string]> = [
-  ["Rina Kartika", "08xx-xxxx-8821", "Jl. Tebet Contoh No. 14", "12810"],
-  ["Dewi Lestari", "08xx-xxxx-4417", "Jl. Dago Contoh No. 8", "40132"],
-  ["Agus Wibowo", "08xx-xxxx-3052", "Jl. Gubeng Contoh No. 21", "60281"],
-  ["Togar Siregar", "08xx-xxxx-7730", "Jl. Medan Contoh No. 5", "20211"],
+const SIM_TO: Array<[name: string, phone: string, street: string, zip: string, kelurahan: string, provinsi: string]> = [
+  ["Rina Kartika", "08xx-xxxx-8821", "Jl. Tebet Contoh No. 14", "12810", "Tebet Barat", "DKI Jakarta"],
+  ["Dewi Lestari", "08xx-xxxx-4417", "Jl. Dago Contoh No. 8", "40135", "Dago", "Jawa Barat"],
+  ["Agus Wibowo", "08xx-xxxx-3052", "Jl. Gubeng Contoh No. 21", "60281", "Gubeng", "Jawa Timur"],
+  ["Togar Siregar", "08xx-xxxx-7730", "Jl. Medan Contoh No. 5", "20212", "Pasar Baru", "Sumatera Utara"],
 ]
 /** One tap fills the whole form: city, grams, COD, packing, payment, courier. */
 const SIM_SAMPLES: Array<{ icon: IconName; name: string; set: [kota: number, gram: number, cod: number, pack: number, bayar: number, courier: string] }> = [
@@ -611,8 +611,8 @@ export const SIM_SCRIPT = `<script>
     // The same data the product prints from (LabelData).
     var d={inv:"8k4m2p7",courierCode:r.id,courierName:cargo?name[0].replace(" Cargo",""):name[0],serviceName:cargo?"Cargo":name[1],awb:r.awb,isCargo:cargo,
       printedAt:day+" "+hour,issuedAt:day+"/"+wib.slice(0,4)+" "+hour,sortingCode:null,
-      destinationFallback:city[0].toUpperCase()+" "+to[3],destinationLine:"KEC. "+city[0].toUpperCase()+" · "+city[1].toUpperCase()+" "+to[3],
-      cod:cod>0?{collectIdr:collect}:null,recipient:{name:to[0],phone:to[1],street:to[2],area:city.join(", ")+" "+to[3]},
+      destinationFallback:city[0].toUpperCase()+" "+to[3],
+      cod:cod>0?{collectIdr:collect}:null,recipient:{name:to[0],phone:to[1],street:to[2],area:[to[4],city[0],city[1],to[5]].join(", ")+" "+to[3]},
       sender:{name:"Toko Contoh Maju",phone:"08xx-xxxx-5678",area:"Sukodono, Sidoarjo"},outlet:{name:toko,whatsapp:"08xx-xxxx-1234"},
       content:cargo?"Sparepart motor":cod>0?"Kerudung":"Baju",quantity:cargo?1:cod>0?3:2,actualWeightGram:gram(),billableWeightGram:kg*1000,dims:null,insuranceIdr:null,remark:"",
       trackingUrl:host+".geraimitra.com/lacak/8k4m2p7",showShippingFee:true,

@@ -24,7 +24,6 @@ export interface LabelData {
   issuedAt: string // "14/11/2026 14:22"
   sortingCode: string | null
   destinationFallback: string // "COBLONG 40132" when no sorting code
-  destinationLine: string // "KEC. COBLONG · KOTA BANDUNG 40132"
   cod: { collectIdr: number } | null
   recipient: { name: string; phone: string; street: string; area: string }
   sender: { name: string; phone: string | null; area: string | null }
@@ -118,4 +117,17 @@ export function paidRows(d: LabelData): ChargeRow[] {
   if (p.status !== "paid") return []
   const change = p.method === "tunai" && p.cashIdr && p.changeIdr ? [{ label: "Uang Diterima", idr: p.cashIdr }, { label: "Kembali", idr: p.changeIdr }] : []
   return [{ label: `LUNAS - ${PAY_METHOD[p.method]}`, idr: d.stub.totalIdr, strong: true }, ...change]
+}
+
+const capitals = (t: string) => t.toLowerCase().replace(/(^|[\s.'(-])\p{L}/gu, (m) => m.toUpperCase())
+
+/**
+ * `Kelurahan, Kecamatan, Kota, Provinsi <postcode>` as the label prints it: the kelurahan closes the street, the rest is
+ * the black bar. An area with fewer than three parts goes to the bar as it is.
+ */
+export function splitArea(area: string): { kelurahan: string | null; bar: string[] } {
+  const parts = area.replace(/\s+/g, " ").split(",").map((x) => x.trim()).filter(Boolean)
+  if (parts.length < 3) return { kelurahan: null, bar: parts.map((x) => x.toUpperCase()) }
+  const kel = parts[0]!.replace(/^kel(urahan)?(\.\s*|\s+)/i, "")
+  return { kelurahan: `Kel. ${kel === kel.toUpperCase() ? capitals(kel) : kel}`, bar: [`Kec. ${parts[1]!.replace(/^kec(amatan)?(\.\s*|\s+)/i, "")}`, ...parts.slice(2)].map((x) => x.toUpperCase()) }
 }

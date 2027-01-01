@@ -171,24 +171,27 @@ Cair setelah paket diterima
 
 > **Layout as built (`packages/thermal-print/src/label.ts`, TASK-913, DEC-414, 2027-01-02).** The three specimens in
 > §3.1–§3.3 and the priorities in §1.2 draw the earlier layout and are kept as history; the renderer is the
-> reference. Nothing is printed twice, and the free height goes to the recipient. Top to bottom:
+> reference. The order follows a label the owner chose as the example. Fixed rows, one type scale (`10×15 · Paket saja` is the
+> same template 1.2 times as large), and every part has the same place on every label. Top to bottom:
 >
-> 1. **Headline** — left: outlet logo (JPEG) or a two-letter monogram tile, `WA <no>` (`PENGIRIMAN GERAI` without a
->    number; under a Dropship preset `PENGIRIMAN TOKO`) and the name, on two lines when it is long; right: `COD Rp …` or `NON-COD`.
-> 2. **Carrier band** — vector courier mark; `Nomor Resi` Code 128 with the grouped resi, 10 modules free on both sides.
-> 3. **Service line** — inverted service pill, `KARGO` and `DG` badges, `Berat <billed kg> · <size>`, `Cetak <date>`. Without room the size goes to the contents line.
-> 4. **Recipient and destination, one address** — `Penerima`, name on one line, phone, street with `Patokan` and `Kel. …` over the whole width, and the
->    black bar as its last lines: `KEC. …, KOTA …` | `PROVINSI <postcode>` (sorting code in brackets). The area is printed once. With a long kota the kecamatan
->    stands alone and large; the postcode is never cut. On COD the notice follows in small print.
->    The renderer takes the largest size at which everything fits: street 10 pt and more (USPS Parcel Labeling Guide 3.4.2, §2.3: delivery address at least
->    10 pt, other text smaller); the longest on `10×10` COD reach 8–9.5 pt with the phone on the `Penerima` line. Street and `Patokan` of together 120
->    letters (`LABEL_ADDRESS_MAX`) and a name of 40 (`LABEL_NAME_MAX`), the limits in the app's forms, always print whole.
-> 5. **Rows** — `PENGIRIM:` name and phone, `ISI PAKET:` (`(N pcs)` always stays), `CATATAN:`; then `Order ID` with a Code 128 of the INV. `10×15 · Paket
->    saja` adds the `LACAK & BUKTI DIGITAL` strip with a QR, not on a Dropship label: the address would name the gerai.
+> 1. **Headline** — left: outlet logo (JPEG) or a two-letter monogram tile, the name as the outlet writes it and `WA <no>`, or the name on two
+>    lines; under a Dropship preset the reseller's name with `Pengiriman toko`. Right: `COD Rp …` or `NON-COD`.
+> 2. **Courier | resi** — left: vector courier mark, service pill (`KARGO`, `DG`), `Berat <billed kg> · <size>` (the size only where it fits);
+>    right: `Nomor Resi`, Code 128 and the grouped resi, set to the right edge with 10 modules free.
+> 3. **Destination bar** — one line: `KEC. …, KOTA … (<sorting code>)`. `Administrasi` is left out and `Kabupaten` is `KAB.`; the code is never cut.
+>    On COD the framed notice `Sebelum Retur, Mohon Konfirmasi Dahulu ke Pengirim` follows.
+> 4. **`Pengirim:` | `Penerima:`** — sender: name and phone. Recipient: name on one line, phone, street with `Patokan` and `Kel. …`, then
+>    `Kec. …, Kota …` and `Provinsi <postcode>` in bold. Only this block shrinks (9.2 to 7 pt, 11 to 8.5 pt on the large label), and only for a long address. Street and
+>    `Patokan` of together 120 letters (`LABEL_ADDRESS_MAX`) and a name of 40 (`LABEL_NAME_MAX`), the limits in the app's forms, always print whole.
+> 5. **Rows** — `ISI PAKET:` (`(N pcs)` always stays) and `CATATAN:` (insurance, courier note, outlet remark), each one line, smaller before it is cut; then
+>    `Order ID · Cetak <date>`, the INV and its Code 128. `10×15 · Paket saja` adds `Lacak Paket` with a QR, not on a Dropship label: the address would name the gerai.
+>
+> `splitArea` (`model.ts`) is the one place that reads `Kelurahan, Kecamatan, Kota, Provinsi <postcode>`. `Pengaturan › Printer & Struk` and
+> `/simulasi-kasir` draw with the same function as the printed label.
 >
 > The sender's stub has two columns: resi, service, billed weight, recipient and tracking QR | the same charge rows as the 58 mm receipt
 > (`chargeRows`), one status box, then cash and change or the COD share. Courier marks and the logo are one object per
-> PDF however many labels it has (50 labels: 1.6 MB before, 0.7 MB now). The outlet logo is never printed on the 58 mm roll.
+> PDF however many labels it has and the drawing is compressed (`packedPdf`; 50 labels with stub: 1.6 MB before, 0.2 MB now). The outlet logo is never printed on the 58 mm roll.
 
 Three outputs on 100 mm wide **direct-thermal sticker paper** for a thermal label printer (203 dpi = 800 dots wide,
 no ink or ribbon). Paper rolls: `100×150 mm` for `10×15` formats, `100×100 mm` for `10×10`. The printer's paper
@@ -318,10 +321,9 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 
 ### 3.4 Shared rules for all three
 
-- Barcode band ≥ 14 mm tall, ≥ 3 mm quiet zone left/right, no vertical borders through it; AWB under it in
+- Resi barcode 12 mm tall (14.4 mm on `10×15 · Paket saja`), 10 modules and at least 3 mm free left/right, no vertical borders through it; AWB under it in
   4-character groups.
-- As built: smallest text 5.8 pt (COD notice), 6 pt (a long header line), 6.6 pt elsewhere; recipient name 8–15 pt (to 18.75 pt on `10×15 · Paket saja`),
-  street 8–12 pt (to 15 pt), destination bar 7–12 pt (to 14 pt).
+- As built, `10×10` (× 1.2 on `10×15 · Paket saja`): labels 7 pt, rows 8.2 pt, recipient name 9.7 pt down to 7 pt, destination bar 12 pt down to 7.4 pt.
 - A street above 120 letters (public API, older contacts) ends in `…` after the last line that fits.
 - Output is a vector PDF sized exactly to the paper (no margins added by the app) and an SVG preview of the same
   page; 100 mm printers are driven through the OS print driver. No TSPL or raster path exists. `print_count` and

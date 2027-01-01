@@ -15,6 +15,17 @@ beforeEach(() => {
   hostCache.clear()
 })
 
+/** The PDF with its drawing unpacked, so its words can be read. */
+async function pdfWords(r: Response): Promise<string> {
+  const raw = new Uint8Array(await r.arrayBuffer())
+  const text = new TextDecoder("latin1").decode(raw)
+  const drawings = [...text.matchAll(/\/FlateDecode \/Length (\d+) >>\nstream\n/g)].map((m) => {
+    const from = m.index + m[0].length
+    return new Response(new Blob([raw.slice(from, from + Number(m[1]))]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer()
+  })
+  return text + (await Promise.all(drawings)).map((b) => new TextDecoder("latin1").decode(b)).join("\n")
+}
+
 const print = (cookie: string, b: unknown) => exports.default.fetch(`${APP}/api/app/print`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie }, body: JSON.stringify(b) })
 
 async function issued(t: Awaited<ReturnType<typeof checkoutGerai>>) {
@@ -31,7 +42,7 @@ describe("print API", () => {
     const r = await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub" })
     expect(r.status).toBe(200)
     expect(r.headers.get("content-type")).toBe("application/pdf")
-    const pdf = new TextDecoder("latin1").decode(new Uint8Array(await r.arrayBuffer()))
+    const pdf = await pdfWords(r)
     expect(pdf).toMatch(/\/MediaBox \[0 0 283\.465 425\.197\]/)
     expect(pdf).toContain("LUNAS \\267 TUNAI")
     const again = await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub" })
@@ -67,7 +78,7 @@ describe("print API", () => {
     const before = await row()
     const r = await print(t.cookie, { slugs: [slug], part: "proof" })
     expect(r.status).toBe(200)
-    const pdf = new TextDecoder("latin1").decode(new Uint8Array(await r.arrayBuffer()))
+    const pdf = await pdfWords(r)
     expect(pdf).toMatch(/\/MediaBox \[0 0 283\.465 141\.732\]/)
     expect(pdf).toContain("LUNAS \\267 TUNAI")
     expect(pdf).toContain("Volume 30\\32720\\32715 / 6000 = 1,5 kg")
@@ -100,7 +111,7 @@ describe("print API", () => {
     expect(text).toContain("Berat : 1.200 g (Tagih: 2.000 g)")
     expect(text).toContain("Tagih    : 2 kg")
     expect(text).not.toContain("1,5 kg)")
-    const pdf = new TextDecoder("latin1").decode(new Uint8Array(await (await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub", preview: true })).arrayBuffer()))
+    const pdf = await pdfWords(await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub", preview: true }))
     expect(pdf).toContain("Berat 2 kg")
   })
 
@@ -149,7 +160,7 @@ describe("print API", () => {
     const r = await print(t.cookie, { slugs: [a, b, draft], format: "label_10x10" })
     expect(r.headers.get("x-refused")).toBe("1")
     expect(JSON.parse(decodeURIComponent(r.headers.get("x-refused-detail")!))).toEqual([{ message: "Resi belum diterbitkan. Buka INV ini, lalu terbitkan resinya.", slugs: [draft] }])
-    const pdf = new TextDecoder("latin1").decode(new Uint8Array(await r.arrayBuffer()))
+    const pdf = await pdfWords(r)
     expect((pdf.match(/\/Type \/Page /g) ?? []).length).toBe(2)
     expect(((await (await appGet("/print/list?status=sudah", t.cookie)).json()) as { data: { items: unknown[] } }).data.items).toHaveLength(2)
     // 51 distinct valid slugs → refused before any work (bulk ≤ 50).

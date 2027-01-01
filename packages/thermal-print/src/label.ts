@@ -10,7 +10,7 @@ import { encode } from "uqr"
 import { code128Modules, totalModules } from "./code128"
 import { COURIER_MARKS, courierMarkKey } from "./courier-marks"
 import { PdfPage, renderPdf, renderSvg, textWidthMm, wrapMm } from "./pdf"
-import { FORMAT_SIZE_MM, chargeRows, groupAwb, idr, kg, paidRows, volumeMath, type ChargeRow, type LabelData, type LabelFormat } from "./model"
+import { FORMAT_SIZE_MM, chargeRows, groupAwb, idr, kg, paidRows, volumeMath, type ChargeRow, type LabelData, type LabelFormat, splitArea } from "./model"
 
 /** Least white beside the bars; `drawBarcode` also keeps the 10 modules that Code 128 asks for. */
 export const QUIET_ZONE_MM = 3
@@ -100,235 +100,172 @@ function monogramOf(name: string): string {
   return raw.toUpperCase() || "GE"
 }
 
+/** Draws the barcode so its quiet zone ends at the paper's edge; returns the middle of the bars. */
+function barcodeRight(p: PdfPage, text: string, x0: number, y: number, w: number, h: number): number {
+  const trial = drawBarcode(new PdfPage(W, 20), text, x0, 0, w, 1)
+  const quiet = Math.max(QUIET_ZONE_MM, 10 * trial.moduleMm)
+  const shift = Math.max(0, W - quiet - trial.right)
+  const at = drawBarcode(p, text, x0 + shift, y, w, h)
+  return (at.left + at.right) / 2
+}
+
 /**
- * Main parcel sticker layout.
- * - `roomy = false`: fits cleanly inside 0..98.5 mm (used by `10×10` and the top sticker of `10×15 · Paket + Bukti`).
- * - `roomy = true`: spacious 0..147 mm layout (`10×15 · Paket saja`) with larger text, generous breathing room, and
- *   isolated bottom-right tracking QR.
+ * The parcel sticker: fixed rows from top to bottom, one type scale (`k`), the same place for everything on every label.
+ * Only the recipient's block may shrink, and only when a long address asks for it.
  */
 function parcelSticker(p: PdfPage, d: LabelData, roomy: boolean): void {
-  const bottom = roomy ? 150 : 100
-  // === 1. HEADLINE: gerai (left) + COD / NON-COD (right) ===
-  const heroText = d.cod ? `COD ${idr(d.cod.collectIdr)}` : "NON-COD"
-  const heroSize = fitSize(heroText, 45, roomy ? 17 : 16, 9.5, "B")
-  const heroW = textWidthMm(heroText, heroSize, "B")
-  const logoSize = roomy ? 9.0 : 8.2
-  const logoY = 2.9
-  p.text(W - PAD, logoY + logoSize / 2 + heroSize * 0.13, heroSize, heroText, { font: "B", align: "right" })
-
-  const brandName = ((d.outlet?.name ?? d.sender.name).trim() || "Gerai Pengiriman").toUpperCase()
-  let textX = PAD
-  if (d.outlet) {
-    if (d.outlet.logoDataUrl || d.outlet.logoJpeg) {
-      p.image(PAD, logoY, logoSize, logoSize, { dataUrl: d.outlet.logoDataUrl, jpeg: d.outlet.logoJpeg })
-    } else {
-      // Crisp 1-bit monochrome gerai monogram badge when no image logo is uploaded.
-      p.rect(PAD, logoY, logoSize, logoSize)
-      p.text(PAD + logoSize / 2, logoY + logoSize / 2 + 1.35, 9.5, monogramOf(brandName), { font: "B", white: true, align: "center" })
-    }
-    textX += logoSize + 2.0
-  }
-  const availW = W - PAD - heroW - 3.5 - textX
-  // Dropship mode: never leak outlet branding; show the reseller store cleanly.
-  const eyebrow = !d.outlet ? "PENGIRIMAN TOKO" : d.outlet.whatsapp ? `WA ${d.outlet.whatsapp}` : "PENGIRIMAN GERAI"
-  const nameSize = fitSize(brandName, availW, roomy ? 11 : 10, 7.2, "B")
-  const nameRows = wrapMm(brandName, availW, nameSize, "B", 2)
-  const eyebrowSize = fitSize(eyebrow, availW, 7, 6, "B")
-  // One name line is centred with the line above it; two lines fill the height of the logo.
-  p.text(textX, logoY + (nameRows.length > 1 ? 2.0 : 2.5), eyebrowSize, clampText(eyebrow, availW, eyebrowSize, "B"), { font: "B" })
-  for (const [i, line] of nameRows.entries()) p.text(textX, logoY + (nameRows.length > 1 ? 5.1 + i * 2.9 : 7.0), nameSize, clampText(line, availW, nameSize, "B"), { font: "B" })
-
-  let y = logoY + logoSize + 1.0
-  hline(p, y, 0.35)
-
-  // === 2. COURIER MARK (left) + BORDERLESS RESI BARCODE (right) ===
-  // Nothing else shares the barcode's vertical band: the mark is drawn as pure vector `path` ops.
-  const bandTop = y + 1.3
-  const barY = bandTop + 3.2
-  const barH = roomy ? 17 : 14.5
-  const markKey = courierMarkKey(d.courierCode) ?? courierMarkKey(d.courierName)
-  const mark = markKey ? COURIER_MARKS[markKey] : null
-  const logoW = 24
-  const logoH = roomy ? 13.5 : 12.0
-  if (mark) {
-    p.vector(PAD, barY + (barH - logoH) / 2, logoW, logoH, mark)
-  } else {
-    const cName = d.courierName.toUpperCase()
-    const cPt = fitSize(cName, logoW, 11.5, 7.5, "B")
-    p.text(PAD, barY + barH / 2 + cPt * 0.13, cPt, clampText(cName, logoW, cPt, "B"), { font: "B" })
-  }
-  const barX0 = 28.4
-  const barBandW = W - barX0
-  p.text(barX0 + barBandW / 2, bandTop + 2.3, 7, "Nomor Resi", { font: "B", align: "center" })
-  drawBarcode(p, d.awb, barX0, barY, barBandW, barH)
-  const awbTextY = barY + barH + (roomy ? 3.9 : 3.6)
-  p.text(barX0 + barBandW / 2, awbTextY, roomy ? 12 : 11, groupAwb(d.awb), { font: "M", align: "center" })
-
-  // === 3. SERVICE PILL + BADGES + WEIGHT AND SIZE | PRINT DATE ===
-  y = awbTextY + (roomy ? 2.4 : 1.6)
-  let bx = PAD
-  const svc = d.serviceName.toUpperCase()
-  const svcSize = fitSize(svc, 26, 8.4, 6.2, "B")
-  const svcText = clampText(svc, 26, svcSize, "B")
-  const svcW = textWidthMm(svcText, svcSize, "B") + 4.0
-  const pillH = roomy ? 5.2 : 4.6
-  p.rect(bx, y, svcW, pillH)
-  p.text(bx + svcW / 2, y + pillH / 2 + svcSize * 0.13, svcSize, svcText, { font: "B", white: true, align: "center" })
-  bx += svcW + 1.8
-
-  if (d.isCargo && !/KARGO|CARGO/.test(svc)) {
-    const kw = textWidthMm("KARGO", 7, "B") + 3.0
-    p.rect(bx, y, kw, pillH)
-    p.text(bx + kw / 2, y + pillH / 2 + 0.9, 7, "KARGO", { font: "B", white: true, align: "center" })
-    bx += kw + 1.6
-  }
-  if (d.isDangerousGoods) {
-    const dw = textWidthMm("DG", 7, "B") + 3.0
-    p.strokeRect(bx, y, dw, pillH, 0.45)
-    p.text(bx + dw / 2, y + pillH / 2 + 0.9, 7, "DG", { font: "B", align: "center" })
-    bx += dw + 1.6
-  }
-  const printed = `Cetak ${d.printedAt}`
-  p.text(W - PAD, y + pillH / 2 + 0.9, 6.8, printed, { align: "right" })
-  const metaPt = roomy ? 8.6 : 8
-  const metaAvail = W - PAD - textWidthMm(printed, 6.8) - 2.5 - bx
-  const weight = `Berat ${kg(d.billableWeightGram)}`
-  const withDims = d.dims ? `${weight} · ${d.dims}` : weight
-  // Without room here the size goes to the contents line.
-  const dimsHere = textWidthMm(withDims, metaPt, "B") <= metaAvail
-  p.text(bx, y + pillH / 2 + metaPt * 0.13, metaPt, clampText(dimsHere ? withDims : weight, metaAvail, metaPt, "B"), { font: "B" })
-
-  y += pillH + (roomy ? 1.6 : 1.0)
-  hline(p, y, 0.3)
-
-  // === SENDER + CONTENTS + NOTE: measured first, because they stand on the INV barcode and the address takes what is left ===
-  const isiPt = roomy ? 8.8 : 7.6
-  const isiLead = roomy ? 3.9 : 3.2
-  const qty = d.quantity && d.quantity > 1 && !/\b\d+\s*pcs\b/i.test(d.content) ? ` (${d.quantity} pcs)` : ""
-  const extraBits = [dimsHere ? null : d.dims, d.insuranceIdr !== null ? `Asuransi ${idr(d.insuranceIdr)}` : null].filter(Boolean).join(" · ")
-  const extraPt = roomy ? 7.8 : 7
-  const extraW = extraBits ? textWidthMm(extraBits, extraPt) + 3 : 0
-  const isiLabelW = textWidthMm("ISI PAKET: ", isiPt)
-  const isi = linesWithEnd(d.content, qty, Math.max(20, IW - isiLabelW - extraW), isiPt, roomy ? 2 : 1)
-  const noteParts = [d.deliveryInstruction ? `Kurir: ${d.deliveryInstruction}` : null, d.remark || null].filter(Boolean)
-  const notePt = roomy ? 8 : 7
-  const notes = noteParts.length ? wrapMm(`CATATAN: ${noteParts.join(" · ")}`, IW, notePt, "B", roomy ? 2 : 1) : []
-  const contentsH = (roomy ? 4.4 : 3.5) + (isi.length + notes.length) * isiLead + (roomy ? 2.2 : 1.5)
-
-  // Never with the tracking strip without the gerai's branding (Dropship), as on the 58 mm label: the address would name
-  // the gerai to the reseller's customer.
-  const strip = roomy && d.outlet !== null
-  const invBarH = roomy ? 9.5 : 6.5
-  const invBarY = (strip ? 127.4 : bottom - PAD) - invBarH
-  const contentsTop = invBarY - (roomy ? 2.6 : 1.3) - contentsH
-
-  // === 4. ADDRESS: the black bar closes it, so the area is printed once and the street gets the whole width ===
-  // `KEC. COBLONG, KOTA BANDUNG` | `JAWA BARAT 40132`, as people here write an address (DEC-414).
-  const code = d.sortingCode && !d.destinationLine.toUpperCase().includes(d.sortingCode.toUpperCase()) ? ` (${d.sortingCode})` : ""
-  const dest = (d.destinationLine.trim() || d.sortingCode || d.destinationFallback).split(" · ")
-  // A long kota moves to the second line, so the kecamatan is never the smaller one.
-  const first = textWidthMm(dest.slice(0, 2).join(", "), 10, "B") <= IW - 5 ? 2 : 1
-  const rows = [dest.slice(0, first).join(", "), dest.slice(first).join(" · ")].filter(Boolean)
-  const destRows = rows.map((row, i) => {
-    const text = i === (first === 1 ? 0 : rows.length - 1) ? `${row}${code}` : row
-    const pt = fitSize(text, IW - 5, roomy ? 14 : 12, 7, "B")
-    return { pt, text: areaLines(text, IW - 5, pt, 1)[0]! }
-  })
-  const gap = roomy ? 1.7 : 1.4
-  const destH = Math.max(6.6, destRows.reduce((h, r) => h + r.pt * 0.253, 0) + gap * (destRows.length - 1) + (roomy ? 4.4 : 3.4))
-  const noticeH = d.cod ? (roomy ? 5.2 : 4.2) : 0
-  const destTop = contentsTop - (roomy ? 2.2 : 1.2) - noticeH - destH
-
+  const k = roomy ? 1.2 : 1
   const squash = (t: string) => t.replace(/\s+/g, " ").trim()
-  const top = y
-  // The name takes one line: in capitals, or with only its first letters in capitals when that is what makes it fit.
-  const caps = squash(d.recipient.name).toUpperCase()
-  const rName = textWidthMm(caps, 10, "B") <= IW ? caps : caps.toLowerCase().replace(/(^|[\s.'(-])\p{L}/gu, (m) => m.toUpperCase())
-  const areaParts = squash(d.recipient.area).split(",").map((x) => x.trim()).filter(Boolean)
-  const street = [squash(d.recipient.street), ...(areaParts.length >= 3 ? [`Kel. ${areaParts[0]!.replace(/^kel[a-z]*\.?\s+/i, "")}`] : [])].join(", ")
-  /**
-   * The recipient at `k` times the base size (street 10 pt, the least USPS advises for a parcel), and whether all of it
-   * fits above the bar. `phoneUp` puts the phone on the `Penerima` line.
-   */
-  const parties = (k: number, phoneUp = false) => {
-    const pt = { label: 7.6, name: fitSize(rName, IW, 12.5 * k, 8, "B"), phone: 11 * k, street: 10 * k }
-    const lead = pt.street * 0.42
-    const first = top + (roomy ? 4.4 : 3.2)
-    const nameY = first + 1.2 + pt.name * 0.253 + (phoneUp ? 0.5 : 0)
-    const phoneLead = phoneUp ? 0 : 1.6 + pt.phone * 0.253
-    const all = wrapMm(street, IW, pt.street, "R", 9)
-    const room = destTop - (roomy ? 2.0 : 1.5) - nameY - phoneLead
-    const n = Math.max(1, Math.min(all.length, Math.floor(room / lead + 1e-6)))
-    return { pt, lead, phoneUp, first, nameY, phoneLead, n, whole: n === all.length && n * lead <= room + 1e-6 }
-  }
-  const sizes = roomy ? [1.5, 1.4, 1.3, 1.2, 1.1, 1] : [1.2, 1.1, 1, 0.95]
-  const tried = [...sizes.map((k) => parties(k)), ...[1, 0.95, 0.9, 0.85, 0.8].map((k) => parties(k, true))]
-  const fit = tried.find((x) => x.whole) ?? tried.at(-1)!
-  const { pt } = fit
-  p.text(PAD, fit.first, pt.label, "Penerima")
-  p.text(PAD, fit.nameY, pt.name, clampText(rName, IW, pt.name, "B"), { font: "B" })
-  if (fit.phoneUp) p.text(W - PAD, fit.first + 0.4, pt.phone, d.recipient.phone, { font: "B", align: "right" })
-  else p.text(PAD, fit.nameY + fit.phoneLead, pt.phone, d.recipient.phone, { font: "B" })
-  let ry = fit.nameY + fit.phoneLead
-  for (const line of wrapMm(street, IW, pt.street, "R", fit.n)) {
-    ry += fit.lead
-    p.text(PAD, ry, pt.street, line)
-  }
+  const T = { small: 7 * k, text: 8.2 * k, strong: 8.8 * k }
+  const line = (at: number) => hline(p, at, 0.35)
 
-  y = destTop
-  p.rect(PAD, y, IW, destH)
-  let destY = y + (roomy ? 2.2 : 1.7)
-  for (const r of destRows) {
-    destY += r.pt * 0.253
-    p.text(W / 2, destY, r.pt, r.text, { font: "B", white: true, align: "center" })
-    destY += gap
+  // 1. Gerai | COD or NON-COD
+  const headH = 9 * k
+  const hero = d.cod ? `COD ${idr(d.cod.collectIdr)}` : "NON-COD"
+  const heroPt = fitSize(hero, 45.5, 18, 10, "B")
+  p.text(W - PAD, 2.6 + headH / 2 + heroPt * 0.127, heroPt, hero, { font: "B", align: "right" })
+  const brand = squash(d.outlet?.name ?? d.sender.name) || "Gerai Pengiriman"
+  let x = PAD
+  if (d.outlet) {
+    if (d.outlet.logoDataUrl || d.outlet.logoJpeg) p.image(PAD, 2.6, headH, headH, { dataUrl: d.outlet.logoDataUrl, jpeg: d.outlet.logoJpeg })
+    else {
+      p.rect(PAD, 2.6, headH, headH)
+      p.text(PAD + headH / 2, 2.6 + headH / 2 + 1.3 * k, 10 * k, monogramOf(brand), { font: "B", white: true, align: "center" })
+    }
+    x += headH + 2
   }
+  const brandW = W - PAD - textWidthMm(hero, heroPt, "B") - 3 - x
+  const brandPt = fitSize(brand, brandW, 11 * k, 8.2, "B")
+  const brandLines = wrapMm(brand, brandW, brandPt, "B", 2)
+  const sub = d.outlet?.whatsapp ? `WA ${d.outlet.whatsapp}` : d.outlet ? "Gerai pengiriman" : "Pengiriman toko"
+  const brandH = brandLines.length * brandPt * 0.4 + (brandLines.length === 1 ? T.small * 0.42 : 0)
+  const brandY = 2.2 + (headH - brandH) / 2 + brandPt * 0.33
+  brandLines.forEach((l, i) => p.text(x, brandY + i * brandPt * 0.4, brandPt, l, { font: "B" }))
+  if (brandLines.length === 1) p.text(x, brandY + T.small * 0.45, T.small, sub)
+  let y = 2.6 + headH + 1.6
+  line(y)
+
+  // 2. Courier, service, weight | resi
+  y += 1.4
+  const barX = 31
+  const barW = W - barX
+  const barH = 12 * k
+  const resi = barcodeRight(p, d.awb, barX, y + 3.6, barW, barH)
+  p.text(resi, y + 2.6, T.small, "Nomor Resi", { font: "B", align: "center" })
+  const awbY = y + 3.6 + barH + 3.7 * (roomy ? 1.1 : 1)
+  const awbPt = fitSize(groupAwb(d.awb), barW - 6, 11 * (roomy ? 1.1 : 1), 8, "M")
+  const awbHalf = textWidthMm(groupAwb(d.awb), awbPt, "M") / 2
+  const awbX = Math.min(resi, W - PAD - awbHalf)
+  p.text(awbX, awbY, awbPt, groupAwb(d.awb), { font: "M", align: "center" })
+  const mark = markOf(d)
+  const leftW = 25
+  const markH = 8 * k
+  if (mark) p.vector(PAD, y + 0.4, leftW, markH, mark)
+  else p.text(PAD, y + 5, fitSize(d.courierName.toUpperCase(), leftW, 12, 7, "B"), clampText(d.courierName.toUpperCase(), leftW, 7, "B"), { font: "B" })
+  const svc = `${d.serviceName.toUpperCase()}${d.isCargo && !/KARGO|CARGO/i.test(d.serviceName) ? " KARGO" : ""}${d.isDangerousGoods ? " · DG" : ""}`
+  const svcPt = fitSize(svc, leftW - 3, 9 * k, 6.4, "B")
+  const pillH = 4.8 * k
+  const pillY = awbY - T.small * 0.42 - pillH - 1.2
+  p.rect(PAD, pillY, Math.min(leftW, textWidthMm(svc, svcPt, "B") + 3.6), pillH)
+  p.text(PAD + 1.8, pillY + pillH / 2 + svcPt * 0.127, svcPt, clampText(svc, leftW - 3, svcPt, "B"), { font: "B", white: true })
+  const weight = `Berat: ${kg(d.billableWeightGram)}`
+  p.text(PAD, awbY, T.small, weight, { font: "B" })
+  const dimsX = PAD + textWidthMm(weight, T.small, "B") + 1.2
+  const room = awbX - awbHalf - 2 - dimsX
+  const dims = d.dims ? `· ${d.dims}` : ""
+  const dimsPt = fitSize(dims, room, T.small, 6.2, "R")
+  if (dims && textWidthMm(dims, dimsPt) <= room) p.text(dimsX, awbY, dimsPt, dims)
+  y = awbY + 1.8
+
+  // 3. Destination: one line
+  const area = splitArea(d.recipient.area)
+  const short = (t: string) => t.replace(/\b(KOTA |KABUPATEN )?ADMINISTRASI /g, "").replace(/\bKABUPATEN /g, "KAB. ")
+  const place = (area.bar.length ? area.bar.slice(0, 2) : [d.destinationFallback]).join(", ")
+  const code = d.sortingCode ? ` (${d.sortingCode})` : ""
+  const bar = `${short(place)}${code}`
+  const destH = 7.2 * k
+  const destPt = fitSize(bar, IW - 4, 12 * k, 7.4, "B")
+  p.rect(PAD, y, IW, destH)
+  p.text(W / 2, y + destH / 2 + destPt * 0.127, destPt, `${clampText(short(place), IW - 4 - textWidthMm(code, destPt, "B"), destPt, "B")}${code}`, { font: "B", white: true, align: "center" })
   y += destH
   if (d.cod) {
-    const noticeTxt = "Dilarang buka paket sebelum bayar kurir · Konfirmasi pengirim sebelum retur"
-    const noticePt = fitSize(noticeTxt, IW - 4, 7.2, 5.8, "B")
-    p.text(W / 2, y + noticeH - (roomy ? 1.0 : 0.6), noticePt, noticeTxt, { font: "B", align: "center" })
+    const h = 5 * k
+    const notice = "Sebelum Retur, Mohon Konfirmasi Dahulu ke Pengirim"
+    p.strokeRect(PAD + 0.2, y + 1, IW - 0.4, h, 0.35)
+    p.text(W / 2, y + 1 + h / 2 + T.text * 0.127, T.text, notice, { font: "B", align: "center" })
+    y += 1 + h
   }
 
-  // === 5. SENDER + CONTENTS + NOTE, standing on the INV barcode ===
-  y = contentsTop
-  hline(p, y, 0.3)
-  y += roomy ? 4.4 : 3.5
-  const senderW = textWidthMm("PENGIRIM: ", isiPt)
-  const senderPhone = d.sender.phone ? ` · ${d.sender.phone}` : ""
-  p.text(PAD, y, isiPt, "PENGIRIM:")
-  p.text(PAD + senderW, y, isiPt, `${clampText(squash(d.sender.name), IW - senderW - textWidthMm(senderPhone, isiPt, "B"), isiPt, "B")}${senderPhone}`, { font: "B" })
-  y += isiLead
-  p.text(PAD, y, isiPt, "ISI PAKET:")
-  if (extraBits) p.text(W - PAD, y, extraPt, extraBits, { align: "right" })
-  for (const [i, line] of isi.entries()) {
-    if (i) y += isiLead
-    p.text(PAD + isiLabelW, y, isiPt, line, { font: "B" })
+  // 4. From the bottom up: order id, note, contents
+  const strip = roomy && d.outlet !== null
+  const floor = strip ? 127 : (roomy ? 150 : 100) - PAD
+  const invH = roomy ? 9.5 : 7
+  const invY = floor - invH
+  p.text(PAD, invY + invH / 2 - 0.6, T.small, `Order ID · Cetak ${d.printedAt}`)
+  p.text(PAD, invY + invH / 2 + 3.2 * k, 10 * k, `INV ${d.inv.toUpperCase()}`, { font: "B" })
+  barcodeRight(p, d.inv.toUpperCase(), 37, invY, 63, invH)
+  const rowH = 4.5 * k
+  /** One line, smaller before it is cut; `end` always stays. */
+  const row = (at: number, label: string, text: string, end = "") => {
+    line(at)
+    const lw = textWidthMm(`${label}: `, T.text) + 1
+    const pt = fitSize(squash(text) + end, IW - lw, T.text, 7.6, "B")
+    p.text(PAD, at + 3.3 * k, T.text, `${label}:`)
+    p.text(PAD + lw, at + 3.3 * k, pt, linesWithEnd(text, end, IW - lw, pt, 1)[0]!, { font: "B" })
   }
-  for (const line of notes) {
-    y += isiLead
-    p.text(PAD, y, notePt, line, { font: "B" })
+  const qty = d.quantity && d.quantity > 1 && !/\b\d+\s*pcs\b/i.test(d.content) ? ` (${d.quantity} pcs)` : ""
+  const note = [d.insuranceIdr !== null ? `Asuransi ${idr(d.insuranceIdr)}` : null, d.deliveryInstruction, d.remark].filter(Boolean).join(" · ")
+  let rowY = invY - 1.4
+  line(rowY)
+  if (note) {
+    rowY -= rowH
+    row(rowY, "CATATAN", note)
   }
-  hline(p, contentsTop + contentsH, 0.3)
+  rowY -= rowH
+  row(rowY, "ISI PAKET", d.content, qty)
 
-  p.text(PAD, invBarY + (roomy ? 3.4 : 2.5), roomy ? 7.6 : 7, "Order ID")
-  p.text(PAD, invBarY + (roomy ? 8.2 : 6.1), roomy ? 11.5 : 9.4, `INV ${d.inv.toUpperCase()}`, { font: "B" })
-  drawBarcode(p, d.inv.toUpperCase(), 37, invBarY, 63, invBarH)
+  // 5. Between the two: Pengirim | Penerima
+  const colX = 33
+  const colW = W - PAD - colX
+  const top = y + 3.9 * k
+  const name = squash(d.recipient.name)
+  const last = area.bar.length >= 3 ? area.bar.slice(2).join(", ") : ""
+  const title = (t: string) => t.toLowerCase().replace(/(^|[\s.'(-])\p{L}/gu, (m) => m.toUpperCase()).replace(/\bDki\b/, "DKI").replace(/\bDi Y/, "DI Y")
+  const areaRows = area.bar.length >= 2 ? [title(short(area.bar.slice(0, 2).join(", "))), title(last)].filter(Boolean) : []
+  const street = [squash(d.recipient.street), area.kelurahan].filter(Boolean).join(", ")
+  const fit = [1.12, 1.06, 1, 0.95, 0.9, 0.86].map((s) => {
+    const pt = T.text * s
+    const lead = pt * 0.43
+    const areaLinesAll = areaRows.flatMap((r) => areaLines(r, colW, fitSize(r, colW, pt, pt * 0.8, "B"), 2).map((text) => ({ text, pt: fitSize(r, colW, pt, pt * 0.8, "B") })))
+    const all = wrapMm(street, colW, pt, "R", 9)
+    const n = Math.max(1, Math.min(all.length, Math.floor((rowY - 1.9 - top) / lead + 1e-6) - 2 - areaLinesAll.length))
+    return { pt, lead, areaLinesAll, n, whole: n === all.length }
+  })
+  const f = fit.find((q) => q.whole) ?? fit.at(-1)!
+  p.text(PAD, top, T.text, "Pengirim:")
+  let sy = top
+  for (const l of wrapMm(d.sender.name, colX - PAD - 2, T.text, "B", 3)) p.text(PAD, (sy += T.text * 0.45), T.text, l, { font: "B" })
+  if (d.sender.phone) p.text(PAD, sy + T.text * 0.45, T.text, d.sender.phone)
+  p.text(colX, top, T.text, "Penerima:")
+  let ry = top
+  const namePt = fitSize(name, colW, T.strong * 1.1, 7, "B")
+  p.text(colX, (ry += T.strong * 0.45), namePt, clampText(name, colW, namePt, "B"), { font: "B" })
+  p.text(colX, (ry += f.lead), f.pt, d.recipient.phone, { font: "B" })
+  for (const l of wrapMm(street, colW, f.pt, "R", f.n)) p.text(colX, (ry += f.lead), f.pt, l)
+  for (const l of f.areaLinesAll) p.text(colX, (ry += f.lead), l.pt, l.text, { font: "B" })
 
   if (strip) {
     const qr = 15
     const qrX = W - PAD - qr
     const qrY = 150 - PAD - qr
-    hline(p, qrY - 2.6, 0.3)
+    line(qrY - 2.6)
     drawQr(p, fullUrl(d.trackingUrl), qrX, qrY, qr)
-    const leftTrackW = qrX - PAD - 3
-    p.text(PAD, qrY + 3.6, 7.6, "LACAK & BUKTI DIGITAL", { font: "B" })
-    let ly2 = qrY + 7.6
-    for (const line of urlLines(d.trackingUrl, leftTrackW, 8).slice(0, 2)) {
-      p.text(PAD, ly2, 8, line)
-      ly2 += 3.4
+    p.text(PAD, qrY + 4.4, 9, "Lacak Paket", { font: "B" })
+    let ty = qrY + 8.6
+    for (const l of urlLines(d.trackingUrl, qrX - PAD - 3, 8).slice(0, 2)) {
+      p.text(PAD, ty, 8, l)
+      ty += 3.6
     }
-    if (d.outlet!.whatsapp && ly2 <= 147) p.text(PAD, ly2, 7.6, `WA gerai: ${d.outlet!.whatsapp}`)
   }
 }
 
@@ -480,4 +417,9 @@ export function labelsPdf(items: LabelData[], format: Exclude<LabelFormat, "roll
 /** Exact-size vector SVG preview of one label (generated from the exact same ops as labelsPdf). */
 export function labelSvg(d: LabelData, format: Exclude<LabelFormat, "roll_58mm">): string {
   return renderSvg(labelPage(d, format))
+}
+
+function markOf(d: LabelData) {
+  const key = courierMarkKey(d.courierCode) ?? courierMarkKey(d.courierName)
+  return key ? COURIER_MARKS[key] : null
 }

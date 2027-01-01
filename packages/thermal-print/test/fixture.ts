@@ -10,7 +10,6 @@ export const codDropship: LabelData = {
   issuedAt: "14/11/2026 14:22",
   sortingCode: "BDO-CBL02",
   destinationFallback: "COBLONG 40132",
-  destinationLine: "KEC. COBLONG · KOTA BANDUNG 40132",
   cod: { collectIdr: 167560 },
   recipient: { name: "Rina Kartika", phone: "0857****8821", street: "Jl. Dago Asri No. 14 RT 02 RW 05 (dekat Masjid Al-Huda)", area: "Kel. Dago, Kec. Coblong, Kota Bandung 40132" },
   sender: { name: "TOKO HIJAB NISA", phone: "08xx-xxxx-7890", area: "Kota Bandung" },

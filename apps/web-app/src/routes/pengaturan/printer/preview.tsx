@@ -8,7 +8,13 @@ import { api } from "../../../lib/api"
 import { RollPaperPreview } from "../../../print/drawer"
 import { connectBluetooth, FORMAT_LABEL, printRollHtml, printSvgHtml, type Format } from "../../../print/print"
 
-export type SampleKind = "non_cod" | "cod"
+export type SampleKind = "non_cod" | "cod" | "panjang"
+
+const KINDS: Array<{ value: SampleKind; label: string }> = [
+  { value: "non_cod", label: "Non-COD" },
+  { value: "cod", label: "COD" },
+  { value: "panjang", label: "Alamat Panjang" },
+]
 
 interface PreviewProps {
   format: Format
@@ -72,14 +78,19 @@ function buildSampleLabel({
     inv: "8k4m2p7",
     printedAt: "25/11 09:30",
     issuedAt: "25/11/2026 09:30",
-    sortingCode: kind === "cod" ? "BDG-CBL-01" : "SUB-GUB-04",
-    destinationFallback: kind === "cod" ? "COBLONG 40132" : "GUBENG 60281",
-    destinationLine: kind === "cod" ? "KEC. COBLONG · KOTA BANDUNG 40132" : "KEC. GUBENG · KOTA SURABAYA 60281",
-    recipient: {
+    sortingCode: kind === "cod" ? "BDG-CBL-01" : kind === "panjang" ? null : "SUB-GUB-04",
+    destinationFallback: kind === "cod" ? "COBLONG 40135" : kind === "panjang" ? "KEBAYORAN BARU 12110" : "GUBENG 60281",
+    // The longest name (40) and address (120) the forms take.
+    recipient: kind === "panjang" ? {
+      name: "Muhammad Abdurrahman Wahid Santoso Putra",
+      phone: "08xx-xxxx-1234",
+      street: "Perumahan Griya Contoh Asri Blok C7 No. 21 RT 004 RW 012, Jalan Kenanga Raya (sebelah masjid, pagar hijau, rumah putih)",
+      area: "Gandaria Utara, Kebayoran Baru, Kota Administrasi Jakarta Selatan, DKI Jakarta 12110",
+    } : {
       name: kind === "cod" ? "Rina Kusuma" : "Budi Santoso",
       phone: "08xx-xxxx-1234",
       street: kind === "cod" ? "Jl. Dago Asri No. 18, RT 03/RW 05" : "Jl. Dharmawangsa Contoh No. 42",
-      area: kind === "cod" ? "Coblong, Kota Bandung 40132" : "Gubeng, Kota Surabaya 60281",
+      area: kind === "cod" ? "Dago, Coblong, Kota Bandung, Jawa Barat 40135" : "Gubeng, Gubeng, Kota Surabaya, Jawa Timur 60281",
     },
     sender: {
       name: "Toko Contoh Maju",
@@ -219,6 +230,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
     }
   }
 
+  const kindLabel = KINDS.find((x) => x.value === kind)!.label
   const densityClass = density === "tebal" ? "contrast-[1.22] drop-shadow-[0_0_0.25px_rgba(15,23,42,0.75)]" : ""
 
   const paperView =
@@ -231,16 +243,16 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
         type="button"
         onClick={() => setZoomOpen(true)}
         aria-label={`Perbesar pratinjau ${FORMAT_LABEL[format]}`}
-        className="group relative mx-auto block w-full max-w-[272px] cursor-zoom-in overflow-hidden rounded-sm border border-slate-300/90 bg-white shadow-sm transition-colors hover:border-slate-400 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="group relative mx-auto block w-full max-w-[400px] cursor-zoom-in overflow-hidden rounded-sm border border-slate-300/90 bg-white shadow-sm transition-colors hover:border-slate-400 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <img
           src={svgUrl}
-          alt={`Pratinjau label ${FORMAT_LABEL[format]} (${kind === "cod" ? "COD" : "Non-COD"})`}
+          alt={`Pratinjau label ${FORMAT_LABEL[format]} (${kindLabel})`}
           className={`block h-auto w-full ${densityClass}`}
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2 py-0.5 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-slate-950/80 px-2 py-0.5 text-xs font-medium text-white"
         >
           <Maximize2Icon className="size-3" /> Perbesar
         </span>
@@ -269,8 +281,9 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
           size="sm"
           aria-label="Jenis contoh label"
         >
-          <ToggleGroupItem value="non_cod" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">Non-COD</ToggleGroupItem>
-          <ToggleGroupItem value="cod" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">COD</ToggleGroupItem>
+          {KINDS.map((x) => (
+            <ToggleGroupItem key={x.value} value={x.value} className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">{x.label}</ToggleGroupItem>
+          ))}
         </ToggleGroup>
       </div>
 
@@ -287,9 +300,6 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
             <BluetoothIcon aria-hidden /> Bluetooth
           </Button>
         ) : null}
-        <Button type="button" variant="outline" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0 bg-white">
-          <Maximize2Icon aria-hidden /> Perbesar
-        </Button>
       </div>
 
       {visiblePrint ? (
@@ -308,11 +318,11 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
       </p>
 
       <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Pratinjau {FORMAT_LABEL[format]}</DialogTitle>
             <DialogDescription>
-              {sizeBadge(format)} · Contoh {kind === "cod" ? "COD" : "Non-COD"} · Ketebalan {density === "tebal" ? "Tebal" : "Normal"}.
+              {sizeBadge(format)} · Contoh {kindLabel} · Ketebalan {density === "tebal" ? "Tebal" : "Normal"}.
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-xl border border-slate-200 bg-slate-100 p-4">
@@ -322,7 +332,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
               <img
                 src={svgUrl}
                 alt={`Pratinjau penuh ${FORMAT_LABEL[format]}`}
-                className={`mx-auto block h-auto w-full max-w-[400px] rounded-sm border border-slate-300 bg-white shadow-sm ${densityClass}`}
+                className={`mx-auto block h-auto w-full max-w-[600px] rounded-sm border border-slate-300 bg-white shadow-sm ${densityClass}`}
               />
             ) : null}
           </div>

@@ -176,15 +176,30 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
   return out
 }
 
+/** One PDF object: a dictionary or plain value, or a stream whose `dict` still lacks its length. */
+type PdfObj = { text: string } | { dict: string; body: Uint8Array; packed?: boolean }
+
 /** Serialises pages into a PDF document (each page keeps its own exact MediaBox). */
-export function renderPdf(pages: PdfPage[]): Uint8Array {
-  const objs: Uint8Array[] = []
+export const renderPdf = (pages: PdfPage[]): Uint8Array => writePdf(pdfObjects(pages))
+
+/** The same document with its drawing compressed (FlateDecode), for everything that is sent or downloaded. */
+export async function packedPdf(pages: PdfPage[]): Promise<Uint8Array> {
+  const pack = async (o: PdfObj): Promise<PdfObj> => {
+    if ("text" in o || o.packed) return o
+    const body = new Uint8Array(await new Response(new Blob([o.body as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer())
+    return { dict: `${o.dict} /Filter /FlateDecode`, body, packed: true }
+  }
+  return writePdf(await Promise.all(pdfObjects(pages).map(pack)))
+}
+
+function pdfObjects(pages: PdfPage[]): PdfObj[] {
+  const objs: PdfObj[] = []
   const addText = (s: string) => {
-    objs.push(encLatin1(s))
+    objs.push({ text: s })
     return objs.length
   }
-  const addRaw = (chunks: Uint8Array[]) => {
-    objs.push(concatBytes(chunks))
+  const addStream = (dict: string, body: Uint8Array, packed = false) => {
+    objs.push({ dict, body, packed })
     return objs.length
   }
   addText("") // 1: catalog
@@ -219,10 +234,7 @@ export function renderPdf(pages: PdfPage[]): Uint8Array {
         const f = fitMark(op.x, op.y, op.w, op.h, op.mark)
         const sPt = f.s * MM
         content += `q ${n(sPt)} 0 0 ${n(-sPt)} ${n(f.tx * MM)} ${n(H - f.ty * MM)} cm\n`
-        const ref = once(op.mark, () => {
-          const body = encLatin1(op.mark.paths.map(pathToPdfOps).join(""))
-          return addRaw([encLatin1(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${n(op.mark.w)} ${n(op.mark.h)}] /Length ${body.length} >>\nstream\n`), body, encLatin1("\nendstream")])
-        })
+        const ref = once(op.mark, () => addStream(`/Type /XObject /Subtype /Form /BBox [0 0 ${n(op.mark.w)} ${n(op.mark.h)}]`, encLatin1(op.mark.paths.map(pathToPdfOps).join(""))))
         const name = `/Im${xobjs.length + 1}`
         xobjs.push({ name, ref })
         content += `${name} Do Q\n`
@@ -231,11 +243,7 @@ export function renderPdf(pages: PdfPage[]): Uint8Array {
         const info = jpegInfo(op.jpeg)
         if (!info) continue
         const jpeg = op.jpeg
-        const ref = once(jpeg, () => addRaw([
-          encLatin1(`<< /Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} /ColorSpace ${info.components === 1 ? "/DeviceGray" : "/DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),
-          jpeg,
-          encLatin1("\nendstream"),
-        ]))
+        const ref = once(jpeg, () => addStream(`/Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} /ColorSpace ${info.components === 1 ? "/DeviceGray" : "/DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode`, jpeg, true))
         const name = `/Im${xobjs.length + 1}`
         xobjs.push({ name, ref })
         const s = Math.min(op.w / info.width, op.h / info.height)
@@ -251,17 +259,20 @@ export function renderPdf(pages: PdfPage[]): Uint8Array {
         content += `${op.white ? "1 g" : "0 g"} BT ${font} ${n(op.size)} Tf ${n(x * MM)} ${n(H - op.y * MM)} Td ${pdfString(op.text)} Tj ET\n`
       }
     }
-    const contentBytes = encLatin1(content)
-    const contentRef = addRaw([encLatin1(`<< /Length ${contentBytes.length} >>\nstream\n`), contentBytes, encLatin1("endstream")])
+    const contentRef = addStream("", encLatin1(content))
     const xobjRes = xobjs.length ? ` /XObject << ${xobjs.map((x) => `${x.name} ${x.ref} 0 R`).join(" ")} >>` : ""
     const pageRef = addText(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(p.widthMm * MM)} ${n(H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>${xobjRes} >> /Contents ${contentRef} 0 R >>`,
     )
     kids.push(pageRef)
   }
-  objs[0] = encLatin1("<< /Type /Catalog /Pages 2 0 R >>")
-  objs[1] = encLatin1(`<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`)
+  objs[0] = { text: "<< /Type /Catalog /Pages 2 0 R >>" }
+  objs[1] = { text: `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>` }
+  return objs
+}
 
+function writePdf(objects: PdfObj[]): Uint8Array {
+  const objs = objects.map((o) => "text" in o ? encLatin1(o.text) : concatBytes([encLatin1(`<< ${`${o.dict} /Length ${o.body.length}`.trim()} >>\nstream\n`), o.body, encLatin1("\nendstream")]))
   const chunks: Uint8Array[] = [encLatin1("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")]
   let offset = chunks[0]!.length
   const offsets: number[] = []
@@ -290,9 +301,14 @@ export function renderSvg(p: PdfPage): string {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(p.widthMm)} ${n(p.heightMm)}" width="${n(p.widthMm)}mm" height="${n(p.heightMm)}mm">`,
     `<rect x="0" y="0" width="${n(p.widthMm)}" height="${n(p.heightMm)}" fill="#ffffff"/>`,
   ]
-  for (const op of p.ops) {
+  for (const [i, op] of p.ops.entries()) {
     if (op.kind === "rect") {
-      parts.push(`<rect x="${n(op.x)}" y="${n(op.y)}" width="${n(op.w)}" height="${n(op.h)}" fill="${op.white ? "#ffffff" : "#000000"}" shape-rendering="crispEdges"/>`)
+      // Bars and QR cells in a row are one shape, as in the PDF.
+      const before = p.ops[i - 1]
+      const after = p.ops[i + 1]
+      if (before?.kind !== "rect" || before.white !== op.white) parts.push(`<path fill="${op.white ? "#ffffff" : "#000000"}" shape-rendering="crispEdges" d="`)
+      parts.push(`M${n(op.x)} ${n(op.y)}h${n(op.w)}v${n(op.h)}h-${n(op.w)}z`)
+      if (after?.kind !== "rect" || after.white !== op.white) parts.push(`"/>`)
     } else if (op.kind === "stroke") {
       parts.push(`<rect x="${n(op.x)}" y="${n(op.y)}" width="${n(op.w)}" height="${n(op.h)}" fill="none" stroke="#000000" stroke-width="${n(op.lw)}" shape-rendering="crispEdges"/>`)
     } else if (op.kind === "vector") {

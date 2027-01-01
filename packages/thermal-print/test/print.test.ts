@@ -1,6 +1,7 @@
+import { inflateSync } from "node:zlib"
 import { encode } from "uqr"
 import { describe, expect, it } from "vitest"
-import { code128Values, COLS, drawBarcode, escposBytes, labelPage, labelsPdf, labelSvg, MM, PdfPage, posterPage, proofPage, QUIET_ZONE_MM, receiptLines, rollLines, rollText, splitUrl, textWidthMm } from "../src"
+import { code128Values, COLS, drawBarcode, escposBytes, labelPage, labelsPdf, labelSvg, MM, packedPdf, PdfPage, posterPage, proofPage, QUIET_ZONE_MM, receiptLines, renderPdf, rollLines, rollText, splitArea, splitUrl, textWidthMm } from "../src"
 import { codDropship, nonCodStandard } from "./fixture"
 import { wrapWords } from "../src/roll58"
 
@@ -60,7 +61,7 @@ describe("100 mm PDFs (DEC-224)", () => {
   it("barcode keeps ≥ 3 mm quiet zones and nothing is drawn inside them on the barcode band", () => {
     for (const awb of [codDropship.awb, "SPXID0123456789012", "J1"]) {
       const page = labelPage({ ...codDropship, awb }, "label_10x15_with_stub")
-      const bars = page.ops.filter((o): o is { kind: "rect"; x: number; y: number; w: number; h: number } => o.kind === "rect" && o.h >= 14)
+      const bars = page.ops.filter((o): o is { kind: "rect"; x: number; y: number; w: number; h: number } => o.kind === "rect" && o.h >= 11.9 && o.h < 14.5 && o.w < 3)
       expect(bars.length).toBeGreaterThan(10)
       const left = Math.min(...bars.map((b) => b.x))
       const right = Math.max(...bars.map((b) => b.x + b.w))
@@ -70,7 +71,7 @@ describe("100 mm PDFs (DEC-224)", () => {
       const last = bars.reduce((a, b) => (b.x > a.x ? b : a))
       expect(100 - right, awb).toBeGreaterThanOrEqual(Math.max(QUIET_ZONE_MM, 5 * last.w - 0.01))
       const top = Math.min(...bars.map((b) => b.y))
-      const intruders = page.ops.filter((o) => o.kind === "rect" && o.h < 14 && (o as { y: number }).y >= top && (o as { y: number }).y <= top + 15)
+      const intruders = page.ops.filter((o) => o.kind === "rect" && o.h < 11.9 && (o as { x: number }).x + o.w > left - QUIET_ZONE_MM && (o as { y: number }).y >= top && (o as { y: number }).y <= top + 12)
       expect(intruders).toEqual([])
     }
     const p = new PdfPage(100, 100)
@@ -80,7 +81,7 @@ describe("100 mm PDFs (DEC-224)", () => {
 
   it("destination banner text always fits inside the banner (long subdistrict fallback shrinks, never clips)", () => {
     for (const fallback of ["COBLONG 40132", "TANJUNG PRIOK 14310", "BDO-CBL02"]) {
-      const page = labelPage({ ...nonCodStandard, sortingCode: null, destinationFallback: fallback, destinationLine: fallback }, "label_10x10")
+      const page = labelPage({ ...nonCodStandard, sortingCode: null, destinationFallback: fallback, recipient: { ...nonCodStandard.recipient, area: "" } }, "label_10x10")
       const banner = page.ops.find((o) => o.kind === "rect" && o.w === 94 && o.h >= 6.5) as { x: number; w: number }
       const t = page.ops.find((o) => o.kind === "text" && o.text.includes(fallback)) as { text: string; size: number; x: number }
       expect(banner).toBeTruthy()
@@ -93,10 +94,10 @@ describe("100 mm PDFs (DEC-224)", () => {
   it("renders monochrome vector courier logo and gerai headline brand cleanly in SVG and PDF", () => {
     const svg = labelSvg({ ...nonCodStandard, courierCode: "JNE" }, "label_10x15_with_stub")
     expect(svg).toContain("<path d=")
-    expect(svg).toContain("BERKAH JAYA")
+    expect(svg).toContain("Berkah Jaya")
     expect(svg).toContain("NON-COD")
     const pdf = new TextDecoder("latin1").decode(labelsPdf([{ ...nonCodStandard, courierCode: "JNE" }], "label_10x15_with_stub"))
-    expect(pdf).toContain("BERKAH JAYA")
+    expect(pdf).toContain("Berkah Jaya")
     expect(pdf).toContain(" cm\n")
   })
 
@@ -132,8 +133,8 @@ describe("100 mm PDFs (DEC-224)", () => {
     for (const fmt of ["label_10x15_with_stub", "label_10x10", "label_10x15"] as const) {
       const page = labelPage(heavy, fmt)
       const allTexts = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "text" }> => o.kind === "text")
-      expect(allTexts.some((t) => t.text === "KARGO"), fmt).toBe(true)
-      expect(allTexts.some((t) => t.text === "DG"), fmt).toBe(true)
+      expect(allTexts.some((t) => t.text.includes("KARGO")), fmt).toBe(true)
+      expect(allTexts.some((t) => t.text.endsWith(" · DG")), fmt).toBe(true)
       expect(allTexts.some((t) => t.text.includes("Titip pos satpam")), fmt).toBe(true)
       const codText = allTexts.find((t) => t.text.startsWith("COD Rp"))!
       expect(codText).toBeTruthy()
@@ -148,7 +149,26 @@ describe("100 mm PDFs (DEC-224)", () => {
   })
 })
 
+it("an area is read once for the whole label: kelurahan to the street, the rest to the bar", () => {
+  expect(splitArea("KETAJEN, GEDANGAN, SIDOARJO, JAWA TIMUR 61254")).toEqual({ kelurahan: "Kel. Ketajen", bar: ["KEC. GEDANGAN", "SIDOARJO", "JAWA TIMUR 61254"] })
+  expect(splitArea("Kel. Dago, Kec. Coblong, Kota Bandung 40135")).toEqual({ kelurahan: "Kel. Dago", bar: ["KEC. COBLONG", "KOTA BANDUNG 40135"] })
+  expect(splitArea("Kelapa Dua, Kecapi, Jepara, Jawa Tengah 59421")).toEqual({ kelurahan: "Kel. Kelapa Dua", bar: ["KEC. KECAPI", "JEPARA", "JAWA TENGAH 59421"] })
+  expect(splitArea("Tebet Barat 12810")).toEqual({ kelurahan: null, bar: ["TEBET BARAT 12810"] })
+  expect(splitArea("")).toEqual({ kelurahan: null, bar: [] })
+})
+
 describe("size of the file", () => {
+  it("the packed file draws the same and is a fraction of the size", async () => {
+    const pages = Array.from({ length: 50 }, () => labelPage(nonCodStandard, "label_10x15_with_stub"))
+    const plain = renderPdf(pages)
+    const packed = await packedPdf(pages)
+    expect(packed.length).toBeLessThan(plain.length / 3)
+    const streams = (pdf: Uint8Array, open: (b: Buffer) => Buffer) => {
+      const raw = Buffer.from(pdf)
+      return [...raw.toString("latin1").matchAll(/\/Length (\d+) >>\nstream\n/g)].map((m) => open(raw.subarray(m.index + m[0].length, m.index + m[0].length + Number(m[1]))).toString("latin1"))
+    }
+    expect(streams(packed, inflateSync)).toEqual(streams(plain, (b) => b))
+  })
   it("50 labels carry each courier mark and the gerai logo once", () => {
     const logoJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xd9])
     const many = Array.from({ length: 50 }, () => ({ ...nonCodStandard, courierCode: "JNE", outlet: { ...nonCodStandard.outlet!, logoJpeg } }))
@@ -293,24 +313,22 @@ describe("100 mm label with long fields", () => {
         expect(all.toUpperCase(), f).toContain(name40)
       }
   })
-  it("the black bar leads with the kecamatan and keeps kota, provinsi and postcode; the street line ends with the kelurahan", () => {
-    const destinationLine = "KEC. KEBAYORAN BARU · KOTA ADMINISTRASI JAKARTA SELATAN · DKI JAKARTA 12110"
-    const recipient = { ...d.recipient, area: "Gandaria Utara, Kebayoran Baru, Kota Administrasi Jakarta Selatan, DKI Jakarta 12110" }
+  it("the black bar is one line with kecamatan, kota and sorting code; the address ends with kelurahan, kecamatan, kota, provinsi, postcode", () => {
+    const jakarta = "Gandaria Utara, Kebayoran Baru, Kota Administrasi Jakarta Selatan, DKI Jakarta 12110"
     for (const f of ["label_10x10", "label_10x15"] as const) {
-      const barOf = (line: string) => labelPage({ ...d, recipient, destinationLine: line }, f).ops.filter((o): o is Text => o.kind === "text" && o.white === true && o.align === "center" && o.x === 50)
-      const ops = labelPage({ ...d, recipient, destinationLine }, f).ops.filter((o): o is Text => o.kind === "text")
-      expect(barOf("KEC. COBLONG · KOTA BANDUNG · JAWA BARAT 40132").map((o) => o.text), f).toEqual(["KEC. COBLONG, KOTA BANDUNG", "JAWA BARAT 40132 (BDO-CBL02)"])
-      const bar = barOf(destinationLine)
-      expect(bar.map((o) => o.text), f).toEqual(["KEC. KEBAYORAN BARU (BDO-CBL02)", "KOTA ADMINISTRASI JAKARTA SELATAN · DKI JAKARTA 12110"])
-      expect(bar[0]!.size, f).toBeGreaterThan(bar[1]!.size)
-      expect(ops.map((o) => o.text).join(" "), f).toMatch(/, Kel\. Gandaria Utara /)
+      const barOf = (area: string) => labelPage({ ...d, recipient: { ...d.recipient, area } }, f).ops.filter((o): o is Text => o.kind === "text" && o.white === true && o.align === "center" && o.x === 50)
+      const ops = labelPage({ ...d, recipient: { ...d.recipient, area: jakarta } }, f).ops.filter((o): o is Text => o.kind === "text")
+      expect(barOf("DAGO, COBLONG, KOTA BANDUNG, JAWA BARAT 40132").map((o) => o.text), f).toEqual(["KEC. COBLONG, KOTA BANDUNG (BDO-CBL02)"])
+      const bar = barOf(jakarta)
+      expect(bar.map((o) => o.text), f).toEqual(["KEC. KEBAYORAN BARU, JAKARTA SELATAN (BDO-CBL02)"])
+      expect(ops.map((o) => o.text).join(" "), f).toMatch(/, Kel\. Gandaria Utara Kec\. Kebayoran Baru, Jakarta Selatan DKI Jakarta 12110/)
     }
   })
   it("10×15 parcel only: the tracking strip names the gerai, so a label without its branding has none", () => {
     const strip = (outlet: typeof d.outlet) => labelPage({ ...d, outlet }, "label_10x15").ops
     const words = (outlet: typeof d.outlet) => strip(outlet).flatMap((o) => (o.kind === "text" ? [o.text] : []))
-    expect(words(null).join()).not.toMatch(/LACAK|geraimitra/)
-    expect(words(nonCodStandard.outlet).slice(-3)).toEqual(["LACAK & BUKTI DIGITAL", "berkahjaya.geraimitra.com/lacak/8k4m2p7", "WA gerai: 0812-1111-2222"])
+    expect(words(null).join()).not.toMatch(/Lacak|geraimitra/)
+    expect(words(nonCodStandard.outlet).slice(-2)).toEqual(["Lacak Paket", "berkahjaya.geraimitra.com/lacak/8k4m2p7"])
     const cells = (outlet: typeof d.outlet) => strip(outlet).filter((o) => o.kind === "rect" && o.h < 0.8 && o.h > 0.3 && o.x >= 82).length
     expect(cells(null)).toBe(0)
     expect(cells(nonCodStandard.outlet)).toBeGreaterThan(100)
@@ -331,7 +349,7 @@ describe("receipt date and destination", () => {
       const line = proofPage(d).ops.find((o) => o.kind === "text" && o.text === "INV 8K4M2P7 · 14/11/2026 14:22 WIB")
       expect(line && "y" in line && line.y).toBeLessThanOrEqual(49)
     }
-    expect(texts0(labelPage(nonCodStandard, "label_10x10"))).toContain("Cetak 20/11 09:10")
+    expect(texts0(labelPage(nonCodStandard, "label_10x10"))).toContain("Order ID · Cetak 20/11 09:10")
   })
   it("58 mm `Tujuan` never cuts the postcode: a long area takes its own row", () => {
     const t = rollText(long).map((l) => l.trimEnd())
@@ -339,8 +357,8 @@ describe("receipt date and destination", () => {
     expect(t[at + 1]).toBe("           (TANJUNG PRIOK 14310)")
   })
   it("100 mm: a bar too long for its line is shortened before the postcode, never in it", () => {
-    const destinationLine = "KEC. CONTOH · KABUPATEN ADMINISTRASI CONTOH BARAT DAYA SEKALI LAGI PANJANG · KEPULAUAN CONTOH TENGGARA 40999"
-    for (const f of ["label_10x10", "label_10x15"] as const) expect(texts0(labelPage({ ...long, destinationLine }, f)).some((x) => x.endsWith(" 40999")), f).toBe(true)
+    const recipient = { ...long.recipient, area: "Sukamaju, Contoh, Kabupaten Administrasi Contoh Barat Daya Sekali Lagi Panjang, Kepulauan Contoh Tenggara 40999" }
+    for (const f of ["label_10x10", "label_10x15"] as const) expect(texts0(labelPage({ ...long, recipient }, f)).some((x) => x.endsWith(" 40999")), f).toBe(true)
   })
 })
 

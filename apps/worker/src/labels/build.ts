@@ -35,15 +35,6 @@ const sortingArea = (area: string, postal: string) => {
   return `${(parts.length >= 3 ? parts[1]! : parts[0]!).toUpperCase().slice(0, 20 - zip.length).trimEnd()}${zip}`.trim() || "—"
 }
 
-/** `KEC. COBLONG · KOTA BANDUNG · JAWA BARAT 40132` from `kelurahan, kecamatan, kota, provinsi`; a shorter area as it is. */
-export const barLine = (area: string, postal: string) => {
-  const parts = area.split(",").map((x) => x.trim()).filter(Boolean)
-  const shown = parts.length >= 3 ? parts.slice(1) : parts
-  if (parts.length >= 3 && !/^kec/i.test(shown[0]!)) shown[0] = `Kec. ${shown[0]}`
-  const text = shown.join(" · ")
-  return (postal && !text.endsWith(postal) ? `${text} ${postal}`.trim() : text).toUpperCase()
-}
-
 const wibStamp = (ms: number, year = false) => {
   const d = new Date(ms + 7 * 3600_000)
   const p = (n: number) => String(n).padStart(2, "0")
@@ -101,7 +92,6 @@ export function labelDataFrom(s: Row, opts: { quote: Row | null; lastPayment: Ro
     issuedAt: wibStamp(Number(s.issued_at ?? s.created_at), true),
     sortingCode: typeof s.sorting_code === "string" && s.sorting_code ? s.sorting_code : null,
     destinationFallback: sortingArea(area, postal),
-    destinationLine: barLine(area, postal),
     cod: cod ? { collectIdr: Number(s.cod_collection_total_idr) } : null,
     recipient: { name: rec.name, phone: mask.recipientPhonePrinted, street: [rec.street, rec.note].filter(Boolean).join(" · "), area: [area, postal].filter(Boolean).join(" ") },
     sender: { name: mask.sender.name, phone: mask.sender.phone, area: mask.showOutletBranding ? shortArea(pick?.area) : null },
