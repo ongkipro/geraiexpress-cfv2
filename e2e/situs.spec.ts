@@ -117,7 +117,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     }
   })
   const pad = page.viewportSize()!.width >= 720 ? 24 : 16
-  expect(anatomy).toMatchObject({ pad, top: pad, cardGap: 12, switchToCard: 8, chipLines: 1 })
+  expect(anatomy).toMatchObject({ pad, top: pad, cardGap: 12, switchToCard: 12, chipLines: 1 })
   expect(new Set(anatomy.headings)).toEqual(new Set([16]))
   expect(order).toEqual([
     "Ekspedisi di gerai ini",
@@ -271,6 +271,14 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     return Math.round(innerTop - topAnchor)
   })
   const homeStart = await startTop()
+  expect(homeStart).toBeGreaterThanOrEqual(24)
+  // The top of a page breathes like the rest of it: title, its facts, and the card below are separate groups (docs/visual/03 "Anatomy").
+  const between = (a: string, b: string) => page.evaluate(([x, y]) => Math.round(document.querySelector(y!)!.getBoundingClientRect().top - document.querySelector(x!)!.getBoundingClientRect().bottom), [a, b])
+  if (page.viewportSize()!.width < 860) {
+    expect(await between(".pcopy", ".loket")).toBe(24)
+    expect(await between(".loket", ".hero-media")).toBe(24)
+  }
+  expect(await between(".pcopy h1", ".tagline")).toBe(12)
 
   await page.goto(`${site}/ongkir?tutup=1`)
   await oneH1()
@@ -278,14 +286,25 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator("h1")).not.toContainText("Gerai Melati Jaya")
   await expect(page.locator("main")).not.toContainText("Harga publik, dari")
   await expect(page.locator(".from-line")).toContainText("Dari:")
-  // The 44 px target of Petunjuk Arah must not push the lines of the address apart.
+  // Petunjuk Arah sits beside the opening state on one line, with a 44 px target, and never inside the address.
+  await expect(page.locator(".from-line a")).toHaveCount(0)
   if (page.viewportSize()!.width < 960) {
-    const line = await page.locator(".from-line > span").evaluate((el) => ({ h: el.getBoundingClientRect().height, link: el.querySelector("a")!.getBoundingClientRect().height }))
-    expect(line.h).toBeLessThanOrEqual(64)
-    expect(line.link).toBeGreaterThanOrEqual(44)
+    const now = await page.locator(".o-now").evaluate((el) => {
+      const mid = (x: Element) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2 }
+      const a = el.querySelector("a")!
+      return { off: Math.abs(mid(a) - mid(el.querySelector(".state")!)), link: a.getBoundingClientRect().height }
+    })
+    expect(now.off).toBeLessThanOrEqual(1)
+    expect(now.link).toBeGreaterThanOrEqual(44)
   }
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
   const ongkirStart = await startTop()
+  expect(await between(".o-head h1", ".o-facts")).toBe(16)
+  expect(await between(".o-facts .state", ".o-facts .cutoff")).toBe(12)
+  if (page.viewportSize()!.width < 900) {
+    expect(await between(".o-head", ".hero .card")).toBe(24)
+    expect(await between(".hero .card", ".o-meta")).toBe(24)
+  }
   expect(Math.abs(ongkirStart - homeStart)).toBeLessThanOrEqual(2)
   if (isPhone(info)) {
     const bbarTop = (await page.locator("nav.bbar").boundingBox())!.y
@@ -298,7 +317,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
       const from = document.querySelector(".o-facts .from-line")!.getBoundingClientRect()
       const st = document.querySelector(".o-facts .state")!.getBoundingClientRect()
       const cut = document.querySelector(".o-facts .cutoff")!.getBoundingClientRect()
-      const link = document.querySelector(".from-line a") as HTMLAnchorElement | null
+      const link = document.querySelector(".o-now a") as HTMLAnchorElement | null
       return { maxBottom: Math.max(from.bottom, st.bottom, cut.bottom), cardTop: card.top, linkDeco: link ? getComputedStyle(link).textDecorationLine : "none" }
     })
     expect(factsGeom.maxBottom).toBeLessThanOrEqual(factsGeom.cardTop)

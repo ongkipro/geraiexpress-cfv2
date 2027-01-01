@@ -42,12 +42,16 @@ Without owner photos, the hero is a drawn shopfront with the gerai's name and th
 |---|---|---|
 | Page edge | 16 | 24 |
 | Card padding, all four sides | 16 | 24 |
+| Header to the page title or first card | 24 | 48 (from 860) |
+| Title to its facts (`/ongkir`); title to its one line (front page) | 16; 12 | 16; 12 |
+| Between the facts under a title | 12 | 12 |
+| Title group, card, and picture or points below it | 24 | 24 |
 | Between sections | 48 | 64 (from 860) |
 | Section heading to its content | 16 | 16 |
-| Title to its line; field label to field; field to hint | 8 | 8 |
+| Field label to field; field to hint | 8 | 8 |
 | Between fields, field group to button | 16 | 16 |
 | Between groups inside a card (state, address, landmark) | 12 | 12 |
-| Three choices to the card they change | 8 | 8 |
+| Three choices to the card they change; stacked buttons under Lokasi | 12 | 12 |
 | Icon to text: in a button or address line / in a list | 8 / 12 | 8 / 12 |
 
 Text: 12, 14, 16, 20, 24 px plus the fluid page title. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.

@@ -2866,3 +2866,13 @@ the rest. Each finding was checked in the code before it was changed.
 - **2027-01-01, independent review of everything since 2026-12-31 (TASK-878, TASK-880, owner: "Review"):** server parts by Gemini 4 Neon High, parts built with Gemini by Claude Sonnet, seven packets; no proven P0. The waiting production run of `976266da` was cancelled. Fixed: prices of an older destination shown as current, Cek Resi answers out of order, `kota bandung` finding nothing, `/kirim` indexable while booking is off, a sitemap stored after a failed read, area names (`Xiii`, `Palenga'An`), the area list for screen readers, `Salin Alamat` saying `Tersalin` without a copy, phone layout of long words and low screens, settings preview. Kept findings and reasons: `docs/review/task-878-880/DISPOSITION.md`.
 - **2027-01-01, area search on staging (TASK-880):** real data showed that Mengantar finds little for `kota …`, `kab …` and `kec …`; the public Cek Ongkir now asks for the bare name as well.
 - **2027-01-01, hosted CI run 53079889716:** the Domain Sendiri e2e failed once on desktop: the poster print frame took the focus while the test typed. The test now waits for the print; no product change.
+
+## 2027-01-01 — Gerai site: the top of every page gets its distances back (TASK-878, owner review on iPhone)
+
+- Found by the owner on staging: no distance between header, title, facts and card. Cause: the first screen had been squeezed (12 px) so the form fits above the phone bar,
+  and only that fit was tested, not the distances. The production run for `54428f49` was cancelled before approval.
+- Now: header to title 24 (48 from 860 px), title to facts 16, between facts 12, title group to card to picture 24, choices to card 12, stacked buttons 12. `Petunjuk Arah` on
+  `/ongkir` moved out of the address to the line of the opening state; the desktop header link is centred again. Table in `docs/visual/03` "Anatomy".
+- Evidence: `situs.spec.ts` now asserts these distances beside the first-screen fit; `situs` + `minisite` 9 passed on each of 390, 768 and 1280; Worker minisite 41 passed;
+  typecheck and eslint clean; renders looked at on all three widths.
+- Not done: no independent review of this delta (layout only).

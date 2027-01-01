@@ -304,7 +304,7 @@ ${result}</div>`
   const ongkirH1 = kec ? `Cek ongkir pengiriman dari ${kec}` : "Cek ongkir pengiriman"
   const leadPts = `<ul class="lead-pts"><li>${ICONS.check}<span>Harga publik resmi dari ekspedisi</span></li>${facts.kargo ? `<li>${ICONS.check}<span>Tersedia Reguler dan Kargo (mulai 5 kg)</span></li>` : ""}<li>${ICONS.check}<span>Harga akhir dihitung ulang di loket</span></li></ul>`
   const leadStrip = situs.showCouriers !== false && couriers.length ? `<ul class="lead-strip" data-n="${couriers.length}" aria-label="Ekspedisi yang tersedia">${couriers.map((x) => `<li>${courierImg(x.courierCode)}</li>`).join("")}</ul>` : ""
-  const oHead = `<div class="o-head"><h1>${e(ongkirH1)}</h1><div class="o-facts">${fromLine(s.outlet, map)}${stateBadge}${cutoffLineOf(situs, now)}</div></div>`
+  const oHead = `<div class="o-head"><h1>${e(ongkirH1)}</h1><div class="o-facts">${fromLine(s.outlet, null)}${stateBadge || map ? `<div class="o-now">${stateBadge}${map ? `<a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</div>` : ""}${cutoffLineOf(situs, now)}</div></div>`
   const oMeta = `<div class="o-meta">${leadPts}${leadStrip}</div>`
   const body = `<section class="hero-band"><div class="wrap hero">${oHead}${form}${oMeta}</div></section>`
   return html(env, page(request.method === "POST" ? { ...s, noShare: true } : s, body, LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")

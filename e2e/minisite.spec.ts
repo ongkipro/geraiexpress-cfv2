@@ -280,7 +280,7 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
   if (wide) await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
   await expect(page.locator("h1")).toHaveCount(1)
   await expect(page.locator(".from-line")).toContainText("Dari:")
-  await expect(page.locator(".from-line a")).toHaveText("Petunjuk Arah")
+  await expect(page.locator(".o-now a")).toHaveText("Petunjuk Arah")
   await expect(page.locator("select")).toHaveCount(0)
   await expect(page.getByRole("group", { name: "Satuan" }).getByRole("radio", { name: "gram", exact: true })).toBeChecked()
   await page.emulateMedia({ forcedColors: "active" })
