@@ -278,6 +278,12 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator("h1")).not.toContainText("Gerai Melati Jaya")
   await expect(page.locator("main")).not.toContainText("Harga publik, dari")
   await expect(page.locator(".from-line")).toContainText("Dari:")
+  // The 44 px target of Petunjuk Arah must not push the lines of the address apart.
+  if (page.viewportSize()!.width < 960) {
+    const line = await page.locator(".from-line > span").evaluate((el) => ({ h: el.getBoundingClientRect().height, link: el.querySelector("a")!.getBoundingClientRect().height }))
+    expect(line.h).toBeLessThanOrEqual(64)
+    expect(line.link).toBeGreaterThanOrEqual(44)
+  }
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
   const ongkirStart = await startTop()
   expect(Math.abs(ongkirStart - homeStart)).toBeLessThanOrEqual(2)
