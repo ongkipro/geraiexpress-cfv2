@@ -268,6 +268,7 @@ for (const [what, tag] of [["stops halfway", "e2e-printerputus"], ["never gets t
     await page.getByRole("button", { name: "Cetak Label" }).click()
     // The preview comes after the gerai's saved format, which would replace a paper picked earlier.
     await expect(page.getByTitle("Pratinjau label")).toBeVisible()
+    await page.getByRole("button", { name: "Ganti kertas" }).click()
     await page.getByRole("radio", { name: /Roll 58 mm/ }).click()
     const print = page.getByRole("button", { name: /^Cetak (Ulang )?Bluetooth$/ })
     await print.click()

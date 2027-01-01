@@ -49,7 +49,7 @@ describe("/simulasi-kasir script (SITE-08, DEC-377)", () => {
     expect(p.struk()).toContain("Harga Barang Rp 150.000")
     expect(p.struk()).toContain("Ditagih ke Penerima Rp 162.500")
     expect(p.struk()).toContain("Dibayar di Loket Rp 0")
-    expect(p.label()).toContain("COD : Rp 162.500")
+    expect(p.label()).toContain("COD Rp 162.500")
   })
   it("from 5 kg Non-COD only the four cargo services, charged for at least 10 kg; the paper is never empty", () => {
     expect(page({ berat: "4999" }).names().sort()).toEqual(REGULAR)

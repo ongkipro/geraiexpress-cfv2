@@ -61,7 +61,7 @@ test("Brand simulasi: contoh transaksi, nama toko, dan kertas 100/58 mm dari pen
   await page.getByRole("button", { name: "Kerudung COD" }).click()
   await expect(page.locator("#kota-val")).toContainText("Gubeng")
   await expect(label).toHaveAttribute("alt", /004871530926, COD Rp 166\.500/)
-  for (const t of ["WARUNG SARI", "COD : Rp 166.500", "0048 7153 0926", "BUKTI KIRIM"]) expect(await svg()).toContain(t)
+  for (const t of ["WARUNG SARI", "COD Rp 166.500", "0048 7153 0926", "BUKTI KIRIM"]) expect(await svg()).toContain(t)
   expect(await label.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
   await expect(label).toBeInViewport()
   await page.getByRole("button", { name: "Struk 58 mm" }).click()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanText, GERAI_NAME_CHARS, geraiName, normalizePhone08, riskBadge, validStreet, waNumber } from "../src/contacts"
+import { cleanText, GERAI_NAME_CHARS, geraiName, LABEL_ADDRESS_MAX, LABEL_NAME_MAX, labelAddress, labelName, labelTooLong, normalizePhone08, riskBadge, validStreet, waNumber } from "../src/contacts"
 
 describe("contacts", () => {
   it("normalises Indonesian mobile numbers to 08…", () => {
@@ -14,6 +14,17 @@ describe("contacts", () => {
     expect(validStreet("lihat https://x.y untuk alamat")).toBeNull()
     expect(cleanText("  Rina   Kartika ", 60)).toBe("Rina Kartika")
     expect(cleanText("<script>", 60)).toBeNull()
+  })
+  it("the label holds a name of 40 and street with patokan of 120 as printed, and says how many letters are too many", () => {
+    expect([LABEL_NAME_MAX, LABEL_ADDRESS_MAX]).toEqual([40, 120])
+    expect(labelName(` ${"x".repeat(40)} `)).toEqual({ length: 40, over: 0 })
+    expect(labelName("x".repeat(45)).over).toBe(5)
+    expect(labelAddress("x".repeat(120), "  ")).toEqual({ length: 120, over: 0 })
+    expect(labelAddress("  Jl.  Dago 1 ", "pagar hijau")).toEqual({ length: "Jl. Dago 1 · pagar hijau".length, over: 0 })
+    expect(labelAddress("x".repeat(70), "y".repeat(59)).over).toBe(12)
+    expect(labelAddress(undefined, null)).toEqual({ length: 0, over: 0 })
+    expect(labelTooLong(12)).toBe("Terlalu panjang untuk label. Singkatkan 12 huruf.")
+    expect(labelTooLong(5, "Nama penerima")).toBe("Nama penerima terlalu panjang untuk label. Singkatkan 5 huruf.")
   })
   it("risk badge thresholds", () => {
     expect(riskBadge(0, 0)).toEqual({ badge: "baru", rtsBps: null })

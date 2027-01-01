@@ -107,26 +107,51 @@ export const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle
 export const feeLeftOut = (pos: Pick<PosConfig, "serviceFeeIdr"> | null, rows: Array<Pick<BulkRow, "cod_goods_idr" | "state">>): boolean =>
   (pos === null || !!pos.serviceFeeIdr) && rows.some((r) => r.cod_goods_idr === 0 && (r.state === "ready" || r.state === "created"))
 
+/**
+ * Resi that are there, of those this run still makes. A row refused, cancelled or waiting for balance is not counted:
+ * it gets no resi by waiting. A row whose turn has not come yet is `draft`, or `failed` after a busy answer.
+ */
+export function issueProgress(rows: Array<Pick<BulkRow, "state" | "awb_number" | "dispatch_state" | "dispatch_attempted_at" | "cause">>): { ready: number; total: number } {
+  const ready = rows.filter((r) => r.awb_number && r.dispatch_state !== "cancelled").length
+  const coming = rows.filter((r) => r.state === "created" && !r.awb_number && (r.dispatch_state === "issuing_in_flight" || r.cause === "awb_pending" || (r.dispatch_attempted_at === null && ["draft", "failed"].includes(r.dispatch_state ?? "")))).length
+  return { ready, total: ready + coming }
+}
+
 /** The server's limit per file. */
 const LABELS_PER_PRINT = 50
+type LabelRow = Pick<BulkRow, "awb_number" | "shipment_slug" | "print_count" | "dispatch_state">
+/** What this page knows before the rows say it: labels whose file came, and labels the server refused to print. */
+export type LabelsSeen = { printed: ReadonlySet<string>; refused: ReadonlySet<string> }
+/** The labels of a press whose file has not come: an answer that got lost may have counted them. */
+export type HeldLabels = { slugs: string[]; /** The server asked for a reason, whatever the rows say. */ counted: boolean }
+
 /**
- * What one press of the batch's print button prints: at most 50 labels, because a browser shows one print dialog at a
- * time and a label counts as printed once its file is fetched. `chosen` is the part the last press left to print; without
- * one it is the part of the first label not printed yet (a cancelled INV never is). Only a part with a printed label
- * needs a reprint reason.
+ * What the main print button prints: labels not printed yet, at most 50 (a browser shows one print dialog at a time, and
+ * a label counts as printed once its file is fetched). Printed ones never mix in: they have their own button. Labels
+ * that are `held` come first and alone, so a lost answer leads to the same labels again; they need a reason once the
+ * server has counted one of them. A cancelled INV never prints and holds nothing up.
  */
-export function labelPart(rows: Array<Pick<BulkRow, "awb_number" | "shipment_slug" | "print_count" | "dispatch_state">>, chosen: number | null) {
-  const issued = rows.filter((r) => r.awb_number)
-  const last = Math.max(0, Math.ceil(issued.length / LABELS_PER_PRINT) - 1)
-  const unprinted = Math.max(0, issued.findIndex((r) => !r.print_count && r.dispatch_state === "issued"))
-  const index = Math.min(chosen ?? Math.floor(unprinted / LABELS_PER_PRINT), last)
-  const from = index * LABELS_PER_PRINT
-  const part = issued.slice(from, from + LABELS_PER_PRINT)
+export function labelPart(rows: LabelRow[], running: boolean, seen: LabelsSeen, held: HeldLabels | null) {
+  const issued = rows.filter((r) => r.awb_number && r.dispatch_state === "issued" && !seen.refused.has(r.shipment_slug!))
+  const isPrinted = (r: LabelRow) => (r.print_count ?? 0) > 0 || seen.printed.has(r.shipment_slug!)
+  const printed = issued.filter(isPrinted).map((r) => r.shipment_slug!)
+  const fresh = issued.filter((r) => !isPrinted(r)).map((r) => r.shipment_slug!)
+  const slugs = held?.slugs ?? fresh.slice(0, LABELS_PER_PRINT)
+  const all = !running && !printed.length && fresh.length <= LABELS_PER_PRINT
   return {
-    index,
-    next: index < last ? index + 1 : null,
-    slugs: part.map((r) => r.shipment_slug!),
-    reprint: part.some((r) => (r.print_count ?? 0) > 0),
-    label: last === 0 ? `Cetak Semua (${issued.length})` : `Cetak ${from + 1}${part.length > 1 ? `–${from + part.length}` : ""}`,
+    slugs,
+    printed,
+    fresh: fresh.length,
+    reprint: held !== null && (held.counted || rows.some((r) => held.slugs.includes(r.shipment_slug ?? "") && (r.print_count ?? 0) > 0)),
+    label: held ? `Coba Cetak Lagi (${slugs.length})` : all ? `Cetak Semua (${fresh.length})` : `Cetak ${slugs.length} Label Baru`,
   }
+}
+
+/** `Cetak Ulang`: printed labels in parts of 50, named by their place in the list (`1–50`, `51–100`, `101`). */
+export function reprintParts(slugs: string[]): Array<{ label: string; slugs: string[] }> {
+  return Array.from({ length: Math.ceil(slugs.length / LABELS_PER_PRINT) }, (_, i) => {
+    const from = i * LABELS_PER_PRINT
+    const part = slugs.slice(from, from + LABELS_PER_PRINT)
+    return { label: `${from + 1}${part.length > 1 ? `–${from + part.length}` : ""}`, slugs: part }
+  })
 }

@@ -14,6 +14,7 @@ import { Input } from "../../components/ui/input"
 import { Textarea } from "../../components/ui/textarea"
 import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
+import { addressRoom, LABEL_INPUT_MAX, nameRoom, type Room } from "../../lib/label-room"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { RefreshFailed } from "../index/work-cards"
@@ -22,7 +23,7 @@ import { SectionCard, TabStrip } from "../../components/admin/page"
 import { FormAlert } from "../../components/auth/auth-card"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
-interface Recipient {
+export interface Recipient {
   id: string
   name: string
   phone: string
@@ -240,11 +241,17 @@ export function RecipientForm({
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => focusFirstInvalid(formRef.current), [errors])
   const bannerRef = useRevealBanner(msg)
+  // The label prints both as one address: said under the last one that is filled in.
+  const room = addressRoom(street, note)
+  const [streetRoom, noteRoom]: [Room, Room] = note.trim() ? [{}, room] : [room, {}]
+  const nameSpace = nameRoom(name)
   async function submit(e: FormEvent) {
     e.preventDefault()
     // DEC-251 Sol R3: one save at a time (a second Enter or click while the POST is pending sends nothing; the ref
     // also covers two clicks before the disabled state has rendered).
     if (pending || saving.current) return
+    // The field already says how much; a new errors object puts the focus there.
+    if (room.error || nameSpace.error) return setErrors({})
     saving.current = true
     setPending(true)
     setErrors({})
@@ -271,7 +278,7 @@ export function RecipientForm({
     <form ref={formRef} onSubmit={submit} className={inline ? "flex flex-col gap-4" : "flex min-h-full flex-col"} noValidate>
       <div className={inline ? "flex flex-col gap-4" : "flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8"}>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama penerima" required maxLength={80} />
+          <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={nameSpace.error ?? errors.name} hint={nameSpace.count} placeholder="Masukkan nama penerima" required maxLength={LABEL_INPUT_MAX} />
           <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
         </div>
         <AreaPicker
@@ -283,7 +290,7 @@ export function RecipientForm({
           error={errors.areaId}
           postalError={errors.postalCode}
         />
-        <Field data-invalid={errors.street ? true : undefined}>
+        <Field data-invalid={streetRoom.error || errors.street ? true : undefined}>
           <FieldLabel htmlFor="recipient-street">Alamat lengkap</FieldLabel>
           <Textarea
             id="recipient-street"
@@ -292,14 +299,15 @@ export function RecipientForm({
             className="min-h-[5.5rem]"
             value={street}
             onChange={(e) => setStreet(e.target.value)}
-            maxLength={200}
+            maxLength={LABEL_INPUT_MAX}
             required
             placeholder="Mis. Jl. Melati No. 12, RT 03/RW 05"
-            aria-invalid={errors.street ? true : undefined}
+            aria-invalid={streetRoom.error || errors.street ? true : undefined}
+            aria-describedby="recipient-street-help"
           />
-          {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang.</FieldDescription>}
+          {streetRoom.error || errors.street ? <FieldError id="recipient-street-help">{streetRoom.error ?? errors.street}</FieldError> : <FieldDescription id="recipient-street-help" className="tabular-nums">{streetRoom.count ?? "Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang."}</FieldDescription>}
         </Field>
-        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} error={errors.note} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
+        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} error={noteRoom.error ?? errors.note} hint={noteRoom.count} maxLength={LABEL_INPUT_MAX} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
         {msg ? <FormAlert ref={bannerRef} filled>{msg}</FormAlert> : null}
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>

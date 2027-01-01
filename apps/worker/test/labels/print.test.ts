@@ -33,7 +33,7 @@ describe("print API", () => {
     expect(r.headers.get("content-type")).toBe("application/pdf")
     const pdf = new TextDecoder("latin1").decode(new Uint8Array(await r.arrayBuffer()))
     expect(pdf).toMatch(/\/MediaBox \[0 0 283\.465 425\.197\]/)
-    expect(pdf).toContain("LUNAS \\267 TUNAI Rp 20.000")
+    expect(pdf).toContain("LUNAS \\267 TUNAI")
     const again = await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub" })
     expect(again.status).toBe(422)
     expect(((await again.json()) as { error: { code: string } }).error.code).toBe("REPRINT_REASON_REQUIRED")
@@ -101,7 +101,7 @@ describe("print API", () => {
     expect(text).toContain("Tagih    : 2 kg")
     expect(text).not.toContain("1,5 kg)")
     const pdf = new TextDecoder("latin1").decode(new Uint8Array(await (await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub", preview: true })).arrayBuffer()))
-    expect(pdf).toContain("Berat: 2 kg")
+    expect(pdf).toContain("Berat 2 kg")
   })
 
   it("the label prints the saved landmark and postcode; a reprinted receipt keeps the issue date", async () => {

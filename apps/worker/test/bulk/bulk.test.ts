@@ -13,7 +13,7 @@ import { bulkBatchStuck } from "../../src/telemetry/checks"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
-import { checkoutGerai, post, readyInv, tapPublicApi } from "../dispatch/helpers"
+import { checkoutGerai, DEST, post, readyInv, tapPublicApi } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -892,6 +892,33 @@ describe("Paket Massal", () => {
     expect(v.rows[0]).toMatchObject({ state: "ready", area_id: area.areaId, declared_value_idr: 150000 })
     expect(v.rows[1]).toMatchObject({ state: "needs_fix", errors: ["No HP tidak valid"], area_id: area.areaId })
     expect(v.service_name).toContain("J&T")
+  })
+
+  it("a name or address longer than the label is fixed on its row, also with the patokan of the saved contact; the public API keeps its own limits", async () => {
+    const t = await checkoutGerai("massalpanjang")
+    const area = { areaId: DEST, areaLabel: "Tebet Barat", areaText: "Tebet Barat" }
+    const long = `Jl. ${"x".repeat(176)}`
+    const street = `Jl. ${"y".repeat(96)}`
+    const row = { phone: "085712348833", weightGram: "1000", declaredIdr: "150000", ...area }
+    const rows = [{ ...row, name: "N".repeat(45), street: long }, { ...row, name: "Dewi Lestari", street }]
+    // Saved before the limit: 100 letters and a patokan of 40.
+    const saved = await t.vault.contacts(t.tenantId, { op: "create_recipient", input: { name: "Dewi Lestari", phone: row.phone, street, note: "z".repeat(40), areaId: DEST, areaLabel: "Tebet Barat" } }, "u")
+    expect(saved.ok && saved.value.kind).toBe("recipient")
+    const id = ((await (await post("/bulk", t.cookie, { senderId: t.sender, serviceCode: "JT", codFeeMode: "none", rows })).json()) as { data: { id: string } }).data.id
+    await checkBatch(env, t.tenantId, id)
+    const v = (await view(t.cookie, id)) as View & { rows: Array<Row & { raw: { street: string } }> }
+    expect(v.rows).toMatchObject([
+      { state: "needs_fix", errors: ["Nama penerima terlalu panjang untuk label. Singkatkan 5 huruf", "Alamat terlalu panjang untuk label. Singkatkan 60 huruf"], raw: { street: long } },
+      { state: "needs_fix", errors: ["Alamat dan patokan di Kontak terlalu panjang untuk label. Singkatkan 23 huruf"] },
+    ])
+    await post(`/bulk/${id}/rows/1`, t.cookie, { cells: { ...rows[0], name: "Rina Kartika", street: "Jl. Mawar No. 1" }, ...area })
+    await checkBatch(env, t.tenantId, id)
+    expect((await view(t.cookie, id)).rows[0]).toMatchObject({ state: "ready", errors: [] })
+    // As `POST /api/v1/bulk-imports` makes it.
+    const api = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "manual", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: "apikey:k1" }, parseRows({ rows }).rows)
+    if (!api.ok) throw new Error("the batch was not made")
+    await checkBatch(env, t.tenantId, api.value.id)
+    expect((await view(t.cookie, api.value.id)).rows.map((r) => r.state)).toEqual(["ready", "ready"])
   })
 
   it("Riwayat Massal says how many batches there are, also beyond the ones it lists", async () => {

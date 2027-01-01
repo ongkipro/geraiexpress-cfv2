@@ -70,3 +70,52 @@ export const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximum
 export const volumeMath = (d: Pick<LabelData, "dims" | "volumetric">): { formula: string; result: string } | null =>
   d.dims && d.volumetric ? { formula: `${d.dims.replace(/ cm$/, "")} / ${d.volumetric.divisor}`, result: kg(d.volumetric.gram) } : null
 export const grams = (g: number) => `${g.toLocaleString("id-ID")} g`
+
+export interface ChargeRow {
+  label: string
+  /** null = unknown (printed as `-`), never 0. */
+  idr: number | null
+  minus?: boolean
+  strong?: boolean
+}
+const PAY_METHOD = { qris: "QRIS GERAI", tunai: "TUNAI", transfer: "TRANSFER", deposit: "DEPOSIT" } as const
+/**
+ * What the sender's receipt lists, for the 58 mm roll and the 100 mm stub alike: `parcel` is what the recipient pays on
+ * COD (empty on Non-COD), `counter` what the sender owes at the counter, `payout` the sender's share of the COD money.
+ */
+export function chargeRows(d: LabelData): { parcel: ChargeRow[]; counter: ChargeRow[]; payout: ChargeRow[] } {
+  const s = d.stub
+  const extras: ChargeRow[] = [
+    ...(s.packingIdr ? [{ label: "Packing", idr: s.packingIdr }] : []),
+    ...(s.serviceFeeIdr ? [{ label: "Biaya Layanan Loket", idr: s.serviceFeeIdr }] : []),
+    ...(s.promoIdr ? [{ label: "Potongan Promo", idr: s.promoIdr, minus: true }] : []),
+  ]
+  if (s.feeMode === "none")
+    return { parcel: [], counter: [{ label: "Ongkos Kirim", idr: s.shippingIdr }, { label: "Asuransi", idr: d.insuranceIdr }, ...extras, { label: "TOTAL", idr: s.totalIdr, strong: true }], payout: [] }
+  // Every step between the goods price, the collected amount and the sender's share is named, so the lines add up.
+  const collect = d.cod?.collectIdr ?? 0
+  const goods = s.codGoodsIdr
+  const cut = goods === null || s.senderPayableIdr === null ? 0 : goods - s.senderPayableIdr
+  return {
+    parcel: [
+      ...(goods ? [{ label: "Harga Barang", idr: goods }] : []),
+      ...(goods && collect > goods ? [{ label: s.feeMode === "sender_bears_fee" ? "Ongkos Kirim" : "Ongkir + Fee COD", idr: collect - goods }] : []),
+      { label: "Ditagih ke Penerima", idr: collect },
+    ],
+    counter: [...extras, { label: s.payment.status === "unpaid" ? "Bayar di Loket" : "Dibayar di Loket", idr: s.totalIdr, strong: true }],
+    payout:
+      s.senderPayableIdr === null || s.feeMode === "dfod"
+        ? []
+        : [
+            ...(cut > 0 ? [{ label: s.feeMode === "sender_bears_fee" ? "Potongan Fee COD" : "Ongkir + Fee COD", idr: cut, minus: true }] : []),
+            { label: "Hak COD Pengirim", idr: s.senderPayableIdr, strong: true },
+          ],
+  }
+}
+/** `LUNAS - TUNAI` and, for cash with change, what was handed over and given back. */
+export function paidRows(d: LabelData): ChargeRow[] {
+  const p = d.stub.payment
+  if (p.status !== "paid") return []
+  const change = p.method === "tunai" && p.cashIdr && p.changeIdr ? [{ label: "Uang Diterima", idr: p.cashIdr }, { label: "Kembali", idr: p.changeIdr }] : []
+  return [{ label: `LUNAS - ${PAY_METHOD[p.method]}`, idr: d.stub.totalIdr, strong: true }, ...change]
+}

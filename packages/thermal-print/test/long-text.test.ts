@@ -14,7 +14,7 @@ describe("long names and contents on 100 mm labels (TASK-903)", () => {
     expect(seen("label_10x15")).toContain("piring keramik (12 pcs)")
     for (const f of formats) expect(seen(f, `${long.content}, sendok garpu, taplak meja, dan lain-lain sebagainya untuk pesta`), f).toContain("… (12 pcs)")
   })
-  it("prints a 60-letter name whole on the roomy label, and nothing runs over the edge or into the next line", () => {
+  it("keeps an old 60-letter name on one line, and nothing runs over the edge or into the next line", () => {
     for (const base of [nonCodStandard, codDropship])
       for (const f of formats) {
         const page = labelPage({ ...base, ...long }, f)
@@ -22,7 +22,7 @@ describe("long names and contents on 100 mm labels (TASK-903)", () => {
         const column = texts(page).filter((t) => t.x > 40 && t.x < 43 && t.y < 82).sort((a, b) => a.y - b.y)
         for (const [i, t] of column.entries()) if (i) expect(t.y - column[i - 1]!.y, `${f} ${t.text}`).toBeGreaterThan(2.5)
       }
-    expect(texts(labelPage({ ...nonCodStandard, ...long }, "label_10x15")).map((t) => t.text).join(" ")).toContain(long.recipient.name.toUpperCase())
+    expect(texts(labelPage({ ...nonCodStandard, ...long }, "label_10x15")).filter((t) => /^Muhammad Abdurrahman Wahid Santoso .*…$/.test(t.text))).toHaveLength(1)
   })
   it("the cut line is the same on both sides and ends at the margins", () => {
     const page = labelPage(nonCodStandard, "label_10x15_with_stub")

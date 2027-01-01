@@ -12,6 +12,7 @@ import { Input } from "../../components/ui/input"
 import { Textarea } from "../../components/ui/textarea"
 import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 import { api, ApiError } from "../../lib/api"
+import { recipientTooLong } from "../../lib/label-room"
 import { rawParam } from "../../lib/utils"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
@@ -304,6 +305,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
       // Sol R2-1: strict — a recipient without a Mengantar district is completed first, never paid for.
       else if (!toArea) gaps.push({ at: "pihak-recipients", name: "kecamatan penerima", message: "Lengkapi kecamatan penerima di Kontak dulu.", field: "recipientId", error: "Penerima ini belum punya kecamatan Mengantar." })
       else if (toArea !== sel.req.destinationAreaId) gaps.push({ at: "pihak-recipients", name: "kecamatan penerima", message: "Kecamatan penerima berbeda dengan tujuan ongkir. Cek ongkir ulang ke kecamatan penerima.", field: "recipientId", error: "Kecamatan penerima berbeda dengan tujuan ongkir." })
+      if (recipient && recipientTooLong(recipient).length) gaps.push({ at: "pihak-recipients", name: "data penerima yang terlalu panjang", message: "Data penerima terlalu panjang untuk label. Singkatkan dulu.", field: "recipientLabel", error: "" })
       if (!contentReady(content)) gaps.push({ at: "paket-judul", name: "isi paket", message: "Isi paket minimal 3 huruf.", field: "content", error: "Isi paket minimal 3 huruf. Contoh: HP bekas." })
       if (!ack) gaps.push({ at: "ringkasan-judul", name: "pernyataan barang terlarang", message: "Centang pernyataan isi paket dulu.", field: "prohibitedAck", error: "Centang pernyataan isi paket bukan barang terlarang." })
       if (gaps.length) {

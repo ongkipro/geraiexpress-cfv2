@@ -4,6 +4,7 @@
 //   2. Mengantar `POST /order` with `idempotencyKey` (15 s timeout)
 //   3. record the outcome (commit): issued / provider_unpaid_hold / failed / reconciliation_needed (ambiguous)
 // An ambiguous outcome is never retried blindly: `reconcileDispatch` reads back by `destinationMark` (the INV).
+import { labelAddress, labelName, labelTooLong } from "@gx/domain/contacts"
 import { isQuoteDrift } from "@gx/domain/money"
 import { redactString } from "@gx/telemetry"
 import { type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
@@ -153,9 +154,13 @@ export function recentInvsOfBatch(sql: SqlStorage, batchId: string, senderId: st
   return new Map(rows.map((r) => [r.row_no, r.slug]))
 }
 
-/** Attaches sender/recipient/contents to a draft; immutable identity snapshots are taken at dispatch. */
-export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, now: number): DispatchError | null {
-  const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
+/**
+ * Attaches sender/recipient/contents to a draft; immutable identity snapshots are taken at dispatch. `counter`: the
+ * outlet app, which refuses a new recipient whose name or address is longer than the label. One already on the draft stays
+ * (an INV made before the limit or by the public API can still be issued).
+ */
+export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, now: number, counter = false): DispatchError | null {
+  const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; recipient_contact_id?: string | null }) | null
   if (!s) return { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." }
   if (s.dispatch_state !== "draft" && s.dispatch_state !== "failed") return { status: 409, code: "ALREADY_ISSUED", message: "Kiriman sudah diproses; data tidak bisa diubah." }
   // An order exists (or existed) at Mengantar under this INV with these parties: it can only be cancelled.
@@ -171,6 +176,11 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
   if (recipient) {
     const q = latestQuote(sql, slug)
     if (q && recipient.mengantar_area_id !== q.destination_area_id) fields.recipientId = "Kecamatan penerima berbeda dengan tujuan ongkir. Cek ongkir lagi."
+    if (counter && recipient.id !== s.recipient_contact_id) {
+      const name = labelName(recipient.name).over
+      const over = name || labelAddress(recipient.street_address, recipient.address_note).over
+      if (over) fields.recipientId = `${labelTooLong(over, name ? "Nama penerima" : "Alamat penerima")} Ubah di Kontak.`
+    }
   }
   const content = typeof p.content === "string" ? p.content.trim().replace(/\s+/g, " ") : undefined
   if (content !== undefined && (content.length < 3 || content.length > 100 || /<|>|https?:\/\//i.test(content))) fields.content = "Isi paket 3–100 huruf, tanpa tautan."

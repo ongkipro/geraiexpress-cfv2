@@ -1,6 +1,6 @@
 // `Paket Massal` CSV (spec 03 §1.3, DEC-229): RFC 4180 parsing (quotes, commas, CRLF, BOM, `;` from Excel ID locale),
 // Indonesian header mapping, per-row validation in Indonesian. Max 200 rows, 1 MB. `.xlsx` waits for an ADR.
-import { cleanText, normalizePhone08, validStreet } from "../contacts"
+import { cleanText, labelAddress, labelName, labelTooLong, normalizePhone08, validStreet } from "../contacts"
 
 export const BULK_MAX_ROWS = 200
 export const BULK_MAX_BYTES = 1024 * 1024
@@ -152,15 +152,22 @@ const cm = (s: string) => {
   return /^\d{1,3}(?:[.,](?!\d{3}$)\d+)?$/.test(t) ? Math.ceil(Number(t.replace(",", "."))) : Number.NaN
 }
 
-/** Field validation (area matching happens on the server against Mengantar). Indonesian reasons per row. */
-export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok: false; errors: string[] } {
-  const errors: string[] = []
+/** Row errors about a name or an address longer than the label. The edit form says both live at their fields. */
+export const rowTooLong = (name: unknown, street: unknown): string[] =>
+  [[labelName(name).over, "Nama penerima"] as const, [labelAddress(street).over, "Alamat"] as const].filter(([over]) => over > 0).map(([over, what]) => labelTooLong(over, what).replace(/\.$/, ""))
+
+/**
+ * Field validation (area matching happens on the server against Mengantar). Indonesian reasons per row. `forLabel`: the
+ * outlet app also refuses a name or an address longer than the label; the public API keeps its own limits.
+ */
+export function validateRow(r: BulkRowInput, forLabel = false): { ok: true; row: ValidRow } | { ok: false; errors: string[] } {
+  const errors: string[] = forLabel ? rowTooLong(r.name, r.street) : []
   const name = cleanText(r.name, 80)
-  if (!name) errors.push("Nama penerima kosong")
+  if (!name && !(forLabel && labelName(r.name).over)) errors.push("Nama penerima kosong")
   const phone = normalizePhone08(r.phone)
   if (!phone) errors.push("No HP tidak valid")
   const street = validStreet(r.street)
-  if (!street) errors.push("Alamat minimal dua kata")
+  if (!street && !(forLabel && labelAddress(r.street).over)) errors.push("Alamat minimal dua kata")
   if (!cleanText(r.areaText, 120)) errors.push("Kecamatan tidak diisi")
   const w = int(r.weightGram)
   if (w === null) errors.push("Berat kosong")

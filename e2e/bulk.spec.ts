@@ -329,15 +329,15 @@ test("Paket Massal: koneksi putus saat membuat kiriman; jawaban lama tidak menim
   await notice.getByRole("button", { name: "Coba lagi" }).click()
   await before
   await create.click()
-  await expect(page.getByText(/^(Menerbitkan resi… )?Terbit \d/)).toBeVisible()
+  await expect(page.getByText(/^(\d+ dari \d+ resi siap|Terbit \d)/)).toBeVisible()
   await expect(notice).toHaveCount(0)
   release()
   await expect(page.getByText("Terbit 1", { exact: true })).toBeVisible({ timeout: 30_000 })
   await expect(create).toHaveCount(0)
 })
 
-// More than 50 labels: one file per press, since a second print dialog may never open. A part whose answer got lost was
-// counted all the same: it stays the one to print, now with a reason, and the next part asks for none.
+// More than 50 labels: one file per press, since a second print dialog may never open. Labels whose answer got lost were
+// counted all the same: they stay the ones to print, now with a reason, and the new ones after them ask for none.
 test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagian yang pernah dicetak", async ({ page, context, request }) => {
   await seedMassal(context, request)
   const id = await openReadyBatch(page)
@@ -362,18 +362,21 @@ test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagia
   const part = (name: string) => page.getByRole("button", { name, exact: true })
   const reason = page.getByLabel("Alasan cetak ulang (dicatat)")
   await expect(reason).toHaveCount(0)
-  await part("Cetak 1–50").click()
+  await part("Cetak 50 Label Baru").click()
   await expect(page.getByText("Gagal menyiapkan label.")).toBeVisible()
-  await expect(part("Cetak 1–50")).toBeDisabled()
+  await expect(part("Coba Cetak Lagi (50)")).toBeDisabled()
   await reason.fill("label tidak keluar")
-  await part("Cetak 1–50").click()
+  await part("Coba Cetak Lagi (50)").click()
   await expect(page.getByText("50 label disiapkan.")).toBeVisible()
   await expect(reason).toHaveCount(0)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-cetak-bagian-${page.viewportSize()!.width}.png` })
-  await part("Cetak 51–60").click()
+  await expect(page.getByText("50 dari 60 label sudah dicetak")).toBeVisible()
+  await part("Cetak 10 Label Baru").click()
   await expect(page.getByText("10 label disiapkan.")).toBeVisible()
-  // All of them printed: it starts over, with a reason.
-  await expect(part("Cetak 1–50")).toBeDisabled()
+  // All of them printed: only `Cetak Ulang` is left, with a reason.
+  await expect(page.getByRole("button", { name: /Label Baru$/ })).toHaveCount(0)
+  await part("Cetak Ulang").click()
+  await expect(part("Cetak Ulang 1–50")).toBeDisabled()
   expect(asked).toEqual([
     { first: slugs[0], n: 50, reason: undefined },
     { first: slugs[0], n: 50, reason: "label tidak keluar" },
@@ -386,10 +389,17 @@ test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagia
     await reason.fill("label sobek")
     await expect(reason).toHaveValue("label sobek", { timeout: 500 })
   }).toPass()
-  await part("Cetak 1–50").click()
-  await part("Cetak 51–60").click()
+  await part("Cetak Ulang 1–50").click()
+  await expect(page.getByText("50 label disiapkan.")).toBeVisible()
+  await expect(part("Cetak Ulang 51–60")).toBeDisabled()
+  await expect(async () => {
+    await reason.fill("label sobek")
+    await expect(reason).toHaveValue("label sobek", { timeout: 500 })
+  }).toPass()
+  await part("Cetak Ulang 51–60").click()
   await expect(page.getByText("Kiriman sudah dibatalkan, resi tidak bisa dicetak.")).toBeVisible()
-  await expect(part("Cetak 1–50")).toBeEnabled()
+  await expect(part("Coba Cetak Lagi (10)")).toHaveCount(0)
+  await expect(part("Cetak Ulang")).toBeEnabled()
 })
 
 test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP", async ({ page, context, request }) => {

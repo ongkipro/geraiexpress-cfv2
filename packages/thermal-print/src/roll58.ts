@@ -1,6 +1,6 @@
 // 58 mm roll (visual 04 §2): label + `Struk Jujur` in exactly 32 columns per line. Text layout is pure so it can be
 // snapshot-tested; `escpos.ts` turns it into printer bytes (barcode/QR via native ESC/POS commands).
-import { groupAwb, kg, volumeMath, type LabelData } from "./model"
+import { chargeRows, groupAwb, kg, paidRows, volumeMath, type ChargeRow, type LabelData } from "./model"
 
 export const COLS = 32
 /** The tear line between the parcel label and the sender's receipt (previews draw a scissors row for it). */
@@ -170,39 +170,25 @@ export function receiptLines(d: LabelData): RollLine[] {
   t(pad(`Tagih    : ${kg(d.billableWeightGram)}`))
   t(rule())
   const s = d.stub
-  if (s.feeMode === "none") {
-    t(money("Ongkos Kirim", s.shippingIdr))
-    t(kv("Asuransi", d.insuranceIdr === null ? "-" : `Rp ${d.insuranceIdr.toLocaleString("id-ID")}`))
-    if (s.packingIdr) t(money("Packing", s.packingIdr))
-    if (s.serviceFeeIdr) t(money("Biaya Layanan Loket", s.serviceFeeIdr))
-    if (s.promoIdr) t(money("Potongan Promo", s.promoIdr, true))
-    t(rule())
-    t(money("TOTAL", s.totalIdr), { bold: true })
-  } else {
-    const label = { buyer_bears_fee: "COD - Biaya dibayar penerima", sender_bears_fee: "COD - Biaya dari pengirim", cod_all_in: "COD all-in", dfod: "COD Ongkir", none: "" }[s.feeMode]
-    t(pad(label))
-    if (s.codGoodsIdr) t(money("Harga Barang", s.codGoodsIdr))
-    // Every step between the goods price, the collected amount and the sender's share is named, so the lines add up.
-    const collect = d.cod?.collectIdr ?? 0
-    if (s.codGoodsIdr && collect > s.codGoodsIdr) t(money(s.feeMode === "sender_bears_fee" ? "Ongkos Kirim" : "Ongkir + Fee COD", collect - s.codGoodsIdr))
-    t(money("Ditagih ke Penerima", collect))
-    t(rule())
-    if (s.packingIdr) t(money("Packing", s.packingIdr))
-    if (s.serviceFeeIdr) t(money("Biaya Layanan Loket", s.serviceFeeIdr))
-    if (s.promoIdr) t(money("Potongan Promo", s.promoIdr, true))
-    t(money("Dibayar di Loket", s.totalIdr), { bold: true })
+  const rows = chargeRows(d)
+  const print = (list: ChargeRow[]) => {
+    for (const r of list) t(r.idr === null ? kv(r.label, "-") : r.label === "Asuransi" ? kv(r.label, `Rp ${r.idr.toLocaleString("id-ID")}`) : money(r.label, r.idr, r.minus), r.strong ? { bold: true } : {})
   }
-  const pay = s.payment
-  if (pay.status === "paid") {
-    const m = { qris: "QRIS GERAI", tunai: "TUNAI", transfer: "TRANSFER", deposit: "DEPOSIT" }[pay.method]
-    t(money(`LUNAS - ${m}`, pay.method === "tunai" && pay.cashIdr ? pay.cashIdr : s.totalIdr), { bold: true })
-    if (pay.method === "tunai" && pay.changeIdr !== null) t(money("Kembali", pay.changeIdr))
-  } else if (pay.status === "unpaid") t(center(`BELUM DIBAYAR Rp ${s.totalIdr.toLocaleString("id-ID").replace(/\u00a0/g, "")}`), { bold: true, invert: true })
-  if (s.senderPayableIdr !== null && s.feeMode !== "none" && s.feeMode !== "dfod") {
+  if (rows.parcel.length) {
+    t(pad({ buyer_bears_fee: "COD - Biaya dibayar penerima", sender_bears_fee: "COD - Biaya dari pengirim", cod_all_in: "COD all-in", dfod: "COD Ongkir", none: "" }[s.feeMode]))
+    print(rows.parcel)
     t(rule())
-    const cut = s.codGoodsIdr === null ? 0 : s.codGoodsIdr - s.senderPayableIdr
-    if (cut > 0) t(money(s.feeMode === "sender_bears_fee" ? "Potongan Fee COD" : "Ongkir + Fee COD", cut, true))
-    t(money("Hak COD Pengirim", s.senderPayableIdr), { bold: true })
+    print(rows.counter)
+  } else {
+    print(rows.counter.slice(0, -1))
+    t(rule())
+    print(rows.counter.slice(-1))
+  }
+  if (s.payment.status === "paid") print(paidRows(d))
+  else if (s.payment.status === "unpaid") t(center(`BELUM DIBAYAR Rp ${s.totalIdr.toLocaleString("id-ID").replace(/\u00a0/g, "")}`), { bold: true, invert: true })
+  if (rows.payout.length) {
+    t(rule())
+    print(rows.payout)
     t(pad("Cair setelah paket diterima"))
   }
   t(rule())

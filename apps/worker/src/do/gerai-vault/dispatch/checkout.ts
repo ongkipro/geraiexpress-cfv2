@@ -130,7 +130,7 @@ export async function setShipmentParties(host: VaultHost, tenantId: string, slug
     const d = ensureDraft(host.storage.sql, tenantId, slug, apiActor ?? userId ?? "system", Date.now())
     // Spec 08 §5: a draft created by an API key or MCP client names that key, also when its parties are refused below.
     if (d.ok && isNew && apiActor) host.audit(tenantId, Date.now(), "user", apiActor, "shipment.draft_create", { slug })
-    e = d.ok ? setParties(host.storage.sql, slug, p, Date.now()) : d.error
+    e = d.ok ? setParties(host.storage.sql, slug, p, Date.now(), !apiActor) : d.error
   })
   return e ? { ok: false, error: e } : { ok: true }
 }

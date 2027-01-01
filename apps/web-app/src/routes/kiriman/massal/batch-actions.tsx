@@ -1,5 +1,5 @@
 import { PrinterIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { ConfirmButton } from "../../../components/admin/confirm-button"
 import { CheckboxField, Panel } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
@@ -11,10 +11,10 @@ import { api, ApiError } from "../../../lib/api"
 import type { PosConfig } from "../../../lib/pos-config"
 import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
 import { money, rp } from "../../kasir/quote-panel"
-import { feeLeftOut, labelPart, payNote, type BulkView } from "./shared"
+import { feeLeftOut, issueProgress, labelPart, payNote, reprintParts, type BulkView, type HeldLabels, type LabelsSeen } from "./shared"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
-// totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (50 labels a press).
+// totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → new labels, 50 a press.
 export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 export const DISPATCH_LABEL: Record<string, string> = { issued: "Resi terbit", provider_unpaid_hold: "Menunggu saldo", failed: "Perlu tindakan", draft: "Menunggu antrean", issuing_in_flight: "Diterbitkan…", reconciliation_needed: "Diperiksa", cancelled: "Dibatalkan" }
 
@@ -87,11 +87,11 @@ export function CreateBar({ batch, n, service, marked, leftOut, editing, pending
   )
 }
 
-export const summaryLine = (s: BulkView["summary"]) =>
+/** While resi are still being made the progress stands for the two groups that only say how far it is. */
+const summaryParts = (s: BulkView["summary"], running: boolean) =>
   ([["Terbit", s.issued], ["Menunggu saldo", s.waiting_balance], ["Ditolak", s.rejected], ["Belum pasti", s.unknown], ["Belum dikirim", s.not_sent], ["Dibatalkan", s.cancelled]] as const)
-    .filter(([label, n]) => n > 0 || label === "Terbit")
+    .filter(([label, n]) => (running ? n > 0 && label !== "Terbit" && label !== "Belum dikirim" : n > 0 || label === "Terbit"))
     .map(([label, n]) => `${label} ${n}`)
-    .join(" · ")
 
 type Skipped = Array<{ message: string; slugs: string[] }>
 /** The INVs a merged PDF left out, with the reason (`fetchPrint`). */
@@ -104,6 +104,16 @@ export function SkippedLabels({ items }: { items: Skipped }) {
   )
 }
 
+function ReprintReason({ value, onChange, hint }: { value: string; onChange: (v: string) => void; hint: string }) {
+  return (
+    <Field>
+      <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>
+      <Input id="alasan-paket" className="max-w-md" value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
+      <FieldDescription>{hint}</FieldDescription>
+    </Field>
+  )
+}
+
 export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const [method, setMethod] = useState<"qris" | "tunai" | "transfer">("qris")
   const [cash, setCash] = useState("")
@@ -113,12 +123,20 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   const [printing, setPrinting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState("")
-  const [part, setPart] = useState<number | null>(null)
-  const labels = labelPart(v.rows, part)
+  const running = v.batch.state === "dispatching"
+  const [seen, setSeen] = useState<LabelsSeen>({ printed: new Set(), refused: new Set() })
+  const [held, setHeld] = useState<HeldLabels | null>(null)
+  const labels = labelPart(v.rows, running, seen, held)
+  // `Cetak Ulang` is open: the printed labels as they were then, so a part keeps its labels while new ones are printed.
+  const [again, setAgain] = useState<{ slugs: string[]; part: number } | null>(null)
+  const parts = useMemo(() => reprintParts(again?.slugs ?? []), [again?.slugs])
+  const againPart = held ? undefined : parts[again?.part ?? 0]
+  const reasonShort = reason.trim().length < 3
+  const progress = issueProgress(v.rows)
   // As the server cancels them: a held or unknown INV exists at Mengantar and is cancelled on its own page.
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && ["draft", "failed"].includes(r.dispatch_state ?? ""))
   // Mengantar refused the account: the run waits instead of failing every row (spec 09 §3.3).
-  const stopped = v.batch.state === "dispatching" ? (v.rows.find((r) => r.cause === "access" && r.dispatch_attempted_at === null)?.cause_message ?? null) : null
+  const stopped = running ? (v.rows.find((r) => r.cause === "access" && r.dispatch_attempted_at === null)?.cause_message ?? null) : null
   const leftOut = v.rows.filter((r) => r.state === "needs_fix").length
   const note = payNote(v, rp)
   const outstanding = v.totals.outstanding
@@ -143,21 +161,33 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       setPending(false)
     }
   }
-  async function printLabels() {
-    if (printing || !labels.slugs.length) return
+  /** `printed` came in a file; `refused` never will (cancelled): neither is a new label any more. */
+  const saw = (printed: string[], refused: string[]) => setSeen((cur) => ({ printed: new Set([...cur.printed, ...printed]), refused: new Set([...cur.refused, ...refused]) }))
+  async function printLabels(slugs: string[], withReason: boolean) {
+    if (printing || !slugs.length) return
     setPrinting(true)
     setMsg(null)
-    // These labels stay the ones to print until their file is here: an answer that got lost may have counted them.
-    setPart(labels.index)
+    const settled = () => {
+      setHeld(null)
+      setReason("")
+      // On to the next part, as long as the press was for one of them.
+      if (again && slugs === parts[again.part]?.slugs) setAgain(again.part + 1 < parts.length ? { ...again, part: again.part + 1 } : null)
+    }
     try {
-      const { blob, refused, reasons } = await fetchPrint({ slugs: labels.slugs, format: await savedPdfFormat(), reason: labels.reprint ? reason.trim() : undefined })
+      const { blob, refused, reasons } = await fetchPrint({ slugs, format: await savedPdfFormat(), reason: withReason ? reason.trim() : undefined })
       printPdf(blob)
-      setPart(labels.next)
-      if (labels.next === null) setReason("")
-      setMsg({ tone: "safe", text: `${labels.slugs.length - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.`, skipped: reasons })
+      const skipped = reasons.flatMap((x) => x.slugs)
+      saw(slugs.filter((x) => !skipped.includes(x)), skipped)
+      settled()
+      setMsg({ tone: "safe", text: `${slugs.length - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.`, skipped: reasons })
     } catch (e) {
-      // Every INV of this part is cancelled, so it never prints: go on, or the other labels could not be reached.
-      if (e instanceof PrintError && (e.code === "NO_AWB" || e.code === "CANCELLED")) setPart(labels.next ?? 0)
+      const code = e instanceof PrintError ? e.code : null
+      // Every INV of these is cancelled, so none ever prints: go on, or the other labels could not be reached.
+      if (code === "NO_AWB" || code === "CANCELLED") {
+        saw([], slugs)
+        settled()
+        // Otherwise these labels stay the ones to print until their file is here: the lost answer may have counted them.
+      } else setHeld({ slugs, counted: withReason || code === "REPRINT_REASON_REQUIRED" })
       setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label." })
     } finally {
       // Also after an error: the labels may already count as printed.
@@ -187,7 +217,7 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
   }
   return (
     <Panel as="div" className="mt-5 flex flex-col gap-4">
-      <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
+      <p className="text-base md:text-sm font-medium tabular-nums">{[...(running ? [`${progress.ready} dari ${progress.total} resi siap`] : []), ...summaryParts(v.summary, running)].join(" · ")}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
       {stopped ? <FormAlert filled>Penerbitan berhenti. {stopped} Setelah aksesnya pulih, sisanya dilanjutkan selama ongkirnya belum lewat 30 menit. Yang sudah lewat perlu dihitung ulang di halaman INV.</FormAlert> : null}
       {note ? (
         <p role={note.tone === "warn" ? "status" : undefined} className={`text-base md:text-sm font-medium${note.tone === "safe" ? " text-safe" : note.tone === "warn" ? " text-warn" : ""}`}>{note.text}</p>
@@ -213,17 +243,27 @@ export function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) 
       )}
       {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       <SkippedLabels items={msg?.skipped ?? []} />
-      {labels.reprint ? (
-        <Field>
-          <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>
-          <Input id="alasan-paket" className="max-w-md" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
-          <FieldDescription>Sebagian label sudah pernah dicetak. Isi minimal 3 karakter untuk mencetak lagi.</FieldDescription>
-        </Field>
-      ) : null}
+      {labels.printed.length ? <p className="text-base tabular-nums md:text-sm">{labels.printed.length} dari {labels.printed.length + labels.fresh} label sudah dicetak</p> : null}
+      {labels.reprint ? <ReprintReason value={reason} onChange={setReason} hint="Label ini tercatat sudah dicetak. Jika belum keluar dari printer, isi alasan minimal 3 huruf." /> : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={printing || labels.slugs.length === 0 || (labels.reprint && reason.trim().length < 3)} onClick={printLabels}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : labels.label}</Button>
+        {held || labels.fresh || !labels.printed.length ? (
+          // One filled button at a time: the payment first, while there is one to record.
+          <Button variant={note ? "default" : "outline"} disabled={printing || !labels.slugs.length || (labels.reprint && reasonShort)} onClick={() => void printLabels(labels.slugs, labels.reprint)}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : running && !labels.slugs.length ? "Menunggu resi…" : labels.label}</Button>
+        ) : null}
+        {labels.printed.length && !held ? <Button variant="ghost" aria-expanded={again !== null} disabled={printing} onClick={() => { setReason(""); setAgain(again ? null : { slugs: labels.printed, part: 0 }) }}>Cetak Ulang</Button> : null}
         {unissued.length ? <ConfirmButton variant="ghost" disabled={cancelling} confirmLabel={`Ya, batalkan ${unissued.length} kiriman`} onConfirm={() => void cancelUnissued()}>{cancelling ? "Membatalkan…" : `Batalkan yang Belum Terbit (${unissued.length})`}</ConfirmButton> : null}
       </div>
+      {again && againPart ? (
+        <div className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+          {parts.length > 1 ? (
+            <ToggleGroup disabled={printing} value={[String(again.part)]} onValueChange={(x) => x[0] && setAgain({ ...again, part: Number(x[0]) })} variant="outline" aria-label="Label yang dicetak ulang" className="flex-wrap">
+              {parts.map((x, i) => <ToggleGroupItem key={x.label} value={String(i)} className="tabular-nums">{x.label}</ToggleGroupItem>)}
+            </ToggleGroup>
+          ) : null}
+          <ReprintReason value={reason} onChange={setReason} hint="Minimal 3 huruf." />
+          <div><Button variant="outline" disabled={printing || reasonShort} onClick={() => void printLabels(againPart.slugs, true)}><PrinterIcon aria-hidden /> Cetak Ulang {againPart.label}</Button></div>
+        </div>
+      ) : null}
     </Panel>
   )
 }

@@ -1,7 +1,7 @@
 // `Paket Massal` storage inside the tenant object (spec 03 §1.3, spec 01 §2.5, DEC-229). Pure SQL helpers; callers
 // run them inside `transactionSync`. Rows move pending → needs_fix | ready → created (one INV each) | removed.
-import type { ValidRow } from "@gx/domain/bulk"
-import { normalizePhone08 } from "@gx/domain/contacts"
+import { rowTooLong, type ValidRow } from "@gx/domain/bulk"
+import { labelAddress, labelTooLong, normalizePhone08 } from "@gx/domain/contacts"
 import type { PayMethod, PaymentError } from "../payment"
 import { markPaid, payableWhere } from "../payment"
 
@@ -209,6 +209,26 @@ export function removeRow(sql: SqlStorage, batchId: string, rowNo: number, now: 
   return { ok: true }
 }
 
+/** The saved contact a row becomes. The label prints the contact's name, so another name at the same phone and address is another contact. */
+export function rowContact(sql: SqlStorage, r: Pick<BulkRow, "recipient_phone" | "recipient_name" | "street">, areaId: string | null): { id: string; address_note: string | null } | undefined {
+  return sql
+    .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND name = ? COLLATE NOCASE AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.recipient_name, areaId, r.street)
+    .toArray()[0]
+}
+
+/**
+ * The label prints the street with the patokan of the saved contact. In a batch of the outlet app a row that is then
+ * longer than the label is fixed before its INV exists; a batch of the public API (`apikey:`, `mcp:`) keeps its own limits.
+ */
+function tooLongForLabel(sql: SqlStorage, batchId: string, rowNo: number, areaId: string): string[] {
+  if (/^(?:apikey|mcp):/.test(readBatch(sql, batchId)?.created_by ?? "")) return []
+  const r = sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).one()
+  const alone = rowTooLong(r.recipient_name, r.street)
+  if (alone.length) return alone
+  const { over } = labelAddress(r.street, rowContact(sql, r, areaId)?.address_note)
+  return over ? [labelTooLong(over, "Alamat dan patokan di Kontak").replace(/\.$/, "")] : []
+}
+
 /** Result of server-side area match + quote for one pending row. */
 export type RowCheck =
   | { kind: "ready"; areaId: string; areaLabel: string; postalCode?: string | null; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
@@ -218,6 +238,8 @@ export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: R
   // A second answer for the same row (a message delivered twice) settles nothing: the batch did not move. Nor does an
   // answer about the row as it was before an edit: its price is not the price of what is stored now.
   if (!sql.exec("SELECT 1 FROM bulk_import_rows WHERE batch_id = ? AND row_no = ? AND state = 'pending' AND raw_json = ? AND area_id IS ?", batchId, rowNo, seen.raw_json, seen.area_id).toArray().length) return
+  const long = c.kind === "ready" ? tooLongForLabel(sql, batchId, rowNo, c.areaId) : []
+  if (long.length) c = { kind: "needs_fix", errors: long }
   if (c.kind === "ready") {
     sql.exec(
       `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, postal_code = COALESCE(postal_code, ?), service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,

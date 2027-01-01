@@ -1,3 +1,4 @@
+import { rowTooLong } from "@gx/domain/bulk"
 import { Link } from "@tanstack/react-router"
 import { AlertTriangleIcon, CheckCircle2Icon } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -11,6 +12,8 @@ import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
 import { api, ApiError } from "../../../lib/api"
 import { sanitizeCm, sanitizeDigits, sanitizePhone, wholeCm } from "../../../lib/input"
+import { addressRoom, LABEL_INPUT_MAX, nameRoom } from "../../../lib/label-room"
+import { LabelRoomNote } from "../../../components/label-room-note"
 import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { DISPATCH_LABEL } from "./batch-actions"
@@ -76,6 +79,8 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
   const suggest = useMemo<Area[]>(() => r.candidates.map((c) => ({ ...c, postalCode: c.postalCode ?? null })), [r.candidates])
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const room = addressRoom(cells.street ?? "")
+  const nameSpace = nameRoom(cells.name ?? "")
   const set = (k: string, val: string) => setCells((c) => ({ ...c, [k]: val }))
   // The chosen area is also the row's `Kecamatan/Kota` text; without it a row whose cell was empty stays invalid.
   const pickArea = (a: Area | null) => {
@@ -86,6 +91,7 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
   }
   async function save(remove = false) {
     if (pending) return
+    if (!remove && (nameSpace.error || room.error)) return document.getElementById(`${nameSpace.error ? "fn" : "fa"}${r.row_no}`)?.focus()
     setPending(true)
     setMsg(null)
     // Whole cm like the counter; a size that cannot be read goes as typed and the row check names it.
@@ -100,21 +106,23 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
   }
   if (r.state === "pending") return <li className="px-4 py-3 text-base md:text-sm text-muted-foreground">#{r.row_no} {r.recipient_name ?? r.raw.name} · sedang diperiksa…</li>
   const Box = inline ? "div" : "li"
+  const saidAtField = rowTooLong(r.raw.name, r.raw.street)
   return (
     <Box className={inline ? "mt-2 flex basis-full flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5" : "flex flex-col gap-3 p-4"}>
       {inline ? null : <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>}
       {inline ? null : <RowNote r={r} />}
       <ul className="flex flex-col gap-1">
-        {r.errors.map((e) => <li key={e} className="text-base font-medium text-danger md:text-sm">{e}</li>)}
+        {/* A long name or address is said live at its field. */}
+        {r.errors.filter((e) => !saidAtField.includes(e)).map((e) => <li key={e} className="text-base font-medium text-danger md:text-sm">{e}</li>)}
       </ul>
       {!area && r.area_text ? <p className="text-base text-muted-foreground md:text-sm">Tertulis: <span className="font-medium text-slate-950">{r.area_text}</span>{unread ? " · dicek saat disimpan" : null}</p> : null}
       {/* Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`). */}
       <AreaPicker label="Kecamatan tujuan" value={area} onChange={pickArea} suggest={suggest} suggestText={r.area_text ?? ""} />
       <div className="grid gap-3 md:grid-cols-3">
-        <Field><FieldLabel htmlFor={`fn${r.row_no}`}>Nama penerima</FieldLabel><Input id={`fn${r.row_no}`} maxLength={80} value={cells.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
+        <Field><FieldLabel htmlFor={`fn${r.row_no}`}>Nama penerima</FieldLabel><Input id={`fn${r.row_no}`} maxLength={LABEL_INPUT_MAX} value={cells.name ?? ""} onChange={(e) => set("name", e.target.value)} aria-invalid={nameSpace.error ? true : undefined} aria-describedby={`fnr${r.row_no}`} /><LabelRoomNote id={`fnr${r.row_no}`} room={nameSpace} /></Field>
         <Field><FieldLabel htmlFor={`fp${r.row_no}`}>No HP</FieldLabel><Input id={`fp${r.row_no}`} type="tel" inputMode="tel" maxLength={20} value={cells.phone ?? ""} onChange={(e) => set("phone", sanitizePhone(e.target.value))} /></Field>
         <Field><FieldLabel htmlFor={`fi${r.row_no}`}>Isi paket</FieldLabel><Input id={`fi${r.row_no}`} maxLength={60} value={cells.content ?? ""} onChange={(e) => set("content", e.target.value)} /></Field>
-        <Field className="md:col-span-3"><FieldLabel htmlFor={`fa${r.row_no}`}>Alamat</FieldLabel><Textarea id={`fa${r.row_no}`} rows={3} className="min-h-[5.5rem]" maxLength={200} value={cells.street ?? ""} onChange={(e) => set("street", e.target.value)} /></Field>
+        <Field className="md:col-span-3"><FieldLabel htmlFor={`fa${r.row_no}`}>Alamat</FieldLabel><Textarea id={`fa${r.row_no}`} rows={3} className="min-h-[5.5rem]" maxLength={LABEL_INPUT_MAX} value={cells.street ?? ""} onChange={(e) => set("street", e.target.value)} aria-invalid={room.error ? true : undefined} aria-describedby={`far${r.row_no}`} /><LabelRoomNote id={`far${r.row_no}`} room={room} /></Field>
         <Field><FieldLabel htmlFor={`fb${r.row_no}`}>Berat (gram)</FieldLabel><Input id={`fb${r.row_no}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={cells.weightGram ?? ""} onChange={(e) => set("weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
         <Field><FieldLabel htmlFor={`fc${r.row_no}`}>COD (Rp)</FieldLabel><Input id={`fc${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.codIdr ?? ""} onChange={(e) => set("codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
         <Field><FieldLabel htmlFor={`fv${r.row_no}`}>Nilai barang (Rp)</FieldLabel><Input id={`fv${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.declaredIdr ?? ""} onChange={(e) => set("declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>

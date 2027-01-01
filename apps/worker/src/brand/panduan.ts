@@ -607,11 +607,11 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Pilih kertas yang terpasang: ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")}.`),
+          s(`Periksa ukuran kertas di bagian atas. Jika berbeda dengan kertas di printer, tekan ${b("Ganti kertas")} lalu pilih ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")}.`),
           s(`Periksa nama penerima, kota tujuan, dan tulisan ${b("NON-COD")} atau ${b("COD")} di pratinjau.`),
-          s(`Tekan ${b("Cetak")} (roll 58 mm: ${b("Cetak Bluetooth")} atau ${b("Cetak lewat Sistem")}), atau pakai ${b("Buka PDF / Cetak Sistem")} dan ${b("Unduh PDF")}.`),
+          s(`Tekan ${b("Cetak")} (roll 58 mm: ${b("Cetak Bluetooth")} atau ${b("Cetak lewat Sistem")}), atau pakai ${b("Buka PDF")} dan ${b("Unduh PDF")}.`),
         ],
-        shot: shot("cetak-1-laci", "Jendela Pratinjau & Atur Cetak: pilihan ukuran kertas, tombol Cetak dan Unduh PDF, serta pratinjau label", "Pratinjau menampilkan isi label persis seperti hasil cetak."),
+        shot: shot("cetak-1-laci", "Jendela Pratinjau & Atur Cetak: ukuran kertas, tombol Cetak, Buka PDF, dan Unduh PDF, serta pratinjau label", "Pratinjau menampilkan isi label persis seperti hasil cetak."),
       },
     ],
     tips: [

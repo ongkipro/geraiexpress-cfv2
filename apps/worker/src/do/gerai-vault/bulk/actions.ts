@@ -7,7 +7,7 @@ import { ensureDraft, latestQuote, movedOrigin, NO_BRAND, recentInvsOfBatch, set
 import { causeFields, isAccessCode, openPays, type CauseFields } from "../dispatch/cause"
 import { payableWhere } from "../payment"
 import { openShiftOf } from "../shift"
-import { BatchPaymentAbort, claimLostSteps, createBatch, payBatch, readBatch, refreshCounts, repeatedRows, shownSender, totalsOf, type BulkError, type BulkRow } from "./index"
+import { BatchPaymentAbort, claimLostSteps, createBatch, payBatch, readBatch, refreshCounts, repeatedRows, rowContact, shownSender, totalsOf, type BulkError, type BulkRow } from "./index"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { QUOTE_TTL_MS } from "../../../pricing/quote/engine"
 import { checkPreset, type Platform } from "../masking"
@@ -169,10 +169,7 @@ function bulkMaterializeTx(host: VaultHost, tenantId: string, batchId: string, a
     let created = 0
     const createdSlugs: Array<{ slug: string; amount: number }> = []
     for (const r of rows) {
-      // The label prints the contact's name, so another name at the same phone and address is another contact.
-      const existing = sql
-        .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND name = ? COLLATE NOCASE AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.recipient_name, r.area_id, r.street)
-        .toArray()[0]
+      const existing = rowContact(sql, r, r.area_id)
       if (existing && r.postal_code) sql.exec("UPDATE recipient_contacts SET postal_code = ?, updated_at = ? WHERE id = ? AND postal_code IS NULL", r.postal_code, now, existing.id)
       const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code }, now)
       // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. It is checked again

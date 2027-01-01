@@ -17,7 +17,7 @@ describe("100 mm PDFs (DEC-224)", () => {
     expect(head).toBe("%PDF-1.4")
     const svg = labelSvg(codDropship, "label_10x15_with_stub")
     expect(svg).toMatch(/^<svg [^>]*viewBox="0 0 100 150"/)
-    expect(svg).toContain("J&amp;T EXPRESS")
+    expect(svg).toContain("J&amp;T Express EZ")
     expect(svg).toContain("BDO-CBL02")
     expect(svg).toContain("JX88 2910 4412")
     expect(svg.endsWith("</svg>")).toBe(true)
@@ -29,14 +29,14 @@ describe("100 mm PDFs (DEC-224)", () => {
       const page = labelPage(d, "label_10x15_with_stub")
       const texts = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "text" }> => o.kind === "text" && (o.align ?? "left") === "left")
       for (const t of texts) expect(t.x + textWidthMm(t.text, t.size, t.font), t.text).toBeLessThanOrEqual(100)
-      expect(texts.some((t) => t.text.includes("Layanan"))).toBe(true)
+      expect(texts.some((t) => t.text.includes("Layanan Loket"))).toBe(true)
     }
     expect(texts0(labelPage(big, "label_10x15_with_stub")).some((t) => t.includes(`TOTAL`))).toBe(true)
   })
 
   it("an old `deposit` receipt still prints its method on the stub and the 58 mm receipt", () => {
     const old = { ...nonCodStandard, stub: { ...nonCodStandard.stub, payment: { status: "paid" as const, method: "deposit" as const, cashIdr: null, changeIdr: null } } }
-    expect(texts0(labelPage(old, "label_10x15_with_stub"))).toContain("LUNAS · DEPOSIT Rp 27.000")
+    expect(texts0(labelPage(old, "label_10x15_with_stub"))).toContain("LUNAS · DEPOSIT")
     expect(rollText(old, receiptLines(old)).join("\n")).toContain("LUNAS - DEPOSIT")
   })
 
@@ -44,18 +44,15 @@ describe("100 mm PDFs (DEC-224)", () => {
     for (const slug of ["berkahjaya", "toko-sembako-berkah-jaya-makmur", "tokosembakoberkahjayamakmurabcd"]) {
       for (const base of [codDropship, nonCodStandard]) {
         const page = labelPage({ ...base, trackingUrl: `${slug}.geraimitra.com/lacak/8k4m2p7` }, "label_10x15_with_stub")
-        const lacak = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "text" }> => o.kind === "text" && o.text.includes("geraimitra.com") && !o.text.startsWith("http"))
+        const lacak = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "text" }> => o.kind === "text" && o.size === 6.6 && o.font !== "B")
         expect(lacak.length, slug).toBeGreaterThan(0)
-        // Stub QR: the last 12 mm square drawn at x = 85 mm (W − PAD − 12).
-        const qrCells = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "rect" }> => o.kind === "rect" && o.x >= 85 - 0.01 && o.w < 1 && o.h < 1)
-        const qrTop = Math.min(...qrCells.map((c) => c.y))
-        const qrBottom = Math.max(...qrCells.map((c) => c.y + c.h))
+        // The QR fills x 3 to 18 mm at the bottom of the stub; the address stands right of it, left of the amounts.
         for (const t of lacak) {
-          const right = t.x + textWidthMm(t.text, t.size, t.font)
-          expect(right, `${slug}: ${t.text}`).toBeLessThanOrEqual(97)
-          const overlapsBand = t.y >= qrTop - 0.5 && t.y - t.size * 0.3528 <= qrBottom + 0.5
-          if (overlapsBand) expect(right, `${slug} under the QR`).toBeLessThanOrEqual(84)
+          expect(t.x, t.text).toBeGreaterThanOrEqual(20)
+          expect(t.x + textWidthMm(t.text, t.size, t.font), `${slug}: ${t.text}`).toBeLessThanOrEqual(50)
+          expect(t.y, t.text).toBeLessThanOrEqual(147)
         }
+        expect(lacak.map((t) => t.text).join("")).toBe(`${slug}.geraimitra.com/lacak/8k4m2p7`)
       }
     }
   })
@@ -69,7 +66,9 @@ describe("100 mm PDFs (DEC-224)", () => {
       const right = Math.max(...bars.map((b) => b.x + b.w))
       // Measured on the drawn page, not on the helper's return value.
       expect(left, awb).toBeGreaterThanOrEqual(QUIET_ZONE_MM)
-      expect(100 - right, awb).toBeGreaterThanOrEqual(QUIET_ZONE_MM)
+      // Code 128 asks for 10 modules; the last bar of the stop pattern is two modules wide.
+      const last = bars.reduce((a, b) => (b.x > a.x ? b : a))
+      expect(100 - right, awb).toBeGreaterThanOrEqual(Math.max(QUIET_ZONE_MM, 5 * last.w - 0.01))
       const top = Math.min(...bars.map((b) => b.y))
       const intruders = page.ops.filter((o) => o.kind === "rect" && o.h < 14 && (o as { y: number }).y >= top && (o as { y: number }).y <= top + 15)
       expect(intruders).toEqual([])
@@ -117,7 +116,7 @@ describe("100 mm PDFs (DEC-224)", () => {
     expect(text).not.toContain("BERKAH JAYA")
     expect(text).toContain("0857****8821")
     expect(text).toContain("INV 8K4M2P7")
-    expect(text).toContain("COD : Rp 167.560")
+    expect(text).toContain("COD Rp 167.560")
   })
 
   it("expedition metadata: huge COD auto-fits inside headline, KARGO/DG badges and courier note stay within 97 mm", () => {
@@ -136,7 +135,7 @@ describe("100 mm PDFs (DEC-224)", () => {
       expect(allTexts.some((t) => t.text === "KARGO"), fmt).toBe(true)
       expect(allTexts.some((t) => t.text === "DG"), fmt).toBe(true)
       expect(allTexts.some((t) => t.text.includes("Titip pos satpam")), fmt).toBe(true)
-      const codText = allTexts.find((t) => t.text.startsWith("COD : "))!
+      const codText = allTexts.find((t) => t.text.startsWith("COD Rp"))!
       expect(codText).toBeTruthy()
       expect(textWidthMm(codText.text, codText.size, "B")).toBeLessThanOrEqual(45.5)
       // Every left/right/center text stays inside [3, 97] mm safe printable margins.
@@ -146,6 +145,17 @@ describe("100 mm PDFs (DEC-224)", () => {
         expect(right, `${fmt}: ${t.text}`).toBeLessThanOrEqual(97.5)
       }
     }
+  })
+})
+
+describe("size of the file", () => {
+  it("50 labels carry each courier mark and the gerai logo once", () => {
+    const logoJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xd9])
+    const many = Array.from({ length: 50 }, () => ({ ...nonCodStandard, courierCode: "JNE", outlet: { ...nonCodStandard.outlet!, logoJpeg } }))
+    const pdf = new TextDecoder("latin1").decode(labelsPdf(many, "label_10x15_with_stub"))
+    expect(pdf.match(/\/Subtype \/Form/g)).toHaveLength(1)
+    expect(pdf.match(/\/Subtype \/Image/g)).toHaveLength(1)
+    expect(pdf.length).toBeLessThan(700_000)
   })
 })
 
@@ -176,7 +186,8 @@ describe("58 mm roll — exactly 32 columns", () => {
 
   it("payment lines: LUNAS · TUNAI with change; inverted BELUM DIBAYAR; COD sender payable", () => {
     const t = rollText(nonCodStandard)
-    expect(t).toContain("LUNAS - TUNAI          Rp 50.000")
+    expect(t).toContain("LUNAS - TUNAI          Rp 27.000")
+    expect(t).toContain("Uang Diterima          Rp 50.000")
     expect(t).toContain("Kembali                Rp 23.000")
     expect(t).toContain("Tujuan   : Rina (COBLONG 40132)".padEnd(32))
     const unpaid = rollLines({ ...nonCodStandard, stub: { ...nonCodStandard.stub, payment: { status: "unpaid" } } })
@@ -262,7 +273,7 @@ describe("COD receipt adds up (visual 04 §2.2, spec 02 §3.4)", () => {
     expect(amounts(cod("buyer_bears_fee", 167_560, 150_000))).toEqual(["Harga Barang Rp 150.000", "Ongkir + Fee COD Rp 17.560", "Ditagih ke Penerima Rp 167.560", "Hak COD Pengirim Rp 150.000"])
     expect(amounts(cod("sender_bears_fee", 162_000, 144_440))).toEqual(["Harga Barang Rp 150.000", "Ongkos Kirim Rp 12.000", "Ditagih ke Penerima Rp 162.000", "Potongan Fee COD -Rp 5.560", "Hak COD Pengirim Rp 144.440"])
     expect(amounts(cod("cod_all_in", 150_000, 132_440))).toEqual(["Harga Barang Rp 150.000", "Ditagih ke Penerima Rp 150.000", "Ongkir + Fee COD -Rp 17.560", "Hak COD Pengirim Rp 132.440"])
-    expect(texts0(proofPage(codDropship)).join()).toContain("COD · Tagih penerima Rp 167.560 · Barang Rp 150.000")
+    expect(texts0(proofPage(codDropship)).join()).toContain("Harga Barang,Rp 17.560,Ongkir + Fee COD,Rp 167.560,Ditagih ke Penerima")
   })
 })
 
@@ -271,34 +282,43 @@ describe("100 mm label with long fields", () => {
   const area = "Sukamaju, Kecamatan Contoh, Kabupaten Contoh Barat, Jawa Barat 40999"
   const d = { ...codDropship, deliveryInstruction: "Titip pos satpam dekat gerbang utama, jangan dilempar, telepon dahulu", recipient: { ...codDropship.recipient, name: "Muhammad Contoh Panjang Sekali Namanya Bin Contoh Panjang Sekali", street, area } }
   type Text = Extract<PdfPage["ops"][number], { kind: "text" }>
-  const texts = (f: "label_10x10" | "label_10x15") => labelPage(d, f).ops.filter((o): o is Text => o.kind === "text")
-  it("compact COD: three street lines and one area line with the postcode, above the divider", () => {
-    const block = texts("label_10x10").filter((t) => t.x === 41.5 && t.size <= 7.3 && t.text !== "Kepada:")
-    expect(block).toHaveLength(4)
-    expect(block[3]!.text).toMatch(/^Sukamaju.*… 40999$/)
-    expect(block[3]!.y).toBeLessThan(80)
-    // A short street keeps both area lines.
-    const short = labelPage({ ...d, recipient: { ...d.recipient, street: "Jl. Dago Asri No. 14" } }, "label_10x10").ops.filter((o): o is Text => o.kind === "text" && o.x === 41.5 && o.size === 7 && o.font === "B")
-    expect(short).toHaveLength(2)
+  it("an address of 120 letters and a name of 40, the most the forms take, print whole on every label", () => {
+    const street120 = street.slice(0, 120).trimEnd()
+    const name40 = "MUHAMMAD ABDURRAHMAN WAHID SANTOSO PUTRA"
+    expect(name40).toHaveLength(40)
+    for (const base of [codDropship, { ...codDropship, outlet: nonCodStandard.outlet }, nonCodStandard])
+      for (const f of ["label_10x10", "label_10x15", "label_10x15_with_stub"] as const) {
+        const all = texts0(labelPage({ ...base, deliveryInstruction: d.deliveryInstruction, recipient: { ...d.recipient, name: name40, street: street120 } }, f)).join(" ")
+        expect(all, f).toContain(street120)
+        expect(all.toUpperCase(), f).toContain(name40)
+      }
   })
-  it("10×15 parcel only: no line crosses the INV barcode", () => {
-    const rects = labelPage({ ...d, outlet: nonCodStandard.outlet }, "label_10x15").ops.filter((o): o is Extract<PdfPage["ops"][number], { kind: "rect" }> => o.kind === "rect")
-    const bars = rects.filter((o) => o.h === 9.5)
-    const [top, bottom] = [bars[0]!.y, bars[0]!.y + 9.5]
-    expect(bars.length).toBeGreaterThan(10)
-    expect(rects.filter((o) => o.w === 94 && o.h === 0.3 && o.y + o.h > top && o.y < bottom)).toEqual([])
+  it("the black bar leads with the kecamatan and keeps kota, provinsi and postcode; the street line ends with the kelurahan", () => {
+    const destinationLine = "KEC. KEBAYORAN BARU · KOTA ADMINISTRASI JAKARTA SELATAN · DKI JAKARTA 12110"
+    const recipient = { ...d.recipient, area: "Gandaria Utara, Kebayoran Baru, Kota Administrasi Jakarta Selatan, DKI Jakarta 12110" }
+    for (const f of ["label_10x10", "label_10x15"] as const) {
+      const barOf = (line: string) => labelPage({ ...d, recipient, destinationLine: line }, f).ops.filter((o): o is Text => o.kind === "text" && o.white === true && o.align === "center" && o.x === 50)
+      const ops = labelPage({ ...d, recipient, destinationLine }, f).ops.filter((o): o is Text => o.kind === "text")
+      expect(barOf("KEC. COBLONG · KOTA BANDUNG · JAWA BARAT 40132").map((o) => o.text), f).toEqual(["KEC. COBLONG, KOTA BANDUNG", "JAWA BARAT 40132 (BDO-CBL02)"])
+      const bar = barOf(destinationLine)
+      expect(bar.map((o) => o.text), f).toEqual(["KEC. KEBAYORAN BARU (BDO-CBL02)", "KOTA ADMINISTRASI JAKARTA SELATAN · DKI JAKARTA 12110"])
+      expect(bar[0]!.size, f).toBeGreaterThan(bar[1]!.size)
+      expect(ops.map((o) => o.text).join(" "), f).toMatch(/, Kel\. Gandaria Utara /)
+    }
   })
   it("10×15 parcel only: the tracking strip names the gerai, so a label without its branding has none", () => {
-    const strip = (outlet: typeof d.outlet) => labelPage({ ...d, outlet }, "label_10x15").ops.filter((o) => o.y > 129)
-    expect(strip(null)).toEqual([])
-    const branded = strip(nonCodStandard.outlet)
-    expect(branded.flatMap((o) => (o.kind === "text" ? [o.text] : []))).toEqual(["LACAK & BUKTI DIGITAL", "berkahjaya.geraimitra.com/lacak/8k4m2p7", "WA gerai: 0812-1111-2222"])
-    expect(branded.filter((o) => o.kind === "rect" && o.w < 1).length).toBeGreaterThan(100)
+    const strip = (outlet: typeof d.outlet) => labelPage({ ...d, outlet }, "label_10x15").ops
+    const words = (outlet: typeof d.outlet) => strip(outlet).flatMap((o) => (o.kind === "text" ? [o.text] : []))
+    expect(words(null).join()).not.toMatch(/LACAK|geraimitra/)
+    expect(words(nonCodStandard.outlet).slice(-3)).toEqual(["LACAK & BUKTI DIGITAL", "berkahjaya.geraimitra.com/lacak/8k4m2p7", "WA gerai: 0812-1111-2222"])
+    const cells = (outlet: typeof d.outlet) => strip(outlet).filter((o) => o.kind === "rect" && o.h < 0.8 && o.h > 0.3 && o.x >= 82).length
+    expect(cells(null)).toBe(0)
+    expect(cells(nonCodStandard.outlet)).toBeGreaterThan(100)
   })
   it("the stub keeps area and billed weight beside a long recipient name", () => {
-    const t = proofPage(d).ops.find((o): o is Text => o.kind === "text" && o.text.startsWith("Tujuan:"))!
-    expect(t.text).toMatch(/… \(COBLONG 40132\) · Tagih 2 kg$/)
-    expect(textWidthMm(t.text, t.size)).toBeLessThanOrEqual(94)
+    const t = proofPage(d).ops.filter((o): o is Text => o.kind === "text" && (o.align ?? "left") === "left" && o.x === 3)
+    expect(t.map((o) => o.text)).toEqual(expect.arrayContaining(["J&T Express EZ · 2 kg", "COBLONG 40132"]))
+    for (const o of t.slice(1)) expect(o.x + textWidthMm(o.text, o.size, o.font), o.text).toBeLessThanOrEqual(49.5)
   })
 })
 
@@ -308,10 +328,9 @@ describe("receipt date and destination", () => {
     expect(rollText(nonCodStandard)).toContain("Tanggal  : 14/11/2026 14:22 WIB ")
     const big = { ...codDropship, trackingUrl: "tokosembakoberkahjayamakmurabcd.geraimitra.com/lacak/8k4m2p7", stub: { ...codDropship.stub, packingIdr: 5000, serviceFeeIdr: 200000, promoIdr: 2000 } }
     for (const d of [nonCodStandard, codDropship, big]) {
-      const line = proofPage(d).ops.find((o) => o.kind === "text" && o.text === "Diterima 14/11/2026 14:22 WIB · simpan untuk klaim")
+      const line = proofPage(d).ops.find((o) => o.kind === "text" && o.text === "INV 8K4M2P7 · 14/11/2026 14:22 WIB")
       expect(line && "y" in line && line.y).toBeLessThanOrEqual(49)
     }
-    expect(texts0(proofPage(nonCodStandard))).toContain("WA gerai: 0812-1111-2222")
     expect(texts0(labelPage(nonCodStandard, "label_10x10"))).toContain("Cetak 20/11 09:10")
   })
   it("58 mm `Tujuan` never cuts the postcode: a long area takes its own row", () => {
@@ -319,9 +338,9 @@ describe("receipt date and destination", () => {
     const at = t.indexOf("Tujuan   : Muhammad Contoh")
     expect(t[at + 1]).toBe("           (TANJUNG PRIOK 14310)")
   })
-  it("100 mm: an area too long for its lines keeps the postcode", () => {
-    const area = "Sukamaju Permai Selatan, Kecamatan Contoh Panjang Sekali, Kabupaten Contoh Barat Daya, Jawa Barat 40999"
-    for (const f of ["label_10x10", "label_10x15"] as const) expect(texts0(labelPage({ ...long, recipient: { ...long.recipient, area } }, f)).some((x) => x.endsWith("… 40999")), f).toBe(true)
+  it("100 mm: a bar too long for its line is shortened before the postcode, never in it", () => {
+    const destinationLine = "KEC. CONTOH · KABUPATEN ADMINISTRASI CONTOH BARAT DAYA SEKALI LAGI PANJANG · KEPULAUAN CONTOH TENGGARA 40999"
+    for (const f of ["label_10x10", "label_10x15"] as const) expect(texts0(labelPage({ ...long, destinationLine }, f)).some((x) => x.endsWith(" 40999")), f).toBe(true)
   })
 })
 
@@ -346,8 +365,9 @@ describe("58 mm word wrap", () => {
 })
 
 describe("volumetric math (PR-05)", () => {
-  it("prints P×L×T / divisor = result on the stub and the receipt, and nothing when the divisor is unknown", () => {
-    expect(texts0(labelPage(codDropship, "label_10x15_with_stub"))).toContain("Berat 1,2 kg · Volume 30×20×15 / 6000 = 1,5 kg")
+  it("prints P×L×T / divisor = result on the receipt, on the stub when it is why more was billed, and nothing when the divisor is unknown", () => {
+    expect(texts0(labelPage(codDropship, "label_10x15_with_stub"))).toContain("Volume 30×20×15 / 6000 = 1,5 kg")
+    expect(texts0(labelPage({ ...codDropship, actualWeightGram: 1800 }, "label_10x15_with_stub")).join()).not.toContain("Volume")
     const t = rollText(codDropship).map((l) => l.trimEnd())
     const i = t.indexOf("Berat    : 1.200 g")
     expect(t.slice(i, i + 4)).toEqual(["Berat    : 1.200 g", "Volume   : 30x20x15 / 6000", "           = 1,5 kg", "Tagih    : 2 kg"])
@@ -376,7 +396,7 @@ describe("proof-only reprint (visual 05 §4)", () => {
       }
     }
     expect(texts0(proofPage(late)).join("\n")).toContain("(ULANG)")
-    expect(texts0(proofPage(late)).join("\n")).toContain("LUNAS · TUNAI Rp 50.000")
+    expect(texts0(proofPage(late))).toEqual(expect.arrayContaining(["LUNAS · TUNAI", "Uang Diterima", "Rp 50.000", "Kembali", "Rp 23.000"]))
   })
   it("58 mm receipt is exactly the lower half of the roll, without the AWB barcode", () => {
     const roll = rollLines(late)
@@ -405,9 +425,10 @@ describe("counter QR poster (visual 08 §2.3)", () => {
         // Every drawn module is the encoder's module for the mini-site address.
         const { data } = encode("https://toko-sembako-berkah-jaya-makmur.geraimitra.com", { ecc: "M", border: 0 })
         const left = Math.min(...cells.map((c) => c.x))
-        const drawn = new Set(cells.map((c) => `${Math.round((c.y - top) / c.h)},${Math.round((c.x - left) / c.w)}`))
+        // A run of dark modules is one rectangle; a module is as wide as a cell is high.
+        const drawn = new Set(cells.flatMap((c) => Array.from({ length: Math.round(c.w / c.h) }, (_, k) => `${Math.round((c.y - top) / c.h)},${Math.round((c.x - left) / c.h) + k}`)))
         expect(drawn).toEqual(new Set(data.flatMap((row, r) => row.flatMap((on, col) => (on ? [`${r},${col}`] : [])))))
-        const quiet = cells[0]!.w * 4
+        const quiet = cells[0]!.h * 4
         for (const t of texts) expect(t.y < top - quiet || t.y - t.size * 0.3528 > bottom + quiet, t.text).toBe(true)
       }
     }

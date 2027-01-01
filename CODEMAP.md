@@ -63,7 +63,7 @@ infra/partner-relay/*
 | `apps/web-app/src/routes/kasir/*` | 19 |
 | `apps/web-app/src/routes/kiriman/*` | 13 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
-| `apps/web-app/src/components/*` | 10 |
+| `apps/web-app/src/components/*` | 11 |
 | `apps/web-app/src/print/*` | 3 |
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
@@ -274,6 +274,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/components](apps/web-app/src/components): shared components of both SPAs.
 - [apps/web-app/src/components/admin](apps/web-app/src/components/admin): shared admin kit (DEC-236) used by both SPAs: `page.tsx` (PageHeader, SectionCard, MetricCard, TabStrip, StatusBadge, loading, error and empty states), DataTable, pagination, bar chart, courier logos and filter, two-press confirm button, inline reason form, history event icons, the drawn people.
 - [apps/web-app/src/components/admin/shell.tsx](apps/web-app/src/components/admin/shell.tsx): frame of both consoles: sidebar, topbar, account menu with `Ukuran Teks` (font size), and the command palette (⌘K / Ctrl K shortcut).
+- [apps/web-app/src/components/label-room-note.tsx](apps/web-app/src/components/label-room-note.tsx): letters left for name and address on the printed label, with the message when too long (limits in `packages/domain/src/contacts`, DEC-414).
 - [apps/web-app/src/components/ui](apps/web-app/src/components/ui): shadcn primitives (Base UI); re-adding one overwrites local edits, so back it up first.
 - [apps/web-app/src/components/auth](apps/web-app/src/components/auth): auth card, text field and the drawn counter scene (`auth-art.tsx`) of the sign-in, registration, reset and invitation screens.
 - [apps/web-app/src/components/brand-wordmark.tsx](apps/web-app/src/components/brand-wordmark.tsx): the GeraiExpress wordmark as inline SVG for both apps, drawn from `packages/domain/src/brand` (DEC-336).

@@ -9,7 +9,7 @@ import { d1UpsertStatement } from "../../src/do/gerai-vault/core/outbox"
 import { mockCreated } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
-import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
+import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
 import { APP, appGet, appPost, seedConnected } from "../webhooks/helpers"
 
 const AREA = "5fc62f5df8f44b34aa4c0d8c"
@@ -108,6 +108,30 @@ describe("Kontak › Penerima and the COD risk badge", () => {
     // No plain phone anywhere in D1.
     const leak = await env.DB.prepare("SELECT COUNT(*) AS n FROM recipient_risk_index WHERE phone_hmac LIKE '%8821%'").first<{ n: number }>()
     expect(leak!.n).toBe(0)
+  })
+})
+
+describe("a recipient longer than the label (name 40 letters, street and patokan 120)", () => {
+  const LONG = `Jl. ${"x".repeat(176)}` // 180 letters: fine for the public API
+  it("is refused when the outlet app saves it or puts it on an INV; an INV that already has it is still issued", async () => {
+    const t = await checkoutGerai("alamatpanjang")
+    const who = { name: "Rina Kartika", phone: "085712348822", areaId: DEST, areaLabel: "Tebet Barat" }
+    const error = async (r: Response) => ({ status: r.status, ...((await r.json()) as { error: { field_errors: Record<string, string> } }).error.field_errors })
+    expect(await error(await post("/contacts/recipients", t.cookie, { ...who, street: LONG }))).toEqual({ status: 422, street: "Terlalu panjang untuk label. Singkatkan 60 huruf." })
+    expect(await error(await post("/contacts/recipients", t.cookie, { ...who, name: "N".repeat(45), street: "Jl. Mawar 1" }))).toEqual({ status: 422, name: "Terlalu panjang untuk label. Singkatkan 5 huruf." })
+    expect(await error(await post(`/contacts/recipients/${t.recipient}`, t.cookie, { ...who, street: `Jl. ${"x".repeat(56)}`, note: "y".repeat(60) }))).toEqual({ status: 422, note: "Terlalu panjang untuk label. Singkatkan 3 huruf." })
+    // What the public API does: the same object call, without the limit of the outlet app.
+    const made = await t.vault.contacts(t.tenantId, { op: "create_recipient", input: { ...who, name: "N".repeat(45), street: LONG } }, "apikey:k1")
+    if (!made.ok || made.value.kind !== "recipient") throw new Error("the public API contract changed")
+    const long = made.value.item!.id
+    const slug = await readyInv(t)
+    const parties = { senderId: t.sender, recipientId: long, content: "Pakaian", prohibitedAck: true }
+    expect(await error(await post(`/shipments/${slug}/parties`, t.cookie, parties))).toEqual({ status: 422, recipientId: "Nama penerima terlalu panjang untuk label. Singkatkan 5 huruf. Ubah di Kontak." })
+    // A draft of the public API brings it along: the counter saves and issues it as it is.
+    expect(await t.vault.setShipmentParties(t.tenantId, slug, { recipientId: long }, "apikey:k1")).toEqual({ ok: true })
+    expect((await post(`/shipments/${slug}/parties`, t.cookie, parties)).status).toBe(200)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `long${slug}pay`)).status).toBe(200)
+    expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("issued")
   })
 })
 

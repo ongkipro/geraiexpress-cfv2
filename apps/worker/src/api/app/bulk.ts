@@ -41,7 +41,7 @@ export function mountBulk(r: Route): void {
   r("POST", "/bulk", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const b = await body(c)
-    const { source, rows } = parseRows(b)
+    const { source, rows } = parseRows(b, true)
     const serviceCode = typeof b.serviceCode === "string" ? b.serviceCode : ""
     const svc = await c.env.DB.prepare("SELECT service_code FROM courier_service_catalog WHERE service_code = ? AND is_active = 1").bind(serviceCode).first()
     if (!svc) throw new AppError(422, "INVALID_SERVICE", "Pilih ekspedisi untuk semua baris.", { serviceCode: "Pilih ekspedisi." })
@@ -67,7 +67,7 @@ export function mountBulk(r: Route): void {
       const x = await vault.bulkRemoveRow(m.tenantId, id, rowNo)
       if (!x.ok) return vaultErr(x)
     } else {
-      const parsed = parseRow((b.cells && typeof b.cells === "object" ? b.cells : {}) as Record<string, unknown>, rowNo)
+      const parsed = parseRow((b.cells && typeof b.cells === "object" ? b.cells : {}) as Record<string, unknown>, rowNo, true)
       const x = await vault.bulkEditRow(m.tenantId, id, rowNo, parsed, pickedArea(b))
       if (!x.ok) return vaultErr(x)
       c.executionCtx.waitUntil(enqueue(c.env, { kind: "check", tenant_id: m.tenantId, batch_id: id }))

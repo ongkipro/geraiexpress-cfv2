@@ -32,6 +32,20 @@ export function cleanText(raw: unknown, max: number): string | null {
   return s
 }
 
+/** What a label holds of a recipient: a name on one line; street and patokan together, as printed (`street · patokan`). */
+export const LABEL_NAME_MAX = 40
+export const LABEL_ADDRESS_MAX = 120
+
+/** `over`: letters to remove before the text fits the label; 0 when it fits. */
+const labelRoom = (max: number, ...parts: unknown[]): { length: number; over: number } => {
+  const length = parts.map((x) => (typeof x === "string" ? x.trim().replace(/\s+/g, " ") : "")).filter(Boolean).join(" · ").length
+  return { length, over: Math.max(0, length - max) }
+}
+export const labelName = (name: unknown) => labelRoom(LABEL_NAME_MAX, name)
+export const labelAddress = (street: unknown, note?: unknown) => labelRoom(LABEL_ADDRESS_MAX, street, note)
+/** `what` names the part where the message does not stand at its field. */
+export const labelTooLong = (over: number, what?: string) => `${what ? `${what} terlalu` : "Terlalu"} panjang untuk label. Singkatkan ${over} huruf.`
+
 /** What both forms say when a gerai name holds a character outside the rule. */
 export const GERAI_NAME_CHARS = "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &."
 

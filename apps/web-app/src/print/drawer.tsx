@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { qrSvg } from "@gx/thermal-print"
 import { CheckIcon, DownloadIcon, PrinterIcon, ScissorsIcon } from "lucide-react"
 import { Button } from "../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../components/ui/field"
 import { Input } from "../components/ui/input"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet"
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet"
 import { Skeleton } from "../components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group"
 import { api } from "../lib/api"
@@ -25,8 +25,9 @@ import {
   type RollPreviewLine,
 } from "./print"
 
-// Print drawer (visual 04 §5): 2x2 paper format cards, live true-paper preview for both 100 mm PDFs and 58 mm rolls,
-// thermal density toggle, duplicate-print guard (`Cetak Ulang Label (sudah dicetak n×)` + reason), and a system-print fallback (PDF, or the 58 mm roll).
+// Print drawer (visual 04 §5): the saved paper in one line (`Ganti kertas` opens the four choices), one large `Cetak`, the
+// other ways to print, then the live preview for both 100 mm PDFs and 58 mm rolls; density toggle for the
+// roll, and a duplicate-print guard (`Cetak Ulang Label (sudah dicetak n×)` + reason).
 const FORMATS: Format[] = ["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"]
 
 const svgDataUri = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
@@ -103,6 +104,8 @@ export function RollPaperPreview({ lines, density, bare = false }: { lines: Roll
 export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defaultOpen = false, notice }: { slug: string; printCount: number; firstPrintedAt: number | null; onPrinted: () => void; defaultOpen?: boolean; notice?: string }) {
   const [open, setOpen] = useState(defaultOpen)
   const [format, setFormat] = useState<Format>("label_10x15_with_stub")
+  const [choosing, setChoosing] = useState(false)
+  const paperRef = useRef<HTMLButtonElement>(null)
   const [density, setDensity] = useState<"normal" | "tebal">(deviceDensity)
   const [reason, setReason] = useState("")
   const [pdfPreview, setPdfPreview] = useState<{ key: string; url: string | null }>({ key: "", url: null })
@@ -218,6 +221,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
     if (!next) {
       setError(null)
       setReason("")
+      setChoosing(false)
     }
   }
 
@@ -232,91 +236,97 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
         <SheetContent side="right" className="overflow-y-auto data-[side=right]:w-[92vw] data-[side=right]:sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>Pratinjau & Atur Cetak</SheetTitle>
-            <SheetDescription>Pilih ukuran kertas thermal yang terpasang di printer loket.</SheetDescription>
           </SheetHeader>
-          <div className="flex flex-col gap-4 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="flex flex-col gap-3 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             {notice ? <p className="rounded-lg bg-brand-tint px-3 py-2 text-base font-semibold text-primary tabular-nums">{notice}</p> : null}
-            <div role="radiogroup" aria-label="Format label" className="grid grid-cols-2 gap-2">
-              {FORMATS.map((f) => {
-                const active = format === f
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setFormat(f)}
-                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:bg-brand-tint/60"}`}
-                  >
-                    <span className="flex w-full items-start justify-between gap-1.5 text-sm font-semibold leading-snug">
-                      <span>{FORMAT_LABEL[f]}</span>
-                      {active ? <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden /> : null}
-                    </span>
-                    <span className="text-xs leading-snug text-muted-foreground">{FORMAT_SUB[f]}</span>
-                  </button>
-                )
-              })}
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 leading-snug">
+                <span className="block font-semibold text-slate-950">{FORMAT_LABEL[format]}</span>
+                <span className="block text-sm text-muted-foreground md:text-xs">{PAPER_HINT[format]}</span>
+              </p>
+              <Button ref={paperRef} variant="ghost" className="text-primary" aria-expanded={choosing} aria-controls={choosing ? "pilih-kertas" : undefined} disabled={!ready} onClick={() => setChoosing((v) => !v)}>Ganti kertas</Button>
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-              <span>
-                <strong className="font-semibold text-slate-950">{PAPER_HINT[format]}</strong>
-                {format !== "roll_58mm" ? " · Skala 100% (ukuran asli) · Tanpa margin" : " · Printer thermal Bluetooth"}
-              </span>
-              {format === "roll_58mm" ? (
-                <ToggleGroup
-                  value={[density]}
-                  onValueChange={(v) => {
-                    const d = v[0] as "normal" | "tebal" | undefined
-                    if (!d) return
-                    setDensity(d)
-                    setDeviceDensity(d)
-                  }}
-                  variant="outline"
-                  aria-label="Ketebalan tinta"
-                  className="bg-white"
-                >
-                  <ToggleGroupItem value="normal" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">Normal</ToggleGroupItem>
-                  <ToggleGroupItem value="tebal" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">Tebal</ToggleGroupItem>
-                </ToggleGroup>
-              ) : null}
-            </div>
+            {choosing ? (
+              <div id="pilih-kertas" role="radiogroup" aria-label="Format label" className="grid grid-cols-2 gap-2">
+                {FORMATS.map((f) => {
+                  const active = format === f
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        setFormat(f)
+                        setChoosing(false)
+                        // The chosen card goes away with the focus on it.
+                        paperRef.current?.focus()
+                      }}
+                      className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:bg-brand-tint/60"}`}
+                    >
+                      <span className="flex w-full items-start justify-between gap-1.5 text-sm font-semibold leading-snug">
+                        <span>{FORMAT_LABEL[f]}</span>
+                        {active ? <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden /> : null}
+                      </span>
+                      <span className="text-xs leading-snug text-muted-foreground">{FORMAT_SUB[f]}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+            {format === "roll_58mm" ? (
+              <ToggleGroup
+                value={[density]}
+                onValueChange={(v) => {
+                  const d = v[0] as "normal" | "tebal" | undefined
+                  if (!d) return
+                  setDensity(d)
+                  setDeviceDensity(d)
+                }}
+                variant="outline"
+                aria-label="Ketebalan tinta"
+                className="self-start bg-white"
+              >
+                <ToggleGroupItem value="normal" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">Normal</ToggleGroupItem>
+                <ToggleGroupItem value="tebal" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">Tebal</ToggleGroupItem>
+              </ToggleGroup>
+            ) : null}
 
             {reprint ? (
               <Field data-invalid={error && !reason ? true : undefined}>
                 <FieldLabel htmlFor="alasan-ulang">Alasan cetak ulang (dicatat)</FieldLabel>
                 <Input id="alasan-ulang" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek atau kertas macet" />
-                <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol cetak ulang.</FieldDescription>
+                <FieldDescription>Minimal 3 huruf.</FieldDescription>
               </Field>
             ) : null}
 
             {error ? <FieldError>{error}</FieldError> : null}
 
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => go("auto")} disabled={!ready || pending || reasonInvalid}>
-                <PrinterIcon aria-hidden /> {pending ? "Menyiapkan…" : format === "roll_58mm" ? (reprint ? "Cetak Ulang Bluetooth" : "Cetak Bluetooth") : reprint ? "Cetak Ulang" : "Cetak"}
-              </Button>
-              <Button variant="outline" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>{format === "roll_58mm" ? "Cetak lewat Sistem" : "Buka PDF / Cetak Sistem"}</Button>
+            <Button size="lg" className="w-full md:h-11" onClick={() => go("auto")} disabled={!ready || pending || reasonInvalid}>
+              <PrinterIcon aria-hidden /> {pending ? "Menyiapkan…" : format === "roll_58mm" ? (reprint ? "Cetak Ulang Bluetooth" : "Cetak Bluetooth") : reprint ? "Cetak Ulang" : "Cetak"}
+            </Button>
+            <div className="-mt-2 flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>{format === "roll_58mm" ? "Cetak lewat Sistem" : "Buka PDF"}</Button>
               {format !== "roll_58mm" ? (
-                <Button variant="ghost" onClick={() => go("download")} disabled={!ready || pending || reasonInvalid}><DownloadIcon aria-hidden /> Unduh PDF</Button>
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => go("download")} disabled={!ready || pending || reasonInvalid}><DownloadIcon aria-hidden /> Unduh PDF</Button>
               ) : null}
             </div>
 
             {previewLoading ? (
-              <Skeleton className="h-[54vh] w-full rounded-xl" aria-label="Memuat pratinjau label" />
+              <Skeleton className="h-[max(20rem,54vh)] w-full rounded-xl" aria-label="Memuat pratinjau label" />
             ) : format === "roll_58mm" && rollLines && rollLines.length > 0 ? (
               <RollPaperPreview lines={rollLines} density={density} />
             ) : previewUrl ? (
               <div className="rounded-xl border border-slate-200 bg-slate-100/90 p-3">
                 <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Pratinjau ukuran asli ({format === "label_10x10" ? "100 × 100 mm" : "100 × 150 mm"})</span>
-                  <span>203 dpi · monokrom</span>
+                  <span>Pratinjau</span>
+                  <span>Cetak dengan skala 100%, tanpa margin</span>
                 </div>
                 <img
                   title="Pratinjau label"
                   alt={`Pratinjau ${FORMAT_LABEL[format]}`}
                   src={previewUrl}
-                  className="mx-auto block w-full max-w-[356px] rounded-sm bg-white shadow-sm ring-1 ring-slate-300/80"
+                  className="mx-auto block h-auto w-full max-w-[356px] rounded-sm md:max-h-[max(20rem,calc(100dvh-20rem))] md:w-auto bg-white shadow-sm ring-1 ring-slate-300/80"
                 />
               </div>
             ) : null}

@@ -7,11 +7,12 @@ import type { Area } from "../../components/area-picker"
 import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { useIsMobile } from "../../hooks/use-mobile"
+import { recipientTooLong } from "../../lib/label-room"
 import { api, ApiError } from "../../lib/api"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { PartyPicker, type Contact } from "../kiriman/detail"
 import { RecentInvNote } from "../kiriman/recent-inv"
-import { RecipientForm } from "../kontak/penerima"
+import { RecipientForm, type Recipient as SavedRecipient } from "../kontak/penerima"
 import { SenderForm } from "../kontak/pengirim"
 import { ContactDialog, RiskChip, type RiskBadge } from "../kontak/shared"
 import { StepTitle, type QuoteRequest } from "./quote-panel"
@@ -70,10 +71,12 @@ export function RecentInv({ senderId, recipientId, own }: { senderId: string; re
 }
 
 /** The chosen contact as a provenance card (name, phone, WA / area check), with `Ganti`. */
-function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false, cod }: { c: Contact; cod: boolean; kind: "senders" | "recipients"; destinationId: string | null; onClear: () => void; onChange: (c: Contact) => void; locked?: boolean }) {
+function ChosenParty({ c, kind, destinationId, onClear, onChange, onShorten, locked = false, cod }: { onShorten: () => void; c: Contact; cod: boolean; kind: "senders" | "recipients"; destinationId: string | null; onClear: () => void; onChange: (c: Contact) => void; locked?: boolean }) {
   const r = c as Recipient
   const areaMismatch = kind === "recipients" && destinationId && r.mengantar_area_id && r.mengantar_area_id !== destinationId
   const phone = c.true_phone ?? c.phone ?? ""
+  // Saved before the limit, by the API or from a QR: shortened here, before the parcel is made.
+  const long = kind === "recipients" ? recipientTooLong(c) : []
   return (
     <div className="flex flex-col gap-2 rounded-lg bg-slate-100/70 p-3">
       <div className="flex items-start justify-between gap-2">
@@ -86,6 +89,12 @@ function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false
       </div>
       {kind === "senders" ? (c.wa_verified_at ? <span className="flex items-center gap-1.5 text-xs font-medium text-safe"><CheckCircle2Icon aria-hidden className="size-3.5" />WhatsApp terverifikasi di loket</span> : <VerifySender c={c} onVerified={onChange} />) : null}
       {areaMismatch ? <p role="alert" className="text-xs font-medium text-danger">Kecamatan penerima berbeda dengan tujuan ongkir. Cek ongkir ulang ke kecamatan penerima.</p> : null}
+      {long.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="alert" className="text-xs font-medium text-danger">{long.map((x) => <p key={x}>{x}</p>)}</div>
+          <Button type="button" variant="outline" size="sm" onClick={onShorten} disabled={locked}>Singkatkan</Button>
+        </div>
+      ) : null}
       {kind === "recipients" && phone ? <RecipientRisk phone={phone} cod={cod} /> : null}
     </div>
   )
@@ -170,7 +179,10 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
   const sheetGen = useRef(0)
   const [sheetId, setSheetId] = useState(0)
   const [prefillQuery, setPrefillQuery] = useState("")
-  function setSheet(open: boolean, initialQ = "") {
+  // The chosen recipient whose name or address is being shortened; null = the form makes a new contact.
+  const [edited, setEdited] = useState<SavedRecipient | null>(null)
+  const formTitle = edited ? "Ubah penerima" : `${label} baru`
+  function setSheet(open: boolean, initialQ = "", edit: SavedRecipient | null = null) {
     // A second `X Baru` press while the form is open (inline, the button stays on screen) neither remounts it nor
     // starts a new generation: typed data and a save in flight stay (codex R3).
     if (open && adding) return
@@ -178,6 +190,8 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
     sheetGen.current++
     setSheetId(sheetGen.current)
     setPrefillQuery(open ? initialQ : "")
+    // Kept while the sheet closes, so its title does not change on the way out.
+    if (open) setEdited(edit)
     setAdding(open)
   }
   function savedIf(id: number, item?: Contact) {
@@ -200,18 +214,18 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
       />
       {adding && inline ? (
         <div ref={inlineRef} data-inline-contact className="scroll-mt-20 flex flex-col gap-3 border-t border-slate-200 pt-3">
-          <p className="text-sm font-semibold text-foreground">{label} baru</p>
+          <p className="text-sm font-semibold text-foreground">{formTitle}</p>
           {kind === "senders" ? (
             <SenderForm key={sheetId} inline sender={null} owner={isOwner(w)} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => { refocus.current = true; setSheet(false) }} />
           ) : (
-            <RecipientForm key={sheetId} inline recipient={null} canArchive={false} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => { refocus.current = true; setSheet(false) }} initialArea={initialArea ?? null} />
+            <RecipientForm key={sheetId} inline recipient={edited} canArchive={false} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => { refocus.current = true; setSheet(false) }} initialArea={initialArea ?? null} />
           )}
         </div>
       ) : null}
       {/* Hidden, not unmounted, behind the inline form: `Batal` brings the search back as typed (codex R4). */}
       {value ? (
         <div hidden={adding && inline}>
-          <ChosenParty c={value} kind={kind} destinationId={destination?.destinationAreaId ?? null} onClear={() => onPick(null)} onChange={onUpdate ?? onPick} locked={locked} cod={cod} />
+          <ChosenParty c={value} kind={kind} destinationId={destination?.destinationAreaId ?? null} onClear={() => onPick(null)} onChange={onUpdate ?? onPick} onShorten={() => setSheet(true, "", value as unknown as SavedRecipient)} locked={locked} cod={cod} />
         </div>
       ) : (
         <fieldset hidden={adding && inline} disabled={locked} className="m-0 min-w-0 border-0 p-0">
@@ -223,9 +237,11 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
       <ContactDialog
         open={adding && !inline}
         onOpenChange={(open) => setSheet(open)}
-        title={`${label} Baru`}
+        title={edited ? "Ubah Penerima" : `${label} Baru`}
         description={
-          kind === "recipients"
+          edited
+            ? "Perubahan tersimpan di Kontak dan dipakai untuk kiriman ini."
+            : kind === "recipients"
             ? "Kode pos terisi otomatis dari kelurahan. Langsung dipakai untuk kiriman ini."
             : "Tersimpan ke buku kontak dan langsung dipakai untuk kiriman ini."
         }
@@ -234,7 +250,7 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
           kind === "senders" ? (
             <SenderForm key={sheetId} sender={null} owner={isOwner(w)} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => setSheet(false)} />
           ) : (
-            <RecipientForm key={sheetId} recipient={null} canArchive={false} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => setSheet(false)} initialArea={initialArea ?? null} />
+            <RecipientForm key={sheetId} recipient={edited} canArchive={false} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => setSheet(false)} initialArea={initialArea ?? null} />
           )
         ) : null}
       </ContactDialog>

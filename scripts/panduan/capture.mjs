@@ -843,9 +843,9 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
       clip: dlg,
       margin: 0,
       marks: [
-        { n: 1, loc: dlg.getByRole("radiogroup", { name: "Format label" }), pad: 4, side: "tr" },
+        { n: 1, loc: dlg.getByRole("button", { name: "Ganti kertas" }), pad: 4, side: "tr" },
         { n: 2, loc: dlg.getByTitle("Pratinjau label"), pad: 0, side: "br" },
-        { n: 3, loc: [dlg.getByRole("button", { name: /^Cetak( Ulang)?$/ }).first(), dlg.getByRole("button", { name: "Buka PDF / Cetak Sistem" })], pad: 4, side: "tr" },
+        { n: 3, loc: [dlg.getByRole("button", { name: /^Cetak( Ulang)?$/ }).first(), dlg.getByRole("button", { name: "Buka PDF" })], pad: 4, side: "tr" },
       ],
     })
     await page.getByRole("button", { name: "Tutup" }).first().click()

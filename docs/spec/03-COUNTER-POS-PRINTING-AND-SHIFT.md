@@ -186,9 +186,13 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV. A quote read for
    another pickup area is over in the same way as soon as the outlet moves, for the payment, the issue and a batch.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
-   `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF). Above 50 labels each press prints one file of at most 50 (`Cetak 1–50`, then `Cetak 51–100`); only a part with a label printed before asks for a reason.
+   `bulk_batch_id`; INVs already paid one by one are left out of the amount), then the labels (merged 100 mm PDF). Each press prints at most 50 labels not printed yet
+   (`Cetak 50 Label Baru`; `Cetak Semua (n)` when every resi is there, none was printed and n ≤ 50), also while resi are still being issued (`50 dari 200 resi siap`). A press whose
+   answer was lost offers the same labels again (`Coba Cetak Lagi`). `Cetak Ulang` is separate, in parts of 50, with a reason.
+   Every row, like every recipient typed in the app, keeps to one label: name 40 letters, street and patokan together 120 (`LABEL_NAME_MAX`, `LABEL_ADDRESS_MAX`); longer text
+   is refused with the number of letters to cut, never cut silently. A recipient already on a draft stays issuable; API v1 and MCP keep their own limits.
 6. **History:** `Kiriman › Riwayat Massal` lists the newest 200 batches, and says so when there are more (date, sender, rows, ready/failed, total, status) with
-   payment shown from the batch's own INVs, also when paid one by one; `Lihat`, `Cetak Semua` and `Batalkan yang Belum Terbit` (counts and cancels only draft and refused INVs; a held or unknown one exists at Mengantar and is cancelled on its own page; issued ones follow the normal
+   payment shown from the batch's own INVs, also when paid one by one; `Lihat`, printing and `Batalkan yang Belum Terbit` (counts and cancels only draft and refused INVs; a held or unknown one exists at Mengantar and is cancelled on its own page; issued ones follow the normal
    cancel rules with read-back).
 
 Once an INV of a masked batch is issued, the batch page and the history show only the sender name printed on its labels
@@ -229,7 +233,7 @@ Built for budget Bluetooth printers (`POS-5890`, Zjiang, Eppos, VSC, Bixolon, Ep
 - **BLE Flow Control:** transmits encoded ESC/POS bytes in **180-byte chunks** (`writeValueWithoutResponse` when the printer offers it, otherwise `writeValue`), with no pacing delay and no batch keep-alive API (`apps/web-app/src/print/print.ts`).
 - **Print Density Selector:** `Normal` vs `Tebal (Dark)` dithering/heating setting in `/pengaturan` so thin budget thermal rolls still produce crisp, high-contrast barcodes.
 - **One-Roll Combo (`Potong Disini`):** prints the **Parcel Label** on the top half, a clear `-------- ✂ Potong Disini --------` cut line, and the **Customer Receipt (`Struk Jujur`)** on the bottom half.
-- **Browser/PDF fallback (manual):** when Bluetooth is unavailable the drawer says so and the operator presses `Buka PDF / Cetak Sistem` (or `Unduh PDF`); for the 58 mm format the button is `Cetak lewat Sistem` and sends the same 58 mm roll to the system print dialog (USB printers), recorded as a print like the others. `Pengaturan › Printer & Struk` can also test-print a 58 mm sample through the browser print dialog for USB printers.
+- **Browser/PDF fallback (manual):** when Bluetooth is unavailable the drawer says so and the operator presses `Buka PDF` (or `Unduh PDF`); for the 58 mm format the button is `Cetak lewat Sistem` and sends the same 58 mm roll to the system print dialog (USB printers), recorded as a print like the others. `Pengaturan › Printer & Struk` can also test-print a 58 mm sample through the browser print dialog for USB printers.
 
 ### 3.2 Mode 2 (primary) — 100 mm Thermal Stickers via PC Browser (DEC-224) & A4 Fallback
 - **Three formats:** `10×15 · Paket + Bukti` (default: 100×100 parcel label + cut line + 100×50 sender stub), `10×10 · Paket saja`, `10×15 · Paket saja` (no sender stub). Layouts: `docs/visual/04` §3.

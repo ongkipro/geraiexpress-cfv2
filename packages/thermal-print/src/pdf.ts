@@ -100,6 +100,8 @@ function pdfString(s: string): string {
 }
 
 const n = (v: number) => (Math.round(v * 1000) / 1000).toString()
+/** Two decimals of a point are 1/35 of a printer dot at 203 dpi. */
+const n2 = (v: number) => (Math.round(v * 100) / 100).toString()
 
 /** Reads JPEG pixel dimensions and channel count from SOF0/SOF2 headers; null if not a valid JPEG. */
 export function jpegInfo(bytes: Uint8Array): { width: number; height: number; components: number } | null {
@@ -191,31 +193,49 @@ export function renderPdf(pages: PdfPage[]): Uint8Array {
   addText("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>") // 4
   addText("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>") // 5
 
+  // A courier mark or gerai logo is one object, used by every page that shows it: 50 labels carry it once.
+  const shared = new Map<unknown, number>()
+  const once = (key: unknown, make: () => number): number => {
+    const ref = shared.get(key) ?? make()
+    shared.set(key, ref)
+    return ref
+  }
   const kids: number[] = []
   for (const p of pages) {
     const H = p.heightMm * MM
     let content = ""
     const xobjs: Array<{ name: string; ref: number }> = []
-    for (const op of p.ops) {
+    for (const [i, op] of p.ops.entries()) {
       if (op.kind === "rect") {
-        content += `${op.white ? "1 g" : "0 g"} ${n(op.x * MM)} ${n(H - (op.y + op.h) * MM)} ${n(op.w * MM)} ${n(op.h * MM)} re f\n`
+        // Bars and QR cells in a row are one shape: one colour, one fill.
+        const before = p.ops[i - 1]
+        const after = p.ops[i + 1]
+        if (before?.kind !== "rect" || before.white !== op.white) content += op.white ? "1 g\n" : "0 g\n"
+        content += `${n2(op.x * MM)} ${n2(H - (op.y + op.h) * MM)} ${n2(op.w * MM)} ${n2(op.h * MM)} re\n`
+        if (after?.kind !== "rect" || after.white !== op.white) content += "f\n"
       } else if (op.kind === "stroke") {
         content += `0 G ${n(op.lw * MM)} w ${n(op.x * MM)} ${n(H - (op.y + op.h) * MM)} ${n(op.w * MM)} ${n(op.h * MM)} re S\n`
       } else if (op.kind === "vector") {
         const f = fitMark(op.x, op.y, op.w, op.h, op.mark)
         const sPt = f.s * MM
         content += `q ${n(sPt)} 0 0 ${n(-sPt)} ${n(f.tx * MM)} ${n(H - f.ty * MM)} cm\n`
-        for (const path of op.mark.paths) content += pathToPdfOps(path)
-        content += "Q\n"
+        const ref = once(op.mark, () => {
+          const body = encLatin1(op.mark.paths.map(pathToPdfOps).join(""))
+          return addRaw([encLatin1(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${n(op.mark.w)} ${n(op.mark.h)}] /Length ${body.length} >>\nstream\n`), body, encLatin1("\nendstream")])
+        })
+        const name = `/Im${xobjs.length + 1}`
+        xobjs.push({ name, ref })
+        content += `${name} Do Q\n`
       } else if (op.kind === "image") {
         if (!op.jpeg) continue
         const info = jpegInfo(op.jpeg)
         if (!info) continue
-        const ref = addRaw([
-          encLatin1(`<< /Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} /ColorSpace ${info.components === 1 ? "/DeviceGray" : "/DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${op.jpeg.length} >>\nstream\n`),
-          op.jpeg,
+        const jpeg = op.jpeg
+        const ref = once(jpeg, () => addRaw([
+          encLatin1(`<< /Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} /ColorSpace ${info.components === 1 ? "/DeviceGray" : "/DeviceRGB"} /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),
+          jpeg,
           encLatin1("\nendstream"),
-        ])
+        ]))
         const name = `/Im${xobjs.length + 1}`
         xobjs.push({ name, ref })
         const s = Math.min(op.w / info.width, op.h / info.height)

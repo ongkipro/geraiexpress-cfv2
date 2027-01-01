@@ -28,7 +28,7 @@ test("Cetak: drawer, PDF, cetak ulang dengan alasan, cetak massal", async ({ pag
     window.print = () => undefined
     HTMLIFrameElement.prototype.focus = () => undefined
   })
-  await page.getByRole("button", { name: "Buka PDF / Cetak Sistem" }).click()
+  await page.getByRole("button", { name: "Buka PDF" }).click()
   await expect.poll(async () => ((await (await api.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: { print_count: number } } }).data.shipment.print_count).toBe(1)
   // The drawer itself switches to reprint mode (duplicate guard) right away.
   await expect(page.getByRole("button", { name: "Cetak Ulang", exact: true })).toBeDisabled()
@@ -40,7 +40,14 @@ test("Cetak: drawer, PDF, cetak ulang dengan alasan, cetak massal", async ({ pag
   await page.getByLabel("Alasan cetak ulang (dicatat)").fill("label sobek")
   await expect(page.getByRole("button", { name: "Cetak Ulang", exact: true })).toBeEnabled()
   // A USB 58 mm printer gets the 58 mm roll, not a 100 mm PDF, and the print is counted.
+  const paper = page.getByRole("button", { name: "Ganti kertas" })
+  await expect(page.getByRole("radio")).toHaveCount(0)
+  await paper.click()
+  await expect(paper).toHaveAttribute("aria-expanded", "true")
   await page.getByRole("radio", { name: /Roll 58 mm/ }).click()
+  // Chosen: the choices fold away and the focus stays on their button.
+  await expect(page.getByRole("radio")).toHaveCount(0)
+  await expect(paper).toBeFocused()
   await page.getByRole("button", { name: "Cetak lewat Sistem" }).click()
   await expect(page.locator('iframe[data-print-frame="roll58"]')).toHaveCount(1)
   await expect.poll(async () => ((await (await api.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: { print_count: number } } }).data.shipment.print_count).toBe(2)
@@ -82,12 +89,14 @@ test("Cetak: on phones the print sheet fits above the keyboard", async ({ page, 
   const sheet = page.getByRole("dialog", { name: "Pratinjau & Atur Cetak" })
   await expect(sheet).toBeVisible()
   await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(800)
+  // The one thing to press is on screen without scrolling.
+  await expect(sheet.getByRole("button", { name: "Cetak", exact: true })).toBeInViewport({ ratio: 1 })
   // Print once (system dialog stubbed): the sheet switches to reprint, which asks for a reason.
   await page.evaluate(() => {
     window.print = () => undefined
     HTMLIFrameElement.prototype.focus = () => undefined
   })
-  await sheet.getByRole("button", { name: "Buka PDF / Cetak Sistem" }).click()
+  await sheet.getByRole("button", { name: "Buka PDF" }).click()
   const reason = sheet.getByLabel("Alasan cetak ulang (dicatat)")
   await expect(reason).toBeVisible()
   // Keyboard up, view panned by 120 px: the sheet is exactly the visible strip.

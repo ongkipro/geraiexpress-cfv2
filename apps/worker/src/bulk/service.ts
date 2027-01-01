@@ -17,12 +17,15 @@ export type PickedArea = { id: string; label: string }
 
 const FIELDS: Array<keyof Omit<BulkRowInput, "rowNo">> = ["name", "phone", "street", "areaText", "postalCode", "content", "weightGram", "lengthCm", "widthCm", "heightCm", "codIdr", "declaredIdr", "note"]
 
-/** One manual/edited row (all cells as text) → validated row. */
-export function parseRow(cells: Record<string, unknown>, rowNo: number): ParsedRow {
+/** Cells longer than this are cut. A name and an address keep more, so the operator shortens the whole text and not a cut one. */
+const cellMax = (f: string) => (f === "street" || f === "name" ? 1000 : 300)
+
+/** One manual/edited row (all cells as text) → validated row. `forLabel`: see `validateRow`. */
+export function parseRow(cells: Record<string, unknown>, rowNo: number, forLabel = false): ParsedRow {
   const input = { rowNo } as BulkRowInput
-  for (const f of FIELDS) input[f] = typeof cells[f] === "string" || typeof cells[f] === "number" ? String(cells[f]).slice(0, 300).trim() : ""
+  for (const f of FIELDS) input[f] = typeof cells[f] === "string" || typeof cells[f] === "number" ? String(cells[f]).slice(0, cellMax(f)).trim() : ""
   const raw = Object.fromEntries(FIELDS.map((f) => [f, input[f]]))
-  const v = validateRow(input)
+  const v = validateRow(input, forLabel)
   return v.ok ? { raw, valid: v.row, errors: [] } : { raw, valid: null, errors: v.errors }
 }
 
@@ -31,18 +34,18 @@ export const pickedArea = (b: Record<string, unknown>): PickedArea | null =>
   typeof b.areaId === "string" && /^[0-9a-f]{24}$/.test(b.areaId) ? { id: b.areaId, label: typeof b.areaLabel === "string" ? b.areaLabel.slice(0, 160) : "" } : null
 
 /** Request body → rows (CSV text or manual rows). Throws Indonesian `AppError`s. */
-export function parseRows(b: Record<string, unknown>): { source: "manual" | "csv"; rows: ParsedRow[] } {
+export function parseRows(b: Record<string, unknown>, forLabel = false): { source: "manual" | "csv"; rows: ParsedRow[] } {
   if (typeof b.csv === "string") {
     const r = rowsFromCsv(b.csv)
     if (!r.ok) throw new AppError(422, "INVALID_FILE", r.message, { file: r.message })
-    return { source: "csv", rows: r.rows.map((x) => parseRow(x as unknown as Record<string, unknown>, x.rowNo)) }
+    return { source: "csv", rows: r.rows.map((x) => parseRow(x as unknown as Record<string, unknown>, x.rowNo, forLabel)) }
   }
   const rows = Array.isArray(b.rows) ? (b.rows as unknown[]) : []
   if (rows.length === 0) throw new AppError(422, "NO_ROWS", "Tambahkan minimal satu baris paket.", { rows: "Tambahkan minimal satu baris." })
   if (rows.length > BULK_MAX_ROWS) throw new AppError(422, "TOO_MANY_ROWS", `Maksimal ${BULK_MAX_ROWS} baris per Paket Massal.`)
   return { source: "manual", rows: rows.map((x, i) => {
     const cells = (x && typeof x === "object" ? x : {}) as Record<string, unknown>
-    return { ...parseRow(cells, i + 1), area: pickedArea(cells) }
+    return { ...parseRow(cells, i + 1, forLabel), area: pickedArea(cells) }
   }) }
 }
 

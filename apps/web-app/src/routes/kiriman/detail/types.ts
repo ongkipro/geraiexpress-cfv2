@@ -4,7 +4,7 @@ import type { MaskPreset } from "../../../components/masking/preset-picker"
 import { shipmentColour } from "../../../lib/status"
 
 export type Method = "qris" | "tunai" | "transfer" | "later"
-export interface Contact { id: string; true_name?: string; name?: string; true_phone?: string; phone?: string; wa_verified_at?: number | null; street_address?: string; true_street?: string | null; subdistrict_name?: string | null; true_area_label?: string | null; postal_code?: string | null; true_postal_code?: string | null; display_brand_name?: string | null; sender_kind?: string }
+export interface Contact { id: string; true_name?: string; name?: string; true_phone?: string; phone?: string; wa_verified_at?: number | null; street_address?: string; address_note?: string | null; true_street?: string | null; subdistrict_name?: string | null; true_area_label?: string | null; postal_code?: string | null; true_postal_code?: string | null; display_brand_name?: string | null; sender_kind?: string }
 export interface ShipmentEvent {
   source: string
   raw_category: string | null

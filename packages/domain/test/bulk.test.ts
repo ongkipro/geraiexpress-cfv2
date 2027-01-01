@@ -39,6 +39,14 @@ describe("CSV", () => {
 })
 
 describe("row validation", () => {
+  it("a name or address longer than the label is a fixable error in the outlet app; the public API keeps its own limits", () => {
+    const long = { ...base, name: "x".repeat(45), street: `Jl. ${"x".repeat(176)}` }
+    expect(validateRow(long)).toMatchObject({ ok: true })
+    expect(validateRow(long, true)).toEqual({ ok: false, errors: ["Nama penerima terlalu panjang untuk label. Singkatkan 5 huruf", "Alamat terlalu panjang untuk label. Singkatkan 60 huruf"] })
+    // Too long for any caller: one reason, not "empty" as well.
+    expect(validateRow({ ...base, name: "x".repeat(90) }, true)).toEqual({ ok: false, errors: ["Nama penerima terlalu panjang untuk label. Singkatkan 50 huruf"] })
+    expect(validateRow({ ...base, street: "Dago" }, true)).toEqual({ ok: false, errors: ["Alamat minimal dua kata"] })
+  })
   const base = { rowNo: 1, name: "Rina", phone: "081234567890", street: "Jl. Dago 1", areaText: "Coblong", postalCode: "", content: "", weightGram: "1000", lengthCm: "", widthCm: "", heightCm: "", codIdr: "", declaredIdr: "", note: "" }
   it("good row normalises phone, defaults content, COD 0", () => {
     expect(validateRow(base)).toMatchObject({ ok: true, row: { phone: "081234567890", content: "Paket", codGoodsIdr: 0, weightGram: 1000, dims: null } })
