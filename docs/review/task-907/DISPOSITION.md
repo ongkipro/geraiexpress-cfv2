@@ -14,3 +14,4 @@ Implementer: Claude. Reviewer: Gemini Neon High through `ai-ask review claude`. 
 - R1 F2 changed the design: Paket Massal and registration decide without a person, so they never read the copy.
 - After R2, not read by the reviewer: `loket.js` went back to its released state because the shared code broke its size limit, and
   `/lacak` got its own small script (`LACAK_SCRIPT`). Masked parcels still load the whole page; `e2e/situs.spec.ts` covers it.
+- After the reviews (2027-01-02), not read by the reviewer: a third read per kecamatan that found nothing (first four letters with the kota), for names Mengantar writes apart.

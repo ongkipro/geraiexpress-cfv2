@@ -111,6 +111,20 @@ describe("our own copy of the areas", () => {
     expect((await searchDistricts(live, "tuminting")).items).toEqual([{ id: "t1", label: "Tuminiting, Manado, Sulawesi Utara" }])
   })
 
+  it("a kecamatan the official list writes as one word is read by its first letters, never as its neighbour", async () => {
+    const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env
+    const row = (id: string, district: string, city = "BEKASI") => ({ _id: id, SUBDISTRICT_NAME: "JATI", DISTRICT_NAME: district, CITY_NAME: city, PROVINCE_NAME: "JAWA BARAT", ZIP_CODE: "17411" })
+    vi.stubGlobal("fetch", async (url: string) => {
+      const kw = new URL(url).searchParams.get("keyword")!
+      return Response.json({ success: true, data: kw === "pond bekasi" ? [row("p1", "PONDOK GEDE"), row("p2", "PONDOK MELATI"), row("p3", "PONDOK GEDE", "LAIN")] : [] })
+    })
+    await db.prepare("INSERT OR IGNORE INTO area_sync (kec, read_at, whole) SELECT value, ?1, 1 FROM json_each(?2)").bind(NOW, JSON.stringify(allKecamatan().map(kecKey).filter((k) => k !== "pondokgede|bekasi"))).run()
+    expect(await refreshAreas(live, NOW)).toMatchObject({ read: 1, failed: 0, left: 0 })
+    vi.stubGlobal("fetch", async () => { throw new Error("not asked") })
+    for (const q of ["pondokgede", "Pondok Gede"]) expect((await searchDistricts(live, q)).items).toEqual([{ id: "p1", label: "Pondok Gede, Bekasi, Jawa Barat" }])
+    expect(await storedAreas(db, "pondokgede", [K("Pondokgede", "Bekasi")], false)).toHaveLength(1)
+  })
+
   it("the search fields never ask Mengantar for what the copy knows", async () => {
     await syncAreas(db, [COBLONG], whole, NOW)
     const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env

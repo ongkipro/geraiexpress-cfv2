@@ -130,6 +130,11 @@ export const refreshAreas = (env: Env, now: number) =>
     const byName = named.filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
     // Only under another spelling of the kota: shown with the kota it has, but never counted as whole.
     if (byName.length) return { items: byName, cut: !complete(named) }
+    // The official list joins names Mengantar writes apart (`Pondokgede`), and the joined word finds nothing. The first
+    // letters with the kota find every kecamatan that begins so; spaces aside it must still be the same name.
+    const near = await fetchAreas(env, normaliseKeyword(`${tight(k.name).slice(0, 4)} ${spaced(k.city)}`))
+    const apart = near.filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
+    if (apart.length) return { items: apart, cut: !complete(near) }
     // Or Mengantar writes the kecamatan itself differently (`TUMINITING`), or still counts it to the older one: then the
     // kelurahan of that name in the same kota lead there.
     return { items: both.length ? both : [...full, ...named].filter((a) => sameCity(k, a.city)), cut: true }
