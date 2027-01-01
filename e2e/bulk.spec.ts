@@ -380,7 +380,11 @@ test("Paket Massal: lebih dari 50 label dicetak per 50, alasan hanya untuk bagia
   ])
   // Every INV of the last part cancelled since: its refusal does not keep the page on that part.
   cancelled = true
-  await reason.fill("label sobek")
+  // The frame that holds the last file takes the focus when it has loaded, and with it what is typed at that moment.
+  await expect(async () => {
+    await reason.fill("label sobek")
+    await expect(reason).toHaveValue("label sobek", { timeout: 500 })
+  }).toPass()
   await part("Cetak 1–50").click()
   await part("Cetak 51–60").click()
   await expect(page.getByText("Kiriman sudah dibatalkan, resi tidak bisa dicetak.")).toBeVisible()
