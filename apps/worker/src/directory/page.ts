@@ -650,7 +650,7 @@ setTimeout(function(){
     var r=g.dataset.region;
     g.addEventListener("click",function(){setRegion(r)});
     g.addEventListener("pointerenter",function(){if(!activePinId)basePins.forEach(function(p){if(p.dataset.region===r&&p.dataset.out!=="1")p.dataset.hover="1"})});
-    g.addEventListener("pointerleave",function(){basePins.forEach(function(p){if(p.dataset.region===r)p.dataset.hover=""})});
+    g.addEventListener("pointerleave",function(){basePins.forEach(function(p){if(p.dataset.region===r)p.dataset.hover=""});relight()});
     g.addEventListener("keydown",function(ev){
       if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();setRegion(r)}
       else if(ev.key==="ArrowRight"||ev.key==="ArrowDown"){ev.preventDefault();islands[(i+1)%islands.length].focus()}
@@ -698,15 +698,18 @@ setTimeout(function(){
     var p=pinByIdx[r.dataset.idx];
     if(p)p.dataset.hover="1";
   }
+  // The page can scroll away under a resting mouse: the row that has the keyboard focus keeps its pin lit.
+  function relight(){
+    var f=d.activeElement&&d.activeElement.closest("#gerai-list > li");
+    if(f)lightRow(f);
+  }
   rows.forEach(function(r){
     var on=function(){lightRow(r)};
     var off=function(){
       var p=pinByIdx[r.dataset.idx];
       if(p)p.dataset.hover="";
       for(var i=0;i<subPins.length;i++)subPins[i].dataset.hover="";
-      // The list can scroll away under a resting mouse: the row that has the keyboard focus keeps its pin lit.
-      var f=document.activeElement&&document.activeElement.closest("#gerai-list > li");
-      if(f)lightRow(f);
+      relight();
     };
     r.addEventListener("pointerenter",on);
     r.addEventListener("pointerleave",off);

@@ -164,10 +164,12 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
 
   // Focusing a list item highlights its matching pin on the map (expand list first if paginated).
   while (await moreBtn.isVisible()) await moreBtn.click()
+  await page.mouse.move(1, 1)
   await mine.first().locator("a").focus()
   await expect(page.locator('#map-frame .mpin[data-hover="1"]')).toHaveCount(1)
-  // A mouse that leaves a row must not take the light from the focused one.
+  // A mouse that leaves a row or an island must not take the light from the focused one.
   await mine.first().dispatchEvent("pointerleave")
+  for (const island of await page.locator("#map-frame .island").all()) await island.dispatchEvent("pointerleave")
   await expect(page.locator('#map-frame .mpin[data-hover="1"]')).toHaveCount(1)
 
   if (gps) {
