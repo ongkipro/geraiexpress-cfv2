@@ -2914,3 +2914,4 @@ the rest. Each finding was checked in the code before it was changed.
 - The card is `.top::before`, so the page never shifts; without JavaScript it is always shown. The menu no longer measures the header
   (a measure taken during the movement would be wrong), it reads `--hdr-h`. The step bar of a guide moved 8 px down to clear the card.
 - Checked in Chrome at 390, 820 and 1280, by day and night sky, menu open and closed, and a 28-letter gerai name in Daftar.
+- The home page went 135 bytes over its 40,000-byte limit; code comments inside the page script were being sent to readers and moved out.

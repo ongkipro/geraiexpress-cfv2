@@ -192,6 +192,12 @@ export const MENU_ROWS: Array<[string, string, string]> = [
  * and widening past 1100 px close it; `inert` + `aria-expanded` follow the state; focus moves in and back.
  * (2) Indonesian constraint validation safety net (DEC-247 §2.4): a form without `novalidate` never shows the
  * browser's English bubble; only messages this net set itself are cleared (on input, change and the next submit).
+ *
+ * The header lies flat on the page at the top; once the page moves it lifts off as a card of its own (DEC-398).
+ * Home: at the top the header has no surface of its own, it stands in the sky of the hero (DEC-343). The browser bar and
+ * the overscroll take the same colour; past the top the header is a white card.
+ * "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
+ * Ownership follows who called setCustomValidity (never the text): another caller, even with the same words, owns it.
  */
 export const SHELL_SCRIPT = `<script>
 (function(){
@@ -213,16 +219,12 @@ export const SHELL_SCRIPT = `<script>
   m.addEventListener("click",function(e){if(e.target.closest("a"))set(false)});
   m.addEventListener("focusout",function(e){var t=e.relatedTarget;if(isO()&&t&&!m.contains(t)&&t!==b)set(false)});
   addEventListener("pageshow",function(){if(isO())set(false)});
-  // The header lies flat on the page at the top; once the page moves it lifts off as a card of its own (DEC-398).
   var lift=function(){h.toggleAttribute("data-float",scrollY>8)};lift();addEventListener("scroll",lift,{passive:true});
-  // Home: at the top the header has no surface of its own, it stands in the sky of the hero (DEC-343). The browser bar and
-  // the overscroll take the same colour; past the top the header is a white card.
   var hero=d.querySelector(".hero"),tc=d.querySelector("meta[name=theme-color]"),SKY={pagi:"#c5ddff",siang:"#9ec9ff",sore:"#ffce9e",malam:"#08123d"};
   if(hero&&tc){
     var paint=function(){var top=scrollY<9,day=hero.getAttribute("data-day");h.toggleAttribute("data-top",top);h.setAttribute("data-sky",day);tc.content=top?SKY[day]:"#ffffff";d.documentElement.style.backgroundColor=top?SKY[day]:"#0a1a52"};
     paint();addEventListener("scroll",paint,{passive:true});new MutationObserver(paint).observe(hero,{attributes:true,attributeFilter:["data-day"]});
   }
-  // "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
   var x=d.querySelector(".dmore");
   if(x){d.addEventListener("pointerdown",function(e){if(!x.contains(e.target))x.open=false});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){x.open=false;x.firstElementChild.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget))x.open=false})}
   var mq=matchMedia("(min-width:1100px)");
@@ -252,7 +254,6 @@ export const SHELL_SCRIPT = `<script>
     if(v.stepMismatch)return"Masukkan kelipatan "+(el.step||"1")+".";
     return"Isian belum valid.";
   }
-  // Ownership follows who called setCustomValidity (never the text): another caller, even with the same words, owns it.
   function put(el,s){if(!wrapped.has(el)){var n=el.setCustomValidity;el.setCustomValidity=function(m){if(!self)ours.delete(el);return n.call(el,m)};wrapped.add(el)}self=true;try{el.setCustomValidity(s)}finally{self=false}if(s)ours.add(el);else ours.delete(el)}
   function release(el){if(ours.has(el))put(el,"")}
   d.addEventListener("invalid",function(e){
