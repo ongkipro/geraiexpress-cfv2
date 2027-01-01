@@ -146,7 +146,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
   const h1 = kec ? `Kirim paket di ${kec}` : `Kirim paket dari ${outletName || "Nama Gerai"}`
   const aboutText = situsAbout(situs, { name: outletName || "Nama Gerai", place: kec, couriers: couriers.map((x) => x.name), kargo: facts.kargo })
   const destMult = sampleDest === "Jakarta" ? 11_000 : sampleDest === "Bandung" ? 10_000 : 9_000
-  const sampleCouriers = couriers.length >= 3 ? couriers.slice(0, 3).map((c) => c.name) : ["Ekspedisi A", "Ekspedisi B", "Ekspedisi C"]
+  const sampleCouriers = couriers.length > 0 ? couriers.slice(0, 3).map((c) => c.name) : ["Ekspedisi A", "Ekspedisi B", "Ekspedisi C"]
   const sampleRates = sampleCouriers.map((name, idx) => ({ name, price: sampleKg * destMult + idx * 2_000 * Math.max(1, Math.round(sampleKg / 3)) }))
   const heroFade = { backgroundColor: palette.tint }
 
@@ -206,7 +206,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 </div>
 
                 {/* 3-way switch: soft neutral track, active tab WHITE with accent text */}
-                <div role="tablist" aria-label="Pilihan layanan loket contoh" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900/6 p-1">
+                <div role="group" aria-label="Pilihan layanan loket contoh" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900/6 p-1">
                   {([
                     ["datang", "Datang ke Gerai", MapPinIcon],
                     ["ongkir", "Cek Ongkir", CalculatorIcon],
@@ -215,8 +215,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                     <button
                       key={id}
                       type="button"
-                      role="tab"
-                      aria-selected={panel === id}
+                      aria-pressed={panel === id}
                       onClick={() => setPanel(id)}
                       className={cn(
                         "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-center text-xs leading-tight transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8",
@@ -262,10 +261,11 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                     ) : null}
                     {(street || areaParts.sub || areaParts.city || whatsapp) ? (
                       <div className="mt-1 grid grid-cols-2 gap-1.5">
-                        <span className="col-span-2 inline-flex w-full items-center justify-center gap-1 rounded-full px-2.5 py-1.5 font-semibold text-white" style={{ backgroundColor: palette.ac }}>
-                          <MapPinIcon aria-hidden className="size-3" />
-                          Petunjuk Arah
-                        </span>
+                        {where ? (
+                          <span className="col-span-2 inline-flex w-full items-center justify-center gap-1 rounded-full px-2.5 py-1.5 font-semibold text-white" style={{ backgroundColor: palette.ac }}>
+                            <MapPinIcon aria-hidden className="size-3" />Petunjuk Arah
+                          </span>
+                        ) : null}
                         {where ? (
                           <span className={cn("inline-flex items-center justify-center gap-1 rounded-full px-2 py-1 font-medium text-slate-600", !whatsapp && "col-span-2")}>
                             <CopyIcon aria-hidden className="size-3" />Salin Alamat
@@ -289,7 +289,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                           aria-pressed={sampleDest === city}
                           onClick={() => setSampleDest(city)}
                           className={cn(
-                            "min-h-8 rounded-full px-2.5 text-xs transition-colors",
+                            "min-h-11 rounded-full px-3 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8 md:px-2.5 transition-colors",
                             sampleDest === city ? "font-semibold" : "bg-slate-100 font-medium text-slate-700 hover:bg-slate-200",
                           )}
                           style={sampleDest === city ? { backgroundColor: palette.tint, color: palette.ac } : undefined}
@@ -311,7 +311,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                             aria-pressed={sampleKg === kg}
                             onClick={() => setSampleKg(kg)}
                             className={cn(
-                              "min-h-8 rounded-full px-2.5 text-xs tabular-nums transition-colors",
+                              "min-h-11 rounded-full px-3 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8 md:px-2.5 tabular-nums transition-colors",
                               sampleKg === kg ? "font-semibold" : "bg-slate-100 font-medium text-slate-700 hover:bg-slate-200",
                             )}
                             style={sampleKg === kg ? { backgroundColor: palette.tint, color: palette.ac } : undefined}

@@ -366,7 +366,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     await page.getByLabel("Nama penerima").fill("Rina Contoh")
     await page.getByLabel("No. HP penerima").fill("085712348821")
     await page.getByLabel("Kecamatan penerima").fill("tebet")
-    await page.getByRole("button", { name: /Tebet Barat/ }).click()
+    await page.getByRole("option", { name: /Tebet Barat/ }).click()
     await page.getByLabel("Alamat lengkap").fill(street)
     await page.getByLabel("Isi paket").fill("Pakaian")
     await page.getByRole("button", { name: "Buat Kode QR" }).click()
@@ -450,7 +450,7 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
     await page.getByLabel("Nama penerima").fill("Rina Contoh")
     await page.getByLabel("No. HP penerima").fill("085712348821")
     await page.getByLabel("Kecamatan penerima").fill("tebet")
-    await page.getByRole("button", { name: /Tebet Barat/ }).click()
+    await page.getByRole("option", { name: /Tebet Barat/ }).click()
     await page.getByLabel("Alamat lengkap").fill(street)
     await page.getByLabel("Isi paket").fill("Pakaian")
     await page.getByRole("button", { name: "Buat Kode QR" }).click()
@@ -584,7 +584,7 @@ test("Situs Gerai: papan loket interaktif (switch, pilihan berat, harga lama, of
 
   // Quote opens in-panel, cheapest marked yellow, outdated on weight change + Hitung Ulang.
   await page.locator("#panel-ongkir #destText").fill("tebet")
-  await page.locator("#panel-ongkir .ac").getByRole("button", { name: /^Tebet, Jakarta Selatan/ }).click()
+  await page.locator("#panel-ongkir .ac").getByRole("option", { name: /^Tebet, Jakarta Selatan/ }).click()
   await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ongkir" }).click()
   await expect(page.locator("#panel-ongkir .loket-res .rates li").first()).toBeVisible()
   expect(quotePosts).toBe(1)
@@ -598,9 +598,52 @@ test("Situs Gerai: papan loket interaktif (switch, pilihan berat, harga lama, of
   await expect(page.locator("#panel-ongkir .stale-note")).toHaveCount(0)
   expect(quotePosts).toBe(2)
 
+  // A weight changed while the answer is on its way: the prices that arrive are marked as the old ones.
+  let free = () => {}
+  const held = new Promise<void>((ok) => { free = ok })
+  await page.route(`${site}/ongkir`, async (r) => { if (r.request().method() === "POST") await held; await r.continue() })
+  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ongkir" }).click()
+  await expect(page.locator("#panel-ongkir").getByRole("button", { name: "Menghitung…" })).toBeVisible()
+  await qw1.click()
+  await expect(page.locator("#panel-ongkir .stale-note")).toBeVisible()
+  const third = page.waitForResponse((r) => new URL(r.url()).pathname === "/ongkir" && r.request().method() === "POST")
+  free()
+  await (await third).finished()
+  expect(quotePosts).toBe(3)
+  await page.waitForTimeout(150)
+  await expect(page.locator("#panel-ongkir .loket-res h2")).toBeVisible()
+  await expect(page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ulang" })).toBeVisible()
+  await expect(page.locator("#panel-ongkir .stale-note")).toBeVisible()
+  await page.unroute(`${site}/ongkir`)
+  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ulang" }).click()
+  await expect(page.locator("#panel-ongkir .stale-note")).toHaveCount(0)
+
+  // Keyboard: the choice under the arrow keys is the one read out; Escape keeps a late answer from opening the list again.
+  const dest = page.locator("#panel-ongkir #destText"), list = page.locator("#panel-ongkir .ac")
+  await dest.fill("tebet")
+  await expect(list.getByRole("option").first()).toBeVisible()
+  await dest.press("ArrowDown")
+  await expect(list.getByRole("option").first()).toHaveAttribute("aria-selected", "true")
+  await expect(dest).toHaveAttribute("aria-activedescendant", (await list.getByRole("option").first().getAttribute("id"))!)
+  await dest.press("Enter")
+  await expect(dest).toHaveValue(/^Tebet, Jakarta Selatan/)
+  let answer = () => {}
+  const waits = new Promise<void>((ok) => { answer = ok })
+  await page.route(/\/area\?q=coblong/, async (r) => { await waits; await r.continue() })
+  const asked = page.waitForRequest(/\/area\?q=coblong/), answered = page.waitForResponse(/\/area\?q=coblong/)
+  await dest.fill("coblong")
+  await asked
+  await dest.press("Escape")
+  answer()
+  await (await answered).finished()
+  await page.waitForTimeout(150)
+  await expect(list).toBeHidden()
+  await dest.fill("tebet")
+  await list.getByRole("option", { name: /^Tebet, Jakarta Selatan/ }).click()
+
   // Offline error inside panel shows way-out link to full `/ongkir`.
   await page.route(`${site}/ongkir`, (r) => r.request().method() === "POST" ? r.abort("failed") : r.continue())
-  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ongkir" }).click()
+  await page.locator("#panel-ongkir").getByRole("button", { name: "Hitung Ulang" }).click()
   await expect(page.locator("#panel-ongkir .way-out a")).toHaveAttribute("href", "/ongkir")
   await page.unroute(`${site}/ongkir`)
 

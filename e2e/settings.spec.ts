@@ -682,17 +682,17 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
   await expect(page.getByText("1 dari 8 terisi")).toBeVisible()
   await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toContainText("Kirim cepat & bantu packing")
   // Pattern B switch inside settings preview works with sample data and zero extra requests.
-  const pv = page.locator("[data-situs-preview]").filter({ visible: true })
+  const pv = page.locator("[data-situs-preview]").filter({ visible: true }), psw = pv.getByRole("group", { name: "Pilihan layanan loket contoh" })
   let previewReqs = 0
   const watchReq = () => { previewReqs++ }
   page.on("request", watchReq)
-  await pv.getByRole("tab", { name: "Cek Ongkir" }).click()
+  await psw.getByRole("button", { name: "Cek Ongkir" }).click()
   await pv.getByRole("button", { name: "5 kg" }).click()
   await expect(pv).toContainText("5 kg")
   await expect(pv).toContainText("Harga contoh")
-  await pv.getByRole("tab", { name: "Cek Resi" }).click()
+  await psw.getByRole("button", { name: "Cek Resi" }).click()
   await expect(pv).toContainText("INV CONTOH1")
-  await pv.getByRole("tab", { name: "Datang ke Gerai" }).click()
+  await psw.getByRole("button", { name: "Datang ke Gerai" }).click()
   page.off("request", watchReq)
   expect(previewReqs).toBe(0)
 

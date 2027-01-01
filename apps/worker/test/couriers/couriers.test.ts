@@ -3,7 +3,8 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { byDistrict, placeName, searchAreas } from "../../src/couriers/areas"
+import { placeName } from "@gx/domain/geo"
+import { byDistrict, searchAreas } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
@@ -109,6 +110,15 @@ describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
     const dago = a("1", "DAGO", "COBLONG", "BANDUNG", "JAWA BARAT")
     expect(byDistrict([dago], "dago")).toEqual([{ id: "1", label: "Coblong, Bandung, Jawa Barat" }])
     expect(byDistrict(Array.from({ length: 50 }, () => dago), "dag")).toEqual([])
+  })
+  it("kota and kecamatan together find the place, also in an answer of 50 rows", () => {
+    const rows = Array.from({ length: 50 }, (_, i) => a(String(i), `K${i}`, i < 25 ? "COBLONG" : "CICENDO", "BANDUNG", "JAWA BARAT"))
+    const names = (q: string) => byDistrict(rows, q).map((x) => x.label)
+    expect(names("kota bandung")).toEqual(["Coblong, Bandung, Jawa Barat", "Cicendo, Bandung, Jawa Barat"])
+    expect(names("coblong, bandung")).toEqual(["Coblong, Bandung, Jawa Barat"])
+    expect(names("coblong bandung")).toEqual(["Coblong, Bandung, Jawa Barat"])
+    expect(names("kec. cicendo")).toEqual(["Cicendo, Bandung, Jawa Barat"])
+    expect(byDistrict([a("3", "X", "PASAR BARU LAMA", "KOTA X", "JAMBI"), a("2", "X", "BARU", "JAMBI", "JAMBI"), a("1", "X", "KOTA BARU", "JAMBI", "JAMBI")], "kota baru").map((x) => x.id)).toEqual(["1", "2", "3"])
   })
   it("tidies the names Mengantar writes", () => {
     const want = { "SEI/SUNGAI BEDUK": "Sungai Beduk", "BOGOR BARAT - KOTA": "Bogor Barat", "BERAMPU (BRAMPU)": "Berampu", "MADANG SUKU III": "Madang Suku III", "XIII KOTO KAMPAR": "XIII Koto Kampar", "BIRU-BIRU": "Biru-Biru", "PALENGA'AN": "Palenga'an", "KEP. BALA BALAKANG": "Kep. Bala Balakang", "NUSA TENGGARA TIMUR (NTT)": "Nusa Tenggara Timur", "DI YOGYAKARTA": "DI Yogyakarta", "Kota Bandung": "Kota Bandung" }
