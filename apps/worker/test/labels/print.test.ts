@@ -112,7 +112,7 @@ describe("print API", () => {
     expect(text).toContain("Tagih    : 2 kg")
     expect(text).not.toContain("1,5 kg)")
     const pdf = await pdfWords(await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub", preview: true }))
-    expect(pdf).toContain("Berat 2 kg")
+    expect(pdf).toContain("Berat: 2 kg")
   })
 
   it("the label prints the saved landmark and postcode; a reprinted receipt keeps the issue date", async () => {

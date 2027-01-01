@@ -243,19 +243,13 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
         type="button"
         onClick={() => setZoomOpen(true)}
         aria-label={`Perbesar pratinjau ${FORMAT_LABEL[format]}`}
-        className="group relative mx-auto block w-full max-w-[400px] cursor-zoom-in overflow-hidden rounded-sm border border-slate-300/90 bg-white shadow-sm transition-colors hover:border-slate-400 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="mx-auto block w-full max-w-[400px] cursor-zoom-in overflow-hidden rounded-sm border border-slate-300/90 bg-white shadow-sm transition-colors hover:border-slate-400 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <img
           src={svgUrl}
           alt={`Pratinjau label ${FORMAT_LABEL[format]} (${kindLabel})`}
           className={`block h-auto w-full ${densityClass}`}
         />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-slate-950/80 px-2 py-0.5 text-xs font-medium text-white"
-        >
-          <Maximize2Icon className="size-3" /> Perbesar
-        </span>
       </button>
     ) : null
 
@@ -300,6 +294,9 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
             <BluetoothIcon aria-hidden /> Bluetooth
           </Button>
         ) : null}
+        <Button type="button" variant="outline" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0 bg-white">
+          <Maximize2Icon aria-hidden /> Perbesar
+        </Button>
       </div>
 
       {visiblePrint ? (
