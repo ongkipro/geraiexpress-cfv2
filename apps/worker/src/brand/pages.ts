@@ -44,7 +44,7 @@ export const SCREENS = [
 export const SCREEN_ASSETS = SCREENS.flatMap((s) => [`/layar/${s.id}.webp`, `/layar/${s.id}-hp.webp`])
 
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
-const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
+export const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
 <div class="close-cast">${tokoh("i")}${tokoh("p", "point")}</div>
 <h2 id="tutup-title">Buka loket di toko Anda</h2>
 <p>Gerai aktif begitu email terverifikasi.</p>
@@ -52,7 +52,7 @@ const closing = (app: string, secondHref: string, secondLabel: string) => `<sect
 </div></div></section>`
 
 /** Inner-page opening: the title, one sentence, and the figure who shows the way. */
-const pageHead = (h1: string, lead: string, who: [Tokoh, string] | null = ["p", "point"], extra = "") => `<section class="phead" aria-labelledby="page-title"><div class="wrap head${who ? " with-tk" : ""}" data-look>
+export const pageHead = (h1: string, lead: string, who: [Tokoh, string] | null = ["p", "point"], extra = "") => `<section class="phead" aria-labelledby="page-title"><div class="wrap head${who ? " with-tk" : ""}" data-look>
 <div class="ph-t"><h1 id="page-title">${h1}</h1>
 <p class="lead">${lead}</p>${extra}</div>${who ? `<div class="ph-tk">${tokoh(who[0], who[1])}</div>` : ""}
 </div></section>`
@@ -812,7 +812,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
 ]
 
 /** Open hairline FAQ rows (`+` turns into `×` when open). */
-const faqList = (items: Array<[string, string]>, openFirst = true) =>
+export const faqList = (items: Array<[string, string]>, openFirst = true) =>
   `<div class="faq">${items.map(([q, a], i) => `<details${openFirst && i === 0 ? " open" : ""}><summary>${e(q)}</summary><p class="ans">${e(a)}</p></details>`).join("")}</div>`
 
 /** The three homepage questions, picked from the `/tanya-jawab` groups (same wording on both pages). */

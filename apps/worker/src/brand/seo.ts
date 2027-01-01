@@ -128,6 +128,14 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     updated: "2027-01-01",
   },
+  "/cek-ongkir": {
+    crumb: "Cek Ongkir",
+    titleStem: "Cek Ongkir JNE, J&T, SiCepat, SAP, POS, SPX, iDexpress",
+    description: "Cek tarif pengiriman JNE, J&T, SiCepat, SAP, POS, SPX, iDexpress, Lion Parcel, dan Anteraja antar kecamatan, Reguler atau Kargo, dari yang termurah.",
+    og: "cek-ongkir",
+    ogAlt: "Penjaga toko di meja loket, dengan tulisan Cek ongkir dan tarif pengiriman serta logo ekspedisi",
+    updated: "2027-01-01",
+  },
   "/gerai-terdekat": {
     crumb: "Gerai Terdekat",
     titleStem: "Agen ekspedisi terdekat: gerai di kota Anda",
@@ -194,6 +202,7 @@ export const PRIMARY_NAV: Array<[string, string]> = [
 
 /** The rest of the site: behind `Lainnya` on wide screens, in the lower half of the phone menu. */
 export const MORE_NAV: Array<[string, string]> = [
+  ["/cek-ongkir", "Cek Ongkir"],
   ["/gerai-terdekat", "Gerai Terdekat"],
   ["/jenis-usaha", "Jenis Usaha"],
   ["/panduan", "Panduan Pakai"],
@@ -517,6 +526,7 @@ ${breadcrumbHtml}
 <nav class="fcol" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
 <li><a href="/panduan">Panduan Pakai</a></li>
 <li><a href="/tanya-jawab">Tanya Jawab</a></li>
+<li><a href="/cek-ongkir">Cek Ongkir</a></li>
 ${l?.any_listed ? `<li><a href="${GERAI}">Gerai Terdekat</a></li>
 ` : ""}<li><a href="/pembaruan">Pembaruan</a></li>
 <li><a href="/status">Status Layanan</a></li>

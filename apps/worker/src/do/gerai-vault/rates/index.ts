@@ -1,18 +1,15 @@
 // Live Mengantar estimates of this gerai (TASK-207, spec 02 §1): one estimate as plain values, and the discount probe.
 import { MengantarError, RATE_KEY_ALIASES, type Courier, type CourierRate } from "@gx/mengantar-sdk"
 import { publicClient } from "../../../mengantar/factory"
-import { canonicalEta } from "../customer-display"
 import { choosePickupSlot, pickupHour, reservedSlots } from "../pickup/slot"
 import { isKeyRejected } from "../core/refusals"
-import { isFlatRate, NORMAL_RATE_AREA_ID } from "../../../pricing/quote/engine"
+import { NORMAL_RATE_AREA_ID } from "../../../pricing/quote/engine"
+import { rateRow } from "../../../pricing/quote/rate-row"
 import type { ObservedRate, VaultRefusal } from "../types"
 import type { VaultHost } from "../core/host"
 
 /** The courier that picks up a service: its cargo, ECO and Lite rows have no pickup of their own. */
 const courierOfService = (service: string) => (service === "JTEco" ? "JT" : service === "SAPLite" ? "Sap" : service.replace(/Cargo$/, ""))
-
-/** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
-export const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
 
 /**
  * Probes `courier=all` estimates for discount verification & Mengantar sync.
@@ -122,7 +119,6 @@ export async function estimateRates(host: VaultHost, tenantId: string, q: { orig
   } catch (err) {
     return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed", transient: err instanceof MengantarError && (err.ambiguous || err.status === 429) }
   }
-  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
   const outlet = host.storage.sql.exec<{ address_id: string | null; pinpoint: number }>("SELECT mengantar_address_id AS address_id, latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
   const reserved = reservedSlots(host.storage.sql, outlet?.address_id ?? null)
   const preferredHour = pickupHour(host.storage.sql)
@@ -131,30 +127,7 @@ export async function estimateRates(host: VaultHost, tenantId: string, q: { orig
     const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
     const courier = courierOfService(k)
     value[k] = {
-      unsupported: r.unsupported === true,
-      unsupportedCod: r.unsupported_cod === true,
-      unsupportedPickup: noPickup(r),
-      price: n(r.price),
-      discount: n(r.discount),
-      discountPercent: n(r.discountPercent),
-      discountExtra: n(r.discountExtra),
-      discountExtraPercent: n(r.discountExtraPercent),
-      flat: !/cargo/i.test(k) && isFlatRate(r),
-      codFee: n(r.codFee),
-      estimatedPrice: n(r.estimatedPrice),
-      estimatedSpecialPrice: n(r.estimatedSpecialPrice),
-      cargoPrice: n(r.cargoPrice),
-      cargoDiscount: n(r.cargoDiscount),
-      cargoDiscountPercent: n(r.cargoDiscountPercent),
-      cargoDiscountExtra: n(r.cargoDiscountExtra),
-      cargoDiscountExtraPercent: n(r.cargoDiscountExtraPercent),
-      cargoEstimatedPrice: n(r.cargoEstimatedPrice),
-      cargoEstimatedSpecialPrice: n(r.cargoEstimatedSpecialPrice),
-      minimumWeightCargo: n(r.minimumWeightCargo),
-      dgSupported: typeof r.isDangerousGoodsSupported === "boolean" ? r.isDangerousGoodsSupported : null,
-      minipack: r.isMinipack === true,
-      // Some couriers answer `-` (J&T) or "undefined", others English ("1 - 2 days"): one Indonesian form or none.
-      eta: canonicalEta(r.estimate_delivery) ?? canonicalEta(r.estimatedDate),
+      ...rateRow(k, r),
       nextPickupAt: choosePickupSlot({ courier, windows: r.pickupSchedule ?? null, reserved, preferredHour, now })?.startsAtMs ?? null,
       pinpointMissing: courier === "pos" && outlet?.pinpoint !== 1,
     }

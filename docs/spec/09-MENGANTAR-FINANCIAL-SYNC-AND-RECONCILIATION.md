@@ -169,7 +169,7 @@ production.
 |---|---|
 | `GET /address/search` | area ids for quotes, contacts and the outlet |
 | `GET /order/estimate` | every quote (account-specific discount, COD fee, coverage flags) |
-| `GET /api/order/allEstimatePublic` (no key) | the daily base-discount reference (`pricing/base-discounts.ts`) |
+| `GET /api/order/allEstimatePublic` (no key) | the daily base-discount reference (`pricing/base-discounts.ts`); publish prices on `/cek-ongkir` of the brand site (`pricing/public-rates.ts`, DEC-409) |
 | `POST /address`, `PUT /address/{id}`, `GET /address` | the outlet's pickup address: register, sync contact and pinpoint, return address back to the gerai, read the return setting |
 | `POST /time` | pickup slot of a scheduled-pickup courier (spec 04 §1) |
 | `POST /order` | one order per INV, always with `idempotencyKey` (ADR-0004) |

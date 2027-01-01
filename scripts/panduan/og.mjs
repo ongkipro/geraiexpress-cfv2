@@ -24,6 +24,7 @@ const art = Object.fromEntries([...(/const ART: [^\n]+\n([\s\S]*?)\n\}/.exec(src
 const guides = titles.map((g) => ({ ...g, art: art[g.id], tint: new RegExp(`\\.gt-${groups.find((x) => x.ids.includes(g.id))?.id}\\{--gt:(#\\w+)`).exec(css)?.[1] }))
 // Brand pages that share this look.
 const pages = [
+  { id: "cek-ongkir", file: "cek-ongkir", title: "Cek ongkir dan tarif pengiriman", logos: ["jne", "jt", "sicepat", "sap", "pos", "spx", "idexpress", "lion", "anteraja"], tint: "#dceaff" },
   { id: "gerai-terdekat", file: "gerai-terdekat", title: "Gerai kirim paket terdekat", art: "motor", tint: "#dceaff" },
   { id: "status", file: "status", title: "Status layanan hari ini", art: "laptop", tint: "#dceaff" },
   { id: "pembaruan", file: "pembaruan", title: "Yang baru di GeraiExpress", art: "hp", tint: "#dceaff" },
@@ -40,10 +41,11 @@ img{position:absolute;display:block}
 .things{right:40px;bottom:66px;width:230px}
 .logo{left:465px;top:40px;width:270px}
 h1{position:absolute;left:${(1200 - TITLE_W) / 2}px;top:104px;width:${TITLE_W}px;height:${TITLE_H}px;display:grid;place-content:center;text-align:center;text-wrap:balance;font-weight:700;line-height:1.14;letter-spacing:-.02em;color:#012676}
-.art{left:490px;bottom:72px;width:220px}</style>
+.art{left:490px;bottom:72px;width:220px}
+.logos{position:absolute;left:325px;bottom:66px;width:550px;padding:22px 26px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px 30px;place-items:center;border-radius:26px;background:#fff;box-shadow:0 18px 40px -18px rgba(1,38,118,.45)}.logos img{position:static;height:36px;max-width:136px;object-fit:contain}</style>
 <img class="keeper" src="${svg("tokoh/i")}"><div class="desk"></div>
 <img class="things" src="${svg(g.art === "paket" ? "benda/printer-label" : "benda/paket")}">
-<img class="logo" src="${svg("logo")}"><h1><span>${g.title}</span></h1><img class="art" src="${svg(`benda/${g.art}`)}">`
+<img class="logo" src="${svg("logo")}"><h1><span>${g.title}</span></h1>${g.logos ? `<div class="logos">${g.logos.map((l) => `<img src="${svg(`couriers/${l}`)}">`).join("")}</div>` : `<img class="art" src="${svg(`benda/${g.art}`)}">`}`
 
 const browser = await chromium.launch({ channel: "chrome" })
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })

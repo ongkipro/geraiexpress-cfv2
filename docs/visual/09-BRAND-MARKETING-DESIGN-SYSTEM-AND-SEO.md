@@ -426,6 +426,12 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 - Kartu: inisial, kota, nama, alamat, `Lihat Gerai` ke situs gerai itu. Nomor telepon tidak ditampilkan.
 - Kota tanpa gerai mengajak membuka gerai di sana. Tanpa satu pun gerai: halaman `noindex`, tidak ditautkan, tidak ada di sitemap.
 
-### 9.9 Logo header (TASK-899)
+### 9.9 Cek Ongkir (`/cek-ongkir`, DEC-409)
+
+- Kiri form (kecamatan pengirim, kecamatan penerima, berat, Reguler/Kargo), kanan hasil; di HP hasil di bawah form dan layar langsung turun ke sana. Sebelum dicek, tempat hasil berisi logo sembilan ekspedisi.
+- Daftar kecamatan muncul mulai 3 huruf, bisa dipilih dengan keyboard. Tanpa JavaScript, nama yang cocok ke beberapa kecamatan tampil sebagai tautan pilihan.
+- Hasil: logo, layanan, estimasi, harga; stabilo kuning hanya di harga termurah; tanpa garis antar baris. Catatan `Harga akhir mengikuti gerai.`
+
+### 9.10 Logo header (TASK-899)
 
 - Di puncak halaman logo besar dengan `by Mengantar`; begitu header melayang, logo mengecil, turun ke tengah kartu, dan `by Mengantar` memudar. Hanya `transform` dan `opacity`, 0,42 dtk; tanpa gerak bila pengunjung memintanya. Menu dan tombol tidak bergeser.

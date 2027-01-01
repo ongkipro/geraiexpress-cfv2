@@ -6,7 +6,7 @@ import { noPickupMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "../../../pricing/
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "../pickup/slot"
 import type { VaultHost } from "../core/host"
 import { accessRefusal } from "../core/refusals"
-import { noPickup } from "../rates"
+import { noPickup } from "../../../pricing/quote/rate-row"
 
 /** The default outlet as the pickup needs it. */
 export function pickupOutlet(host: VaultHost) {

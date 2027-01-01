@@ -18,7 +18,7 @@ import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { PublicTrack } from "../do/gerai-vault"
 import { parseDraft } from "../do/gerai-vault/minisite"
-import { searchDistricts, searchPlaces } from "../couriers/areas"
+import { publicAreaSearch } from "../couriers/area-route"
 import { hit } from "../auth/throttle"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { ipHash } from "../http/request"
@@ -691,21 +691,7 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
     const urls = ["/", "/ongkir", ...(booking ? ["/kirim"] : [])].map((p) => `<url><loc>https://${host}${p}</loc>${p === "/" ? photos : ""}</url>`).join("")
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${photos ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : ""}>${urls}</urlset>\n`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } })
   }
-  if (path === "/area" && m === "GET") {
-    const ip = await ipHash(env.AUTH_SESSION_PEPPER, request)
-    const lim = await hit(env.DB, `ms-area:${ip}`, 60, 60_000, Date.now())
-    if (!lim.allowed) return Response.json({ items: [] }, { status: 429 })
-    try {
-      const q = url.searchParams.get("q") ?? ""
-      const { items, partial } = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : await searchPlaces(env, q)
-      // A list with a kecamatan missing must not stay in the browser for an hour.
-      return Response.json({ items, ...(partial ? { partial } : {}) }, { headers: { "cache-control": partial ? "no-store" : "public, max-age=3600" } })
-    } catch (err) {
-      const status = err instanceof AppError ? err.status : 502
-      const message = err instanceof AppError ? err.userMessage : "Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi."
-      return Response.json({ items: [], error: message }, { status, headers: { "cache-control": "no-store" } })
-    }
-  }
+  if (path === "/area" && m === "GET") return publicAreaSearch(env, request, "ms-area", url.searchParams.get("per") === "kecamatan")
   const place = /^\/foto\/([1-3])$/.exec(path)
   if (place && (m === "GET" || m === "HEAD")) return photo(env, c, Number(place[1]), m)
   const share = SHARE_PATH.exec(path)

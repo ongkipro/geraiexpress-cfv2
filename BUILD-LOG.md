@@ -3035,3 +3035,5 @@ the rest. Each finding was checked in the code before it was changed.
   - Last pass over prints and typed text: `textWidthMm` counted `…` and `·` as an average letter, so a shortened line passed the margin and a right-aligned one stopped short of it. A 60-letter name ran into the signature box of the Surat Jalan and was cut on the label; `(N pcs)` was the first thing a long content lost.
   - Meja Retur answers in a toast (the line stood several screens above the closed row) and links a return ticket that already exists. `Permintaan` keeps its search in the address.
   - An unsent ticket message and the typed rows of Paket Massal are kept in `sessionStorage` of that tab and cleared on `Keluar`; a chosen file is not kept.
+- TASK-904 (DEC-409): `/cek-ongkir` on the brand site. The row of Mengantar became `pricing/quote/rate-row.ts`, shared by the keyed and the public estimate; `/area` of both public hosts is `couriers/area-route.ts`.
+  The keyless answer holds `estimatedSpecialPrice` figures that do not fit the publish price (SAPLite), so only the publish price is read from it.

@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-904 (`/cek-ongkir` on the brand site: publish prices between two kecamatan, DEC-409, owner 2027-01-01, R2, no migration) — BUILT 2027-01-01.** Own release, after TASK-903. Open: ask Mengantar how often `allEstimatePublic` may be read; parcel size (P × L × T) is explained but cannot be typed.
 - **TASK-895 (gerai site: placeholder in every field, button beside the field on Cek Resi, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-893.
 - **TASK-896 (`/gerai-terdekat`: gerai by kota, consent of the owner, updates itself, DEC-404, owner 2027-01-01, R3, control migration `0035`) — BUILT 2027-01-01.** Independent review not done. Open: pages per kota when a kota has enough gerai.
 - **TASK-897 (icon rail of the sidebar: one centre line, equal steps, nothing cut, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**

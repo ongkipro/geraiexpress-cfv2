@@ -522,6 +522,17 @@ const GERAI_CSS = `@media(max-width:767px){.gloc-w .groles{flex-wrap:nowrap;over
 .gloc-a{display:flex;gap:6px;font-size:.9375rem;line-height:1.45;margin-top:4px}.gloc-a .ic{margin-top:2px}
 .gloc-w.gidx-shell{max-width:1160px}.gloc-f{grid-column:2;display:flex;align-items:center;gap:12px;font-size:.9375rem;font-weight:650}.gloc-d{padding:4px 10px;border-radius:999px;background:#fff1c2;color:#7a4a00;font-variant-numeric:tabular-nums;order:1;margin-left:auto}.gloc-go{display:inline-flex;align-items:center;gap:6px;color:var(--action)}
 .gempty .gloc-n{font-weight:400;color:var(--body)}`
+const ONGKIR_CSS = `.ck{display:grid;gap:32px;align-items:start}.ck>*{min-width:0}.ck form{gap:20px}.ck h2{margin:0;font-size:1.375rem;letter-spacing:-.015em}
+.ck form .cta{min-height:54px;border-radius:14px}.ck .opt-main{font-size:1rem}.ck-say{padding:14px 10px;color:var(--body)}
+.ck .qw button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:#fff;color:var(--body);font:inherit;font-size:.9375rem;font-weight:600;cursor:pointer;transition:background-color .15s,color .15s}.ck .qw button:hover{color:var(--action)}.ck .qw button[aria-pressed=true]{background:var(--action);color:#fff}.ck .qw:not([hidden]){display:grid;grid-template-columns:repeat(5,auto)}.ck .qw[hidden]{display:none}@media(max-width:480px){.ck .qw button{padding:0 4px}}@media(min-width:481px){.ck .qw:not([hidden]){justify-content:start}}
+.ck-seg{margin:0;padding:0;border:0;min-width:0}.ck-seg legend{padding:0;margin-bottom:6px;font-weight:600;font-size:.92rem;color:var(--ink)}.ck-seg div{display:grid;grid-template-columns:1fr 1.4fr;gap:4px;padding:4px;border-radius:14px;background:#fff}
+.ck-seg label{position:relative;margin:0}.ck-seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.ck-seg span{display:grid;place-items:center;min-height:46px;padding:0 10px;border-radius:10px;text-align:center;font-size:.9375rem;font-weight:650;color:var(--body);transition:background-color .15s,color .15s}
+.ck-seg input:checked+span{background:var(--action);color:#fff}.ck-seg input:focus-visible+span{outline:3px solid rgba(11,79,227,.4);outline-offset:2px}
+.ck-err{margin:0;color:var(--danger);font-size:.9375rem;font-weight:600}.ck-pick{list-style:none;margin:0;padding:0;display:grid;gap:4px}.ck-pick a{display:flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:12px;background:#fff;color:var(--action);font-weight:600;text-decoration:none}.ck-pick a:hover{background:var(--tint)}
+.ck-out{scroll-margin-top:calc(var(--hdr-h) + 24px)}.ck-sub{margin:4px 0 12px;color:var(--body);font-variant-numeric:tabular-nums}.ck-out .rates li{padding:12px 0;border:0}.ck-out .rate-name{font-size:1rem;white-space:normal}.ck-out .rate-meta{font-size:.875rem}.ck-out .num{font-size:1.0625rem}
+.ck-note{margin:12px 0 20px;font-size:.9375rem;color:var(--body)}.ck-msg{margin:16px 0;color:var(--ink);font-weight:600}
+.ck-logos{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.ck-logos li{display:grid;place-items:center;min-height:72px;padding:8px;border-radius:16px;background:var(--tile)}.ck-logos img{max-width:80%}
+@media(min-width:920px){.ck{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:56px}}`
 const STATUS_CSS = `.svc,.upd,.upd ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}.upd{gap:16px}
 .svc li,.upd article{padding:16px;border-radius:16px;background:#fff}.svc .bad{background:#fff1f1}.svc li,.upd article{box-shadow:0 10px 28px -20px rgba(1,38,118,.35),0 1px 3px rgba(1,38,118,.07)}
 .svc li{display:flex;align-items:center;gap:12px;color:var(--ink);line-height:1.35}.svc li>:nth-child(2){flex:1;font-weight:650}
@@ -532,4 +543,4 @@ const STATUS_CSS = `.svc,.upd,.upd ul{list-style:none;margin:0;padding:0;display
 .upd ul{list-style:disc;padding-left:20px;gap:0}.upd li{padding:10px 0;color:var(--ink);line-height:1.5}.upd li::marker{color:var(--action)}.upd li a{padding:10px 0;color:var(--action);text-decoration:none}.upd li a:hover{text-decoration:underline}
 @media(min-width:720px){.svc{grid-template-columns:1fr 1fr}.upd article{padding:24px}}
 @media(min-width:960px){.upd{grid-template-columns:1fr 1fr}.upd article:first-child{grid-column:1/-1}.upd article:first-child .upd-g{grid-template-columns:1fr 1fr}}`
-export const PAGE_CSS: Record<string, string> = { "/gerai-terdekat": GERAI_CSS, "/status": STATUS_CSS, "/pembaruan": STATUS_CSS }
+export const PAGE_CSS: Record<string, string> = { "/cek-ongkir": ONGKIR_CSS, "/gerai-terdekat": GERAI_CSS, "/status": STATUS_CSS, "/pembaruan": STATUS_CSS }

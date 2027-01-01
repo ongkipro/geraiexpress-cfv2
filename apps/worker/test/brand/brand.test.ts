@@ -21,6 +21,7 @@ const PAGES = [
   "/jenis-usaha",
   "/panduan",
   "/tanya-jawab",
+  "/cek-ongkir",
   "/status",
   "/pembaruan",
   "/tentang-kami",
@@ -87,10 +88,10 @@ describe("brand site", () => {
       }
       own.add(shown[0]![0]!)
     }
-    expect(own.size).toBe(10)
+    expect(own.size).toBe(11)
   })
 
-  it("sitemap lists all fourteen brand pages plus thirty guide pages, with a day only where the content change was recorded; robots points to it", async () => {
+  it("sitemap lists every brand page plus thirty guide pages, with a day only where the content change was recorded; robots points to it", async () => {
     const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
     const sm = await (await get("/sitemap.xml")).text()
     expect(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
@@ -341,7 +342,7 @@ describe("brand site DEC-247", () => {
       expect(h.match(/<header class="hdr"[^>]*>/g)?.length, p).toBe(1)
       expect(h.includes('<header class="hdr" data-top'), p).toBe(p === "/") // DEC-343: only the home header stands in the sky
       const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
-      expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
+      expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/cek-ongkir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
       if (!["/", "/status", "/pembaruan", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
       else expect(nav, p).not.toContain("aria-current")
       expect(h, p).toContain('<a class="login-lk" href="http://app.geraiexpress.localhost:8787/masuk">Masuk</a>')
@@ -350,7 +351,7 @@ describe("brand site DEC-247", () => {
       expect(h, p).toContain('<nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>')
       const menu = h.slice(h.indexOf('<nav id="mnav"'), h.indexOf("</nav>", h.indexOf('<nav id="mnav"')))
       expect([...menu.matchAll(/<span class="r-i"><svg/g)].length, p).toBe(6)
-      expect(menu.match(/<a href="\/[a-z-]+"/g)?.length, p).toBe(10)
+      expect(menu.match(/<a href="\/[a-z-]+"/g)?.length, p).toBe(11)
       expect(menu, p).toMatch(/<a class="mnav-sec" href="[^"]+\/masuk"><svg.*?<\/svg>Masuk<\/a><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a>/)
       // DEC-328: the drawn wordmark, once as a symbol, used in the header and the footer.
       expect(h.match(/<symbol id="gx-wm"/g)?.length, p).toBe(1)

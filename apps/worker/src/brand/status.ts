@@ -52,9 +52,9 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, st
     date: "2027-01-01",
     items: [
       ["Baru", "Atur sendiri warna, foto, dan jam buka situs gerai.", "/panduan/situs-gerai"],
+      ["Baru", "Siapa saja bisa cek ongkir antar kecamatan di situs ini.", "/cek-ongkir"],
       ["Baru", "Gerai Anda bisa tampil di Gerai Terdekat.", "/gerai-terdekat"],
       ["Baru", "Tombol Panduan dan Chat WhatsApp di dashboard.", "/panduan"],
-      ["Lebih baik", "Cek Ongkir di situs gerai cukup pilih kecamatan."],
       ["Lebih baik", "Kasir hanya menampilkan ekspedisi yang melayani rutenya.", "/panduan/kirim"],
     ],
   },

@@ -27,9 +27,11 @@ import {
   SEL_SCRIPT,
   SIM_SCRIPT,
 } from "./pages"
+import { publicAreaSearch } from "../couriers/area-route"
 import { ANY_LISTED_SQL, listedGerai, type ListedGerai } from "../directory"
 import { GERAI_SCRIPT } from "./gerai"
 import { GUIDE_BY_ID, GUIDES_PUBLISHED, guideShot, guideUpdated, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
+import { ONGKIR_PATH, ONGKIR_SCRIPT, renderOngkir } from "./ongkir"
 import { BRAND_PAGES, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 import { serviceStatus, type Service } from "./status"
@@ -59,7 +61,7 @@ const BRAND_ASSETS = new Set([
   ...PANDUAN_ASSETS,
 ])
 
-/** One renderer per page of `BRAND_PAGES`. */
+/** One renderer per page of `BRAND_PAGES`, except `/cek-ongkir`, which reads the request (`ongkir.ts`). */
 const PAGES: Record<string, (app: string, legal: Legal | null, services: Service[], gerai: ListedGerai[]) => { body: string; script?: string }> = {
   "/": (app) => ({ body: renderHome(app), script: HOME_SCRIPT }),
   "/fitur": (app) => ({ body: renderFitur(app) }),
@@ -139,6 +141,8 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
     })
   }
 
+  if (path === "/area") return publicAreaSearch(env, request, "brand-area", true)
+
   const guide = path.startsWith("/panduan/") ? GUIDE_BY_ID.get(path.slice("/panduan/".length)) : undefined
   const meta: BrandPageMeta | undefined = guide
     ? {
@@ -159,9 +163,13 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
   ).first<Legal>()
   // The status page must open while the database does not answer; the contact then falls back to the published one.
   const [legal, services, gerai] = await Promise.all([isStatus ? profile.catch(() => null) : profile, isStatus ? serviceStatus(env.DB, Date.now()) : [], path === GERAI_PATH ? listedGerai(env) : []])
-  const noindex = copy || (path === GERAI_PATH && !gerai.length)
+  const ongkir = path === ONGKIR_PATH ? await renderOngkir(env, request, appOrigin, !!legal?.any_listed) : null
+  // A result is one of endless addresses of the same page, and it ages: never indexed, never kept.
+  const noindex = copy || (path === GERAI_PATH && !gerai.length) || !!ongkir?.asked
 
-  const { body, script } = guide
+  const { body, script } = ongkir
+    ? { body: ongkir.body, script: ONGKIR_SCRIPT }
+    : guide
     ? { body: renderPanduanDetail(guide, appOrigin, host), script: PANDUAN_GUIDE_SCRIPT }
     : PAGES[path]!(appOrigin, legal, services, gerai)
   const html = renderShell({
@@ -177,9 +185,10 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
   })
 
   return new Response(html, {
+    status: ongkir?.status ?? 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "cache-control": isStatus ? "no-store" : "public, max-age=300",
+      "cache-control": isStatus || ongkir?.asked ? "no-store" : "public, max-age=300",
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
