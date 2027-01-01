@@ -313,7 +313,7 @@ footer.ftr{background:#0a1a52;color:#c9d4f5;font-size:.9375rem;padding-bottom:28
 .ftr .brand{--wm-a:#fff;--wm-b:#fff}.ftr .brand .wm{height:38px}.ftr .brand-by{color:#c9d4f5;font-size:.875rem;margin-top:3px}
 .fcontact{list-style:none;margin:12px 0 0;padding:0;display:grid;justify-items:start}.fcontact a{display:flex;align-items:center;gap:10px;min-height:44px;color:#fff;text-decoration:none;overflow-wrap:anywhere}.fcontact a:hover span{text-decoration:underline}.fcontact svg{flex:none}
 .fcol h2{font-size:1rem;font-weight:700;letter-spacing:0;color:#fff;margin:0 0 6px}
-.fcol ul{list-style:none;margin:0;padding:0;display:grid;align-content:start}
+.fcol ul{list-style:none;margin:0;padding:0;display:grid;align-content:start}@media(max-width:819px){.fcol-w{grid-column:1/-1}.fcol-w ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}}
 .ftr nav a{color:#c9d4f5;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;line-height:1.4}.ftr nav a:hover{color:#fff;text-decoration:underline}.ftr nav a:active{color:#9fd8ff}
 @media(min-width:820px){.ftr .fcol a{min-height:36px}}@media(min-width:820px){.fcontact a{min-height:36px}}
 .flegal{margin-top:36px;padding-top:12px;border-top:1px solid rgba(255,255,255,.16);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 24px;font-size:.875rem}

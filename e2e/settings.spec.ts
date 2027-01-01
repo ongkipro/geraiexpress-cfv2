@@ -86,7 +86,7 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
   await page.getByRole("button", { name: "Alamat Panjang" }).click()
   await expect.poll(drawn).toContain("KEC. KEBAYORAN BARU, JAKARTA SELATAN")
   for (const t of ["Muhammad Abdurrahman Wahid Santoso Putra", "DKI Jakarta 12110"]) expect(await drawn()).toContain(t)
-  expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(270)
+  expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width < 500 ? 270 : 390)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/pratinjau-${page.viewportSize()!.width}.png`, fullPage: true })
   await page.getByRole("button", { name: "Cetak Uji Contoh" }).click()
   await expect(page.getByText(/Dialog cetak 100 × 150 mm dibuka/)).toBeVisible()

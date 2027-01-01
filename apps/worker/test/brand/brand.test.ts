@@ -4,6 +4,7 @@
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
 import { SCREEN_ASSETS } from "../../src/brand/pages"
+import { PRIMARY_NAV } from "../../src/brand/seo"
 import { LAST4_NOTE } from "../../src/brand/panduan"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../../src/cron/prune"
 import { BACKUP_KEEP_DAYS } from "../../src/do/gerai-vault/backup"
@@ -630,6 +631,15 @@ describe("brand site DEC-247", () => {
     expect(css).toContain(".ftr nav a{color:#c9d4f5;text-decoration:none;display:inline-flex;align-items:center;min-height:44px")
     expect(css).toContain("@media(min-width:820px){.ftr .fcol a{min-height:36px}}")
     expect(css).toContain(".fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 24px}.fbrand{grid-column:1/-1}")
+  })
+
+  it("footer: `Aplikasi` is the main menu with the same names and order; the three columns are equally long", async () => {
+    const h = await html("/")
+    const foot = h.slice(h.indexOf('<footer class="ftr">'), h.indexOf('<div class="flegal">'))
+    const cols = foot.split('<nav class="fcol').slice(1).map((c) => [...c.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1]!))
+    expect(cols[0]).toEqual(PRIMARY_NAV.map(([to]) => to))
+    expect(cols.map((c) => c.length)).toEqual([5, 5, 5])
+    expect(new Set(cols.flat()).size).toBe(15)
   })
 
   it("DEC-247 asset: the app pictures of /fitur are served as WebP from the allow-list", async () => {

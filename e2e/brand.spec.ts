@@ -748,6 +748,7 @@ test("Brand DEC-247B: halaman dalam (indeks FAQ, footer 2 kolom, tanpa geser)", 
 
   const cols = await page.locator("footer .fcol").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
   if (info.project.name !== "desktop-1280") expect(cols[0]).toBe(cols[1])
+  if (process.env.GX_SHOTS) await page.locator("footer.ftr").screenshot({ path: `${process.env.GX_SHOTS}/kaki-${page.viewportSize()!.width}.png` })
   const links = await page.locator("#peta-situs a").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
   for (const h of links) expect(h).toBeGreaterThanOrEqual(24)
   for (const p of ["/fitur", "/cara-kerja", "/tanya-jawab", "/hubungi-kami", "/ekspedisi", "/simulasi-kasir"]) {

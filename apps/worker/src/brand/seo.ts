@@ -524,27 +524,23 @@ ${breadcrumbHtml}
 <p class="fbrand-p">Aplikasi agen multi ekspedisi untuk toko, sembilan ekspedisi dari satu meja.</p>
 <ul class="fcontact" aria-label="Kontak"><li><a href="tel:+${contact.intl}">${icon("call", 18)}<span>${e(contact.phone)}</span></a></li><li><a href="https://wa.me/${contact.intl}" rel="noopener">${whatsappMark(18)}<span>WhatsApp</span></a></li><li><a href="mailto:${e(contact.email)}">${icon("mail", 18)}<span>${e(contact.email)}</span></a></li></ul></div>
 <nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h2 id="ft-produk">Aplikasi</h2><ul>
-<li><a href="/fitur">Fitur</a></li>
-<li><a href="/ekspedisi">Ekspedisi &amp; Kargo</a></li>
-<li><a href="/biaya-dan-paket">Biaya &amp; Paket</a></li>
-<li><a href="/simulasi-kasir">Simulasi Kasir</a></li>
+${PRIMARY_NAV.map(([h, t]) => `<li><a href="${h}">${e(t)}</a></li>`).join("\n")}
 </ul></nav>
 <nav class="fcol" aria-labelledby="ft-mitra"><h2 id="ft-mitra">Jadi Mitra</h2><ul>
 <li><a href="/cara-kerja">Cara Kerja</a></li>
 <li><a href="/jenis-usaha">Jenis Usaha</a></li>
+<li><a href="/tentang-kami">Tentang Kami</a></li>
 <li><a href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></li>
 <li><a href="${e(o.appOrigin)}/masuk">Masuk</a></li>
 </ul></nav>
-<nav class="fcol" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
+<nav class="fcol fcol-w" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
 <li><a href="/panduan">Panduan Pakai</a></li>
 <li><a href="/tanya-jawab">Tanya Jawab</a></li>
-<li><a href="/cek-ongkir">Cek Ongkir</a></li>
-${l?.any_listed ? `<li><a href="${GERAI}">Gerai Terdekat</a></li>
-` : ""}<li><a href="/pembaruan">Pembaruan</a></li>
-<li><a href="/status">Status Layanan</a></li>
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
-<li><a href="/tentang-kami">Tentang Kami</a></li>
-</ul></nav>
+<li><a href="/status">Status Layanan</a></li>
+<li><a href="/pembaruan">Pembaruan</a></li>
+${l?.any_listed ? `<li><a href="${GERAI}">Gerai Terdekat</a></li>
+` : ""}</ul></nav>
 </div>
 <div class="flegal">
 <p>© ${new Date().getUTCFullYear()} ${e(brand)}</p>
