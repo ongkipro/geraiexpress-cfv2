@@ -1,7 +1,7 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
-import { icon, whatsappMark } from "./icons"
+import { icon, type IconName, whatsappMark } from "./icons"
 import { BRAND_CSS } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
@@ -177,21 +177,27 @@ export const MORE_NAV: Array<[string, string]> = [
   ["/hubungi-kami", "Hubungi Kami"],
 ]
 
-/** Phone menu rows: the main pages, with one short line of what is there. */
-export const MENU_ROWS: Array<[string, string, string]> = [
-  ["/fitur", "Fitur", "Kasir, cetak resi, retur & keuangan"],
-  ["/ekspedisi", "Ekspedisi", "Sembilan kurir mitra, Reguler & Kargo"],
-  ["/cara-kerja", "Cara Kerja", "Lima langkah daftar & peralatan loket"],
-  ["/biaya-dan-paket", "Biaya & Paket", "Rp 0 daftar, diskon ongkir sampai 25%"],
-  ["/simulasi-kasir", "Simulasi Kasir", "Hitung ongkir & struk tanpa login"],
+/** Phone menu (DEC-399): what people come for, one icon and one name each; the rest as small links under it. */
+export const MENU_ROWS: Array<[string, string, IconName]> = [
+  ["/fitur", "Fitur", "store"],
+  ["/ekspedisi", "Ekspedisi", "truck"],
+  ["/biaya-dan-paket", "Biaya & Paket", "percent"],
+  ["/simulasi-kasir", "Simulasi Kasir", "laptop"],
+  ["/cara-kerja", "Cara Kerja", "choose"],
+  ["/panduan", "Panduan Pakai", "book"],
 ]
-
 /**
  * Shared page script (every brand page, inline like the page demos; the apex sends no CSP).
  * (1) Phone menu: [Masuk] [menu ⇄ ×] opens a screen-aligned card; Escape, outside click, a menu link, `pageshow`
  * and widening past 1100 px close it; `inert` + `aria-expanded` follow the state; focus moves in and back.
  * (2) Indonesian constraint validation safety net (DEC-247 §2.4): a form without `novalidate` never shows the
  * browser's English bubble; only messages this net set itself are cleared (on input, change and the next submit).
+ *
+ * The header lies flat on the page at the top; once the page moves it lifts off as a card of its own (DEC-398).
+ * Home: at the top the header has no surface of its own, it stands in the sky of the hero (DEC-343). The browser bar and
+ * the overscroll take the same colour; past the top the header is a white card.
+ * "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
+ * Ownership follows who called setCustomValidity (never the text): another caller, even with the same words, owns it.
  */
 export const SHELL_SCRIPT = `<script>
 (function(){
@@ -199,7 +205,6 @@ export const SHELL_SCRIPT = `<script>
   if(!b||!m||!k||!h)return;
   function isO(){return b.getAttribute("aria-expanded")==="true"}
   function set(o,back){
-    if(o)d.documentElement.style.setProperty("--hdr-b",Math.round(h.getBoundingClientRect().bottom)+"px");
     b.setAttribute("aria-expanded",o?"true":"false");
     b.setAttribute("aria-label",o?"Tutup menu navigasi":"Buka menu navigasi");
     if(o)m.removeAttribute("inert");else m.setAttribute("inert","");
@@ -214,14 +219,12 @@ export const SHELL_SCRIPT = `<script>
   m.addEventListener("click",function(e){if(e.target.closest("a"))set(false)});
   m.addEventListener("focusout",function(e){var t=e.relatedTarget;if(isO()&&t&&!m.contains(t)&&t!==b)set(false)});
   addEventListener("pageshow",function(){if(isO())set(false)});
-  // Home: at the top the header has no surface of its own, it stands in the sky of the hero (DEC-343). The browser bar and
-  // the overscroll take the same colour; past the top the header is solid again.
+  var lift=function(){h.toggleAttribute("data-float",scrollY>8)};lift();addEventListener("scroll",lift,{passive:true});
   var hero=d.querySelector(".hero"),tc=d.querySelector("meta[name=theme-color]"),SKY={pagi:"#c5ddff",siang:"#9ec9ff",sore:"#ffce9e",malam:"#08123d"};
   if(hero&&tc){
     var paint=function(){var top=scrollY<9,day=hero.getAttribute("data-day");h.toggleAttribute("data-top",top);h.setAttribute("data-sky",day);tc.content=top?SKY[day]:"#ffffff";d.documentElement.style.backgroundColor=top?SKY[day]:"#0a1a52"};
     paint();addEventListener("scroll",paint,{passive:true});new MutationObserver(paint).observe(hero,{attributes:true,attributeFilter:["data-day"]});
   }
-  // "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
   var x=d.querySelector(".dmore");
   if(x){d.addEventListener("pointerdown",function(e){if(!x.contains(e.target))x.open=false});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){x.open=false;x.firstElementChild.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget))x.open=false})}
   var mq=matchMedia("(min-width:1100px)");
@@ -251,7 +254,6 @@ export const SHELL_SCRIPT = `<script>
     if(v.stepMismatch)return"Masukkan kelipatan "+(el.step||"1")+".";
     return"Isian belum valid.";
   }
-  // Ownership follows who called setCustomValidity (never the text): another caller, even with the same words, owns it.
   function put(el,s){if(!wrapped.has(el)){var n=el.setCustomValidity;el.setCustomValidity=function(m){if(!self)ours.delete(el);return n.call(el,m)};wrapped.add(el)}self=true;try{el.setCustomValidity(s)}finally{self=false}if(s)ours.add(el);else ours.delete(el)}
   function release(el){if(ours.has(el))put(el,"")}
   d.addEventListener("invalid",function(e){
@@ -427,16 +429,15 @@ ${WORDMARK_SYMBOL}
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
-<a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
 <button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="bar bar-t" d="M4 7H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/><path class="bar bar-b" d="M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></button>
 <a class="hround nojs-menu" href="#peta-situs" aria-label="Lihat semua halaman"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7H16M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></a>
 </div>
 </div></header>
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
-<ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${navCur(h)}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
-<div class="mnav-more">${MORE_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
-<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Masuk</a></div>
+<ul>${MENU_ROWS.map(([h, t, i]) => `<li><a href="${h}"${navCur(h)}><span class="r-i">${icon(i)}</span>${e(t)}</a></li>`).join("")}</ul>
+<div class="mnav-more">${MORE_NAV.filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
+<div class="mnav-foot"><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">${icon("user")}Masuk</a><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></div>
 </nav>
 ${breadcrumbHtml}
 <main id="konten-utama">${o.body}</main>

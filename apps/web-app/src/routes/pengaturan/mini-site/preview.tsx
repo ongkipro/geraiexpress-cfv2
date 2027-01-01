@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react"
-import { activeNotice, BOOKING_BRIEF, cutoffToday, localNow, mapsLink, openState, situsAbout, SITUS_COLORS, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, SITUS_STEPS, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
-import { AlertTriangleIcon, ArrowLeftRightIcon, CalculatorIcon, CheckIcon, ClockIcon, CopyIcon, FlagIcon, HomeIcon, InfoIcon, MapPinIcon, PackageIcon, ScaleIcon, SearchIcon, StarIcon } from "lucide-react"
+import { type CSSProperties, useEffect, useState } from "react"
+import { activeNotice, BOOKING_BRIEF, cutoffToday, localNow, mapsLink, openState, situsAbout, SITUS_DAYS, SITUS_SERVICES, situsFaq, situsServices, situsTheme, SITUS_STEPS, situsTagline, socialHandle, type Situs, type SitusFacts } from "@gx/domain/situs"
+import { AlertTriangleIcon, ArrowLeftRightIcon, CalculatorIcon, CheckIcon, ClockIcon, CopyIcon, EqualIcon, FlagIcon, InfoIcon, MapPinIcon, PackageIcon, ScaleIcon, SearchIcon, StarIcon } from "lucide-react"
 import { cn } from "cn"
 import { CourierLogo } from "../../../components/admin/courier-logo"
 
 const WaIcon = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden className={cn("fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.8]", className)}>
-    <path d="M3.2 20.8 4.6 16A8.8 8.8 0 1 1 8 19.4l-4.8 1.4Z" />
-    <path d="M9.4 9.1c.2-.4.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.6c.1.2.1.4-.1.6l-.5.6c-.1.1-.1.3 0 .5a6.5 6.5 0 0 0 2.7 2.4c.2.1.3.1.5-.1l.6-.7c.2-.2.4-.2.6-.1l1.5.8c.2.1.3.3.3.5v.5c-.1.6-.6 1.1-1.3 1.2-1.1.2-2.9-.3-4.6-1.8-1.6-1.4-2.4-3-2.5-4.1-.1-.7.2-1.3.3-1.8Z" />
+  <svg viewBox="0 0 24 24" aria-hidden className={cn("fill-current", className)}>
+    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />
   </svg>
 )
 
@@ -104,7 +103,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
     const t = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(t)
   }, [])
-  const palette = SITUS_COLORS[situs.color] ?? SITUS_COLORS.biru
+  const palette = situsTheme(situs.color)
   const local = localNow(situs.zone, now)
   const st = openState(situs, now)
   const todayHours = situs.hours && !situs.closedDates.includes(local.date) ? situs.hours[local.day] : null
@@ -146,7 +145,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
   const h1 = kec ? `Kirim paket di ${kec}` : `Kirim paket dari ${outletName || "Nama Gerai"}`
   const aboutText = situsAbout(situs, { name: outletName || "Nama Gerai", place: kec, couriers: couriers.map((x) => x.name), kargo: facts.kargo })
   const destMult = sampleDest === "Jakarta" ? 11_000 : sampleDest === "Bandung" ? 10_000 : 9_000
-  const sampleCouriers = couriers.length >= 3 ? couriers.slice(0, 3).map((c) => c.name) : ["Ekspedisi A", "Ekspedisi B", "Ekspedisi C"]
+  const sampleCouriers = couriers.length > 0 ? couriers.slice(0, 3).map((c) => c.name) : ["Ekspedisi A", "Ekspedisi B", "Ekspedisi C"]
   const sampleRates = sampleCouriers.map((name, idx) => ({ name, price: sampleKg * destMult + idx * 2_000 * Math.max(1, Math.round(sampleKg / 3)) }))
   const heroFade = { backgroundColor: palette.tint }
 
@@ -170,13 +169,14 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
         ))}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs" style={{ "--pv-tile": palette.tile, "--pv-tile-h": palette.tileHover, "--pv-field": palette.field } as CSSProperties}>
         {/* Mini header */}
-        <div className="flex items-center gap-2.5 border-b border-slate-100 px-3.5 py-2.5">
+        <div style={heroFade} className="p-2 pb-0">
+        <div className="flex items-center gap-2.5 rounded-xl bg-white px-2 py-2 shadow-sm">
           {logoUrl ? (
-            <img src={logoUrl} alt="" className="size-8 shrink-0 rounded-lg bg-slate-100 object-cover" />
+            <img src={logoUrl} alt="" className="size-8 shrink-0 rounded-lg bg-(--pv-tile) object-cover" />
           ) : (
-            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg text-xs font-bold text-white" style={{ backgroundColor: palette.ac }}>
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg text-xs font-bold text-white" style={{ backgroundImage: `linear-gradient(135deg, ${palette.ac}, ${palette.dark})` }}>
               {initial}
             </span>
           )}
@@ -184,6 +184,8 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
             <p className="truncate text-sm font-semibold text-slate-950">{outletName || "Nama Gerai"}</p>
             {kec ? <p className="truncate text-xs text-muted-foreground">{kec}</p> : null}
           </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold" style={{ backgroundColor: palette.tint, color: palette.ac }}><EqualIcon aria-hidden className="size-3.5" />Menu</span>
+        </div>
         </div>
 
         {/* Notice ribbon */}
@@ -206,7 +208,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 </div>
 
                 {/* 3-way switch: soft neutral track, active tab WHITE with accent text */}
-                <div role="tablist" aria-label="Pilihan layanan loket contoh" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900/6 p-1">
+                <div role="group" aria-label="Pilihan layanan loket contoh" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900/6 p-1">
                   {([
                     ["datang", "Datang ke Gerai", MapPinIcon],
                     ["ongkir", "Cek Ongkir", CalculatorIcon],
@@ -215,8 +217,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                     <button
                       key={id}
                       type="button"
-                      role="tab"
-                      aria-selected={panel === id}
+                      aria-pressed={panel === id}
                       onClick={() => setPanel(id)}
                       className={cn(
                         "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-center text-xs leading-tight transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8",
@@ -262,10 +263,11 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                     ) : null}
                     {(street || areaParts.sub || areaParts.city || whatsapp) ? (
                       <div className="mt-1 grid grid-cols-2 gap-1.5">
-                        <span className="col-span-2 inline-flex w-full items-center justify-center gap-1 rounded-full px-2.5 py-1.5 font-semibold text-white" style={{ backgroundColor: palette.ac }}>
-                          <MapPinIcon aria-hidden className="size-3" />
-                          Petunjuk Arah
-                        </span>
+                        {where ? (
+                          <span className="col-span-2 inline-flex w-full items-center justify-center gap-1 rounded-full px-2.5 py-1.5 font-semibold text-white" style={{ backgroundColor: palette.ac }}>
+                            <MapPinIcon aria-hidden className="size-3" />Petunjuk Arah
+                          </span>
+                        ) : null}
                         {where ? (
                           <span className={cn("inline-flex items-center justify-center gap-1 rounded-full px-2 py-1 font-medium text-slate-600", !whatsapp && "col-span-2")}>
                             <CopyIcon aria-hidden className="size-3" />Salin Alamat
@@ -289,8 +291,8 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                           aria-pressed={sampleDest === city}
                           onClick={() => setSampleDest(city)}
                           className={cn(
-                            "min-h-8 rounded-full px-2.5 text-xs transition-colors",
-                            sampleDest === city ? "font-semibold" : "bg-slate-100 font-medium text-slate-700 hover:bg-slate-200",
+                            "min-h-11 rounded-full px-3 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8 md:px-2.5 transition-colors",
+                            sampleDest === city ? "font-semibold" : "bg-(--pv-tile) font-medium text-slate-700 hover:bg-(--pv-tile-h)",
                           )}
                           style={sampleDest === city ? { backgroundColor: palette.tint, color: palette.ac } : undefined}
                         >
@@ -311,8 +313,8 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                             aria-pressed={sampleKg === kg}
                             onClick={() => setSampleKg(kg)}
                             className={cn(
-                              "min-h-8 rounded-full px-2.5 text-xs tabular-nums transition-colors",
-                              sampleKg === kg ? "font-semibold" : "bg-slate-100 font-medium text-slate-700 hover:bg-slate-200",
+                              "min-h-11 rounded-full px-3 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8 md:px-2.5 tabular-nums transition-colors",
+                              sampleKg === kg ? "font-semibold" : "bg-(--pv-tile) font-medium text-slate-700 hover:bg-(--pv-tile-h)",
                             )}
                             style={sampleKg === kg ? { backgroundColor: palette.tint, color: palette.ac } : undefined}
                           >
@@ -337,7 +339,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-xs">
-                    <div className="rounded-lg bg-[#eff2fb] px-2.5 py-2 font-mono text-slate-900">INV CONTOH1</div>
+                    <div className="rounded-lg bg-(--pv-field) px-2.5 py-2 font-mono text-slate-900">INV CONTOH1</div>
                     <ol className="flex flex-col gap-1.5 border-l-2 pl-2.5" style={{ borderColor: palette.ac }}>
                       <li><b className="block font-medium text-slate-950">Dalam perjalanan</b><span className="text-muted-foreground">Hari ini 09.10</span></li>
                       <li><b className="block font-medium text-slate-950">Diserahkan ke kurir</b><span className="text-muted-foreground">Kemarin 16.05</span></li>
@@ -349,7 +351,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
 
                 <div>
                   {shownPhotos[0] ? (
-                    <img src={shownPhotos[0]} alt="Foto utama" className="h-[120px] w-full rounded-xl bg-slate-100 object-cover" />
+                    <img src={shownPhotos[0]} alt="Foto utama" className="h-[120px] w-full rounded-xl bg-(--pv-tile) object-cover" />
                   ) : (
                     <figure className="m-0">
                       <ShopfrontIllustration name={outletName} area={kec} ac={palette.ac} tint={palette.tint} isOpen={st ? st.open : null} />
@@ -391,7 +393,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                   <p className="text-sm font-semibold text-slate-950">Suasana gerai</p>
                   <div className={cn("mt-2 grid gap-2", shownPhotos.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
                     {shownPhotos.slice(1, 3).map((src, i) => (
-                      <img key={src} src={src} alt={`Foto ${i + 2}`} className="aspect-[3/2] w-full rounded-xl bg-slate-100 object-cover" />
+                      <img key={src} src={src} alt={`Foto ${i + 2}`} className="aspect-[3/2] w-full rounded-xl bg-(--pv-tile) object-cover" />
                     ))}
                   </div>
                 </div>
@@ -418,7 +420,7 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 <p className="text-sm font-semibold text-slate-950">Tentang gerai</p>
                 <p className="leading-relaxed text-slate-600">{aboutText}</p>
                 <figure className="m-0 mt-1">
-                  <img src="/situs/packing-640.webp" alt="Ilustrasi: petugas membungkus paket" width={640} height={427} className="aspect-[3/2] w-full rounded-xl bg-slate-100 object-cover" />
+                  <img src="/situs/packing-640.webp" alt="Ilustrasi: petugas membungkus paket" width={640} height={427} className="aspect-[3/2] w-full rounded-xl bg-(--pv-tile) object-cover" />
                   <figcaption className="mt-1 text-xs text-muted-foreground">Ilustrasi</figcaption>
                 </figure>
               </div>
@@ -478,9 +480,9 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                     </p>
                   ) : null}
                   <div className="mt-2.5 flex flex-col gap-1.5">
-                    {where ? <span className="inline-flex items-center justify-center gap-1 rounded-full bg-slate-100 px-2.5 py-1.5 font-medium text-slate-900"><MapPinIcon aria-hidden className="size-3" />Petunjuk Arah</span> : null}
+                    {where ? <span className="inline-flex items-center justify-center gap-1 rounded-full bg-(--pv-tile) px-2.5 py-1.5 font-medium text-slate-900"><MapPinIcon aria-hidden className="size-3" />Petunjuk Arah</span> : null}
                     {whatsapp ? <span className="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 font-medium" style={{ backgroundColor: palette.tint, color: palette.ac }}><WaIcon className="size-3" /> Chat WhatsApp Gerai</span> : null}
-                    {reviewHref ? <span className="inline-flex items-center justify-center gap-1 rounded-full bg-slate-100 px-2.5 py-1.5 font-medium text-slate-900"><StarIcon aria-hidden className="size-3" /> Lihat Ulasan</span> : null}
+                    {reviewHref ? <span className="inline-flex items-center justify-center gap-1 rounded-full bg-(--pv-tile) px-2.5 py-1.5 font-medium text-slate-900"><StarIcon aria-hidden className="size-3" /> Lihat Ulasan</span> : null}
                   </div>
                   {(ig || tt) ? (
                     <p className="mt-2 text-muted-foreground">{[ig ? `IG @${ig}` : "", tt ? `TT @${tt}` : ""].filter(Boolean).join(" · ")}</p>
@@ -502,10 +504,10 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
                 {cutoff ? <p className="text-slate-900">Diantar sebelum {fmtTime(cutoff)} {situs.zone}, berangkat hari itu juga</p> : null}
               </div>
               <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
-                <div className="h-8 rounded-lg bg-[#eff2fb] px-2.5 py-1.5 text-[#5B6A80]">Kecamatan tujuan…</div>
+                <div className="h-8 rounded-lg bg-(--pv-field) px-2.5 py-1.5 text-[#5B6A80]">Kecamatan tujuan…</div>
                 <div className="grid grid-cols-[3fr_2fr] gap-2">
-                  <div className="h-8 rounded-lg bg-[#eff2fb] px-2.5 py-1.5 text-slate-900 tabular-nums">1000</div>
-                  <div className="grid grid-cols-2 gap-0.5 rounded-full bg-slate-100 p-0.5">
+                  <div className="h-8 rounded-lg bg-(--pv-field) px-2.5 py-1.5 text-slate-900 tabular-nums">1000</div>
+                  <div className="grid grid-cols-2 gap-0.5 rounded-full bg-(--pv-tile) p-0.5">
                     <div className="flex items-center justify-center rounded-full bg-white text-xs font-semibold" style={{ color: palette.ac }}>gram</div>
                     <div className="flex items-center justify-center text-xs font-medium text-slate-600">kg</div>
                   </div>
@@ -550,22 +552,12 @@ export function SitusPreview({ situs, outletName, logoUrl, areaLabel, street, op
             <div className="flex flex-col gap-3 px-3.5 py-3.5 text-xs" style={heroFade}>
               <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
                 <p className="text-base font-bold text-slate-950">Cek resi</p>
-                <div className="h-8 rounded-lg bg-[#eff2fb] px-2.5 py-1.5 text-[#5B6A80]">Nomor INV atau resi…</div>
+                <div className="h-8 rounded-lg bg-(--pv-field) px-2.5 py-1.5 text-[#5B6A80]">Nomor INV atau resi…</div>
                 <div className="h-8 rounded-full px-2.5 py-1.5 text-center font-semibold text-white" style={{ backgroundColor: palette.ac }}>Cek Resi</div>
               </div>
               <p className="text-muted-foreground">Status kiriman tampil tanpa membuka nama dan alamat penerima.</p>
             </div>
           )}
-        </div>
-
-        {/* Mini bottom bar: active item accent text and icon only */}
-        <div className="grid auto-cols-fr grid-flow-col gap-1 border-t border-slate-100 bg-white px-1.5 py-1.5 text-center text-xs font-normal text-slate-500">
-          <span className={cn("flex flex-col items-center gap-0.5 py-1", activeTab === "beranda" && "font-semibold")} style={activeTab === "beranda" ? { color: palette.ac } : undefined}><HomeIcon aria-hidden className="size-3.5" />Beranda</span>
-          <span className={cn("flex flex-col items-center gap-0.5 py-1", activeTab === "ongkir" && "font-semibold")} style={activeTab === "ongkir" ? { color: palette.ac } : undefined}><CalculatorIcon aria-hidden className="size-3.5" />Ongkir</span>
-          <span className={cn("flex flex-col items-center gap-0.5 py-1", activeTab === "lacak" && "font-semibold")} style={activeTab === "lacak" ? { color: palette.ac } : undefined}><SearchIcon aria-hidden className="size-3.5" />Cek Resi</span>
-          {situs.booking
-            ? <span className={cn("flex flex-col items-center gap-0.5 py-1", activeTab === "kirim" && "font-semibold")} style={activeTab === "kirim" ? { color: palette.ac } : undefined}><PackageIcon aria-hidden className="size-3.5" />Kirim</span>
-            : <span className="flex flex-col items-center gap-0.5 py-1"><MapPinIcon aria-hidden className="size-3.5" />Lokasi</span>}
         </div>
       </div>
     </div>

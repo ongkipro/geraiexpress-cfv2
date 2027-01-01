@@ -560,7 +560,7 @@ test("Profil Gerai: titik jemput — Pakai lokasi saya, peta ikut wilayah, cara 
 test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   await stubWorkspace(page, "gerai_admin")
   let hour: number | null = null
-  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: 2000, state: "sesuai" } }], note: null }] } } }))
+  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: 2000, state: "sesuai" } }, { serviceCode: "JTEco", name: "J&T ECO", serviceClass: "regular", cod: true, discount: { assignedBps: 2500, observedBps: null, offered: false, state: "selisih" } }], note: null }, { courierCode: "SiCepat", name: "SiCepat", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup"], services: [{ serviceCode: "SiCepat", name: "SiCepat Reguler", serviceClass: "regular", cod: true, discount: { assignedBps: 2000, observedBps: null, offered: false, state: "selisih" } }], note: null }] } } }))
   await page.route("**/api/app/settings/pickup-hour", (r) => {
     hour = (r.request().postDataJSON() as { hour: number | null }).hour
     return r.fulfill({ json: { ok: true, data: { pickupHour: hour } } })
@@ -569,6 +569,11 @@ test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
   const field = page.getByRole("combobox", { name: "Jam jemput utama" })
   await expect(page.getByText("diskon 20% · sesuai")).toBeVisible()
   await expect(field).toHaveText("Secepatnya")
+  // Not served at the pickup point: no row and no chip, one line names the courier (DEC-396).
+  await expect(page.getByText("Tidak melayani titik jemput Anda: SiCepat.")).toBeVisible()
+  await expect(page.getByText("1 dari 1 aktif")).toBeVisible()
+  await expect(page.getByText("J&T ECO")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("ekspedisi.png"), fullPage: true })
   await expect(page.getByText("Dipakai bila kiriman dibuat minimal 2 jam sebelumnya. Bila tidak, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.")).toBeVisible()
   if (isPhone(info)) expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   // In a narrow list the switch stands at the end of the courier's title row.
@@ -643,14 +648,14 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
 
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByRole("heading", { name: "Situs Gerai", level: 1 })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Tampilan", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Warna Situs", exact: true })).toBeVisible()
   await expect(page.getByText("0 dari 8 terisi")).toBeVisible()
   await expect(page.getByText("Isi berikutnya: jam buka")).toBeVisible()
 
   // Exact section order required by work order.
   const headings = await page.locator("main h2").allInnerTexts()
   expect(headings).toEqual([
-    "Alamat situs gerai", "Poster QR loket", "Tampilan di Google", "Tampilan", "Jam & Lokasi",
+    "Alamat situs gerai", "Poster QR loket", "Tampilan di Google", "Warna Situs", "Profil & Foto", "Jam & Lokasi",
     "Layanan", "Info & Tanya Jawab", "Sosial", "Kirim dari Rumah", "Domain Sendiri",
   ])
   // No platform date input or native select.
@@ -665,10 +670,11 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
     await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toHaveCount(1)
   }
 
-  // Phones: every section is folded until it is opened.
+  // Phones: every section is folded until it is opened; only the colour choice stays in view.
   if (page.viewportSize()!.width < 768) {
-    await expect(page.getByRole("radio", { name: "Hijau" })).toBeHidden()
-    for (const name of ["Tampilan", "Jam & Lokasi", "Info & Tanya Jawab", "Kirim dari Rumah"]) {
+    await expect(page.getByRole("radio", { name: "Hijau" })).toBeVisible()
+    await expect(page.getByLabel("Kalimat singkat")).toBeHidden()
+    for (const name of ["Profil & Foto", "Jam & Lokasi", "Info & Tanya Jawab", "Kirim dari Rumah"]) {
       const head = page.getByRole("button", { name, exact: true })
       expect((await head.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       await head.click()
@@ -682,17 +688,17 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
   await expect(page.getByText("1 dari 8 terisi")).toBeVisible()
   await expect(page.locator("[data-situs-preview]").filter({ visible: true })).toContainText("Kirim cepat & bantu packing")
   // Pattern B switch inside settings preview works with sample data and zero extra requests.
-  const pv = page.locator("[data-situs-preview]").filter({ visible: true })
+  const pv = page.locator("[data-situs-preview]").filter({ visible: true }), psw = pv.getByRole("group", { name: "Pilihan layanan loket contoh" })
   let previewReqs = 0
   const watchReq = () => { previewReqs++ }
   page.on("request", watchReq)
-  await pv.getByRole("tab", { name: "Cek Ongkir" }).click()
+  await psw.getByRole("button", { name: "Cek Ongkir" }).click()
   await pv.getByRole("button", { name: "5 kg" }).click()
   await expect(pv).toContainText("5 kg")
   await expect(pv).toContainText("Harga contoh")
-  await pv.getByRole("tab", { name: "Cek Resi" }).click()
+  await psw.getByRole("button", { name: "Cek Resi" }).click()
   await expect(pv).toContainText("INV CONTOH1")
-  await pv.getByRole("tab", { name: "Datang ke Gerai" }).click()
+  await psw.getByRole("button", { name: "Datang ke Gerai" }).click()
   page.off("request", watchReq)
   expect(previewReqs).toBe(0)
 

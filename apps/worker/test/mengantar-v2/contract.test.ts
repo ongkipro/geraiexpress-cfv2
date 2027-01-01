@@ -77,7 +77,7 @@ describe("create-order v2.0.0 body", () => {
   it("JTEco absent from the estimate (route without ECO) is shown unavailable with an ECO reason", async () => {
     const t = await checkoutGerai("tanpaeco")
     mockUnsupported.add("JTEco")
-    expect(card(await quote(t.cookie, { mode: "none" }), "JTEco")).toMatchObject({ available: false, unavailableReason: "J&T ECO tidak tersedia untuk rute ini." })
+    expect(card(await quote(t.cookie, { mode: "none" }), "JTEco")).toMatchObject({ available: false, notServed: "absent", unavailableReason: "J&T ECO tidak tersedia untuk rute ini." })
   })
 
   it("dangerous goods: only SiCepat and iDexpress regular are offered; the order carries isDangerousGoods: true", async () => {

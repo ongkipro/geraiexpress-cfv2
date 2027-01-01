@@ -20,13 +20,15 @@
   const ac = (bx) => {
     if (!bx || bx.dataset.ac) return; bx.dataset.ac = "1"
     const id = q("#" + bx.dataset.area + "Id"), lb = q("#" + bx.dataset.area + "Label"), ls = c("ul", "ac")
-    ls.hidden = true; sa(ls, "role", "listbox"); sa(bx, "role", "combobox"); sa(bx, "aria-autocomplete", "list"); sa(bx, "aria-expanded", "false"); bx.after(ls)
+    sa(ls, "role", "listbox"); sa(bx, "role", "combobox"); sa(bx, "aria-autocomplete", "list"); ls.id = bx.dataset.area + "List"; sa(bx, "aria-controls", ls.id); bx.after(ls)
     let tm, gn = 0, hl = -1, bs = []
-    const hd = () => { ls.hidden = true; sa(bx, "aria-expanded", "false"); hl = -1 }
-    const mk = (n) => { hl = n; bs.forEach((b, i) => { b.classList.toggle("hl", i === hl); if (i === hl) b.scrollIntoView({ block: "nearest" }) }) }
-    const mg = (s) => { ls.replaceChildren(Object.assign(c("li", "ac-msg"), { textContent: s })); bs = []; ls.hidden = false; sa(bx, "aria-expanded", "true") }
+    const op = (v) => { ls.hidden = !v; sa(bx, "aria-expanded", v) }; op(false)
+    // Drops a search under way too: its answer must not reopen the list.
+    const hd = () => { clearTimeout(tm); gn++; op(false); bx.removeAttribute("aria-activedescendant"); hl = -1 }
+    const mk = (n) => { hl = n; bs.forEach((b, i) => { b.classList.toggle("hl", i === hl); sa(b, "aria-selected", i === hl); if (i === hl) { sa(bx, "aria-activedescendant", b.id); b.scrollIntoView({ block: "nearest" }) } }) }
+    const mg = (s) => { bx.removeAttribute("aria-activedescendant"); ls.replaceChildren(Object.assign(c("li", "ac-msg"), { textContent: s })); bs = []; op(true) }
     on(bx, "input", () => {
-      id.value = lb.value = ""; clearTimeout(tm); const qv = bx.value.trim(), g = ++gn; if (qv.length < 3) return hd()
+      id.value = lb.value = ""; clearTimeout(tm); const qv = bx.value.trim(); if (qv.length < 3) return hd(); const g = ++gn
       tm = setTimeout(async () => {
         try {
           mg("Mencari wilayah\u2026"); const r = await fetch("/area?q=" + encodeURIComponent(qv) + (bx.dataset.area === "dest" ? "&per=kecamatan" : "")), j = r.ok ? await r.json() : 0
@@ -34,14 +36,16 @@
           ls.replaceChildren(); bs = []; hl = -1; if (!j.items?.length) return mg("Belum ketemu. Ketik nama kecamatan lebih lengkap.")
           j.items.forEach((a) => {
             const item = c("li"), b = c("button"); b.type = "button"; b.textContent = a.label
+            b.id = ls.id + bs.length; b.tabIndex = -1; sa(b, "role", "option"); sa(b, "aria-selected", "false"); sa(item, "role", "presentation")
             b.onclick = () => { id.value = a.id; lb.value = bx.value = a.label; id.dispatchEvent(new Event("change", { bubbles: true })); hd() }
             item.append(b); ls.append(item); bs.push(b)
           })
-          ls.hidden = false; sa(bx, "aria-expanded", "true")
+          op(true)
         } catch { if (g === gn) mg("Gagal memuat wilayah. Periksa koneksi lalu coba lagi.") }
       }, 250)
     })
     on(bx, "keydown", (e) => {
+      if (e.key === "Tab") return hd()
       if (ls.hidden || !bs.length) return e.key === "Escape" && hd()
       if (e.key === "ArrowDown") { e.preventDefault(); mk((hl + 1) % bs.length) }
       else if (e.key === "ArrowUp") { e.preventDefault(); mk(hl <= 0 ? bs.length - 1 : hl - 1) }
@@ -63,7 +67,7 @@
     })
     pr.after(gw)
     const uOf = () => q("input[name=unit]:checked", f)?.value === "kg" ? "kg" : "g"
-    const sy = () => { const k = pw(wi.value, uOf()); qbs.forEach((b) => sa(b, "aria-pressed", k > 0 && Math.abs(k - +b.dataset.kg) < 1e-6 ? "true" : "false")) }
+    const sy = () => { const k = pw(wi.value, uOf()); qbs.forEach((b) => sa(b, "aria-pressed", k > 0 && Math.abs(k - +b.dataset.kg) < 1e-6)) }
     qbs.forEach((b) => on(b, "click", () => {
       const n = +b.dataset.kg
       wi.value = uOf() === "kg" ? String(n) : String(n * 1000)
@@ -85,16 +89,15 @@
     sp.textContent = "Salin Alamat"; b.append(sp)
     let tm
     b.onclick = () => {
-      navigator.clipboard?.writeText(x).catch(() => {
-        const a = c("textarea"); a.value = x; d.body.append(a); a.select(); d.execCommand("copy"); a.remove()
-      })
-      sp.textContent = "Tersalin"; clearTimeout(tm); tm = setTimeout(() => { sp.textContent = "Salin Alamat" }, 2500)
+      const done = (ok) => { sp.textContent = ok ? "Tersalin" : "Belum tersalin"; clearTimeout(tm); tm = setTimeout(() => { sp.textContent = "Salin Alamat" }, 2500) }
+      const old = () => { const a = c("textarea"); a.value = x; d.body.append(a); a.select(); const ok = d.execCommand("copy"); a.remove(); done(ok) }
+      if (navigator.clipboard) navigator.clipboard.writeText(x).then(() => done(true), old); else old()
     }
     const p = q(".btn.pri", g); p ? p.after(b) : g.prepend(b)
   })
 
   const st = q("ul.strip"), li = st ? qa("li[data-csvc]", st) : [], rt = q("[data-loket]")
-  if (li.length || rt) css("data-gx-loket", '.loket-card{background:#fff;border-radius:16px;box-shadow:var(--sh);padding:16px;min-width:0}.loket-card h2{font-size:20px;font-weight:600;margin:0 0 8px}.loket-card form>label,.loket-card .pair>div>label,.loket-card fieldset>legend{margin:12px 0 4px}.loket-card .row,.stale-note{margin-top:12px}.loket-card .fold{margin-top:12px}.loket-card .fold .seg label{background:#fff}.strip .cbtn{display:flex;align-items:center;justify-content:center;width:100%;min-width:48px;min-height:48px;padding:8px 4px;border:0;border-radius:12px;background:transparent;cursor:pointer;transition:background .15s}.strip .cbtn:hover{background:var(--tile)}.strip .cbtn[aria-expanded=true]{background:var(--tint)}.strip-info{margin-top:12px;padding:16px 16px;border-radius:16px;background:var(--tile)}.strip-info b{color:var(--ink);font-size:16px;font-weight:500}.svc-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.svc-pills span{background:#fff;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:400;color:var(--ink)}.loket-loading,.way-out{font-size:14px;margin:8px 0 0}.loket-loading{color:var(--muted)}.loket-res .out{margin-top:16px;padding-top:16px}.loket-res[data-stale="1"] .rates{opacity:.48}.loket-res[data-stale="1"] .mk{opacity:.7}.stale-note{margin-bottom:0;padding:8px 12px;border-radius:12px;background:var(--closed-bg);color:var(--closed-fg);font-size:14px;font-weight:500}@media(min-width:720px){.loket-card{padding:24px}}@media(min-width:960px){.strip .cbtn{width:auto;padding:8px 8px}.strip:is([data-n="6"],[data-n="7"],[data-n="8"],[data-n="9"]) li:first-child .cbtn{padding-left:0;justify-content:flex-start}.strip:is([data-n="6"],[data-n="7"],[data-n="8"],[data-n="9"]) li:last-child .cbtn{padding-right:0;justify-content:flex-end}}')
+  if (li.length || rt) css("data-gx-loket", '.loket-card{background:#fff;border-radius:16px;box-shadow:var(--sh);padding:16px;min-width:0}.loket-card h2{font-size:20px;font-weight:600;margin:0 0 8px}.loket-card form>label,.loket-card .pair>div>label,.loket-card fieldset>legend{margin:12px 0 4px}.loket-card :is(.row,.fold),.stale-note{margin-top:12px}.loket-card .fold .seg label{background:#fff}.strip .cbtn{display:flex;align-items:center;justify-content:center;width:100%;min-width:48px;min-height:48px;padding:8px 4px;border:0;border-radius:12px;background:transparent;cursor:pointer;transition:background .15s}.strip .cbtn:hover{background:var(--tile)}.strip .cbtn[aria-expanded=true]{background:var(--tint)}.strip-info{margin-top:12px;padding:16px;border-radius:16px;background:var(--tile)}.strip-info b{color:var(--ink);font-size:16px;font-weight:500}.svc-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.svc-pills span{background:#fff;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:400;color:var(--ink)}.loket-loading,.way-out{font-size:14px;margin:8px 0 0}.loket-loading{color:var(--muted)}.loket-res .out{margin-top:16px;padding-top:16px}.loket-res[data-stale="1"] .rates{opacity:.48}.loket-res[data-stale="1"] .mk{opacity:.7}.stale-note{margin-bottom:0;padding:8px 12px;border-radius:12px;background:var(--closed-bg);color:var(--closed-fg);font-size:14px;font-weight:500}@media(min-width:720px){.loket-card{padding:24px}}@media(min-width:960px){.strip .cbtn{width:auto;padding:8px}.strip:is([data-n="6"],[data-n="7"],[data-n="8"],[data-n="9"]) li:first-child .cbtn{padding-left:0;justify-content:flex-start}.strip:is([data-n="6"],[data-n="7"],[data-n="8"],[data-n="9"]) li:last-child .cbtn{padding-right:0;justify-content:flex-end}}')
   if (li.length) {
     st.classList.add("has-cbtn")
     const ht = c("p", "strip-hint"); ht.textContent = "Ketuk logo untuk lihat layanan"
@@ -122,6 +125,7 @@
   const ph = rt.closest(".phero"), sw = q(".loket-sw", rt), sg = q(".loket-stage", rt), dt = q("#panel-datang", sg), hd = q(".hdr-dir")
   const lv = c("div", "sr-only"); sa(lv, "aria-live", "polite"); sa(lv, "aria-atomic", "true"); rt.append(lv)
   const say = (t) => { lv.textContent = ""; requestAnimationFrame(() => { lv.textContent = t }) }
+  const pR = "Buka halaman Cek Resi", pO = "Buka halaman Cek Ongkir"
   const fail = (bx, m, h, l) => { bx.replaceChildren(...mkE(m, h, l)); say(m) }
   const ts = qa(".loket-ch", sw), ids = ts.map((t) => t.dataset.ch)
   const pn = { datang: dt };
@@ -130,7 +134,7 @@
     sa(e, "role", "tabpanel"); sa(e, "aria-labelledby", "tab-" + i); e.append(c("div", "loket-card")); sg.append(e); pn[i] = e
   })
   sa(sw, "role", "tablist"); sa(dt, "role", "tabpanel"); sa(dt, "aria-labelledby", "tab-datang")
-  ts.forEach((t, i) => { sa(t, "role", "tab"); sa(t, "aria-controls", "panel-" + ids[i]); sa(t, "aria-selected", i ? "false" : "true"); t.removeAttribute("aria-current"); t.tabIndex = i ? -1 : 0 })
+  ts.forEach((t, i) => { sa(t, "role", "tab"); sa(t, "aria-controls", "panel-" + ids[i]); sa(t, "aria-selected", !i); t.removeAttribute("aria-current"); t.tabIndex = i ? -1 : 0 })
 
   let kb = 0, vl = 0, tp = 0, cur = "datang", bh = 0
   const ld = {}, tw = new WeakMap()
@@ -168,8 +172,9 @@
       const src = q('form[action="/ongkir#hasil"]', pd(t)); if (!src) throw 0
       const f = d.importNode(src, true), rb = c("div", "loket-res"); sa(rb, "aria-live", "polite"); cd.replaceChildren(f, rb)
       const bt = q("button[type=submit]", f)
+      let rv = 0
       const ms = () => {
-        if (!q(".rates", rb)) return
+        rv++; if (!q(".rates", rb)) return
         rb.dataset.stale = "1"
         if (!q(".stale-note", rb)) {
           const p = c("p", "stale-note"); sa(p, "role", "status")
@@ -183,7 +188,7 @@
         ev.preventDefault(); if (!f.reportValidity()) return
         ab?.abort(); ab = new AbortController()
         qa("[aria-invalid]", f).forEach((x) => x.removeAttribute("aria-invalid"))
-        bt.textContent = "Menghitung\u2026"
+        bt.textContent = "Menghitung\u2026"; const at = rv
         try {
           const rs = await post("/ongkir", f, ab.signal), nd = pd(await rs.text())
           const al = q("[data-ts-alt]", f), na = q("[data-ts-alt]", nd); if (al && na && !na.hidden) al.hidden = false
@@ -197,34 +202,38 @@
               }
             })
             rb.replaceChildren(n); say((q("h2", n)?.textContent || "Tarif diperbarui") + ", " + qa(".rates li", n).length + " pilihan.")
+            if (at !== rv) ms()
           } else {
             qa('[aria-invalid="true"][name]', nd).forEach((x) => { const tg = q('[name="' + x.getAttribute("name") + '"]', f); if (tg) sa(tg, "aria-invalid", "true") })
             const em = qa(".err", nd).map((x) => x.textContent.trim()).filter(Boolean).join(" ") || "Gagal menghitung ongkir."
-            fail(rb, em, "/ongkir", "Buka halaman Cek Ongkir")
+            fail(rb, em, "/ongkir", pO)
           }
         } catch (er) {
           if (er?.name === "AbortError") return
-          bt.textContent = "Hitung Ongkir"; fail(rb, "Koneksi bermasalah. Coba lagi.", "/ongkir", "Buka halaman Cek Ongkir")
+          bt.textContent = "Hitung Ongkir"; fail(rb, "Koneksi bermasalah. Coba lagi.", "/ongkir", pO)
         }
       }
-    } catch { ld.o = 0; fail(cd, "Kalkulator belum bisa dimuat.", "/ongkir", "Buka halaman Cek Ongkir") }
+    } catch { ld.o = 0; fail(cd, "Kalkulator belum bisa dimuat.", "/ongkir", pO) }
   }
 
-  const bUl = (bx, lk) => {
+  const bUl = (bx, lk, bad) => {
     const uf = q("#rincian", bx); if (!uf || uf.tagName !== "FORM") return
+    const eb = c("div"); uf.after(eb); if (bad) eb.append(mkE("", lk, pR)[1])
     rTs(uf); bVal()
     uf.onsubmit = async (ev) => {
       ev.preventDefault(); if (!uf.reportValidity()) return
+      eb.replaceChildren()
       try {
         const rs = await post(uf.action.split("#")[0], uf), nd = pd(await rs.text())
+        if (!uf.isConnected) return
         if (msk(rs, nd)) return location.assign(lk)
         const nx = q("#rincian", nd); if (!nx) throw 0
-        const ip = d.importNode(nx, true); uf.replaceWith(ip)
+        const ip = d.importNode(nx, true); uf.replaceWith(ip); eb.remove()
         if (ip.tagName === "FORM") {
-          if (!rs.ok) { ip.after(mkE("", lk, "Buka halaman Cek Resi")[1]); say(q(".err", ip)?.textContent.trim() || "Gagal membuka rincian.") }
-          bUl(bx, lk)
+          if (!rs.ok) say(q(".err", ip)?.textContent.trim() || "Gagal membuka rincian.")
+          bUl(bx, lk, !rs.ok)
         } else say(ip.textContent.trim())
-      } catch { uf.after(...mkE("Gagal membuka rincian.", lk, "Buka halaman Cek Resi")) }
+      } catch { xTs(uf); eb.replaceChildren(...mkE("Gagal membuka rincian.", lk, pR)) }
     }
   }
 
@@ -237,18 +246,20 @@
       const f = d.importNode(src, true), h1 = q("h1", f); if (h1) h1.replaceWith(Object.assign(c("h2", "sr-only"), { textContent: h1.textContent }))
       const rb = c("div", "loket-res"); sa(rb, "aria-live", "polite"); cd.replaceChildren(f, rb)
       const qi = q("#q", f), bt = q("button[type=submit]", f); bVal(); bKb()
+      let ab
       f.onsubmit = async (ev) => {
         ev.preventDefault(); if (!f.reportValidity()) return
         const lk = "/lacak?q=" + encodeURIComponent(qi.value.trim()); bt.textContent = "Mencari\u2026"
+        ab?.abort(); ab = new AbortController()
         try {
-          const rs = await fetch(lk), nd = pd(await rs.text())
+          const rs = await fetch(lk, { signal: ab.signal }), nd = pd(await rs.text())
           if (msk(rs, nd)) return location.assign(lk)
           bt.textContent = "Cek Resi"; const out = q("#hasil.out", nd)
           if (out && rs.ok) { const ip = d.importNode(out, true); rb.replaceChildren(ip); bUl(rb, lk); say((q("h2", ip)?.textContent || "") + " " + (q(".st", ip)?.textContent || "")) }
-          else fail(rb, (q(".err", nd)?.textContent || "Kiriman tidak ditemukan.").trim(), lk, "Buka halaman Cek Resi")
-        } catch { bt.textContent = "Cek Resi"; fail(rb, "Koneksi bermasalah. Coba lagi.", lk, "Buka halaman Cek Resi") }
+          else fail(rb, (q(".err", nd)?.textContent || "Kiriman tidak ditemukan.").trim(), lk, pR)
+        } catch (er) { if (er?.name === "AbortError") return; bt.textContent = "Cek Resi"; fail(rb, "Koneksi bermasalah. Coba lagi.", lk, pR) }
       }
-    } catch { ld.r = 0; fail(cd, "Cek resi belum bisa dimuat.", "/lacak", "Buka halaman Cek Resi") }
+    } catch { ld.r = 0; fail(cd, "Cek resi belum bisa dimuat.", "/lacak", pR) }
   }
 
   const hId = () => /^#panel=(datang|ongkir|resi)$/.exec(location.hash)?.[1] || "datang"
@@ -262,7 +273,7 @@
     if (bh) sg.style.minHeight = bh + "px"
     cur = id; if (ph) ph.dataset.panel = id
     if (hd) hd.hidden = id === "datang"
-    ts.forEach((t) => { const k = t.dataset.ch === id; sa(t, "aria-selected", k ? "true" : "false"); t.tabIndex = k ? 0 : -1; if (k && fc) t.focus({ preventScroll: true }) })
+    ts.forEach((t) => { const k = t.dataset.ch === id; sa(t, "aria-selected", k); t.tabIndex = k ? 0 : -1; if (k && fc) t.focus({ preventScroll: true }) })
     ids.forEach((k) => { pn[k].hidden = k !== id })
     if (id === "ongkir") ldO(q(".loket-card", pn.ongkir))
     else if (id === "resi") ldR(q(".loket-card", pn.resi))

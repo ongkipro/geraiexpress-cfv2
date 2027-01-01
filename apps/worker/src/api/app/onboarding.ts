@@ -3,7 +3,7 @@ import { AppError, ok } from "../../http/envelope"
 import { hostOrigin, ipHash } from "../../http/request"
 import { dispatchDue } from "../../email/mailer"
 import { autoRetried, connectByok, connectWait, refusedField, registerGerai, slugAvailability } from "../../onboarding/service"
-import { searchAreas } from "../../couriers/areas"
+import { searchPlaces } from "../../couriers/areas"
 import { geocodeIndonesia } from "../../lib/geocode"
 import { hit } from "../../auth/throttle"
 import { platformHostOf } from "../../host/lookup"
@@ -20,7 +20,7 @@ export function mountOnboarding(r: Route): void {
     if ((c.req.query("q") ?? "").trim().length < 3) return ok({ items: [] })
     const lim = await hit(c.env.DB, `onboarding-areas:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, 60, 60_000, now())
     if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian. Tunggu sebentar lalu coba lagi.")
-    return ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items })
+    return ok({ items: await searchPlaces(c.env, c.req.query("q") ?? "") })
   })
   // Step 1 address check while the name is typed (debounced by the client); throttled per IP like the area search.
   r("GET", "/onboarding/slug", "public", "none", async (c) => {

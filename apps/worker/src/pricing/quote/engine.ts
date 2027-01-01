@@ -159,6 +159,8 @@ export interface CardBase {
   unavailableReason: string | null
   /** Unavailable only because Mengantar could not be read just now: trying again may bring the price back. */
   rateUnread?: boolean
+  /** Mengantar sells no such service on this route: `absent` from its answer, or listed without a price (DEC-396). */
+  notServed?: "absent" | "refused"
 }
 
 /** Lion Minipack (Mengantar 2.2.0): a `lion` parcel of at most 0.3 kg, sent at its own weight, may get the Minipack rate. */

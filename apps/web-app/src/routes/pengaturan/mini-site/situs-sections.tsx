@@ -1,5 +1,5 @@
-import { lazy, Suspense, useRef, useState, type ChangeEvent } from "react"
-import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, situsFaq, situsServices, type Situs, type SitusFacts, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
+import { lazy, Suspense, useRef, useState, type ChangeEvent, type CSSProperties } from "react"
+import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, situsFaq, situsServices, situsTheme, type Situs, type SitusFacts, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
 import { cn } from "cn"
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
 import { LinkButton } from "../../../components/admin/link-button"
@@ -102,6 +102,44 @@ type SectionProps = {
   patch: (p: Partial<Situs>) => void
 }
 
+const SCHEMES = (Object.keys(SITUS_COLORS) as SitusColor[]).map((key) => ({ key, label: SITUS_COLORS[key].label, ...situsTheme(key) }))
+
+/** One choice recolours the whole public site (DEC-395); each option is a small drawing of the page in that scheme. */
+export function WarnaSection({ situs, fields, patch }: { situs: Situs; fields: Record<string, string>; patch: (p: Partial<Situs>) => void }) {
+  return (
+    <SectionCard icon={PaletteIcon} title="Warna Situs" description="Pilih satu. Seluruh situs langsung mengikuti.">
+      <Field data-invalid={fields.color ? true : undefined}>
+        <RadioGroup aria-label="Warna situs" value={situs.color} onValueChange={(v) => patch({ color: v as SitusColor })} className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
+          {SCHEMES.map((c) => (
+            <label
+              key={c.key}
+              className="flex cursor-pointer flex-col overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 transition-shadow hover:ring-slate-400 has-data-checked:ring-2 has-data-checked:ring-(--scheme)"
+              style={{ "--scheme": c.ac } as CSSProperties}
+            >
+              <span aria-hidden className="flex flex-col gap-2 p-2" style={{ backgroundColor: c.tint }}>
+                <span className="flex items-center gap-1.5 rounded-md bg-white p-1.5 shadow-xs">
+                  <span className="size-4 rounded" style={{ backgroundImage: `linear-gradient(135deg, ${c.ac}, ${c.dark})` }} />
+                  <span className="h-1.5 flex-1 rounded-full bg-slate-300" />
+                  <span className="h-3 w-6 rounded-full" style={{ backgroundColor: c.tileHover }} />
+                </span>
+                <span className="flex flex-col gap-1.5 rounded-md bg-white p-1.5 shadow-xs">
+                  <span className="h-3 rounded" style={{ backgroundColor: c.field }} />
+                  <span className="h-3.5 rounded-full" style={{ backgroundColor: c.ac }} />
+                </span>
+              </span>
+              <span className="flex min-h-11 items-center gap-2 px-3 text-sm font-medium">
+                <RadioGroupItem value={c.key} />
+                {c.label}
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
+        {fields.color ? <FieldError>{fields.color}</FieldError> : null}
+      </Field>
+    </SectionCard>
+  )
+}
+
 export function TampilanSection({
   situs,
   fields,
@@ -112,7 +150,6 @@ export function TampilanSection({
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   const [upErr, setUpErr] = useState<string | null>(null)
-  const colors = Object.entries(SITUS_COLORS) as Array<[SitusColor, (typeof SITUS_COLORS)[SitusColor]]>
 
   async function onPick(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -145,30 +182,8 @@ export function TampilanSection({
   }
 
   return (
-    <SectionCard icon={PaletteIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("color") || k.startsWith("tagline") || k.startsWith("about") || k.startsWith("photos")), filled: Boolean(situs.tagline || situs.about) || situs.photos.length > 0 }} title="Tampilan" description="Warna, profil singkat, dan foto tempat gerai Anda.">
+    <SectionCard icon={ImageUpIcon} fold={{ invalid: Object.keys(fields).some((k) => k.startsWith("tagline") || k.startsWith("about") || k.startsWith("photos")), filled: Boolean(situs.tagline || situs.about) || situs.photos.length > 0 }} title="Profil & Foto" description="Profil singkat dan foto tempat gerai Anda.">
       <div className="flex flex-col gap-5">
-        <Field data-invalid={fields.color ? true : undefined}>
-          <FieldLabel>Warna situs</FieldLabel>
-          <RadioGroup
-            aria-label="Warna situs"
-            value={situs.color}
-            onValueChange={(v) => patch({ color: v as SitusColor })}
-            className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2"
-          >
-            {colors.map(([key, c]) => (
-              <label
-                key={key}
-                className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium transition-colors hover:border-primary/40 hover:bg-brand-tint/50 has-data-checked:border-primary has-data-checked:bg-brand-tint has-data-checked:text-primary md:min-h-10"
-              >
-                <RadioGroupItem value={key} />
-                <span aria-hidden className="size-4 shrink-0 rounded-full" style={{ backgroundColor: c.ac }} />
-                <span>{c.label}</span>
-              </label>
-            ))}
-          </RadioGroup>
-          {fields.color ? <FieldError>{fields.color}</FieldError> : null}
-        </Field>
-
         <Field data-invalid={fields.tagline ? true : undefined}>
           <div className="flex items-center justify-between gap-2">
             <FieldLabel htmlFor="situs-tagline">Kalimat singkat</FieldLabel>

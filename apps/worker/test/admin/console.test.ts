@@ -72,7 +72,7 @@ describe("Return rate per gerai", () => {
 })
 
 describe("Ringkasan and Pengawasan name what is wrong", () => {
-  it("held shipments turn the landing verdict to attention, like the topbar, and are listed per gerai", async () => {
+  it("an unclear shipment is a fault on the landing page and the topbar, one that waits for balance is only listed per gerai", async () => {
     const g = await approved("tertahansatu")
     const at = Date.now() - 3600_000
     await env.DB.batch(
@@ -80,6 +80,12 @@ describe("Ringkasan and Pengawasan name what is wrong", () => {
         env.DB.prepare("INSERT INTO shipment_index (tenant_id, slug, status, created_at, updated_at, version) VALUES (?, ?, 'provider_unpaid_hold', ?, ?, 1)").bind(g.tenantId, slug, at, at + i),
       ),
     )
+    const waiting = ((await (await ownerGet("/overview", g.admin)).json()) as { data: { kpi: Record<string, unknown>; signals: Array<{ id: string }> } }).data
+    expect(waiting.kpi).toMatchObject({ health: "ok", stuck_shipments: 2 })
+    expect(waiting.signals.map((s) => s.id)).toEqual(["peringatan"])
+    const queue = ((await (await ownerGet("/sistem/kesehatan", g.admin)).json()) as { data: { signals: Array<{ id: string; state: string; detail: string }> } }).data.signals.find((s) => s.id === "antrean")
+    expect(queue).toMatchObject({ state: "attention", detail: "2 kiriman menunggu saldo Mengantar. Pemilik gerai perlu isi saldo atau membatalkannya" })
+    await env.DB.prepare("UPDATE shipment_index SET status = 'reconciliation_needed' WHERE slug = 'aa22222'").run()
     const o = ((await (await ownerGet("/overview", g.admin)).json()) as { data: { kpi: Record<string, unknown>; signals: Array<{ id: string }>; unknown_signals: number; icon: { tone: string; count: number } } }).data
     const h = ((await (await ownerGet("/sistem/kesehatan", g.admin)).json()) as { data: { icon: { count: number }; signals: Array<{ state: string }> } }).data
     expect(o.kpi).toMatchObject({ health: "attention", stuck_shipments: 2 })
@@ -88,6 +94,7 @@ describe("Ringkasan and Pengawasan name what is wrong", () => {
     expect(o.unknown_signals).toBeGreaterThan(0)
     expect(o.unknown_signals).toBe(h.signals.filter((s) => s.state === "unknown").length)
     expect(o.icon.count).toBe(h.icon.count)
+    await env.DB.prepare("UPDATE shipment_index SET status = 'provider_unpaid_hold' WHERE slug = 'aa22222'").run()
     const q = ((await (await ownerGet("/pengawasan/antrean", g.admin)).json()) as { data: { queues: unknown[]; tenants: unknown[] } }).data
     expect(q.queues).toContainEqual({ status: "provider_unpaid_hold", n: 2 })
     expect(q.tenants).toContainEqual({ tenant_slug: "tertahansatu", tenant_name: "Berkah Jaya Cell", status: "provider_unpaid_hold", n: 2, oldest_at: at })

@@ -91,7 +91,7 @@ describe("cargo, coverage and preferences", () => {
     mockUnsupported.add("pos")
     await appPost("/settings/couriers/anteraja", t.cookie, { enabled: false })
     const after = (await quote(t.cookie, { mode: "none", declaredValueIdr: 100000 })).body.data.cards
-    expect(card(after, "pos")).toMatchObject({ available: false, unavailableReason: "Layanan tidak tersedia untuk rute ini." })
+    expect(card(after, "pos")).toMatchObject({ available: false, notServed: "refused", unavailableReason: "Layanan tidak tersedia untuk rute ini." })
     expect(after.find((c) => c.serviceCode === "anteraja")).toBeUndefined()
     expect(after.find((c) => c.serviceCode === "ninja")).toBeUndefined()
   })

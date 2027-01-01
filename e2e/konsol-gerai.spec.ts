@@ -295,6 +295,18 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("tarif-gerai.png"), fullPage: true })
 
+  // A service Mengantar does not serve at the pickup point is no row: one line names it (DEC-396).
+  const rule = (o: Record<string, unknown>) => row({ cause: null, verification_state: "sesuai", assigned_bps: 2000, is_offered: 1, band: { minBps: 2000, maxBps: 2500 }, schedule: null, ...o })
+  await page.route("**/api/owner/tarif/gerai/t-a", (r) => r.fulfill({ json: { ok: true, data: { tenant: { id: "t-a", slug: "contoh-a", name: "Gerai Contoh A", status: "active" }, applySlaMinutes: 120, items: [
+    rule({}), rule({ service_code: "JTEco", display_name: "J&T ECO", courier_code: "JT", observed_bps: null, is_offered: 0, verification_state: "selisih", cause: "tidak_dilayani" }),
+  ] } } }))
+  await page.goto(`${OWNER}/tarif/t-a`)
+  await expect(page.getByText("Tidak dilayani di titik jemput: J&T ECO.")).toBeVisible()
+  await expect(page.getByText("J&T ECO", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("JNE Reguler", { exact: true }).filter({ visible: true })).toBeVisible()
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("tarif-layanan.png"), fullPage: true })
+
   let signal = { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." }
   let title = "1 hal perlu ditindaklanjuti"
   await page.route("**/api/owner/sistem/kesehatan", async (r) => {

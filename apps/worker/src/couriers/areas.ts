@@ -1,9 +1,11 @@
 // Mengantar area search with a KV cache (TASK-206). KV only caches this public, non-tenant lookup (ADR-0006: never
 // routing or tenant data). Keys are the normalised keyword; non-empty values expire after 7 days.
+import { placeName } from "@gx/domain/geo"
 import { MengantarError } from "@gx/mengantar-sdk"
 import { emit } from "@gx/telemetry"
 import { AppError } from "../http/envelope"
 import { isPlaceholderSecret, publicClient } from "../mengantar/factory"
+import { matchKecamatan, MAX_KECAMATAN, sameCity, sameKecamatan, type Kecamatan } from "./kecamatan"
 
 export interface AreaItem {
   id: string
@@ -19,14 +21,12 @@ const TTL_SECONDS = 7 * 24 * 3600
 const EMPTY_TTL_SECONDS = 3600
 export const normaliseKeyword = (q: string) => q.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60)
 
-/** Mengantar's capitals as people write them: `SEI/SUNGAI BEDUK` → `Sungai Beduk`, `BOGOR BARAT - KOTA` → `Bogor Barat`, `BERAMPU (BRAMPU)` → `Berampu`. */
-export const placeName = (s: string): string =>
-  s.replace(/\s*\([^)]*\)/g, "").replace(/\s+-\s+kota$/i, "").replace(/^sei\//i, "").replace(/\s+/g, " ").trim().toLowerCase()
-    .replace(/(^|[\s/.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
-    .replace(/^(dki|di)\b|\b[ivx]{2,}\b/gi, (x) => x.toUpperCase())
-
 /** Mengantar answers at most this many rows, so a short word may leave out the kecamatan that was meant. */
 const UPSTREAM_ROWS = 50
+
+const words = (q: string) => q.toLowerCase().replace(/[\s,]+/g, " ").trim()
+/** `kota bandung` and `kec. cicendo` without the kind of place; a name that is only that word stays as typed. */
+const bareName = (kw: string) => kw.replace(/\b(kota|kab|kabupaten|kec|kecamatan)\b\.?/g, " ").replace(/\s+/g, " ").trim() || kw
 
 /**
  * One row per kecamatan for the public Cek Ongkir (DEC-391): the first kelurahan stands for all of it, because the couriers
@@ -35,20 +35,46 @@ const UPSTREAM_ROWS = 50
  * offered only when nothing else matches and the answer is complete.
  */
 export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; label: string }> {
-  const kw = q.trim().toLowerCase().replace(/\s+/g, " ")
+  const kw = words(q), bare = bareName(kw), parts = bare.split(" ")
   const seen = new Map<string, { id: string; label: string; rank: number }>()
   for (const a of items) {
     if (!a.district) continue
-    const province = /^nanggroe aceh/i.test(a.province ?? "") ? "Aceh" : placeName(a.province ?? "")
+    const province = placeName(a.province ?? "")
     const label = [placeName(a.district), placeName(a.city ?? ""), province].filter(Boolean).join(", ")
-    const d = a.district.toLowerCase()
+    const d = `${a.district.toLowerCase()}|${placeName(a.district).toLowerCase()}`
+    const names = d.split("|"), starts = (x: string) => names.some((n) => n.startsWith(x))
+    const whole = `${d} ${a.city?.toLowerCase() ?? ""} ${province.toLowerCase()}`
     const key = [a.district, a.city, a.province].join("|")
-    if (!seen.has(key)) seen.set(key, { id: a.id, label, rank: d.startsWith(kw) ? 3 : d.includes(kw) ? 2 : a.city?.toLowerCase().includes(kw) ? 1 : 0 })
+    if (!seen.has(key)) seen.set(key, { id: a.id, label, rank: starts(kw) ? 4 : starts(bare) ? 3 : d.includes(bare) ? 2 : parts.every((x) => whole.includes(x)) ? 1 : 0 })
   }
   const all = [...seen.values()].sort((x, y) => y.rank - x.rank)
   const named = all.filter((x) => x.rank > 0)
   return (named.length ? named : items.length < UPSTREAM_ROWS ? all : []).map(({ id, label }) => ({ id, label }))
 }
+
+/** The kelurahan of one official kecamatan; by name alone where Mengantar spells the kota differently. */
+async function kelurahanOf(env: Env, k: Kecamatan): Promise<AreaItem[]> {
+  const both = (await searchAreas(env, `${k.name} ${k.city}`)).items.filter((a) => sameKecamatan(k, a.district))
+  return both.length ? both : (await searchAreas(env, k.name)).items.filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
+}
+
+/**
+ * The area search behind every field (DEC-397): the official kecamatan that begin with the typed text, each read from
+ * Mengantar, then Mengantar's own answer (kelurahan, kode pos, other spellings). Its rows say `BANDUNG`, never
+ * `KOTA BANDUNG`, so the bare name is asked as well. One kecamatan that cannot be read is left out, never the whole list.
+ */
+export async function searchPlaces(env: Env, q: string): Promise<AreaItem[]> {
+  const kw = words(q), bare = bareName(kw)
+  const [own, listed] = await Promise.all([
+    Promise.all((bare === kw ? [kw] : [kw, bare]).map((x) => searchAreas(env, x))),
+    Promise.allSettled(matchKecamatan(bare).map((k) => kelurahanOf(env, k))),
+  ])
+  const items = [...listed.flatMap((x) => (x.status === "fulfilled" ? x.value : [])), ...own.flatMap((x) => x.items)]
+  return [...new Map(items.map((a) => [a.id, a])).values()]
+}
+
+/** One row per kecamatan of `searchPlaces`. */
+export const searchDistricts = async (env: Env, q: string) => byDistrict(await searchPlaces(env, q), q).slice(0, MAX_KECAMATAN)
 
 export async function searchAreas(env: Env, q: string): Promise<{ items: AreaItem[]; cache: "hit" | "miss" | "skip" }> {
   const kw = normaliseKeyword(q)

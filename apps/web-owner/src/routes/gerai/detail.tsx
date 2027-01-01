@@ -11,7 +11,7 @@ import { Button } from "@shared/components/ui/button"
 import { CauseBadges, DEMO_NOTE, DiscountBadge, formatDate, ONBOARDING_LABEL, RecheckButton, ReloadFailed, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { agoLabel, deadlineDate } from "@shared/routes/tiket/model"
-import { bpsText, CAUSE_TILE, offeredText, recheckText, syncText, type CauseCounts, type DiscountCause } from "../../lib/discount"
+import { bpsText, CAUSE_TILE, recheckText, splitServed, syncText, type CauseCounts, type DiscountCause } from "../../lib/discount"
 import { dayText, volumeText } from "../../lib/directory"
 import { errorHint, KYC } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
@@ -207,6 +207,7 @@ export function GeraiDetailPage() {
   const [rotated, setRotated] = useState<ReturnType<typeof rotationMsg> | null>(null)
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><LoadingState /></div>
   if (!data) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
+  const rules = splitServed(data.discounts?.items ?? [])
   // The vault is the source the gerai app shows; the D1 mirror can lag behind it.
   const obState = data.connection?.onboardingState ?? data.onboarding_state ?? "not_connected"
   const ob = ONBOARDING_LABEL[obState] ?? ONBOARDING_LABEL.not_connected!
@@ -344,7 +345,7 @@ export function GeraiDetailPage() {
         description={
           data.discounts?.summary ? (
             <span className="flex flex-wrap gap-1.5 tabular-nums">
-              <CauseBadges sesuai={data.discounts.summary.sesuai} causes={causesOf(data.discounts.items)} />
+              <CauseBadges sesuai={rules.served.filter((r) => r.cause === null).length} causes={causesOf(rules.served)} />
             </span>
           ) : undefined
         }
@@ -384,7 +385,7 @@ export function GeraiDetailPage() {
         <DataTableShell
           bare
           caption={`Diskon ekspedisi ${data.name}`}
-          rows={data.discounts?.items ?? []}
+          rows={rules.served}
           rowKey={(r) => r.service_code}
           empty={<EmptyState icon={PercentIcon} title="Belum ada aturan diskon" body="Klik Tarik dari Mengantar setelah akun Mengantar aktif." />}
           columns={[
@@ -399,7 +400,7 @@ export function GeraiDetailPage() {
               ),
             },
             { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => bpsText(r.assigned_bps) },
-            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <><span className="font-medium">{bpsText(r.observed_bps)}</span>{offeredText(r) ? <span className="block text-xs whitespace-normal text-muted-foreground">{offeredText(r)}</span> : null}{r.observed_at ? <span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{formatDate(r.observed_at)}</span> : null}</> },
+            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <><span className="font-medium">{bpsText(r.observed_bps)}</span>{r.observed_at ? <span className="block text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{formatDate(r.observed_at)}</span> : null}</> },
             { key: "state", header: "Status", cell: (r) => <DiscountBadge rule={r} /> },
             { key: "at", header: "Dibaca", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
           ]}
@@ -415,12 +416,12 @@ export function GeraiDetailPage() {
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
                 <span>Diskon Gerai: <strong className="text-slate-900">{bpsText(r.assigned_bps)}</strong></span>
                 <span>Terbaca: <strong className="text-slate-900">{bpsText(r.observed_bps)}</strong></span>
-                {offeredText(r) ? <span>{offeredText(r)}</span> : null}
                 {r.observed_at ? <span>Dibaca {formatDate(r.observed_at)}</span> : null}
               </div>
             </div>
           )}
         />
+        {rules.gone.length ? <p className="px-4 py-3 text-xs text-muted-foreground md:px-5">Tidak dilayani di titik jemput: {rules.gone.join(", ")}.</p> : null}
       </SectionCard>
       <SectionCard icon={GlobeIcon} title="Alamat" flush>
         <DataTableShell

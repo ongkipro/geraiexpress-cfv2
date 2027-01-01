@@ -1,6 +1,7 @@
 // TASK-501 mini-site (DEC-207, spec 05 §3): publish-price quote with Turnstile, QR pre-booking (48 h) whose INV opens
 // at the counter and keeps its slug, anonymous tracking with 0 PII (initials + district/city), the 4-digit gate,
 // draft purge, robots/sitemap, and no cookies on tenant hosts.
+import { situsTheme } from "@gx/domain/situs"
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -243,8 +244,8 @@ describe("mini-site", () => {
     const h = await home.text()
     expect(h).toContain('<strong class="bname">msongkir</strong>')
     expect(h).toContain("Didukung jaringan resmi GeraiExpress")
-    expect(h).toContain("--field:#eff2fb")
-    expect(h).toContain("--field-edge:#7c86a8")
+    expect(h).toContain(`--field:${situsTheme("biru").field}`)
+    expect(h).toContain(`--field-edge:${situsTheme("biru").fieldEdge}`)
     expect(h).not.toMatch(/#7b879c/i)
     // A gerai that set nothing still has a complete page, from its own data (DEC-387); no masking advert (SITE-06, DEC-231).
     expect(/<ol class="how[^"]*">([\s\S]*?)<\/ol>/.exec(h)?.[1]?.match(/<li>/g)).toHaveLength(3)

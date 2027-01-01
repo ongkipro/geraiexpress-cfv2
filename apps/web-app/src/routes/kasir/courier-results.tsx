@@ -41,7 +41,7 @@ export function CourierResults({
   footer?: ReactNode
 }) {
   const [choosing, setChoosing] = useState<string | null>(null)
-  const { data, req, stale, cards, counts, owner } = f
+  const { data, req, stale, cards, notServed, counts, owner } = f
   // Rows show the request they were quoted for: while a switch to COD re-quotes, the Non-COD rows must not read `Rp 0`.
   const mode = req?.mode ?? f.mode
   // Packing and the counter fee are part of the price (Non-COD: paid at the counter with the shipping; COD: paid by the
@@ -240,6 +240,7 @@ export function CourierResults({
                   </div>
                 </>
               )}
+              {notServed?.length ? <p data-not-served className="text-xs text-muted-foreground">Tidak melayani rute ini: {notServed.join(", ")}.</p> : null}
             </>
           )}
           {footer}

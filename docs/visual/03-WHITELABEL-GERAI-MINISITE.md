@@ -20,7 +20,8 @@ from its active items, QRIS from its picture), `Cara kirim` (three steps) and `T
 
 | Section | Holds | On the site |
 |---|---|---|
-| Tampilan | colour (6 presets, each AA on white and on its tint), one line, `Tentang gerai` (400 characters), up to 3 photos | hero band, logo tile, buttons, photos |
+| Warna Situs | one of 6 schemes (DEC-395) | the whole site: accent, tint, surfaces, fields, edges and shadows, all derived by `situsTheme()` and checked for AA; text, open state, errors and the yellow marker stay |
+| Profil & Foto | one line, `Tentang gerai` (400 characters), up to 3 photos | hero band, logo tile, buttons, photos |
 | Jam & Lokasi | zone, hours per day, days off, same-day cutoff, landmark, Maps link | `Buka sampai …` / `Tutup, buka …`, week list, `Diantar sebelum 16.00 WIB, berangkat hari itu juga` in the yellow marker, `Lihat Ulasan` |
 | Layanan | 8 ticks, courier logos, packing prices | tiles with icons |
 | Info & Tanya Jawab | notice with an end date, up to 6 questions | ribbon under the header, folded answers |
@@ -42,18 +43,27 @@ Without owner photos, the hero is a drawn shopfront with the gerai's name and th
 |---|---|---|
 | Page edge | 16 | 24 |
 | Card padding, all four sides | 16 | 24 |
+| Header to the page title or first card | 24 | 48 (from 860) |
+| Title to its facts (`/ongkir`); title to its one line (front page) | 16; 12 | 16; 12 |
+| Between the facts under a title | 12 | 12 |
+| Title group, card, and picture or points below it | 24 | 24 |
 | Between sections | 48 | 64 (from 860) |
 | Section heading to its content | 16 | 16 |
-| Title to its line; field label to field; field to hint | 8 | 8 |
+| Field label to field; field to hint | 8 | 8 |
 | Between fields, field group to button | 16 | 16 |
 | Between groups inside a card (state, address, landmark) | 12 | 12 |
-| Three choices to the card they change | 8 | 8 |
+| Three choices to the card they change; stacked buttons under Lokasi | 12 | 12 |
 | Icon to text: in a button or address line / in a list | 8 / 12 | 8 / 12 |
 
-Text: 12, 14, 16, 20, 24 px plus the fluid page title. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.
+Text: 12, 14, 16, 20, 24 px plus the fluid page title. Address and hours are 16 (the landmark too in the address card); hints, state and secondary lines 14; captions 12. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.
+Sources for these choices (read 2027-01-01): space unites or separates groups ([NN/g](https://www.nngroup.com/articles/gestalt-proximity/)), steps of 8 with 4 and 12 for small parts
+([Android](https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units), [Carbon](https://carbondesignsystem.com/elements/spacing/overview/)), running text up to 75 characters
+([Baymard](https://baymard.com/blog/line-length-readability)), and WCAG 2.2 for contrast, targets, reflow at 320 px, text spacing and focus. The exact 24/16/12 steps are ours, not a published rule.
+Responsive rules: the layout may not rely on one width ([web.dev](https://web.dev/articles/responsive-web-design-basics)), so it is swept from 320 to 1920 px with long and with missing content; on a phone on its
+side (height up to 480 px, [Android](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)) the header scrolls away and the sides keep clear of the notch.
 Checked by `identity.test.ts` (every rule in the served CSS) and `e2e/situs.spec.ts` (card padding, gaps and headings as drawn). A new value means changing this table first.
 
-Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
+The header is one floating card on every width; the phone menu is a second card 8 px below it that fades in and out (220 ms, off with reduced motion) over a light blurred veil. Nothing is pinned to the bottom of the screen (DEC-394): on phones the `Menu` button holds every page, `Lokasi & Jam Buka` and WhatsApp. The booking form has three parts and works without JavaScript.
 A masked (dropship) tracking page carries none of this. Booking limits: spec 05 §2.2. `Tandai Spam` sits beside `Proses di Loket` in `Kiriman › Draf QR`.
 
 ### Page 2 Flow — `Kirim dari Rumah` (brief at `<slug>.geraimitra.com/kirim`, form at `/kirim/isi`, QR card at `/kirim/8k4m2p7`)

@@ -12,7 +12,7 @@ import { Notice, readSettingsCache, SaveBar, saveFailed, saveOk, SettingsLayout,
 import { clearDraft, readDraft, useDraft } from "../index/draft"
 import { AddDomain, DOMAIN_STATE, DomainStatus, QrPoster, type Domain, type DomainView } from "./domain-sections"
 import { SitusPreview, type PreviewCourier } from "./preview"
-import { BookingSection, InfoFaqSection, JamLokasiSection, LayananSection, SosialSection, TampilanSection, type BlockedNumber, type SitusPhoto } from "./situs-sections"
+import { BookingSection, InfoFaqSection, JamLokasiSection, LayananSection, SosialSection, TampilanSection, WarnaSection, type BlockedNumber, type SitusPhoto } from "./situs-sections"
 
 // Pengaturan › Situs Gerai (DEC-387, visual 08 §2.3): live phone preview, site content, booking rules, QR poster, and
 // custom domains. Domain and situs load independently so one failing (or pre-merge) never blocks the other.
@@ -306,6 +306,7 @@ export function MiniSitePage() {
             <LoadingState label="Memuat isi situs gerai" rows={4} />
           ) : (
             <>
+              <WarnaSection situs={form} fields={sFields} patch={patch} />
               <TampilanSection situs={form} fields={sFields} patch={patch} photos={photos} onPhotoAdded={(p) => setPhotos((prev) => [...prev.filter((x) => x.id !== p.id), p])} />
               <JamLokasiSection situs={form} fields={sFields} patch={patch} />
               <LayananSection situs={form} fields={sFields} patch={patch} packing={sv.packing} facts={facts} />

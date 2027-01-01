@@ -101,10 +101,16 @@ export function googleMapsPinUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${round6(lat)},${round6(lng)}`
 }
 
+/** Mengantar's capitals as people write them: `SEI/SUNGAI BEDUK` → `Sungai Beduk`, `BOGOR BARAT - KOTA` → `Bogor Barat`, `BERAMPU (BRAMPU)` → `Berampu`. */
+export const placeName = (s: string): string =>
+  s.trim().replace(/\s*\([^)]*\)/g, "").replace(/\s+-\s+kota$/i, "").replace(/^sei\//i, "").replace(/^nanggroe aceh.*$/i, "Aceh").replace(/\s+/g, " ").trim().toLowerCase()
+    .replace(/(^|[\s/.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
+    .replace(/^(dki|di)\b|\b[ivx]{2,}\b/gi, (x) => x.toUpperCase())
+
 /** Area names arrive in capitals (`WARU, SIDOARJO, JAWA TIMUR`); public pages and search results show `Waru, Sidoarjo, Jawa Timur`. */
 export function areaName(label: string | null): string | null {
   if (!label || /[a-z]/.test(label)) return label
-  return label.replace(/[A-Z]+/g, (w, at: number) => (/^(DKI|DI|D|I|II|III|IV|V|VI|VII|VIII|IX|X)$/.test(w) && !(w === "DI" && at > 0 && label[at - 2] !== ",") ? w : w[0] + w.slice(1).toLowerCase()))
+  return label.split(",").map(placeName).filter(Boolean).join(", ")
 }
 
 /** `Dago, Coblong, Kota Bandung` → `Coblong, Kota Bandung` (kecamatan + kota). */

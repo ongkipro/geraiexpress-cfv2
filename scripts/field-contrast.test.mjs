@@ -55,12 +55,11 @@ describe("fields stay findable and readable (AGENTS 3.6, DEC-371)", () => {
     expect(contrast(bt("action"), "#ffffff")).toBeGreaterThanOrEqual(3)
   })
 
-  it("mini-site fields match DEC-371 contrast on white, tile, tint and own fills", () => {
+  // Surfaces, fields and field edges of all six schemes: packages/domain/test/situs.test.ts (`situsTheme`, DEC-395).
+  it("mini-site danger and disabled fields match DEC-371 contrast", () => {
     const mt = (n) => tokenFrom(miniCss, n)
-    for (const under of ["#ffffff", mt("tile"), mt("tint"), mt("field")]) expect(contrast(mt("field-edge"), under), `edge on ${under}`).toBeGreaterThanOrEqual(3)
     for (const under of ["#ffffff", mt("field-invalid")]) expect(contrast(mt("danger"), under), `danger on ${under}`).toBeGreaterThanOrEqual(3)
-    expect(contrast(mt("ac"), "#ffffff")).toBeGreaterThanOrEqual(3)
-    for (const fill of ["field", "field-hover", "field-off", "field-invalid"]) expect(contrast(mt("ph"), mt(fill)), `ph on ${fill}`).toBeGreaterThanOrEqual(4.5)
+    for (const fill of ["field-off", "field-invalid"]) expect(contrast(mt("ph"), mt(fill)), `ph on ${fill}`).toBeGreaterThanOrEqual(4.5)
   })
 
   it("all six SITUS_COLORS presets, open/closed pills and yellow marker meet WCAG AA (DEC-387)", () => {
@@ -72,9 +71,7 @@ describe("fields stay findable and readable (AGENTS 3.6, DEC-371)", () => {
       expect(contrast("#ffffff", ac), `${key} white on ac`).toBeGreaterThanOrEqual(4.5)
       expect(contrast("#ffffff", dark), `${key} white on dark`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(ac, "#ffffff"), `${key} ac on white`).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(ac, mt("tile")), `${key} ac on tile`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(ac, tint), `${key} ac on tint`).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(mt("field-edge"), tint), `${key} field-edge on tint`).toBeGreaterThanOrEqual(3)
       expect(contrast(mt("ink"), tint), `${key} ink on tint`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(mt("body"), tint), `${key} body on tint`).toBeGreaterThanOrEqual(4.5)
     }

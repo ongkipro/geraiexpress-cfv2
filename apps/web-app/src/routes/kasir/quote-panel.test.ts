@@ -48,7 +48,8 @@ function renderResults(cards: QuoteCard[], opts: { owner?: boolean; showMargin?:
     loading: false,
     error: null,
     submit: async () => {},
-    cards,
+    cards: cards.filter((c) => !c.notServed),
+    notServed: cards.filter((c) => c.notServed === "refused").map((c) => c.name),
     counts: {
       regular: cards.filter((c) => c.serviceClass === "regular" && c.available).length,
       cargo: cards.filter((c) => c.serviceClass === "cargo" && c.available).length,
@@ -62,6 +63,19 @@ function renderResults(cards: QuoteCard[], opts: { owner?: boolean; showMargin?:
     }),
   )
 }
+
+describe("CourierResults services not sold on the route (DEC-396)", () => {
+  it("names a courier that refuses the route in one line, and leaves out what Mengantar does not list", () => {
+    const html = renderResults([
+      card({ serviceCode: "JNE" }),
+      card({ serviceCode: "SiCepat", name: "SiCepat Reguler", available: false, notServed: "refused", unavailableReason: "x" }),
+      card({ serviceCode: "JTEco", name: "J&T ECO", available: false, notServed: "absent", unavailableReason: "x" }),
+    ])
+    expect(html).toContain("Tidak melayani rute ini: SiCepat Reguler.")
+    expect(html).not.toContain("kurir-SiCepat")
+    expect(html).not.toContain("J&amp;T ECO")
+  })
+})
 
 describe("CourierResults weight advisory (FACTS-11)", () => {
   it("shows no note at the advisory limit and no note when the limit is NULL", () => {

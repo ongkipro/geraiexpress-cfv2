@@ -25,6 +25,9 @@ export async function observeRates(host: VaultHost, tenantId: string, areaId: st
   // Each refusal says something else to the operator: Mengantar that did not answer is not a missing key.
   if (!first.ok) return { ok: false, refused: first.refused }
   const merged: Record<string, ObservedRate> = { ...first.value }
+  // Mengantar leaves J&T ECO out of the answer where it has no ECO tariff, instead of marking it unsupported (DEC-396).
+  // Listed here as refused, so the other routes are tried and the service does not stay "unread" for ever.
+  if (merged.JT && !merged.JTEco) merged.JTEco = { ...merged.JT, unsupported: true, price: null, discount: null, discountPercent: null, discountExtra: null, discountExtraPercent: null, estimatedPrice: null, estimatedSpecialPrice: null, flat: false }
   const hasCargoGap = (rates: Record<string, ObservedRate>) =>
     Object.entries(rates).some(
       ([k, r]) =>

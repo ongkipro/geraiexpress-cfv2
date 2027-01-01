@@ -141,11 +141,13 @@ ${DAYS.map((d, i) => `<div class="hd"><button type="button" data-d="${d.key}" ar
 </section>`
 
 /** Typing paints the sign and syncs #e-host; each part of the day has one button that does the work, then leads on (DEC-344): open -> label -> pickup -> recon. */
+// Below 960 px the steps sit under the picture (CSS); the node moves too, so Tab follows what is seen.
+// One place to press: the button does the work of this part of the day, then leads to the next one.
+// The clock line, and the scene that follows it until the visitor touches the hero. Office hours start at 08.00: the shutter goes up by itself.
 export const HERO_SCRIPT = `<script>
 (function(){
   var h=document.querySelector(".hero"),i=document.getElementById("h-name"),s=document.getElementById("h-sign"),a=document.getElementById("h-addr"),u=document.getElementById("h-url"),eh=document.getElementById("e-host"),live=document.getElementById("h-live");
   if(!h||!i||!s||!a)return;
-  // Below 960 px the steps sit under the picture (CSS); the node moves too, so Tab follows what is seen.
   var hd=h.querySelector(".h-days"),nw=matchMedia("(max-width:640px),(max-width:959px) and (min-height:501px)"),put=function(){nw.matches?i.form.before(hd):i.form.parentNode.after(hd)};
   put();nw.addEventListener("change",put);
   var lamps=h.querySelectorAll(".lamp"),days=[].slice.call(h.querySelectorAll("[data-d]"));
@@ -155,7 +157,6 @@ export const HERO_SCRIPT = `<script>
   var ORDER=["pagi","siang","sore","malam"],go={},line={},first={},st={};
   h.querySelectorAll("[data-act]").forEach(function(b){var k=b.getAttribute("data-act");go[k]=b;line[k]=document.getElementById("hd-"+k);first[k]=[b.textContent,line[k].textContent]});
   function say(t){if(live)live.textContent=t}
-  // One place to press: the button does the work of this part of the day, then leads to the next one.
   function done(k,t,quiet){st[k]=true;line[k].textContent=t;go[k].textContent=k==="malam"?"Ulangi":"Lanjut";if(!quiet)say(t)}
   function undo(k){st[k]=false;line[k].textContent=k==="siang"?offer():first[k][1];go[k].textContent=first[k][0]}
   function offer(){return C[cur].n+" ke Tebet 1\u00a0kg, "+C[cur].p.replace(" ","\u00a0")+". Harga contoh."}
@@ -192,7 +193,6 @@ export const HERO_SCRIPT = `<script>
   function people(){h.querySelectorAll("image[data-href]").forEach(function(m){m.setAttribute("href",m.getAttribute("data-href"));m.removeAttribute("data-href")})}
   function show(b,focus){var dd=b.getAttribute("data-d");h.setAttribute("data-day",dd);act(dd==="siang"?(st.siang?"label":"point"):dd==="sore"?"handover":dd==="malam"?"count":"rest");days.forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});if(focus)b.focus()}
   function setDay(b,focus){mine=true;people();show(b,focus)}
-  // The clock line, and the scene that follows it until the visitor touches the hero. Office hours start at 08.00: the shutter goes up by itself.
   var mine=false,nowEl=document.getElementById("h-now"),HR=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"],BL=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
   function two(n){return(n<10?"0":"")+n}
   function tick(){
@@ -252,6 +252,9 @@ const SHOP_ALT: Record<string, string> = {
 }
 export const shopArt = (s: Shop, inLink = false) => `<img class="toko" src="/toko/${s.id}.svg" alt="${inLink ? "" : SHOP_ALT[s.id]}" width="480" height="360" loading="lazy" decoding="async">`
 
+// One strip for the four parts of the day; under it one sentence and one button, without a card (DEC-344).
+// Below 960 px the picture takes the height that is left on the small viewport (svh: the browser bars are out), so title, gerai, steps and form share one screen.
+// A phone on its side: words and form on the left, the gerai on the right, the steps below. The script keeps the same limits.
 export const STREET_CSS = `.hero{--h-ink:#012676;--h-text:#26375c;--ground:#b9c6e6;--hill:#c3d6f5;--hill-far:#d5e2f9;--sun:#ffd27a;--sun-h:#fff0bf;--cloud:#fff;--cloud-o:.72;--dock-bg:rgba(255,255,255,.64);--dock-hv:rgba(255,255,255,.88);--dock-tx:#0f172a;position:relative;isolation:isolate;overflow:hidden;padding-top:var(--hdr-h);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--h-text)}
 .hero[data-day=siang]{--ground:#b3c3e8;--hill:#a9caf5;--hill-far:#c4dbf9;--sun:#fff1b8;--sun-h:#ffffff;--cloud-o:.85}
 .hero[data-day=sore]{--ground:#d9b9b4;--hill:#f2b49c;--hill-far:#f6cbba;--sun:#ff8a5c;--sun-h:#ffc99e;--h-text:#3a2b45;--cloud:#ffe7d6;--cloud-o:.68}
@@ -324,7 +327,6 @@ html:not(.js) .h-copy>.h-now{display:none}@media(max-width:349px){.h-now span{di
 .h-days{position:relative;z-index:1;background:var(--ground);transition:background-color .7s ease}
 .h-days .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:10px;padding-bottom:14px}
 .hd{display:contents}
-/* One strip for the four parts of the day; under it one sentence and one button, without a card (DEC-344). */
 .h-days .wrap::before{content:"";grid-area:1/1/2/-1;border-radius:14px;background:var(--dock-bg)}
 .hd:nth-child(1)>button{grid-area:1/1}.hd:nth-child(2)>button{grid-area:1/2}.hd:nth-child(3)>button{grid-area:1/3}.hd:nth-child(4)>button{grid-area:1/4}
 .hd-body{grid-column:1/-1;display:none;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
@@ -337,11 +339,9 @@ html:not(.js) .hd-go{display:none}html:not(.js) .hd>button{grid-area:auto}html:n
 .hd>button[aria-pressed=true]+.hd-body{display:flex}
 html:not(.js) .h-days .wrap{grid-template-columns:1fr}
 html:not(.js) .hd{display:grid;gap:4px}html:not(.js) .hd-body{display:block;order:0}
-/* Below 960 px the picture takes the height that is left on the small viewport (svh: the browser bars are out), so title, gerai, steps and form share one screen. */
 @media(max-width:959px){.hero{--side:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}.gerai{width:auto;height:clamp(148px,calc(100vh - 460px),96vw);height:clamp(148px,calc(100svh - 460px),96vw)}
 .h-grid{display:contents}.h-scene{margin-top:auto;padding-top:4px}.h-copy,.h-form{margin-left:var(--side);margin-right:var(--side)}.h-copy{margin-top:auto;padding-top:24px}@supports(height:1svh){.h-copy{padding-top:clamp(8px,calc(100svh - 624px),24px)}}.js .h-form{order:1;margin:0 var(--side) 16px}.js .h-days{box-shadow:0 0 0 100vmax var(--ground);clip-path:inset(0 0 -100vmax);transition:background-color .7s ease,box-shadow .7s ease}.js .h-days .wrap{padding-bottom:10px}}
 @media(min-width:768px) and (max-width:959px){.hero{--side:max(32px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}}
-/* A phone on its side: words and form on the left, the gerai on the right, the steps below. The script keeps the same limits. */
 @media(min-width:641px) and (max-width:959px) and (max-height:500px){.h-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);column-gap:24px;min-height:calc(100vh - var(--hdr-h));min-height:calc(100svh - var(--hdr-h));align-content:center}.h-copy,.h-form,.js .h-form{margin:0}.h-copy{grid-area:1/1;padding:0}.h-copy h1{font-size:1.625rem}.h-form{grid-area:2/1}.js .h-form{margin-top:10px}.h-scene{grid-area:1/2/3/3;margin:0}.gerai{position:absolute;inset:0;width:100%;height:100%}}
 @media(min-width:960px){
 .hero{min-height:max(620px,100vh);min-height:max(620px,100svh)}

@@ -157,6 +157,10 @@ describe("booking rules", () => {
     expect((await send(t.base)).status).toBe(403)
     const r = await t.vault.createMinisiteDraft(t.tenantId, { cod: false, senderName: "Ibu Siti", senderPhone: "081234567890", senderStore: null, recipientName: "Rina", recipientPhone: "085799998821", recipientAreaId: DEST, recipientAreaLabel: "Tebet", recipientStreet: "Jl. Tebet Raya 1", content: "Baju", weightGram: 1000, codGoodsIdr: 0 }, "a")
     expect(JSON.stringify(r)).toContain("menerima paket langsung di loket")
+    // The page that says so stays out of search engines and out of the sitemap.
+    for (const p of ["/kirim", "/kirim/isi"]) expect(await (await exports.default.fetch(`${t.base}${p}`)).text(), p).toContain('<meta name="robots" content="noindex">')
+    const map = await (await exports.default.fetch(`${t.base}/sitemap.xml`)).text()
+    expect([map.includes("/ongkir</loc>"), map.includes("/kirim</loc>")]).toEqual([true, false])
   })
   it("a claimed code is not spam; bookings can be switched off", async () => {
     const t = await site("situstutup")

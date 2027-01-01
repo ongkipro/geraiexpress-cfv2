@@ -46,6 +46,8 @@ describe("areaName", () => {
     expect(areaName("LEBAK GEDE, COBLONG, BANDUNG, JAWA BARAT")).toBe("Lebak Gede, Coblong, Bandung, Jawa Barat")
     expect(areaName("BUKIT KECIL, ILIR TIMUR II, PALEMBANG, DKI JAKARTA")).toBe("Bukit Kecil, Ilir Timur II, Palembang, DKI Jakarta")
     expect(areaName("CATURTUNGGAL, DEPOK, SLEMAN, DI YOGYAKARTA")).toBe("Caturtunggal, Depok, Sleman, DI Yogyakarta")
+    expect(areaName("X,XIII KOTO KAMPAR,KAMPAR,RIAU")).toBe("X, XIII Koto Kampar, Kampar, Riau")
+    expect(areaName("PALENGA'AN, BOGOR BARAT - KOTA, BERAMPU (BRAMPU), NANGGROE ACEH DARUSSALAM (NAD)")).toBe("Palenga'an, Bogor Barat, Berampu, Aceh")
     expect([areaName("Dago, Coblong, Kota Bandung"), areaName(null)]).toEqual(["Dago, Coblong, Kota Bandung", null])
   })
 })

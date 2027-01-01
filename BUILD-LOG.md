@@ -2864,3 +2864,66 @@ the rest. Each finding was checked in the code before it was changed.
 - **2027-01-01, staging (TASK-878):** `9dd9c2e1`, hosted CI green, Worker `4b668816`, probes 5/5. Checked live at 320, 390, 768, 1000 and 1280: no sideways scroll, no broken picture, menu 8 px below the header and as wide, titles, descriptions, canonicals and robots as intended. Found there: the demo gerai, whose address is made up, was open to search engines on production; now `noindex`.
 - **2027-01-01, built (TASK-880, DEC-391, DEC-392, R3, control migration `0033`):** the public Cek Ongkir lists kecamatan; the API of a gerai is a Super Admin switch, off by default. Read-only check before it: 78 kelurahan in 8 kecamatan priced the same per kecamatan; production held 13 active gerai and no API key.
 - **2027-01-01, built (TASK-879, R1, no migration):** agy compared all 32 guides with the running app: 11 texts corrected, 89 pictures refreshed. Claude read every changed sentence, looked at a sample of the pictures, merged TASK-880 and retook the public Cek Ongkir pictures (identical, so kept). `Bantuan` in the app now also says `Shift Loket`.
+- **2027-01-01, independent review of everything since 2026-12-31 (TASK-878, TASK-880, owner: "Review"):** server parts by Gemini 4 Neon High, parts built with Gemini by Claude Sonnet, seven packets; no proven P0. The waiting production run of `976266da` was cancelled. Fixed: prices of an older destination shown as current, Cek Resi answers out of order, `kota bandung` finding nothing, `/kirim` indexable while booking is off, a sitemap stored after a failed read, area names (`Xiii`, `Palenga'An`), the area list for screen readers, `Salin Alamat` saying `Tersalin` without a copy, phone layout of long words and low screens, settings preview. Kept findings and reasons: `docs/review/task-878-880/DISPOSITION.md`.
+- **2027-01-01, area search on staging (TASK-880):** real data showed that Mengantar finds little for `kota …`, `kab …` and `kec …`; the public Cek Ongkir now asks for the bare name as well.
+- **2027-01-01, hosted CI run 53079889716:** the Domain Sendiri e2e failed once on desktop: the poster print frame took the focus while the test typed. The test now waits for the print; no product change.
+
+## 2027-01-01 — Gerai site: the top of every page gets its distances back (TASK-878, owner review on iPhone)
+
+- Found by the owner on staging: no distance between header, title, facts and card. Cause: the first screen had been squeezed (12 px) so the form fits above the phone bar,
+  and only that fit was tested, not the distances. The production run for `54428f49` was cancelled before approval.
+- Now: header to title 24 (48 from 860 px), title to facts 16, between facts 12, title group to card to picture 24, choices to card 12, stacked buttons 12. `Petunjuk Arah` on
+  `/ongkir` moved out of the address to the line of the opening state; the desktop header link is centred again. Table in `docs/visual/03` "Anatomy".
+- Evidence: `situs.spec.ts` now asserts these distances beside the first-screen fit; `situs` + `minisite` 9 passed on each of 390, 768 and 1280; Worker minisite 41 passed;
+  typecheck and eslint clean; renders looked at on all three widths.
+- Width sweep (100 widths, 320 to 1920; normal, long and missing content; 4 pages): no sideways scroll, overlap or cut block; CLS 0.000 to 0.023. Fixed from it: a long address ran to
+  125 characters a line on a tablet; on a phone on its side header plus bar took 31 to 35 % of the height, now the header scrolls away; side notch insets were missing.
+- Sizes compared with GOV.UK, Carbon, Material, USWDS and six live sites: address and opening hours were 14 px on phones, now 16 (at least 16 for body text, USWDS).
+- Checked against published rules (sources in `docs/visual/03`): closed `/kirim` ran to 127 characters a line on a wide screen, now `64ch` at most; the `kg` choice was 39 px wide
+  at 320, now 44. Known and kept: at 320 px a long gerai name is cut with an ellipsis when the reader forces wide text spacing.
+- Owner then dropped the bar pinned to the bottom (DEC-394): bar, its keyboard script and the empty strip under the footer removed; `Lokasi & Jam Buka` added to the phone menu.
+- WhatsApp buttons now carry the real mark from `brand/icons.ts` (sprite `#wa` and the settings preview), in the button colour; the preview lost its bottom bar too.
+- DEC-395: one colour choice now reaches surfaces, fields and shadows (they stayed blue on every scheme before); `Warna Situs` is its own section with a drawing per scheme, `Tampilan` became `Profil & Foto`; header floats on desktop too; menu opens and closes softly.
+- Owner still saw the old WhatsApp bubble on the phone while staging served the real mark: the sprite is kept for a day. The addresses of `ikon.svg` and `loket.js` now carry the start of their SHA-256; a test fails when a file changes and its address does not.
+- Not done: no independent review of this delta (layout only).
+
+## 2027-01-01 — Area search finds the kecamatan that was meant (TASK-883, DEC-397)
+
+- Found by the owner on the phone: `suko` listed only Lhoksukon. Mengantar's 50 rows were used up by other kelurahan; sorting them could not help.
+- Now the official names choose what to ask Mengantar for. In a random sample of 55, 51 matched on name and kota; the others are spelled differently (`GUNUNG KIDUL`) and go by name alone.
+- Found by the owner on staging: the phone menu showed two active rows, since `Chat WhatsApp Gerai` had the tint of the current page. Only the current page is tinted now (test in `e2e/minisite.spec.ts`).
+- Found on the way: the addresses with a version made the largest gerai page 34,548 B (limit 34,500); the sprite is now `/ikon.svg?…`, the long address still answers.
+
+## 2027-01-01 — Discounts of all gerai read again; services not served are hidden (TASK-882, DEC-396)
+
+- Read only, production and the public estimate (5 routes, 1 and 10 kg): J&T ECO declared 10 % but unsupported on all 5, J&T Cargo in no answer, SAP Reguler and SAP Cargo 20 %.
+  All 12 gerai hold the figures of their own account except SAP Reguler at 4 of them (1.42 % and 7.14 %, flat-rate readings from before DEC-379, corrected by their next check).
+- Root cause of J&T ECO `Belum terbaca` everywhere: Mengantar leaves the key out where there is no ECO tariff; the probe only knew rows marked unsupported, so nothing was ever stored.
+- Now: absent counts as refused and the other routes are tried; not served has no row in the console, `Ekspedisi Aktif` or Kasir; `Verifikasi Ulang` no longer warns about it; Beranda keeps a checklist after the Mengantar steps are put off.
+- Evidence: unit 690, Worker pricing 70, minisite + contract + pickup 97; e2e 12 passed on each of 390, 768 and 1280; typecheck, eslint and build clean; renders looked at.
+
+## 2027-01-01 — Release REL-2027-01-01-situs-gerai
+
+- `69b048a6`, hosted CI 53111012288 green, staging Worker `54cd35db`, production run 53112292764, Worker `aa7b35f0`. Control `0033`, 14 of 14
+  tenant objects to schema 30 (4 retries), probes 6/6.
+- SAP Reguler read again after 15:32: three gerai went from 1,42 % or 7,14 % to 20 % and 30 %. The cause was the flat-rate route (DEC-379).
+- Known, for the next release: the first search of a word takes 2 to 4 s (up to 20 reads at Mengantar, then cached 7 days);
+  `gunungkidul` without a space finds nothing.
+
+## 2027-01-01 — Floating brand header, address without a frame (TASK-884, DEC-398)
+
+- The card is `.top::before`, so the page never shifts; without JavaScript it is always shown. The menu no longer measures the header
+  (a measure taken during the movement would be wrong), it reads `--hdr-h`. The step bar of a guide moved 8 px down to clear the card.
+- Checked in Chrome at 390, 820 and 1280, by day and night sky, menu open and closed, and a 28-letter gerai name in Daftar.
+- The home page went 135 bytes over its 40,000-byte limit; code comments inside the page script were being sent to readers and moved out.
+
+## 2027-01-01 — Waiting for balance is not a fault (TASK-885)
+
+- Owner saw `Gangguan` on `Antrean Kiriman`. The one parcel behind it was a Non-COD order waiting for that gerai's Mengantar balance, which
+  only the gerai can settle. Now only `reconciliation_needed` is a fault; waiting for balance is `attention` and says what the gerai must do.
+
+## 2027-01-01 — Phone header and menu (TASK-886, DEC-399)
+
+- Owner looked at staging on an iPhone: the account icon crowded the header. `Masuk` is in the menu now; five hint lines went, icons came.
+- The home hit its 40,000-byte limit again (132 over). The rest of the code comments that travelled inside the page CSS and the hero script
+  moved into the source, so the limit stays as it was.

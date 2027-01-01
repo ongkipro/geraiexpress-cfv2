@@ -57,7 +57,7 @@ test("Akun Mengantar baru: dashboard terbuka setelah Mengantar membenarkan kedua
   await expect(page.locator("main").getByText("Persiapan kiriman pertama")).toBeVisible()
 })
 
-test("Akun Mengantar: gerai yang sudah punya resi boleh menunda sehari; Bantuan dan Pengaturan Mengantar tetap terbuka", async ({ page }) => {
+test("Akun Mengantar: gerai yang sudah punya resi boleh menunda sehari; Bantuan dan Pengaturan Mengantar tetap terbuka", async ({ page }, info) => {
   await gerai(page, { ...NEW, password: true, shipped: true }, [{ read: false, account: { ...NEW, password: true, shipped: true } }])
   await page.goto(`${APP}/bantuan`)
   const gate = page.getByRole("region", { name: "Aktifkan akun Mengantar" })
@@ -73,4 +73,12 @@ test("Akun Mengantar: gerai yang sudah punya resi boleh menunda sehari; Bantuan 
   await page.reload()
   await expect(page.locator("main")).toBeVisible()
   await expect(gate).toHaveCount(0)
+  // Put off, not forgotten: Beranda lists what is left and leads back (DEC-396).
+  await page.goto(`${APP}/`)
+  const left = page.getByRole("alert").filter({ hasText: "Akun Mengantar belum lengkap" })
+  await expect(left.getByRole("listitem")).toHaveText(["Kata sandi Mengantar, selesai", "Verifikasi akun (KYC), belum"])
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: info.outputPath("pengingat.png") })
+  await left.getByRole("button", { name: "Lengkapi" }).click()
+  await expect(gate).toBeVisible()
 })

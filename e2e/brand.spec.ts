@@ -344,23 +344,24 @@ test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizo
   expect(errors).toEqual([])
 })
 
-// DEC-247: phone thumb order [Masuk] [menu ⇄ ×]; the menu opens a screen-aligned card (inert toggles, focus moves in),
+// DEC-399: a phone header is logo, Daftar and menu; Masuk waits in the menu. The menu opens a screen-aligned card (inert toggles, focus moves in),
 // closes on Escape (focus back on the button), on an outside tap and on a menu link.
-test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus", async ({ page }, info) => {
+test("Brand DEC-247: menu ponsel [Daftar] [Menu] buka, Escape, klik luar, fokus", async ({ page }, info) => {
   test.skip(info.project.name === "desktop-1280", "the phone menu exists below 1100 px")
   const apex = APP.replace("app.", "")
   await page.goto(`${apex}/fitur`)
   const btn = page.locator("#mnav-btn")
-  const acct = page.locator(".hdr a.acct")
+  const cta = page.locator(".hdr .hact .cta")
   const menu = page.locator("#mnav")
   await expect(page.locator(".dnav")).toBeHidden()
-  await expect(acct).toHaveAttribute("href", `${APP}/masuk`)
-  for (const b of [acct, btn]) {
+  await expect(cta).toHaveAttribute("href", `${APP}/daftar`)
+  await expect(page.locator(".hdr a:visible")).toHaveCount(isPhone(info) ? 2 : 3)
+  for (const b of [cta, btn]) {
     const box = (await b.boundingBox())!
     expect(box.width).toBeGreaterThanOrEqual(44)
     expect(box.height).toBeGreaterThanOrEqual(44)
   }
-  expect((await acct.boundingBox())!.x).toBeLessThan((await btn.boundingBox())!.x)
+  expect((await cta.boundingBox())!.x).toBeLessThan((await btn.boundingBox())!.x)
   await expect(btn).toHaveAttribute("aria-expanded", "false")
   await expect(menu).toHaveAttribute("inert", "")
   await expect(menu).toBeHidden()
@@ -372,18 +373,19 @@ test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus",
   await expect(menu).not.toHaveAttribute("inert", "")
   await expect(page.locator("#mnav a").first()).toBeFocused()
   await expect(menu.getByRole("link", { name: /Fitur/ })).toHaveAttribute("aria-current", "page")
-  await expect(menu.getByText("Sembilan kurir mitra, Reguler & Kargo")).toBeVisible()
+  await expect(menu.locator("li a")).toHaveText(["Fitur", "Ekspedisi", "Biaya & Paket", "Simulasi Kasir", "Cara Kerja", "Panduan Pakai"])
   await expect(menu.getByRole("link", { name: "Daftar Gerai", exact: true })).toHaveAttribute("href", `${APP}/daftar`)
   await expect(menu.getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", `${APP}/masuk`)
   const vw = page.viewportSize()!.width
   await expect.poll(async () => (await menu.boundingBox())!.y).toBeGreaterThan(40)
   const card = (await menu.boundingBox())!
-  expect(card.x).toBeGreaterThanOrEqual(15)
-  expect(card.x + card.width).toBeLessThanOrEqual(vw - 15)
+  expect(card.x).toBeGreaterThanOrEqual(7) // in line with the header card (DEC-398)
+  expect(card.x + card.width).toBeLessThanOrEqual(vw - 7)
   expect(card.width).toBeLessThanOrEqual(440)
   for (const more of ["Jenis Usaha", "Panduan Pakai", "Tanya Jawab", "Tentang Kami", "Hubungi Kami"]) expect((await menu.getByRole("link", { name: more, exact: true }).boundingBox())!.height, more).toBeGreaterThanOrEqual(44)
-  // Every row fits on one line: the hint never wraps.
-  for (const hint of await menu.locator(".r-h").all()) expect((await hint.boundingBox())!.height).toBeLessThan(24)
+  // The whole menu shows at once on a small iPhone, without scrolling inside it.
+  await page.setViewportSize({ width: vw, height: 664 })
+  expect(await menu.evaluate((m) => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 
   await page.keyboard.press("Escape")
@@ -406,7 +408,7 @@ test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus",
   await expect(page.locator("#mnav")).toBeHidden()
 })
 
-// DEC-247: desktop header at 1440 px is a 3-column grid with the nav centred and an underline (no weight change).
+// DEC-247: desktop header at 1440 px is a 3-column grid with the nav centred; the current page stands on a soft pill (DEC-398).
 test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "one desktop project")
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -415,7 +417,6 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
   const nav = page.locator(".dnav")
   await expect(nav).toBeVisible()
   await expect(page.locator("#mnav-btn")).toBeHidden()
-  await expect(page.locator(".hdr a.acct")).toBeHidden()
   await expect(page.locator(".hdr .login-lk")).toBeVisible()
   await expect(page.locator(".hdr .hact .cta")).toHaveText("Daftar Gerai")
   await expect(nav.getByRole("link")).toHaveText(["Fitur", "Ekspedisi", "Cara Kerja", "Biaya & Paket", "Simulasi Kasir"])
@@ -517,15 +518,15 @@ test("Brand DEC-247: validasi form berbahasa Indonesia di browser en-US", async 
 test("Brand DEC-343: header menyatu dengan hero, hero setinggi layar di semua ukuran", async ({ page }) => {
   await page.goto(`${APP.replace("app.", "")}/`)
   const hdr = page.locator(".hdr")
-  const surface = () => hdr.evaluate((h) => getComputedStyle(h).backgroundColor)
+  const card = () => hdr.evaluate((h) => { const s = getComputedStyle(h.querySelector(".top")!, "::before"); return `${s.opacity} ${s.backgroundColor}` })
   const bar = () => page.locator('meta[name="theme-color"]').getAttribute("content")
-  await expect.poll(surface).toBe("rgba(0, 0, 0, 0)")
+  await expect.poll(card).toBe("0 rgba(255, 255, 255, 0.88)")
   await page.locator('.hero [data-d="malam"]').click()
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
   await expect.poll(bar).toBe("#08123d")
   await expect(page.locator(".hdr .brand-by")).toHaveCSS("color", "rgb(255, 255, 255)")
   await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }))
-  await expect.poll(surface).toBe("rgba(255, 255, 255, 0.9)")
+  await expect.poll(card).toBe("1 rgba(255, 255, 255, 0.88)") // DEC-398: lifted off as a card
   await expect.poll(bar).toBe("#ffffff")
   await expect(page.locator(".hdr .brand-by")).not.toHaveCSS("color", "rgb(255, 255, 255)")
 
@@ -1045,4 +1046,18 @@ test("menu Lainnya: baris yang disorot berbeda dari halaman aktif dan tidak mene
   const [a, b] = [(await row("Tanya Jawab").boundingBox())!, (await row("Tentang Kami").boundingBox())!]
   expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(4)
   await page.screenshot({ path: info.outputPath("menu.png"), clip: { x: 480, y: 0, width: 800, height: 360 } })
+})
+
+// DEC-398: flat at the top, a floating card once the page moves, on every page and without moving the page itself.
+test("Brand DEC-398: header lepas jadi kartu melayang saat halaman digulir", async ({ page }) => {
+  for (const path of ["/", "/biaya-dan-paket", "/panduan/kirim"]) {
+    await page.goto(`${APP.replace("app.", "")}${path}`)
+    const card = () => page.locator(".hdr .top").evaluate((t) => ({ on: getComputedStyle(t, "::before").opacity, top: Math.round(t.getBoundingClientRect().top) }))
+    await expect.poll(card, path).toEqual({ on: "0", top: 0 })
+    await page.evaluate(() => scrollTo({ top: 500, behavior: "instant" }))
+    await expect.poll(card, path).toEqual({ on: "1", top: 6 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBe(0)
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }))
+    await expect.poll(card, path).toEqual({ on: "0", top: 0 })
+  }
 })

@@ -18,7 +18,7 @@ import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { PublicTrack } from "../do/gerai-vault"
 import { parseDraft } from "../do/gerai-vault/minisite"
-import { byDistrict, searchAreas } from "../couriers/areas"
+import { searchDistricts, searchPlaces } from "../couriers/areas"
 import { hit } from "../auth/throttle"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { ipHash } from "../http/request"
@@ -164,13 +164,13 @@ async function beranda(env: Env, c: Ctx): Promise<Response> {
     ? `<div class="addr-row">${ICONS.lokasi}<div>${o.address ? `<p class="addr-street">${e(o.address)}</p>` : ""}${areaParts.sub ? `<p class="addr-line">${e(areaParts.sub)}</p>` : ""}${areaParts.city ? `<p class="addr-line">${e(areaParts.city)}</p>` : ""}</div></div>`
     : ""
   const addrCard = hasAddrCard
-    ? `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}${addrLines}${situs.landmark ? `<p class="addr-mark">${ICONS.flag}<span>Patokan: <mark class="mk">${e(situs.landmark)}</mark></span></p>` : ""}${hrsBlock}${map || copyAddr || o.whatsapp ? `<div class="addr-acts"${copyAddr ? ` data-copy-addr="${e(copyAddr)}"` : ""}>${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn quiet" href="${e(wa(o.whatsapp))}" rel="noopener">${ICONS.wa}WhatsApp</a>` : ""}</div>` : ""}</div>`
-    : `<div class="addr-card" aria-label="Alamat gerai">${stateBadge}<p class="addr-street">${e(o.name)}</p><p class="addr-line">Alamat gerai belum dilengkapi. Cek ongkir atau cek resi langsung dari papan di atas.</p></div>`
+    ? `<div class="addr-card" role="group" aria-label="Alamat gerai">${stateBadge}${addrLines}${situs.landmark ? `<p class="addr-mark">${ICONS.flag}<span>Patokan: <mark class="mk">${e(situs.landmark)}</mark></span></p>` : ""}${hrsBlock}${map || copyAddr || o.whatsapp ? `<div class="addr-acts"${copyAddr ? ` data-copy-addr="${e(copyAddr)}"` : ""}>${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn quiet" href="${e(wa(o.whatsapp))}" rel="noopener">${ICONS.wa}WhatsApp</a>` : ""}</div>` : ""}</div>`
+    : `<div class="addr-card" role="group" aria-label="Alamat gerai">${stateBadge}<p class="addr-street">${e(o.name)}</p><p class="addr-line">Alamat gerai belum dilengkapi. Cek ongkir atau cek resi langsung dari papan di atas.</p></div>`
   const safePhotos = o.photos.map(safePhotoPath).filter((x): x is string => Boolean(x)).slice(0, 3)
   const heroMedia = safePhotos[0]
     ? `<img class="hero-img" src="${e(safePhotos[0])}" alt="Foto ${e(o.name)}" width="800" height="500" fetchpriority="high">`
     : `<figure class="ilust">${shopfrontSvg(o.name, kec, st)}<figcaption>Ilustrasi</figcaption></figure>`
-  const loket = `<div class="loket" data-loket><div class="loket-sw" aria-label="Pilihan layanan loket"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">${ICONS.lokasi}<span>Datang ke Gerai</span></a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">${ICONS.ongkir}<span>Cek Ongkir</span></a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">${ICONS.lacak}<span>Cek Resi</span></a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang">${addrCard}</div></div></div>`
+  const loket = `<div class="loket" data-loket><div class="loket-sw" role="group" aria-label="Pilihan layanan loket"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">${ICONS.lokasi}<span>Datang ke Gerai</span></a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">${ICONS.ongkir}<span>Cek Ongkir</span></a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">${ICONS.lacak}<span>Cek Resi</span></a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang">${addrCard}</div></div></div>`
   const hero = `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><h1>${e(h1)}</h1><p class="tagline">${e(situsTagline(situs))}</p></div>${loket}<div class="hero-media">${heroMedia}</div></div></section>`
   const svcData = (x: CourierRow) => x.services.map((sv) => `${sv.name}|${sv.serviceClass === "cargo" ? "K" : "R"}|${sv.cod ? "1" : "0"}`).join(";")
   const strip = situs.showCouriers !== false && couriers.length
@@ -304,7 +304,7 @@ ${result}</div>`
   const ongkirH1 = kec ? `Cek ongkir pengiriman dari ${kec}` : "Cek ongkir pengiriman"
   const leadPts = `<ul class="lead-pts"><li>${ICONS.check}<span>Harga publik resmi dari ekspedisi</span></li>${facts.kargo ? `<li>${ICONS.check}<span>Tersedia Reguler dan Kargo (mulai 5 kg)</span></li>` : ""}<li>${ICONS.check}<span>Harga akhir dihitung ulang di loket</span></li></ul>`
   const leadStrip = situs.showCouriers !== false && couriers.length ? `<ul class="lead-strip" data-n="${couriers.length}" aria-label="Ekspedisi yang tersedia">${couriers.map((x) => `<li>${courierImg(x.courierCode)}</li>`).join("")}</ul>` : ""
-  const oHead = `<div class="o-head"><h1>${e(ongkirH1)}</h1><div class="o-facts">${fromLine(s.outlet, map)}${stateBadge}${cutoffLineOf(situs, now)}</div></div>`
+  const oHead = `<div class="o-head"><h1>${e(ongkirH1)}</h1><div class="o-facts">${fromLine(s.outlet, null)}${stateBadge || map ? `<div class="o-now">${stateBadge}${map ? `<a href="${e(map)}" target="_blank" rel="noopener">Petunjuk Arah</a>` : ""}</div>` : ""}${cutoffLineOf(situs, now)}</div></div>`
   const oMeta = `<div class="o-meta">${leadPts}${leadStrip}</div>`
   const body = `<section class="hero-band"><div class="wrap hero">${oHead}${form}${oMeta}</div></section>`
   return html(env, page(request.method === "POST" ? { ...s, noShare: true } : s, body, LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" && couriers.length ? `public, max-age=${st ? 60 : 300}` : "no-store")
@@ -331,7 +331,8 @@ function kirimClosed(env: Env, s: Shell, status: number): Response {
   const where = [o.address, o.area].filter(Boolean).join(", ")
   const map = mapUrl(o)
   const body = `<div class="card"><h1>Kirim langsung di gerai</h1><p>Gerai ini menerima paket langsung di loket. Silakan bawa paket Anda ke ${e(o.name)}.</p>${st ? `<p><span class="state ${st.open ? "open" : "closed"}"><i aria-hidden="true"></i>${e(openStateText(st))}</span></p>` : ""}${where ? `<p><strong>${e(where)}</strong>${o.situs.landmark ? `<br><span class="hint">Patokan: ${e(o.situs.landmark)}</span>` : ""}</p>` : ""}${!st && o.openingHours ? `<p class="hint">Buka ${e(o.openingHours)}</p>` : ""}<div class="row">${map ? `<a class="btn pri" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${o.whatsapp ? `<a class="btn soft" href="${e(wa(o.whatsapp))}" rel="noopener">${ICONS.wa}Chat WhatsApp Gerai</a>` : ""}<a class="btn plain" href="/ongkir">Cek Ongkir</a></div></div>`
-  return html(env, page({ ...s, noForm: true, title: `Kirim Langsung di Gerai - ${o.name}`, description: `Bawa paket langsung ke ${o.name}. Paket diterima di loket.`, wa: false }, body), status)
+  // Booking is off here: no search engine should list a page about a service this gerai does not offer.
+  return html(env, page({ ...s, noForm: true, noindex: true, title: `Kirim Langsung di Gerai - ${o.name}`, description: `Bawa paket langsung ke ${o.name}. Paket diterima di loket.`, wa: false }, body), status)
 }
 
 async function kirimBrief(env: Env, c: Ctx, url: URL): Promise<Response> {
@@ -656,11 +657,12 @@ async function ikonSprite(env: Env, url: URL, method: string): Promise<Response>
 
 /** Neutral share picture in the gerai's colour, for a gerai without photo and logo (`scripts/og-gerai`). */
 const SHARE_PATH = /^\/bagikan\/([a-z]+)\.jpg$/
-async function sharePicture(env: Env, url: URL, key: string): Promise<Response> {
+async function sharePicture(env: Env, url: URL, key: string, method: string): Promise<Response> {
   if (!Object.hasOwn(SITUS_COLORS, key)) return notFoundHtml(true)
   const res = await env.ASSETS.fetch(new Request(new URL(`/app/og-gerai/${key}.jpg`, url.origin)))
   if (res.status !== 200) return notFoundHtml(true)
-  return new Response(res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } })
+  if (method === "HEAD") await res.body?.cancel()
+  return new Response(method === "HEAD" ? null : res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } })
 }
 
 /** The demo gerai has a made-up address: no search engine may list it as a real counter. */
@@ -681,9 +683,11 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   if (path === "/robots.txt" && m === "GET") return new Response(`User-agent: *\nAllow: /\nDisallow: /lacak/\nSitemap: https://${c.canonicalHost ?? c.host}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } })
   if (path === "/sitemap.xml" && m === "GET") {
     const sh = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
-    const booking = Boolean(sh.ok && sh.value?.situs.booking === true)
+    // A failed read or an unfinished gerai must not leave a short list in caches for an hour.
+    if (!sh.ok || !sh.value) return new Response(null, { status: 503, headers: { "cache-control": "no-store", "retry-after": "300" } })
+    const booking = sh.value.situs.booking === true
     const host = c.canonicalHost ?? c.host
-    const photos = sh.ok && sh.value ? sh.value.photos.map(safePhotoPath).filter(Boolean).map((x) => `<image:image><image:loc>https://${host}${x}</image:loc></image:image>`).join("") : ""
+    const photos = sh.value.photos.map(safePhotoPath).filter(Boolean).map((x) => `<image:image><image:loc>https://${host}${x}</image:loc></image:image>`).join("")
     const urls = ["/", "/ongkir", ...(booking ? ["/kirim"] : [])].map((p) => `<url><loc>https://${host}${p}</loc>${p === "/" ? photos : ""}</url>`).join("")
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${photos ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : ""}>${urls}</urlset>\n`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } })
   }
@@ -693,8 +697,8 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
     if (!lim.allowed) return Response.json({ items: [] }, { status: 429 })
     try {
       const q = url.searchParams.get("q") ?? ""
-      const { items } = await searchAreas(env, q)
-      return Response.json({ items: url.searchParams.get("per") === "kecamatan" ? byDistrict(items, q) : items }, { headers: { "cache-control": "public, max-age=3600" } })
+      const items = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : await searchPlaces(env, q)
+      return Response.json({ items }, { headers: { "cache-control": "public, max-age=3600" } })
     } catch (err) {
       const status = err instanceof AppError ? err.status : 502
       const message = err instanceof AppError ? err.userMessage : "Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi."
@@ -704,12 +708,13 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   const place = /^\/foto\/([1-3])$/.exec(path)
   if (place && (m === "GET" || m === "HEAD")) return photo(env, c, Number(place[1]), m)
   const share = SHARE_PATH.exec(path)
-  if (share && (m === "GET" || m === "HEAD")) return sharePicture(env, url, share[1]!)
+  if (share && (m === "GET" || m === "HEAD")) return sharePicture(env, url, share[1]!, m)
   if (path === "/manifest.webmanifest" && m === "GET") return manifest(env, c)
   if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, m)
   if (GAMBAR_PATH.test(path) && (m === "GET" || m === "HEAD")) return gambarAsset(env, url, path, m)
   if (path === "/situs/loket.js" && (m === "GET" || m === "HEAD")) return loketScript(env, url, m)
-  if (path === "/situs/ikon.svg" && (m === "GET" || m === "HEAD")) return ikonSprite(env, url, m)
+  // The short address keeps the pages small; pages a browser still holds ask for the long one.
+  if ((path === "/ikon.svg" || path === "/situs/ikon.svg") && (m === "GET" || m === "HEAD")) return ikonSprite(env, url, m)
   if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)
   if (path === "/" && m === "POST") return ongkir(env, c, request)
   if (path === "/" && (m === "GET" || m === "HEAD")) return beranda(env, c)
