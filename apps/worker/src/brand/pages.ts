@@ -2,6 +2,8 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
+import type { ListedGerai } from "../directory"
+import { geraiBody } from "./gerai"
 import { UPDATES, type Service, type ServiceState } from "./status"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
@@ -948,6 +950,12 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 export function renderJenisUsaha(app: string): string {
   return `${pageHead("Usaha agen paket di toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
 ${jenisUsahaBody()}
+${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
+}
+
+export function renderGerai(list: ListedGerai[], app: string): string {
+  return `${pageHead("Gerai kirim paket terdekat", "Cari kota Anda, lalu buka situs gerainya.", ["p", "point"])}
+${geraiBody(list, app)}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 

@@ -63,6 +63,8 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }
       ["Baru", "Lonceng memberi kabar saat tidak ada lagi kiriman yang menunggu saldo."],
       ["Lebih baik", "Nama wilayah ketemu walau spasinya beda, misalnya gunungkidul."],
       ["Baru", "Tombol Panduan di dashboard membuka panduan halaman yang sedang dibuka, lengkap dengan Chat WhatsApp."],
+      ["Baru", "Gerai bisa tampil di halaman Gerai Terdekat. Nyalakan di Pengaturan › Situs Gerai."],
+      ["Lebih baik", "Setiap kolom di situs gerai memberi contoh isian."],
       ["Lebih baik", "Ekspedisi yang dipilih di Kasir diberi stempel Dipilih di bawah harganya."],
     ],
   },

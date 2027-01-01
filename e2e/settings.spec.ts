@@ -648,7 +648,7 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
   // Exact section order required by work order.
   const headings = await page.locator("main h2").allInnerTexts()
   expect(headings).toEqual([
-    "Alamat situs gerai", "Poster QR loket", "Tampilan di Google", "Warna Situs", "Profil & Foto", "Jam & Lokasi",
+    "Alamat situs gerai", "Poster QR loket", "Tampilan di Google", "Gerai Terdekat", "Warna Situs", "Profil & Foto", "Jam & Lokasi",
     "Layanan", "Info & Tanya Jawab", "Sosial", "Kirim dari Rumah", "Domain Sendiri",
   ])
   // No platform date input or native select.

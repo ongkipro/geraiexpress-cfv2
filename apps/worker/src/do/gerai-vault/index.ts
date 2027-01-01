@@ -41,7 +41,8 @@ import { expireClaims, needsActionCount, returnStandsFinished, type ExceptionErr
 import { parseDraft, readDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { maskingState, readSettings, writeSettings, type Platform, type SettingsInput } from "./masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
-import { book, countMissed, markSpam, situsPhotos, situsView, unblockNumber, writeSitus, type SitusView } from "./situs"
+import type { DirectoryEntry } from "../../directory"
+import { book, countMissed, markSpam, situsOf, situsPhotos, situsView, unblockNumber, writeSitus, type SitusView } from "./situs"
 import type { MediaPurpose } from "../../media"
 import type { MergeReport } from "./restore/merge"
 import { holdToKeep } from "./restore/state"
@@ -1172,6 +1173,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const phone = readDraft(this.ctx.storage.sql, slug)?.sender_phone
     return markSpam(this.host, tenantId, slug, phone ? await this.host.phoneKey(phone) : "", actorId, Date.now())
+  }
+
+  /** What `/gerai-terdekat` may show of this gerai, null when its owner has not agreed (DEC-404). `at` orders two answers. Read only. */
+  async directoryEntry(tenantId: string): Promise<VaultResult<{ at: number; entry: DirectoryEntry | null }>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const sql = this.ctx.storage.sql
+    const o = situsOf(sql).listed ? sql.exec<{ name: string; street: string | null; area: string | null; latitude: number | null; longitude: number | null }>("SELECT name, street_address AS street, subdistrict_name AS area, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0] : undefined
+    return { ok: true, value: { at: Date.now(), entry: o?.street ? { ...o, street: o.street } : null } }
+  }
+
+  /** The tick at registration. An owner who has saved Situs Gerai since keeps that choice. */
+  async listAtRegistration(tenantId: string, now: number): Promise<VaultResult<null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    this.ctx.storage.sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?1, '{\"listed\":true}', ?2) ON CONFLICT(id) DO NOTHING", tenantId, now)
+    return { ok: true, value: null }
   }
 
   /** Pengaturan › Situs Gerai: the owner's content; `set` saves it, `unblock` lets a number book online again. */

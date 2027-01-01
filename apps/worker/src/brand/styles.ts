@@ -408,6 +408,15 @@ html:not(.js) .gtools,html:not(.js) .glight,html:not(.js) .gprint-btn,html:not(.
 .groles button[aria-pressed=true]{background:var(--action);color:#fff;box-shadow:0 8px 18px -10px rgba(11,79,227,.55)}
 .groles button[aria-pressed=true]:hover{background:var(--action-h);color:#fff}
 .gcount{margin:0;font-size:.9375rem;color:var(--body)}.gcount:empty{display:none}
+.gloc-cari{display:grid;gap:12px}@media(min-width:768px){.gloc-cari{grid-template-columns:minmax(0,1fr) auto}.gloc-cari .cta{min-height:60px;border-radius:18px}}
+.gloc-cari [hidden],.glocs [hidden],.glocs[hidden]{display:none}
+.glocs{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}.glocs li{display:grid}
+.gloc{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:1fr auto;gap:16px;padding:20px;border-radius:20px;background:var(--tile);color:var(--body);text-decoration:none;transition:background-color .15s,box-shadow .2s}.gloc:hover{background:#fff;box-shadow:0 14px 34px -18px rgba(1,38,118,.35)}
+.gloc-i{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--action);color:#fff;font-weight:700;font-size:1.125rem}
+.gloc-b{display:grid;gap:4px;align-content:start;min-width:0;overflow-wrap:anywhere}.gloc-b strong{color:var(--ink);font-size:1.125rem;line-height:1.3}.gloc-k{color:var(--action);font-size:.875rem;font-weight:650}
+.gloc-a{display:flex;gap:6px;font-size:.9375rem;line-height:1.45;margin-top:4px}.gloc-a .ic{margin-top:2px}
+.gloc-w.gidx-shell{max-width:1160px}.gloc-f{grid-column:2;display:flex;align-items:center;gap:12px;font-size:.9375rem;font-weight:650}.gloc-d{padding:4px 10px;border-radius:999px;background:#fff1c2;color:#7a4a00;font-variant-numeric:tabular-nums;order:1;margin-left:auto}.gloc-go{display:inline-flex;align-items:center;gap:6px;color:var(--action)}
+.gempty .gloc-n{font-weight:400;color:var(--body)}
 .gempty{display:grid;gap:12px;justify-items:start;padding:24px;border-radius:20px;background:var(--tile)}
 .gempty p{margin:0;color:var(--ink);font-weight:600}
 .gdot-ex{display:inline-grid;place-items:center;vertical-align:text-bottom;width:22px;height:22px;border-radius:999px;background:#C2410C;color:#fff;font-size:.8125rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;margin-inline:2px}

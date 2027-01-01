@@ -1,3 +1,4 @@
+import { syncAllDirectory } from "./directory"
 import { appApi } from "./api/app"
 import { ownerApi } from "./api/owner"
 import { serveSpa } from "./assets/spa"
@@ -155,6 +156,8 @@ export default {
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshBaseDiscounts(env, Date.now()).then(() => undefined))
     // DEC-271: Mengantar's verification outcome for every Partner-registered seller.
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshSellerVerification(env, Date.now()).then(() => undefined))
+    // DEC-404: the public copy of every listed gerai, in case one save did not reach it.
+    if (controller.cron === "0 19 * * *") ctx.waitUntil(syncAllDirectory(env))
     // Public API outcome counters older than 2 days (TASK-602).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(env.DB.prepare("DELETE FROM public_api_events WHERE minute < ?").bind(Math.floor((Date.now() - 2 * 86_400_000) / 60_000)).run().then(() => undefined))
     // Expired sign-in rows, finished emails, old invitations and unused devices (periods in `cron/prune`, spec 05 §2).

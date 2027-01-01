@@ -35,6 +35,7 @@ interface Draft {
   picName: string
   picPhone: string
   picPhoneEdited: boolean
+  listed: boolean
   street: string
   area: Area | null
   postalCode: string
@@ -87,6 +88,7 @@ export function DaftarPage() {
   // A late prefill never overwrites an area or kode pos the applicant already touched (they travel as one pair).
   const areaTouched = useRef(Boolean(draft.area))
   const [consent, setConsent] = useState(false)
+  const [listed, setListed] = useState(draft.listed ?? false)
   // Changed in step 3 (often a typo of step 1): the seller account must not be made on the old address unasked.
   const [loginEmail, setLoginEmail] = useState(draft.loginEmail ?? "")
   const emailChoice = Boolean(loginEmail) && loginEmail.toLowerCase() !== sellerEmail.trim().toLowerCase()
@@ -98,6 +100,7 @@ export function DaftarPage() {
   const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
   const [formRef, focusInvalid] = useFocusInvalid()
   const consentId = useId()
+  const listedId = useId()
   // Live address check (benchmark gap: a taken address used to surface only after the OTP). `ownSlug` is the address of
   // this applicant's own rejected application, which the server would accept again.
   const [slugCheck, setSlugCheck] = useState<{ slug: string; state: "checking" | "free" | "taken"; message?: string } | null>(null)
@@ -122,14 +125,14 @@ export function DaftarPage() {
   // HP PIC follows WhatsApp gerai until the applicant edits it (Sol R1).
   const [picPhoneEdited, setPicPhoneEdited] = useState(draft.picPhoneEdited ?? false)
   useEffect(() => {
-    const d: Draft = { step: step === 1 ? 1 : 2, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode, loginEmail }
+    const d: Draft = { step: step === 1 ? 1 : 2, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, listed, street, area, postalCode, loginEmail }
     if (!businessName && !whatsapp && !sellerEmail && !street && !area) return
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d))
     } catch {
       // Storage full or blocked (private mode): the wizard still works, only a reload loses the draft.
     }
-  }, [step, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode, loginEmail])
+  }, [step, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, listed, street, area, postalCode, loginEmail])
   // Prefill rejected application so the applicant can fix fields without re-typing everything.
   useEffect(() => {
     if (!signedIn) return
@@ -222,6 +225,7 @@ export function DaftarPage() {
           contactWhatsapp: whatsapp,
           sellerEmail,
           consentMengantar: consent,
+          showInDirectory: listed,
           outlet: { name: businessName, picName, picPhone, areaId: area?.id ?? "", areaLabel: area?.label ?? "", areaQuery: area?.q, streetAddress: street, postalCode: postalCode || area?.postalCode || null, latitude: null, longitude: null },
         },
       })
@@ -359,8 +363,11 @@ export function DaftarPage() {
               </div>
             ) : null}
           </div>
-          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} hint="Nomor yang aktif di WhatsApp." required />
+          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} required />
           <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" autoComplete="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Email aktif Anda: satu-satunya jalan ke saldo dan COD." required />
+          <CheckboxField id={listedId} align="start" className="py-0.5" checked={listed} onCheckedChange={setListed}>
+            <span className="text-[13px] leading-[1.35]">Tampilkan nama & alamat gerai di Gerai Terdekat (opsional).</span>
+          </CheckboxField>
           <Button type="submit" size="lg">
             Lanjut ke Titik Jemput
             <ArrowRightIcon aria-hidden data-icon="inline-end" />

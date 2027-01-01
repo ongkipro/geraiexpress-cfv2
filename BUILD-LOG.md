@@ -2985,3 +2985,11 @@ the rest. Each finding was checked in the code before it was changed.
 - At 320 px the three size fields had room for 8 px of text, so a typed `120` was cut; they have less padding now and a test measures it.
 - Hosted CI 53125761534 failed on `webhooks.test.ts`: the queue applied the same row between two steps of the test. Both steps now run in one
   turn of the object; the product was right (one apply, later ones answer `noop`).
+
+## 2027-01-01 — Gerai Terdekat (TASK-896, DEC-404) and the icon rail (TASK-897)
+
+- `/gerai-terdekat`: search, kota chips, nearest by the visitor's own position, JSON-LD `ItemList`. Copy in D1 `gerai_directory`, source in the
+  gerai's object. The tick at registration stands in step 1: step 2 has no room left at 1280×720.
+- `Nomor yang aktif di WhatsApp.` under the WhatsApp field at registration is gone: it repeated the label and the tick needs its room.
+- Icon rail: the hidden group label pulled the menu up by 8 px more than its height, so the first tile was cut; header and tiles had
+  different centres; icons sat 3.5 px left of theirs; a short window could not scroll. A test now measures all four.

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useRef, useState, type ChangeEvent, type CSSProperties } from "react"
 import { BOOKING_LIMITS, localNow, SITUS_COLORS, SITUS_DAYS, SITUS_LIMITS, SITUS_SERVICES, situsFaq, situsServices, situsTheme, type Situs, type SitusFacts, type SitusColor, type SitusService, type SitusZone } from "@gx/domain/situs"
 import { cn } from "cn"
-import { CalendarIcon, ChevronDownIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
+import { MapPinnedIcon, CalendarIcon, ChevronDownIcon, ClockIcon, CopyIcon, HelpCircleIcon, ImageUpIcon, MessageSquareTextIcon, PaletteIcon, Share2Icon, ShieldBanIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
 import { LinkButton } from "../../../components/admin/link-button"
 import { CheckboxField, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
@@ -713,6 +713,21 @@ export function SosialSection({ situs, fields, patch }: SectionProps) {
           {fields.tiktok ? <FieldError>{fields.tiktok}</FieldError> : null}
         </Field>
       </div>
+    </SectionCard>
+  )
+}
+
+/** The owner's consent to be shown on the public page of GeraiExpress (DEC-404); off until switched on. */
+export function DirectorySection({ situs, patch }: Pick<SectionProps, "situs" | "patch">) {
+  return (
+    <SectionCard icon={MapPinnedIcon} title="Gerai Terdekat" description="Halaman GeraiExpress tempat orang mencari gerai di kotanya.">
+      <ToggleRow
+        id="situs-listed"
+        title="Tampilkan gerai saya"
+        description="Yang tampil: nama gerai, alamat, dan tautan ke situs Anda."
+        checked={situs.listed}
+        onCheckedChange={(v) => patch({ listed: v })}
+      />
     </SectionCard>
   )
 }

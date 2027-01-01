@@ -363,7 +363,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "thin-scrollbar scroll-fade-y flex min-h-0 flex-1 flex-col gap-0 overflow-x-hidden overflow-y-auto group-data-[collapsible=icon]:overflow-hidden",
+        "thin-scrollbar scroll-fade-y flex min-h-0 flex-1 flex-col gap-0 overflow-x-hidden overflow-y-auto group-data-[collapsible=icon]:[scrollbar-width:none]",
         className
       )}
       {...props}
@@ -376,7 +376,7 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-group"
       data-sidebar="group"
-      className={cn("relative flex w-full min-w-0 flex-col p-2", className)}
+      className={cn("relative flex w-full min-w-0 flex-col p-2", className, "group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:py-0.5")}
       {...props}
     />
   )
@@ -392,7 +392,7 @@ function SidebarGroupLabel({
     props: mergeProps<"div">(
       {
         className: cn(
-          "flex h-6 shrink-0 items-center overflow-hidden rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-(--t-glide) ease-(--ease-out) group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+          "flex h-6 shrink-0 items-center overflow-hidden rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-(--t-glide) ease-(--ease-out) group-data-[collapsible=icon]:-mt-6 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
           className
         ),
       },
@@ -467,7 +467,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-base md:text-sm whitespace-nowrap text-slate-600 ring-sidebar-ring outline-hidden transition-[width,height,padding,color,background-color] duration-(--t-glide) ease-(--ease-out) group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:p-2! hover:bg-slate-200/60 hover:text-slate-900 focus-visible:ring-2 active:bg-slate-200/80 active:text-slate-950 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-slate-200/60 data-open:hover:text-slate-900 data-active:bg-brand-tint data-active:font-medium data-active:text-primary [&_svg]:size-[17px] [&_svg]:shrink-0 [&>span:last-child]:truncate [&>span:not(.sr-only)]:transition-opacity [&>span:not(.sr-only)]:duration-(--t-swap) group-data-[collapsible=icon]:[&>span:not(.sr-only)]:opacity-0",
+  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-base md:text-sm whitespace-nowrap text-slate-600 ring-sidebar-ring outline-hidden transition-[width,height,padding,color,background-color] duration-(--t-glide) ease-(--ease-out) group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:py-0! group-data-[collapsible=icon]:pr-0! group-data-[collapsible=icon]:pl-[11px]! hover:bg-slate-200/60 hover:text-slate-900 focus-visible:ring-2 active:bg-slate-200/80 active:text-slate-950 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-slate-200/60 data-open:hover:text-slate-900 data-active:bg-brand-tint data-active:font-medium data-active:text-primary [&_svg]:size-[17px] group-data-[collapsible=icon]:[&_svg]:size-[18px] [&_svg]:shrink-0 [&>span:last-child]:truncate [&>span:not(.sr-only)]:transition-opacity [&>span:not(.sr-only)]:duration-(--t-swap) group-data-[collapsible=icon]:[&>span:not(.sr-only)]:opacity-0",
   {
     variants: {
       variant: {

@@ -2,7 +2,7 @@
 // (bidirectional drift test: apps/worker/test/migrations/schema-drift.test.ts).
 
 import { sql } from "drizzle-orm"
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 export const tenants = sqliteTable("tenants", {
   id: text("id").primaryKey(),
@@ -576,3 +576,16 @@ export const tenantRestores = sqliteTable(
   },
   (t) => [uniqueIndex("tenant_restores_open").on(t.tenantId).where(sql`state != 'released'`)],
 )
+
+/** DEC-404: public copy of the gerai that asked to be listed on `/gerai-terdekat`. */
+export const geraiDirectory = sqliteTable("gerai_directory", {
+  tenantId: text("tenant_id").primaryKey(),
+  listed: integer("listed").notNull().default(0),
+  name: text("name"),
+  street: text("street"),
+  district: text("district"),
+  city: text("city"),
+  latitude: real("latitude"),
+  longitude: real("longitude"),
+  updatedAt: integer("updated_at").notNull(),
+})

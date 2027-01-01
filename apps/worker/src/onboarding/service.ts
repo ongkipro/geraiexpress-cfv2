@@ -3,6 +3,7 @@
 // migrates the tenant object, and enqueues exactly one `application_status` email IN THE SAME D1 batch as the state
 // change. Provisioning never creates two sellers for one tenant: `externalUserId` = tenant id (idempotent at
 // Mengantar), and an unknown outcome is resolved by reading back `sellers/list { externalUserId }`.
+import { syncDirectory } from "../directory"
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import { emit } from "@gx/telemetry"
 import { listedSeller } from "../do/gerai-vault/credentials/rotation"
@@ -62,6 +63,8 @@ export interface OutletInput {
   postalCode?: string | null
   latitude?: number | null
   longitude?: number | null
+  /** The applicant ticked `Gerai Terdekat` (DEC-404). */
+  listed?: boolean
 }
 
 export interface ApplicationInput {
@@ -71,6 +74,8 @@ export interface ApplicationInput {
   sellerEmail: unknown
   outlet: unknown
   consentMengantar: unknown
+  /** Optional tick: show this gerai on `/gerai-terdekat`. */
+  showInDirectory?: unknown
 }
 
 function str(v: unknown, field: string, max: number, label: string): string {
@@ -138,6 +143,7 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
       postalCode,
       latitude: pin.latitude,
       longitude: pin.longitude,
+      listed: input.showInDirectory === true,
     },
   }
 }
@@ -424,8 +430,15 @@ export async function approveApplication(env: Env, input: { applicationId: strin
   const o = JSON.parse(a.outlet_json) as OutletInput
   const outlet = await vaultFor(env, a.tenant_id).upsertDefaultOutlet(a.tenant_id, { name: o.name, whatsapp: a.contact_whatsapp, picName: o.picName, picPhone: o.picPhone, areaId: o.areaId, areaLabel: o.areaLabel, street: o.streetAddress, postalCode: o.postalCode ?? null, latitude: o.latitude ?? null, longitude: o.longitude ?? null }, input.now)
   if (!outlet.ok) throw new AppError(500, "TENANT_NOT_READY", "Titik jemput gerai gagal disimpan. Coba lagi dari halaman gerai.")
+  await listIfAsked(env, a.tenant_id, o, input.now)
   const provisioning = await provisionSeller(env, { tenantId: a.tenant_id, name: a.business_name, email: a.seller_email, contactWhatsapp: a.contact_whatsapp, outlet: o, now: input.now })
   return { tenantId: a.tenant_id, slug: a.slug, provisioning }
+}
+
+/** Never stops an activation: the owner finds the same switch in Situs Gerai. */
+async function listIfAsked(env: Env, tenantId: string, outlet: OutletInput, now: number): Promise<void> {
+  if (!outlet.listed) return
+  await vaultFor(env, tenantId).listAtRegistration(tenantId, now).then(() => syncDirectory(env, tenantId)).catch(() => console.error("DIRECTORY_SYNC_FAILED"))
 }
 
 const appOrigin = (ownerOrigin: string) => ownerOrigin.replace("://owner-staging.", "://app-staging.").replace("://owner.", "://app.")
@@ -558,7 +571,10 @@ async function doProvision(env: Env, input: SellerInput): Promise<{ state: Onboa
     .bind(input.tenantId, TENANT_SCHEMA_VERSION, input.now)
     .run()
   const hasOutlet = await vault.defaultOutlet(input.tenantId)
-  if (hasOutlet.ok && !hasOutlet.value) await vault.upsertDefaultOutlet(input.tenantId, { name: input.outlet.name, whatsapp: input.contactWhatsapp ?? null, picName: input.outlet.picName, picPhone: input.outlet.picPhone, areaId: input.outlet.areaId, areaLabel: input.outlet.areaLabel, street: input.outlet.streetAddress, postalCode: input.outlet.postalCode ?? null, latitude: input.outlet.latitude ?? null, longitude: input.outlet.longitude ?? null }, input.now)
+  if (hasOutlet.ok && !hasOutlet.value) {
+    await vault.upsertDefaultOutlet(input.tenantId, { name: input.outlet.name, whatsapp: input.contactWhatsapp ?? null, picName: input.outlet.picName, picPhone: input.outlet.picPhone, areaId: input.outlet.areaId, areaLabel: input.outlet.areaLabel, street: input.outlet.streetAddress, postalCode: input.outlet.postalCode ?? null, latitude: input.outlet.latitude ?? null, longitude: input.outlet.longitude ?? null }, input.now)
+    await listIfAsked(env, input.tenantId, input.outlet, input.now)
+  }
   const environment = providerEnv(env)
   const record = async (state: OnboardingState, extra: { sellerId?: string | null; apiKey?: string | null } = {}, code: string | null = null) => {
     const r = await vault.recordOnboarding(input.tenantId, { environment, state, externalUserId: input.tenantId, ...extra })

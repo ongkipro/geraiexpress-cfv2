@@ -22,6 +22,8 @@ const titles = [...src.matchAll(/^ {4}id: "([a-z-]+)",\n[\s\S]*?^ {4}title: "([^
 const groups = [...src.matchAll(/^ {2}\{ id: "(\w+)", label: [^\n]* ids: \[([^\]]+)\]/gm)].map(([, id, ids]) => ({ id, ids: [...ids.matchAll(/"([a-z-]+)"/g)].map((m) => m[1]) }))
 const art = Object.fromEntries([...(/const ART: [^\n]+\n([\s\S]*?)\n\}/.exec(src)?.[1] ?? "").matchAll(/"?([a-z-]+)"?: "([a-z-]+)"/g)].map(([, id, file]) => [id, file]))
 const guides = titles.map((g) => ({ ...g, art: art[g.id], tint: new RegExp(`\\.gt-${groups.find((x) => x.ids.includes(g.id))?.id}\\{--gt:(#\\w+)`).exec(css)?.[1] }))
+// Brand pages that share this look.
+const pages = [{ id: "gerai-terdekat", file: "gerai-terdekat", title: "Gerai kirim paket terdekat", art: "motor", tint: "#dceaff" }]
 const listed = groups.flatMap((g) => g.ids).length
 if (!guides.length || guides.length !== listed || guides.some((g) => !g.art || !g.tint)) throw new Error(`panduan.ts was not read completely: ${guides.length} titles, ${listed} listed`)
 
@@ -41,7 +43,7 @@ h1{position:absolute;left:${(1200 - TITLE_W) / 2}px;top:104px;width:${TITLE_W}px
 
 const browser = await chromium.launch({ channel: "chrome" })
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
-for (const g of guides) {
+for (const g of [...guides, ...pages]) {
   await page.setContent(html(g))
   const size = await page.evaluate(async ({ w, h }) => {
     await document.fonts.ready
@@ -69,8 +71,8 @@ for (const g of guides) {
     return c.toDataURL("image/webp", 0.86).split(",")[1]
   }, png)
   if (jpg.length > MAX_JPG_KB * 1024) throw new Error(`${g.id}: jpg is ${Math.round(jpg.length / 1024)} KB`)
-  writeFileSync(`${out}/panduan-${g.id}.jpg`, jpg)
-  writeFileSync(`${out}/panduan-${g.id}.webp`, Buffer.from(webp, "base64"))
+  writeFileSync(`${out}/${g.file ?? `panduan-${g.id}`}.jpg`, jpg)
+  writeFileSync(`${out}/${g.file ?? `panduan-${g.id}`}.webp`, Buffer.from(webp, "base64"))
   console.log(`${g.id.padEnd(20)} title ${size} px, jpg ${Math.round(jpg.length / 1024)} KB, webp ${Math.round(webp.length * 0.75 / 1024)} KB`)
 }
 await browser.close()

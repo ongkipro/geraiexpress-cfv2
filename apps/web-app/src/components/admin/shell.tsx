@@ -251,11 +251,11 @@ export function AdminShell({
             the document scroll (the browser bars fold away and iOS keeps its own scrolling) under the sticky topbar. */}
         <div data-admin-shell data-shell-frame className="flex w-full flex-1 bg-sidebar md:h-dvh md:flex-none md:overflow-hidden">
           <Sidebar collapsible="icon" variant="inset" mobileDescription={navLabel}>
-            <SidebarHeader className="gap-1.5 px-3 pt-2.5 pb-0.5">
+            <SidebarHeader className="gap-1.5 px-3 pt-[5px] pb-0.5 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pb-2">
               {brand}
               {quickActions ? <div className="group-data-[collapsible=icon]:hidden">{quickActions}</div> : null}
             </SidebarHeader>
-            <SidebarContent className="px-1 [scrollbar-color:rgb(203_213_225)_transparent]! [&::-webkit-scrollbar-thumb]:bg-slate-300!">
+            <SidebarContent className="px-1 group-data-[collapsible=icon]:px-0 [scrollbar-color:rgb(203_213_225)_transparent]! [&::-webkit-scrollbar-thumb]:bg-slate-300!">
               <SidebarNav label={navLabel} groups={groups} href={href} />
             </SidebarContent>
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
@@ -354,7 +354,7 @@ function SidebarNav({ label, groups, href }: { label: string; groups: ShellNavGr
       {groups.map((g) => (
         <SidebarGroup key={g.label} className="py-1">
           <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
-          <SidebarMenu className="gap-0.5">
+          <SidebarMenu className="gap-0.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-1">
             {g.items.map((n) => (
               <NavItem key={n.key} item={n} />
             ))}
@@ -914,7 +914,7 @@ export function ShellBrand({
           src={collapsedLogoSrc ?? "/favicon.svg"}
           alt=""
           aria-hidden
-          className="hidden size-8 shrink-0 rounded-lg group-data-[collapsible=icon]:block"
+          className="hidden size-10 shrink-0 rounded-xl group-data-[collapsible=icon]:block"
         />
         <div className="flex min-w-0 flex-col gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
           <BrandWordmark tone="light" className="block h-[19px] w-auto self-start" />
@@ -929,12 +929,12 @@ export function ShellBrand({
       {/* Gerai workspace: the tenant's own 1:1 uploaded icon/logo or initial monogram (white-label, DEC-202). */}
       {logoSrc ? (
         squareLogo ? (
-          <img src={logoSrc} alt="" aria-hidden className="size-9 shrink-0 rounded-xl border border-slate-200/80 bg-white object-cover group-data-[collapsible=icon]:size-8" />
+          <img src={logoSrc} alt="" aria-hidden className="size-9 shrink-0 rounded-xl border border-slate-200/80 bg-white object-cover group-data-[collapsible=icon]:size-10" />
         ) : (
           <img src={logoSrc} alt="" aria-hidden className="h-7 w-auto shrink-0 group-data-[collapsible=icon]:h-5" />
         )
       ) : (
-        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground group-data-[collapsible=icon]:size-8">
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground group-data-[collapsible=icon]:size-10">
           {mark}
         </span>
       )}

@@ -143,6 +143,47 @@ test("tablet 768: sidebar starts as the icon rail and the trigger opens it", asy
   await expect.poll(width).toBe(256)
 })
 
+// TASK-897: on the icon rail the mark, every tile and every icon share one centre line, the steps are equal and nothing is cut.
+test("rel ikon: logo, kotak, dan ikon satu garis tengah, jarak sama, tidak terpotong", async ({ page }, info) => {
+  test.skip(!["tablet-768", "desktop-1280"].includes(info.project.name), "icon rail")
+  await seeded(page, "e2e-rapi-rel")
+  await page.goto(`${APP}/`)
+  const box = page.locator("[data-slot=sidebar-container]")
+  await expect(box).toBeVisible()
+  if (info.project.name === "desktop-1280") await page.keyboard.press("Control+b")
+  await expect.poll(() => box.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(74)
+  await expect.poll(() => box.evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition).length)).toBe(0)
+  const r = await box.evaluate((root) => {
+    const rect = (e: Element) => e.getBoundingClientRect()
+    const mid = (e: Element) => rect(e).x + rect(e).width / 2
+    const content = root.querySelector("[data-slot=sidebar-content]")!
+    const tiles = [...content.querySelectorAll("li > a, li > button")]
+    const mark = [...root.querySelectorAll("[data-slot=sidebar-header] [aria-hidden]")].find((e) => rect(e).width > 20)!
+    return {
+      rail: rect(root).x + rect(root).width / 2,
+      mark: [mid(mark), rect(mark).width, rect(mark).y + rect(mark).height / 2],
+      topbar: rect(document.querySelector("header")!).y + rect(document.querySelector("header")!).height / 2,
+      tiles: tiles.map((t) => [mid(t), rect(t).width, rect(t).height]),
+      icons: tiles.map((t) => { const i = rect(t.querySelector("svg")!), b = rect(t); return [i.x + i.width / 2 - b.x - b.width / 2, i.y + i.height / 2 - b.y - b.height / 2] }),
+      steps: tiles.slice(1).map((t, i) => rect(t).y - rect(tiles[i]!).y),
+      cut: rect(content).y - rect(tiles[0]!).y,
+    }
+  })
+  await box.screenshot({ path: info.outputPath("rel.png") })
+  expect(r.tiles.length).toBeGreaterThanOrEqual(8)
+  const near = (a: number, b: number) => expect(Math.abs(a - b), JSON.stringify(r)).toBeLessThanOrEqual(0.5)
+  for (const [x, w, h] of r.tiles) { near(x!, r.rail); near(w!, 40); near(h!, 40) }
+  near(r.mark[0]!, r.rail); near(r.mark[1]!, 40); near(r.mark[2]!, r.topbar)
+  for (const [x, y] of r.icons) { near(x!, 0); near(y!, 0) }
+  for (const s of r.steps) near(s, 44)
+  expect(r.cut).toBeLessThanOrEqual(-2)
+  // A short window scrolls to the last tile.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 360 })
+  const last = box.locator("li > a, li > button").last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport({ ratio: 1 })
+})
+
 // DEC-241: the sidebar taxonomy — each job a menu, its screens a sub-tree; tab-backed entries highlight on their tab.
 test("sidebar: Buat Kiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the URL", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "desktop sidebar")

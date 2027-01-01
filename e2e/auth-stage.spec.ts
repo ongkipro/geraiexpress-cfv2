@@ -33,7 +33,7 @@ async function toAkun(page: Page, query = "") {
   await page.goto(`${APP}/masuk`)
   await page.evaluate((d) => sessionStorage.setItem("gx-daftar-draft", d), DRAFT)
   await page.goto(`${APP}/daftar${query}`)
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
   await expect(page.getByRole("heading", { name: "Akun pemilik" })).toBeVisible()
 }
@@ -189,7 +189,7 @@ test("DEC-333, DEC-335: the form stands in the middle of the height that is left
       await expect(page.getByText("Centang persetujuan ini untuk melanjutkan.")).toBeVisible()
       await fits(page, `Titik jemput with error ${size.width}x${size.height}`)
     }
-    await page.getByRole("checkbox").check()
+    await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
     await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
     await expect(page.getByRole("heading", { name: "Akun pemilik" })).toBeVisible()
     await fits(page, `Akun pemilik ${size.width}x${size.height}`)
@@ -348,7 +348,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(postalText("40135")).toHaveCount(0)
   // A kecamatan alone is not an area: with consent given, the next step stays locked until a kelurahan is picked.
   await kel.press("Escape")
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await expect(page.getByText("Centang persetujuan ini untuk melanjutkan.")).toHaveCount(0)
   await next.click()
   await expect(page.getByText("Pilih kecamatan, lalu kelurahan titik jemput.")).toBeVisible()
@@ -387,7 +387,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   // Partner docs ("What Mengantar expects from you"): the gerai agrees to Mengantar's own terms, so both are linked.
   await expect(page.getByRole("link", { name: "Syarat & Ketentuan" })).toHaveAttribute("href", "https://www.mengantar.com/terms/")
   await expect(page.getByRole("link", { name: "Kebijakan Privasi Mengantar" })).toHaveAttribute("href", "https://www.mengantar.com/privacy-policy/")
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await page.getByRole("button", { name: "Kembali" }).click()
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Toko Uji Satu")
   const seller2 = `seller2-${Date.now().toString(36)}@contoh.test`
@@ -396,7 +396,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.getByLabel("WhatsApp gerai").fill("081234569999")
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.locator("[data-seller-email]")).toHaveText(seller2)
-  await expect(page.getByRole("checkbox")).not.toBeChecked()
+  await expect(page.getByRole("checkbox", { name: /akun seller Mengantar/ })).not.toBeChecked()
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234569999")
   // … and keeps the applicant's own number once edited.
   await page.getByLabel("HP kontak jemput").fill("081200000001")
@@ -455,7 +455,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   const areaCode = await postal.inputValue()
   // A typed kode pos that is not 5 digits is refused before the account step.
   await postal.fill("128")
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
   await expect(page.getByText("Kode pos harus 5 angka.")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
@@ -511,8 +511,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await choice.getByRole("button", { name: `Pakai ${email}` }).click()
   await expect(choice).toHaveCount(0)
   await expect(page.locator("[data-seller-email]")).toHaveText(email)
-  await expect(page.getByRole("checkbox")).not.toBeChecked()
-  await page.getByRole("checkbox").check()
+  await expect(page.getByRole("checkbox", { name: /akun seller Mengantar/ })).not.toBeChecked()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
   const body = await sent
   expect(body.sellerEmail).toBe(email)
@@ -592,7 +592,7 @@ test("TASK-717: rejected application prefill fills the area once and never overw
   await page.getByRole("button", { name: "Ubah kode pos" }).click()
   await expect(postal).toHaveValue("40135")
   await postal.fill("")
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   const sent = page.waitForRequest("**/api/app/onboarding/application")
   await page.route("**/api/app/onboarding/application", (route) => route.abort())
   await page.getByRole("button", { name: "Daftarkan Gerai" }).click()

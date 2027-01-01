@@ -1,8 +1,12 @@
 // The owner's settings forms, and the counter defaults read from them.
 import { AppError, ok } from "../../http/envelope"
 import { signMediaUrl } from "../../media"
+import { syncDirectory } from "../../directory"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { type AppCtx, type Route, now, body, vaultErr } from "./context"
+
+/** The save itself stands when the public copy cannot be written; the daily run writes it then. */
+const copyToDirectory = (c: AppCtx, tenantId: string) => syncDirectory(c.env, tenantId).catch(() => console.error("DIRECTORY_SYNC_FAILED"))
 
 export function mountSettings(r: Route): void {
   // Situs Gerai (TASK-876, DEC-387): the owner's content of the public site, its photos and the numbers blocked for spam.
@@ -10,6 +14,7 @@ export function mountSettings(r: Route): void {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).situsSettings(m.tenantId, c.get("session").user.id, op)
     if (!r.ok) return vaultErr(r)
+    if (op.set) await copyToDirectory(c, m.tenantId)
     const { photoIds, ...view } = r.value
     return ok({ ...view, photos: await Promise.all(photoIds.map(async (id) => ({ id, url: await signMediaUrl(c.env.KEK_SECRET, m.tenantId, id, now()) }))) })
   }
@@ -61,6 +66,7 @@ export function mountSettings(r: Route): void {
         v = await settings(c)
         if (v.profile?.name === name) break
       }
+      if (form === "profile") await copyToDirectory(c, m.tenantId)
       return ok(v)
     })
   }

@@ -148,6 +148,8 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.getByLabel("Alamat situs gerai").fill(slug)
   await page.getByLabel("WhatsApp gerai").fill("081234560000")
   await page.getByLabel("Email untuk akun Mengantar").fill(email)
+  // DEC-404: the tick survives the reload below and puts the gerai on the public page by itself.
+  await page.getByRole("checkbox", { name: /Gerai Terdekat/ }).check()
   await page.getByRole("button", { name: "Lanjut" }).click()
   // Signed out: the area search answers before any account exists.
   // TASK-741: Kecamatan, then the kelurahan of it (with its kode pos).
@@ -159,12 +161,12 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Uji No. 1")
   await page.getByLabel("Nama kontak jemput").fill("Bu Rina")
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234560000") // pre-filled from WhatsApp gerai
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   // A reload (the phone left for the mail app) keeps the draft; the consent is asked again.
   await page.reload()
   await expect(page.getByLabel("Alamat lengkap titik jemput")).toHaveValue("Jl. Uji No. 1")
   await expect(page.getByRole("combobox", { name: "Kelurahan / desa" })).toHaveValue(/Dago/i)
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
   // Langkah 3: email defaults to the Mengantar email, name to the pickup contact.
   await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("3 · Akun")
@@ -178,6 +180,7 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   // DEC-264: no review queue — the gerai is active when the form returns.
   await expect(page.getByText("Gerai Anda sudah aktif", { exact: false })).toBeVisible()
   await expect(page.getByRole("link", { name: "Masuk ke Beranda" })).toBeVisible()
+  expect(await (await request.get(`${APP.replace("app.", "")}/gerai-terdekat`)).text()).toContain(`https://${slug}.`)
 
   // Super Admin (first admin bootstrap in this fresh state, or reuse when another test bootstrapped already).
   const adminEmail = uniqueEmail("e2e-sa")

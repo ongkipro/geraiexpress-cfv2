@@ -1,4 +1,5 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
+import type { ListedGerai } from "../directory"
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
 import { icon, type IconName, whatsappMark } from "./icons"
@@ -16,6 +17,8 @@ export type Legal = {
   support_whatsapp: string | null
   privacy_contact_email: string | null
   pse_registration_number: string | null
+  /** 1 when `/gerai-terdekat` has a gerai to show: only then is it linked (DEC-404). */
+  any_listed?: number
 }
 
 /** The public contact of GeraiExpress (owner 2026-12-31, TASK-860). What `Profil Perusahaan` in Super Admin holds comes first. */
@@ -125,6 +128,13 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
     updated: "2027-01-01",
   },
+  "/gerai-terdekat": {
+    crumb: "Gerai Terdekat",
+    titleStem: "Agen ekspedisi terdekat: gerai di kota Anda",
+    description: "Cari gerai kirim paket terdekat menurut kota atau kecamatan. Lihat alamatnya, lalu buka situs gerai untuk cek ongkir, cek resi, dan petunjuk arah.",
+    ogAlt: "Penjaga toko di meja loket, dengan tulisan Gerai kirim paket terdekat",
+    og: "gerai-terdekat",
+  },
   "/status": {
     crumb: "Status & Pembaruan",
     titleStem: "Status Layanan dan Catatan Pembaruan Aplikasi",
@@ -162,6 +172,10 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   },
 }
 
+const GERAI = "/gerai-terdekat"
+/** The menu of this answer: an empty list is not linked. */
+const moreNav = (l: Legal | null) => MORE_NAV.filter(([h]) => h !== GERAI || l?.any_listed)
+
 export const PRIMARY_NAV: Array<[string, string]> = [
   ["/fitur", "Fitur"],
   ["/ekspedisi", "Ekspedisi"],
@@ -172,6 +186,7 @@ export const PRIMARY_NAV: Array<[string, string]> = [
 
 /** The rest of the site: behind `Lainnya` on wide screens, in the lower half of the phone menu. */
 export const MORE_NAV: Array<[string, string]> = [
+  ["/gerai-terdekat", "Gerai Terdekat"],
   ["/jenis-usaha", "Jenis Usaha"],
   ["/panduan", "Panduan Pakai"],
   ["/tanya-jawab", "Tanya Jawab"],
@@ -287,7 +302,7 @@ export function fitTitle(stem: string, brand: string): string {
   return full
 }
 
-function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null): string {
+function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null, gerai: ListedGerai[] = []): string {
   const origin = `https://${host}`
   const canonical = `${origin}${path === "/" ? "/" : path}`
   const contact = contactOf(legal)
@@ -354,7 +369,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       author: { "@type": "Organization", "@id": `${origin}/#organization`, name: brand, url: `${origin}/` },
       publisher: { "@id": `${origin}/#organization` },
     } : {
-      "@type": meta.type ?? "WebPage",
+      "@type": gerai.length ? "CollectionPage" : (meta.type ?? "WebPage"),
       "@id": canonical,
       url: canonical,
       name: meta.crumb,
@@ -363,6 +378,17 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       isPartOf: { "@id": `${origin}/#website` },
       publisher: { "@id": `${origin}/#organization` },
       ...(meta.updated ? { dateModified: meta.updated } : {}),
+      ...(gerai.length ? {
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: gerai.length,
+          itemListElement: gerai.map((g, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            item: { "@type": "LocalBusiness", "@id": `${g.url}#toko`, name: g.name, url: g.url, address: { "@type": "PostalAddress", streetAddress: g.street, addressLocality: `${g.district}, ${g.city}`, addressCountry: "ID" } },
+          })),
+        },
+      } : {}),
     }, {
       "@type": "BreadcrumbList",
       itemListElement: meta.parent
@@ -389,6 +415,7 @@ export function renderShell(o: {
   body: string
   script?: string
   noindex?: boolean
+  gerai?: ListedGerai[]
 }): string {
   const l = o.legal
   const brand = l?.brand_name || "GeraiExpress"
@@ -439,13 +466,13 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta name="twitter:image:alt" content="${e(o.meta.ogAlt)}">
 <meta property="article:published_time" content="${o.meta.article.published}">
 <meta property="article:modified_time" content="${o.meta.article.modified}">` : ""}
-<script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
+<script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l, o.gerai)}</script>
 <style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
-<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${MORE_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div></details></nav>
+<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${moreNav(l).map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div></details></nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
@@ -456,7 +483,7 @@ ${WORDMARK_SYMBOL}
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
 <ul>${MENU_ROWS.map(([h, t, i]) => `<li><a href="${h}"${navCur(h)}><span class="r-i">${icon(i)}</span>${e(t)}</a></li>`).join("")}</ul>
-<div class="mnav-more">${MORE_NAV.filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
+<div class="mnav-more">${moreNav(l).filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
 <div class="mnav-foot"><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">${icon("user")}Masuk</a><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></div>
 </nav>
 ${breadcrumbHtml}
@@ -482,7 +509,8 @@ ${breadcrumbHtml}
 <nav class="fcol" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
 <li><a href="/panduan">Panduan Pakai</a></li>
 <li><a href="/tanya-jawab">Tanya Jawab</a></li>
-<li><a href="/status">Status &amp; Pembaruan</a></li>
+${l?.any_listed ? `<li><a href="${GERAI}">Gerai Terdekat</a></li>
+` : ""}<li><a href="/status">Status &amp; Pembaruan</a></li>
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
 <li><a href="/tentang-kami">Tentang Kami</a></li>
 </ul></nav>

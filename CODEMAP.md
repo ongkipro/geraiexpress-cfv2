@@ -56,7 +56,7 @@ infra/partner-relay/*
 |---|---|
 | `*` | 15 |
 | `apps/*` | 3 |
-| `apps/worker/src/*` | 34 |
+| `apps/worker/src/*` | 35 |
 | `apps/worker/src/do/gerai-vault/*` | 32 |
 | `apps/web-app/src/*` | 12 |
 | `apps/web-app/src/routes/*` | 16 |
@@ -110,6 +110,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Hero (first screen) of geraiexpress.com](apps/worker/src/brand/street.ts): `renderHero`; page copy is in [pages.ts](apps/worker/src/brand/pages.ts).
 - [Public status, version and list of changes (`/status`)](apps/worker/src/brand/status.ts): `serviceStatus` reads the call counters and alerts; a release people notice adds a line to `UPDATES` (DEC-380).
 - [Sitemap, robots.txt and brand static files](apps/worker/src/brand/index.ts): served by `handleBrand` with the page CSP; only production may be indexed. The mini-site serves its own from [minisite](apps/worker/src/minisite/index.ts).
+- [Gerai Terdekat (`/gerai-terdekat`): which gerai show and how the copy is kept](apps/worker/src/directory): `syncDirectory`, `listedGerai`; the page is [gerai.ts](apps/worker/src/brand/gerai.ts) (DEC-404).
 - [Titles, meta description, og image, JSON-LD and site menus](apps/worker/src/brand/seo.ts): `BRAND_PAGES` holds one row per public page.
 - [Yellow marker (stabilo) behind a key figure](apps/web-app/src/styles/theme.css): `gx-stabilo` in both apps (DEC-365); the public pages use `.mk` in [styles.ts](apps/worker/src/brand/styles.ts) (DEC-366).
 - [Pickup hour and booked slot](apps/worker/src/do/gerai-vault/pickup/slot.ts): `choosePickupSlot`; the owner sets `Jam jemput utama` in [Ekspedisi Aktif](apps/web-app/src/routes/pengaturan/ekspedisi), the same-day cut-off is in [domain/pickup](packages/domain/src/pickup).

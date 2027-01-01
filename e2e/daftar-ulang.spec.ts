@@ -101,7 +101,7 @@ test("a rejected applicant opens /daftar, corrects and sends again; review and s
   await expect(page.getByText(/sudah dipakai/)).toHaveCount(0)
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Contoh 1, sebelah masjid, pagar hijau")
-  await page.getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /akun seller Mengantar/ }).check()
   await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
   await expect(page).toHaveURL(`${APP}/daftar/status`)
   await expect(page.getByText("Pengajuan ini perlu diperiksa tim GeraiExpress.", { exact: false })).toBeVisible()

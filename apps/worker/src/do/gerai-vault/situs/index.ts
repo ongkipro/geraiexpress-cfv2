@@ -49,7 +49,7 @@ export function writeSitus(host: VaultHost, tenantId: string, actorId: string, b
   if (!r.ok || Object.keys(fields).length) return { ok: false, error: { status: 422, code: "INVALID_SETTINGS", message: Object.values(fields)[0]!, fields } }
   host.storage.transactionSync(() => {
     sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET config_json = ?2, updated_at = ?3", tenantId, JSON.stringify(r.value), now)
-    host.audit(tenantId, now, "user", actorId, "settings.situs", { booking: r.value.booking })
+    host.audit(tenantId, now, "user", actorId, "settings.situs", { booking: r.value.booking, listed: r.value.listed })
   })
   return { ok: true }
 }
