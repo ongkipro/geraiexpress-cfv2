@@ -79,7 +79,10 @@ export async function platformHealth(env: Env, now: number) {
   ])
   const onboardingStuck = onboarding.results.filter((o) => o.onboarding_state === "registration_pending" || o.onboarding_state === "registration_unknown").reduce((n, o) => n + o.n, 0)
   const q = Object.fromEntries(queues.results.map((r) => [r.status, r.n])) as Record<string, number>
-  const stuck = (q.reconciliation_needed ?? 0) + (q.provider_unpaid_hold ?? 0)
+  // A parcel waiting for the gerai's Mengantar balance is that gerai's own work, never a fault of the platform.
+  const unclear = q.reconciliation_needed ?? 0
+  const unpaid = q.provider_unpaid_hold ?? 0
+  const stuck = unclear + unpaid
   const recoveryN = recovery?.n ?? 0
   const quotaPct = hostQuota && hostQuota.allocated > 0 ? Math.round((hostQuota.used * 100) / hostQuota.allocated) : null
   const secretMissing = cfg.partnerSecretSource === "placeholder"
@@ -99,7 +102,7 @@ export async function platformHealth(env: Env, now: number) {
               : "Jalur langsung (tanpa relay).",
       lastAt: now,
     },
-    { id: "antrean", title: "Antrean Kiriman", state: stuck > 0 ? "degraded" : "healthy", detail: [stuck ? `${stuck} kiriman tertahan lintas gerai` : null, financeLag?.at ? "Sinkron keuangan sempat terlambat (24 jam)" : null].filter(Boolean).join(" · ") || "Antrean kiriman bersih.", lastAt: null },
+    { id: "antrean", title: "Antrean Kiriman", state: unclear > 0 ? "degraded" : unpaid > 0 ? "attention" : "healthy", detail: [unclear ? `${unclear} kiriman belum jelas hasilnya di Mengantar` : null, unpaid ? `${unpaid} kiriman menunggu saldo Mengantar. Pemilik gerai perlu isi saldo atau membatalkannya` : null, financeLag?.at ? "Sinkron keuangan sempat terlambat (24 jam)" : null].filter(Boolean).join(" · ") || "Antrean kiriman bersih.", lastAt: null },
     { id: "diskon", title: "Diskon di Mengantar", state: discounts.work > 0 ? "attention" : "healthy", detail: discounts.work ? `${discounts.work} diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca.` : "Tidak ada diskon yang perlu ditindaklanjuti.", lastAt: null },
     { id: "onboarding", title: "Onboarding & Pemulihan Gerai", state: recoveryN > 0 || onboardingStuck > 0 ? "degraded" : "healthy", detail: [recoveryN ? `${recoveryN} gerai dalam pemulihan data` : null, onboardingStuck ? `${onboardingStuck} pendaftaran seller tertunda` : null].filter(Boolean).join(" · ") || "Tidak ada gerai tertahan.", lastAt: null },
     { id: "email", title: "Email Transaksional (7 Hari)", state: mail.state, detail: mail.detail, lastAt: mail.lastAt },

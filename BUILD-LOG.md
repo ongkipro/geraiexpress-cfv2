@@ -2915,3 +2915,8 @@ the rest. Each finding was checked in the code before it was changed.
   (a measure taken during the movement would be wrong), it reads `--hdr-h`. The step bar of a guide moved 8 px down to clear the card.
 - Checked in Chrome at 390, 820 and 1280, by day and night sky, menu open and closed, and a 28-letter gerai name in Daftar.
 - The home page went 135 bytes over its 40,000-byte limit; code comments inside the page script were being sent to readers and moved out.
+
+## 2027-01-01 — Waiting for balance is not a fault (TASK-885)
+
+- Owner saw `Gangguan` on `Antrean Kiriman`. The one parcel behind it was a Non-COD order waiting for that gerai's Mengantar balance, which
+  only the gerai can settle. Now only `reconciliation_needed` is a fault; waiting for balance is `attention` and says what the gerai must do.

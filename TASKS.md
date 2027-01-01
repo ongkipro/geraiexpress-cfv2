@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-885 (console: a shipment that waits for the gerai's balance is follow-up work, not a fault, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-884 (floating header on the brand site, site address without a frame in Daftar, owner 2027-01-01, DEC-398, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-883 (area search lists every kecamatan that begins with the typed letters, owner 2027-01-01, DEC-397, R2, no migration) — DONE, in production 2027-01-01 (`69b048a6`).**
 - **TASK-882 (services Mengantar does not serve are hidden, checklist for an unfinished Mengantar account, owner 2027-01-01, DEC-396, R2, no migration) — DONE, in production 2027-01-01 (`69b048a6`).**
