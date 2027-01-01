@@ -106,9 +106,9 @@ other address gets `{text, key, severity}`.
    `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat id>` at its prompt, never on the command line.
 5. Check with `Kirim Uji Peringatan` in `Sistem › Kesehatan`. `failed` means a wrong token or chat id, or that step 2 is missing.
 
-The app never logs the address. Workers traces (`observability.traces`, 10 % of invocations) record the
-[full URL of every fetch](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/), so people with
-access to the Cloudflare account can see the token there; revoke it in `@BotFather` if that access changes. Only the app
+The app never logs the address. Workers traces stay off (`observability.traces` in `wrangler.jsonc`): they record the
+[full URL of every fetch](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/), which holds this
+token and the Mengantar seller keys, and the URL cannot be left out. Only the app
 Worker knows this format: the external prober and the GitHub probes post `{text}` and need an incoming chat webhook.
 
 **`Sudah beres` (TASK-887):** on every 15th minute the same cron reads the console's health signals (`platformHealth`) and keeps

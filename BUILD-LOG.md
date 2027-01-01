@@ -2935,3 +2935,14 @@ the rest. Each finding was checked in the code before it was changed.
 - Read-only look at the live gerai sites: 12 of 13 active hosts (demo not counted) are indexable with their own title,
   description, canonical, sitemap and `LocalBusiness`; the 13th is the platform's probe. No page links to them, so Google has to be told about each site.
 - Gotcha: a local or staging copy can never show the indexable head; the test calls `serveSpa` with `production` set.
+
+## 2027-01-01 — Resolved notices, help with context, area search (TASK-887, TASK-888)
+
+- TASK-887: `admin/audit/resolved.ts` (KV `health:resolved:v1`, every 15 minutes) feeds `Sudah beres` on Ringkasan and Kesehatan;
+  the bell leaves one `resolved:<kind>` item that never counts as unread; `lib/support.ts` fills the WhatsApp text with gerai and
+  INV, never customer data; `telemetry/alerts.ts` also speaks to a Telegram bot.
+- **Workers traces are off.** They stored the full URL of 10 % of requests' fetches for seven days, which includes the Mengantar
+  seller key in the path. Seen only by people with access to the Cloudflare account; `scripts/ci/observability.test.mjs` keeps it off.
+- TASK-888: cause of the slow first search was connections, not order: about 21 KV reads, 21 upstream reads and 21 KV writes
+  shared six connections. Now one KV read, and the writes happen after the answer. Names compare without spaces.
+- Gotcha: a worktree without the local variables file cannot run e2e that signs up accounts (`otpId` undefined, `ENOENT`).

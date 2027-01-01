@@ -16,7 +16,9 @@
     "enabled": true,
     "head_sampling_rate": 1,
     "logs": { "enabled": true, "invocation_logs": true },
-    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+    // Off on purpose: a trace stores the full URL of every fetch, and the Mengantar seller key is part of that URL
+    // (AGENTS.md §3.5). Cloudflare offers no way to leave the URL out.
+    "traces": { "enabled": false }
   },
   // Both SPAs are built into dist/assets/{app,owner}; the Worker runs first on every request so an asset is only ever
   // served on its own verified host (spec 07 §3.1).
