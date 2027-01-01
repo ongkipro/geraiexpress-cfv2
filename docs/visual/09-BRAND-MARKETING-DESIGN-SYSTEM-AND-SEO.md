@@ -420,12 +420,13 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 
 - `.mk`, `.ep-win b`, `.price h2 strong` di `styles.ts`: kuning `#FFE66B`, paling banyak satu per seksi, hanya di belakang yang didapat pemilik toko (`sampai 25%`, untung, `Rp 0`). Tulisan di atasnya selalu gelap, juga malam hari. Tidak untuk judul utuh, tombol atau status.
 
-### 9.8 Gerai Terdekat (`/gerai-terdekat`, DEC-404)
+### 9.8 Peta gerai (`geraimitra.com`, DEC-404, DEC-413)
 
-- Satu kisi kartu urut kota, bukan satu judul per kota: saat gerai masih sedikit, judul per kota menyisakan ruang kosong. Kota berdiri di atas nama gerai.
-- Cari (kota, kecamatan, nama), paling banyak 10 kota sebagai tombol, `Pakai Lokasi Saya` bila browser mendukung. Jarak dihitung di browser; posisi pengunjung tidak dikirim.
-- Kartu: inisial, kota, nama, alamat, `Lihat Gerai` ke situs gerai itu. Nomor telepon tidak ditampilkan.
-- Kota tanpa gerai mengajak membuka gerai di sana. Tanpa satu pun gerai: halaman `noindex`, tidak ditautkan, tidak ada di sitemap.
+- Peta Indonesia dengan pin di kiri, cari dan daftar gerai di kanan; di HP: cari, peta, pilihan pulau, daftar. `/gerai-terdekat` pindah ke sini.
+- Pin yang berdekatan menjadi satu pin berangka; diklik, peta mendekat dan daftar hanya berisi gerai di wilayah itu. Satu jari di peta tetap menggulir halaman.
+- Daftar: nama, kecamatan dan kota, alamat; 5 baris, lalu `Tampilkan gerai lainnya`. Nomor telepon tidak ditampilkan. Jarak dihitung di browser; posisi pengunjung tidak dikirim.
+- Tanpa JavaScript daftar dan pin tetap berupa tautan. Gerakan berhenti bila pengunjung meminta gerakan dikurangi.
+- Tanpa satu pun gerai: peta dengan ajakan membuka gerai, `noindex`, tidak ditautkan.
 
 ### 9.9 Cek Ongkir (`/cek-ongkir`, DEC-409)
 

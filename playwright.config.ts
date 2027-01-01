@@ -34,7 +34,7 @@ export default defineConfig({
     // phone-390.
     {
       name: "iphone-webkit",
-      testMatch: /(mobile-search|print|dashboard|brand)\.spec\.ts/,
+      testMatch: /(mobile-search|print|dashboard|brand|gerai-terdekat)\.spec\.ts/,
       use: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 } },
     },
   ],

@@ -1,4 +1,5 @@
 import { syncAllDirectory } from "./directory"
+import { handleDirectory } from "./directory/page"
 import { appApi } from "./api/app"
 import { ownerApi } from "./api/owner"
 import { serveSpa } from "./assets/spa"
@@ -129,6 +130,10 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
       // Brand site (TASK-502). API families are foreign on the apex (ADR-0002); no cookies are set here.
       if (isApiFamily(path)) return notFoundHtml()
       return handleBrand(request, env, ctx.host)
+    case "DIRECTORY_APEX":
+      // Map landing page of listed gerai (TASK-911, DEC-404). API families are foreign; no cookies; only gerai_directory is read.
+      if (isApiFamily(path)) return notFoundHtml()
+      return handleDirectory(request, env, ctx.host)
   }
 }
 

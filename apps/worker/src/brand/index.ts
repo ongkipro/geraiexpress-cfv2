@@ -11,7 +11,6 @@ import {
   renderCaraKerja,
   renderEkspedisi,
   renderFitur,
-  renderGerai,
   renderHome,
   renderHubungi,
   renderJenisUsaha,
@@ -28,8 +27,8 @@ import {
   SIM_SCRIPT,
 } from "./pages"
 import { publicAreaSearch } from "../couriers/area-route"
-import { ANY_LISTED_SQL, listedGerai, type ListedGerai } from "../directory"
-import { GERAI_SCRIPT } from "./gerai"
+import { ANY_LISTED_SQL } from "../directory"
+import { directoryOriginOf } from "../host/lookup"
 import { GUIDE_BY_ID, GUIDES_PUBLISHED, guideShot, guideUpdated, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
 import { ONGKIR_PATH, ONGKIR_SCRIPT, renderOngkir } from "./ongkir"
 import { BRAND_PAGES, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
@@ -62,7 +61,7 @@ const BRAND_ASSETS = new Set([
 ])
 
 /** One renderer per page of `BRAND_PAGES`, except `/cek-ongkir`, which reads the request (`ongkir.ts`). */
-const PAGES: Record<string, (app: string, legal: Legal | null, services: Service[], gerai: ListedGerai[]) => { body: string; script?: string }> = {
+const PAGES: Record<string, (app: string, legal: Legal | null, services: Service[], directoryOrigin: string) => { body: string; script?: string }> = {
   "/": (app) => ({ body: renderHome(app), script: HOME_SCRIPT }),
   "/fitur": (app) => ({ body: renderFitur(app) }),
   "/ekspedisi": (app) => ({ body: renderEkspedisi(app), script: EKSPEDISI_SCRIPT }),
@@ -72,18 +71,17 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
   "/jenis-usaha": (app) => ({ body: renderJenisUsaha(app) }),
   "/panduan": (app) => ({ body: renderPanduan(app), script: PANDUAN_INDEX_SCRIPT }),
   "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),
-  "/gerai-terdekat": (app, _l, _s, gerai) => ({ body: renderGerai(gerai, app), script: GERAI_SCRIPT }),
   "/status": (app, l, services) => ({ body: renderStatus(app, l, services, Date.now()) }),
-  "/pembaruan": (app, l) => ({ body: renderPembaruan(app, !!l?.any_listed) }),
+  "/pembaruan": (app, l, _s, dir) => ({ body: renderPembaruan(app, !!l?.any_listed, dir) }),
   "/tentang-kami": (app, l) => ({ body: renderTentang(l, app) }),
   "/hubungi-kami": (app, l) => ({ body: renderHubungi(l, app) }),
   "/ketentuan": (app, l) => ({ body: renderKetentuan(l, app) }),
   "/privasi": (app, l) => ({ body: renderPrivasi(l, app) }),
 }
 
-const GERAI_PATH = "/gerai-terdekat"
 /** Short address people type → the page (DEC-405). */
 const MOVED: Record<string, string> = { "/log": "/pembaruan" }
+const GERAI_PATH = "/gerai-terdekat"
 
 export async function handleBrand(request: Request, env: Env, host: string): Promise<Response> {
   const url = new URL(request.url)
@@ -100,6 +98,9 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
   }
 
   if (MOVED[path]) return new Response(null, { status: 301, headers: { location: MOVED[path], "cache-control": "public, max-age=86400" } })
+  const directoryOrigin = directoryOriginOf(env, url)
+  // TASK-911: the directory moved to `geraimitra.com` (one page for one search).
+  if (path === GERAI_PATH) return new Response(null, { status: 301, headers: { location: `${directoryOrigin}/`, "cache-control": "public, max-age=86400" } })
 
   // Serve shared brand static assets from the app SPA bundle directory (`/app/<asset>`).
   if (BRAND_ASSETS.has(path)) {
@@ -129,10 +130,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
 
   if (path === "/sitemap.xml") {
     const safeHost = e(host)
-    // Without a listed gerai the page is not linked and not indexed, so it is not in the sitemap either.
-    const anyListed = await env.DB.prepare(`SELECT ${ANY_LISTED_SQL} AS n`).first<{ n: number }>()
     const brandUrls = Object.entries(BRAND_PAGES)
-      .filter(([p]) => p !== GERAI_PATH || anyListed?.n)
       .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
       .join("")
     const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>${guideUpdated(g)}</lastmod></url>`).join("")
@@ -162,26 +160,26 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
     `SELECT legal_name, brand_name, nib, registered_address, support_email, support_whatsapp, privacy_contact_email, pse_registration_number, ${ANY_LISTED_SQL} AS any_listed FROM platform_legal_profile WHERE id = 1`,
   ).first<Legal>()
   // The status page must open while the database does not answer; the contact then falls back to the published one.
-  const [legal, services, gerai] = await Promise.all([isStatus ? profile.catch(() => null) : profile, isStatus ? serviceStatus(env.DB, Date.now()) : [], path === GERAI_PATH ? listedGerai(env) : []])
-  const ongkir = path === ONGKIR_PATH ? await renderOngkir(env, request, appOrigin, !!legal?.any_listed) : null
+  const [legal, services] = await Promise.all([isStatus ? profile.catch(() => null) : profile, isStatus ? serviceStatus(env.DB, Date.now()) : []])
+  const ongkir = path === ONGKIR_PATH ? await renderOngkir(env, request, appOrigin, !!legal?.any_listed, directoryOrigin) : null
   // A result is one of endless addresses of the same page, and it ages: never indexed, never kept.
-  const noindex = copy || (path === GERAI_PATH && !gerai.length) || !!ongkir?.asked
+  const noindex = copy || !!ongkir?.asked
 
   const { body, script } = ongkir
     ? { body: ongkir.body, script: ONGKIR_SCRIPT }
     : guide
     ? { body: renderPanduanDetail(guide, appOrigin, host), script: PANDUAN_GUIDE_SCRIPT }
-    : PAGES[path]!(appOrigin, legal, services, gerai)
+    : PAGES[path]!(appOrigin, legal, services, directoryOrigin)
   const html = renderShell({
     path,
     meta,
     host,
     appOrigin,
+    directoryOrigin,
     legal,
     body,
     script,
     noindex,
-    gerai,
   })
 
   return new Response(html, {

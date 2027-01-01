@@ -42,7 +42,7 @@ async function findPlace(env: Env, text: string): Promise<{ place: Place } | { c
 
 const address = (v: Record<string, string>) => `${ONGKIR_PATH}?${new URLSearchParams(v)}#hasil`
 
-function resultHtml(r: PublicRates, v: { from: Place; to: Place; gram: number; cargo: boolean }, gerai: boolean): string {
+function resultHtml(r: PublicRates, v: { from: Place; to: Place; gram: number; cargo: boolean }, gerai: boolean, directoryOrigin: string): string {
   const short = (p: Place) => e(p.label.split(",")[0]!)
   const head = `<h2>${short(v.from)} ke ${short(v.to)}</h2><p class="ck-sub">${kg(v.gram)}, ${v.cargo ? "Kargo" : "Reguler"}</p>`
   if (!r.rates.length)
@@ -50,10 +50,10 @@ function resultHtml(r: PublicRates, v: { from: Place; to: Place; gram: number; c
   const ask = goodsValueNote(r.rates.map((x) => x.courierCode))
   return `${head}<ul class="rates">${r.rates.map((x) => `<li><span class="clogo">${logoOf(x.courierCode, true)}</span><span class="rate-main"><span class="rate-name">${e(x.label)}</span><span class="rate-meta">${[x.eta ? `Estimasi ${e(x.eta)}` : "", x.billedGram > v.gram ? `Dihitung ${kg(x.billedGram)}` : ""].filter(Boolean).map((t) => `<span>${t}</span>`).join("")}${x === r.termurah ? '<span class="chip on">Termurah</span>' : ""}${x === r.tercepat ? '<span class="chip">Tercepat</span>' : ""}</span></span><span class="num">${x === r.termurah ? `<span class="mk">${rp(x.priceIdr)}</span>` : rp(x.priceIdr)}</span></li>`).join("")}</ul>
 <p class="ck-note">Harga akhir mengikuti gerai.${ask ? ` ${ask}` : ""}${r.incomplete ? ` ${RATES_INCOMPLETE_NOTE}` : ""}</p>
-${gerai ? `<a class="cta" href="/gerai-terdekat">${icon("pin", 20)}Cari Gerai Terdekat</a>` : ""}`
+${gerai ? `<a class="cta" href="${e(directoryOrigin)}/">${icon("pin", 20)}Cari Gerai Terdekat</a>` : ""}`
 }
 
-export async function renderOngkir(env: Env, request: Request, app: string, gerai: boolean): Promise<{ body: string; status: number; asked: boolean }> {
+export async function renderOngkir(env: Env, request: Request, app: string, gerai: boolean, directoryOrigin: string): Promise<{ body: string; status: number; asked: boolean }> {
   const q = new URL(request.url).searchParams
   const text = (k: string) => (q.get(k) ?? "").trim().replace(/\s+/g, " ").slice(0, 120)
   const v: Record<"dari" | "ke" | "berat" | "layanan", string> = { dari: text("dari"), ke: text("ke"), berat: text("berat").slice(0, 8) || "1", layanan: q.get("layanan") === "kargo" ? "kargo" : "reguler" }
@@ -81,7 +81,7 @@ export async function renderOngkir(env: Env, request: Request, app: string, gera
           return null
         })
         const [from, to] = places
-        if (from && to) result = resultHtml(await publicRates(env, { origin: from.id, destination: to.id, weightGram: gram, serviceClass: cargo ? "cargo" : "regular" }, now), { from, to, gram, cargo }, gerai)
+        if (from && to) result = resultHtml(await publicRates(env, { origin: from.id, destination: to.id, weightGram: gram, serviceClass: cargo ? "cargo" : "regular" }, now), { from, to, gram, cargo }, gerai, directoryOrigin)
       }
       if (Object.keys(errors).length) status = 422
     } catch (err) {

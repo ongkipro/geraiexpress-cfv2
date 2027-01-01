@@ -1,5 +1,4 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
-import type { ListedGerai } from "../directory"
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
 import { icon, type IconName, whatsappMark } from "./icons"
@@ -138,13 +137,6 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     og: "cek-ongkir",
     ogAlt: "Kurir naik motor membawa paket, dengan tulisan Cek Ongkir dan Tarif Pengiriman serta logo ekspedisi",
     updated: "2027-01-01",
-  },
-  "/gerai-terdekat": {
-    crumb: "Gerai Terdekat",
-    titleStem: "Agen Ekspedisi Terdekat: Gerai di Kota Anda",
-    description: "Agen ekspedisi terdekat menurut kota atau kecamatan: lihat alamat gerai, lalu buka situsnya untuk cek ongkir, cek resi, dan petunjuk arah.",
-    ogAlt: "Loket paket di jalan pertokoan, dengan tulisan Agen Ekspedisi Terdekat",
-    og: "gerai-terdekat",
   },
   "/status": {
     crumb: "Status Layanan",
@@ -331,7 +323,7 @@ export function fitTitle(stem: string, brand: string): string {
   return full
 }
 
-function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null, gerai: ListedGerai[] = []): string {
+function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null): string {
   const origin = `https://${host}`
   const canonical = `${origin}${path === "/" ? "/" : path}`
   const contact = contactOf(legal)
@@ -398,7 +390,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       author: { "@type": "Organization", "@id": `${origin}/#organization`, name: brand, url: `${origin}/` },
       publisher: { "@id": `${origin}/#organization` },
     } : {
-      "@type": gerai.length ? "CollectionPage" : (meta.type ?? "WebPage"),
+      "@type": meta.type ?? "WebPage",
       "@id": canonical,
       url: canonical,
       name: meta.crumb,
@@ -407,17 +399,6 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       isPartOf: { "@id": `${origin}/#website` },
       publisher: { "@id": `${origin}/#organization` },
       ...(meta.updated ? { dateModified: wib(meta.updated) } : {}),
-      ...(gerai.length ? {
-        mainEntity: {
-          "@type": "ItemList",
-          numberOfItems: gerai.length,
-          itemListElement: gerai.map((g, i) => ({
-            "@type": "ListItem",
-            position: i + 1,
-            item: { "@type": "LocalBusiness", "@id": `${new URL(g.url).origin}/#gerai`, name: g.name, url: g.url, address: { "@type": "PostalAddress", streetAddress: g.street, addressLocality: `${g.district}, ${g.city}`, addressCountry: "ID" } },
-          })),
-        },
-      } : {}),
     }, {
       "@type": "BreadcrumbList",
       itemListElement: meta.parent
@@ -440,11 +421,11 @@ export function renderShell(o: {
   meta: BrandPageMeta
   host: string
   appOrigin: string
+  directoryOrigin: string
   legal: Legal | null
   body: string
   script?: string
   noindex?: boolean
-  gerai?: ListedGerai[]
 }): string {
   const l = o.legal
   const brand = l?.brand_name || "GeraiExpress"
@@ -467,6 +448,7 @@ export function renderShell(o: {
         ? `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li><a href="${e(o.meta.parent.path)}">${e(o.meta.parent.crumb)}</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
         : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
   const navCur = (h: string) => (o.path === h || (h === "/panduan" && o.path.startsWith("/panduan/")) ? ' aria-current="page"' : "")
+  const navHref = (h: string) => (h === GERAI ? `${o.directoryOrigin}/` : h)
 
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>${o.path === "/" ? HERO_WHOLE : ""}
@@ -495,13 +477,13 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta name="twitter:image:alt" content="${e(o.meta.ogAlt)}">${o.meta.article ? `
 <meta property="article:published_time" content="${wib(o.meta.article.published)}">
 <meta property="article:modified_time" content="${wib(o.meta.article.modified)}">` : ""}
-<script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l, o.gerai)}</script>
+<script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
 <style>${BRAND_CSS}${o.path === "/" ? STREET_CSS : ""}${STAGE_CSS}${pageCss(o.path)}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
-<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div class="dm-p"><svg class="dm-tip" width="32" height="10" viewBox="0 0 32 10" aria-hidden="true"><path d="M0 10C9 10 12 1 16 1s7 9 16 9Z" fill="#fff"/></svg>${MORE_GROUPS.map((g) => `<div class="dm-g">${g.filter(([h]) => h !== GERAI || l?.any_listed).map(([h, t, i]) => `<div class="dm-r"><span class="r-i">${icon(i, 18)}</span><a href="${h}"${navCur(h)}>${e(t)}</a></div>`).join("")}</div>`).join("")}</div></details></nav>
+<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div class="dm-p"><svg class="dm-tip" width="32" height="10" viewBox="0 0 32 10" aria-hidden="true"><path d="M0 10C9 10 12 1 16 1s7 9 16 9Z" fill="#fff"/></svg>${MORE_GROUPS.map((g) => `<div class="dm-g">${g.filter(([h]) => h !== GERAI || l?.any_listed).map(([h, t, i]) => `<div class="dm-r"><span class="r-i">${icon(i, 18)}</span><a href="${e(navHref(h))}"${navCur(h)}>${e(t)}</a></div>`).join("")}</div>`).join("")}</div></details></nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
@@ -512,7 +494,7 @@ ${WORDMARK_SYMBOL}
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
 <ul>${MENU_ROWS.map(([h, t, i]) => `<li><a href="${h}"${navCur(h)}><span class="r-i">${icon(i)}</span>${e(t)}</a></li>`).join("")}</ul>
-<div class="mnav-more">${moreNav(l).filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
+<div class="mnav-more">${moreNav(l).filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${e(navHref(h))}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
 <div class="mnav-foot"><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">${icon("user")}Masuk</a><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></div>
 </nav>
 ${breadcrumbHtml}
@@ -539,7 +521,7 @@ ${PRIMARY_NAV.map(([h, t]) => `<li><a href="${h}">${e(t)}</a></li>`).join("\n")}
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
 <li><a href="/status">Status Layanan</a></li>
 <li><a href="/pembaruan">Pembaruan</a></li>
-${l?.any_listed ? `<li><a href="${GERAI}">Gerai Terdekat</a></li>
+${l?.any_listed ? `<li><a href="${e(o.directoryOrigin)}/">Gerai Terdekat</a></li>
 ` : ""}</ul></nav>
 </div>
 <div class="flegal">

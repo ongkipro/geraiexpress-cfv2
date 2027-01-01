@@ -3062,3 +3062,4 @@ the rest. Each finding was checked in the code before it was changed.
 - TASK-913, final layout: the owner found the one-column version messy and sent a label as the example; its order with fixed places is what is built now. Lessons: ask for an example label before a second redraw; draw every courier with its real
   resi length (an SPX number of 17 letters ran off the paper, no test had one); a layout made from a sample loses fields the sample lacks (size, print date, insurance), the old tests showed it. PDF of 50 labels with stub 170 KB, `10×10` 78 KB with
   `FlateDecode` from `CompressionStream`. `barLine` and `destinationLine` are gone: `splitArea` reads the area once.
+- TASK-911 (DEC-413): map page by agy in two rounds (round 1 had a small map and a hard edge at the Papua border). Page with 15 gerai 25,023 B gzip, with 300 46,145 B. TASK-910 had sent the zone itself to the brand; that rule is gone, `www` and HTTP still move in one step.

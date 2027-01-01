@@ -1190,7 +1190,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     if (!situsOf(sql).listed && sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1 AND street_address <> ''").toArray().length)
-      addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Tampilkan gerai Anda di Gerai Terdekat", body: "Orang di kota Anda bisa menemukan gerai lewat geraiexpress.com. Nyalakan Tampilkan gerai saya di Situs Gerai.", link: "/pengaturan/mini-site", dedupeKey: "gerai-terdekat" }, now)
+      addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Tampilkan gerai Anda di Gerai Terdekat", body: "Orang di kota Anda bisa menemukan gerai lewat geraimitra.com. Nyalakan Tampilkan gerai saya di Situs Gerai.", link: "/pengaturan/mini-site", dedupeKey: "gerai-terdekat" }, now)
     return { ok: true, value: null }
   }
 

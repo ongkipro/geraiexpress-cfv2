@@ -1,37 +1,65 @@
-// TASK-896 (DEC-404): `/gerai-terdekat` shows only gerai whose owner agreed, follows every change by itself, and is
-// neither linked nor indexed while it is empty.
+// TASK-896 / TASK-911 (DEC-404): `geraimitra.com` shows only gerai whose owner agreed on a simplified Natural Earth
+// map of Indonesia, follows every change by itself, is neither linked nor indexed while empty, and `geraiexpress.com/gerai-terdekat`
+// redirects permanently (301) to it.
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { syncAllDirectory, syncDirectory } from "../../src/directory"
+import { handleDirectory } from "../../src/directory/page"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { handleBrand } from "../../src/brand"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post } from "../dispatch/helpers"
 import { appPost, application, appUser } from "../onboarding/helpers"
 
-const HOST = "geraiexpress.localhost"
-const live = (path: string) => handleBrand(new Request(`http://${HOST}${path}`), { ...env, GX_ENV: "production" } as unknown as Env, HOST)
-const page = async () => (await live("/gerai-terdekat")).text()
+const BRAND_HOST = "geraiexpress.localhost"
+const DIR_HOST = "geraimitra.localhost"
+const liveBrand = (path: string) => handleBrand(new Request(`http://${BRAND_HOST}${path}`), { ...env, GX_ENV: "production" } as unknown as Env, BRAND_HOST)
+const liveDir = (path = "/", host = DIR_HOST, gxEnv = "production", headers: Record<string, string> = {}) =>
+  handleDirectory(new Request(`http://${host}${path}`, { headers }), { ...env, GX_ENV: gxEnv } as unknown as Env, host)
+const page = async () => (await liveDir("/")).text()
 const row = (id: string) => env.DB.prepare("SELECT listed, name, street, district, city, latitude FROM gerai_directory WHERE tenant_id = ?").bind(id).first()
-const PROFILE = { name: "Gerai Melati", whatsapp: "081234567890", street: "Jl. Melati No. 2", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat, Tebet, Jakarta Selatan" }
+const PROFILE = { name: "Gerai Melati", whatsapp: "081234567890", street: "Jl. Melati No. 2", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat, Tebet, Jakarta Selatan", latitude: -6.2383, longitude: 106.8467 }
 
 beforeEach(async () => {
   resetMock()
   await env.DB.prepare("DELETE FROM gerai_directory").run()
 })
 
-describe("Gerai Terdekat", () => {
-  it("empty: says so, noindex, no link anywhere and not in the sitemap", async () => {
-    const r = await live("/gerai-terdekat")
-    expect([r.status, r.headers.get("x-robots-tag")]).toEqual([200, "noindex"])
+describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
+  it("empty: shows map + honest line + daftar-akun invite, noindex, out of both sitemaps, and unlinked from brand", async () => {
+    const r = await liveDir("/")
+    expect([r.status, r.headers.get("x-robots-tag"), r.headers.get("set-cookie")]).toEqual([200, "noindex", null])
     const h = await r.text()
     expect(h).toContain('<meta name="robots" content="noindex">')
     expect(h).toContain("Belum ada gerai yang tampil di halaman ini.")
-    expect(await (await live("/")).text()).not.toContain("/gerai-terdekat")
-    expect(await (await live("/sitemap.xml")).text()).not.toContain("/gerai-terdekat")
+    expect(h).toContain('class="id-map"')
+    expect(h).not.toContain('class="mpin')
+    expect(h).toContain("https://app.geraiexpress.localhost/daftar-akun")
+    expect(await (await liveDir("/sitemap.xml")).text()).not.toContain(`<loc>https://${DIR_HOST}/</loc>`)
+    expect(await (await liveBrand("/")).text()).not.toContain(DIR_HOST)
+    expect(await (await liveBrand("/sitemap.xml")).text()).not.toContain("/gerai-terdekat")
   })
 
-  it("the switch decides; name, address and status follow; off removes every public column", async () => {
+  it("geraiexpress.com/gerai-terdekat 301-redirects to geraimitra.com and www.geraimitra.com 301-redirects to apex", async () => {
+    const moved = await liveBrand("/gerai-terdekat")
+    expect([moved.status, moved.headers.get("location")]).toEqual([301, `https://${DIR_HOST}/`])
+    const movedLocal = await exports.default.fetch(`http://${BRAND_HOST}:8787/gerai-terdekat`, { redirect: "manual" })
+    expect([movedLocal.status, movedLocal.headers.get("location")]).toEqual([301, `http://${DIR_HOST}:8787/`])
+    const wwwProd = await liveDir("/?utm=1", `www.${DIR_HOST}`, "production")
+    expect([wwwProd.status, wwwProd.headers.get("location")]).toEqual([301, `https://${DIR_HOST}/?utm=1`])
+    const wwwLocal = await exports.default.fetch(`http://www.${DIR_HOST}:8787/`, { redirect: "manual" })
+    expect([wwwLocal.status, wwwLocal.headers.get("location")]).toEqual([301, `http://${DIR_HOST}:8787/`])
+  })
+
+  it("staging preview uses staging-stg.<tenantZone> with noindex and staging /gerai-terdekat points there", async () => {
+    const moved = await handleBrand(new Request("https://staging.geraiexpress.com/gerai-terdekat"), { ...env, GX_ENV: "staging", PLATFORM_APEX: "geraiexpress.com", TENANT_ZONE: "geraimitra.com" } as unknown as Env, "staging.geraiexpress.com")
+    expect([moved.status, moved.headers.get("location")]).toEqual([301, "https://staging-stg.geraimitra.com/"])
+    const stg = await handleDirectory(new Request("https://staging-stg.geraimitra.com/"), { ...env, GX_ENV: "staging", PLATFORM_APEX: "geraiexpress.com", TENANT_ZONE: "geraimitra.com" } as unknown as Env, "staging-stg.geraimitra.com")
+    expect([stg.status, stg.headers.get("x-robots-tag")]).toEqual([200, "noindex"])
+    expect(await stg.text()).toContain('<meta name="robots" content="noindex">')
+  })
+
+  it("the switch decides; SEO metadata, strict CSP, zero cookies, sitemap, brand links, rename and opt-out follow", async () => {
     const t = await checkoutGerai("dekatsatu")
     expect((await post("/settings/profile", t.cookie, PROFILE)).status).toBe(200)
     expect(await row(t.tenantId)).toMatchObject({ listed: 0, name: null, street: null })
@@ -39,20 +67,47 @@ describe("Gerai Terdekat", () => {
 
     expect((await post("/settings/situs", t.cookie, { listed: true })).status).toBe(200)
     expect(await row(t.tenantId)).toMatchObject({ listed: 1, name: "Gerai Melati", district: "Tebet", city: "Jakarta Selatan" })
-    const r = await live("/gerai-terdekat")
-    expect(r.headers.get("x-robots-tag")).toBeNull()
+    const r = await liveDir("/", DIR_HOST, "production", { cookie: "dev_ge_app=whatever" })
+    expect([r.status, r.headers.get("x-robots-tag"), r.headers.get("set-cookie")]).toEqual([200, null, null])
+    const csp = r.headers.get("content-security-policy") ?? ""
+    expect(csp).toContain("default-src 'self'")
+    expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).toMatch(/script-src 'self' 'sha256-/)
+    expect(csp).not.toContain("'unsafe-inline'; style-src")
     const h = await r.text()
     expect(h).toContain("Gerai Melati")
-    expect(h).toContain("Jl. Melati No. 2, Tebet")
+    expect(h).toContain("Tebet, Jakarta Selatan")
+    expect(h).toContain("Jl. Melati No. 2")
     expect(h).toMatch(/href="https:\/\/dekatsatu\.[^"]+\/"/)
     expect(h).not.toContain("081234567890")
+    expect(h).toContain(`<link rel="canonical" href="https://${DIR_HOST}/">`)
+    expect(h).toContain(`<meta property="og:image" content="https://${DIR_HOST}/og/geraimitra.webp">`)
+    expect(h).toContain(`<meta property="og:image" content="https://${DIR_HOST}/og/geraimitra.jpg">`)
+    expect(h).toContain("Gerai Terdekat dari Saya")
+    expect(h).toContain("https://app.geraiexpress.localhost/daftar-akun")
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(h)![1]!) as { "@graph": Array<{ "@type": string; mainEntity?: { numberOfItems: number } }> }
     expect(ld["@graph"].find((g) => g["@type"] === "CollectionPage")?.mainEntity?.numberOfItems).toBe(1)
     const t2 = /<title>([^<]+)<\/title>/.exec(h)![1]!
     const d = /<meta name="description" content="([^"]+)">/.exec(h)![1]!
-    expect([t2.length >= 55 && t2.length <= 70, d.length >= 120 && d.length <= 155, h.match(/<h1[\s>]/g)?.length]).toEqual([true, true, 1])
-    expect(await (await live("/")).text()).toContain('<a href="/gerai-terdekat">Gerai Terdekat</a>')
-    expect(await (await live("/sitemap.xml")).text()).toContain(`<loc>https://${HOST}/gerai-terdekat</loc>`)
+    expect([t2.length >= 55 && t2.length <= 70, d.length >= 120 && d.length <= 155, d.endsWith("."), h.match(/<h1[\s>]/g)?.length]).toEqual([true, true, true, 1])
+    // Brand site links to geraimitra.com now, and keeps /gerai-terdekat out of brand sitemap.
+    expect(await (await liveBrand("/")).text()).toContain(`<a href="https://${DIR_HOST}/">Gerai Terdekat</a>`)
+    expect(await (await liveBrand("/sitemap.xml")).text()).not.toContain("/gerai-terdekat")
+    // Directory sitemap lists its canonical home; robots points to it.
+    expect(await (await liveDir("/sitemap.xml")).text()).toContain(`<loc>https://${DIR_HOST}/</loc>`)
+    expect(await (await liveDir("/robots.txt")).text()).toBe(`User-agent: *\nAllow: /\nSitemap: https://${DIR_HOST}/sitemap.xml\n`)
+    // OG images and favicon are served from the directory host allowlist, nothing else.
+    for (const asset of ["/og/geraimitra.webp", "/og/geraimitra.jpg", "/favicon.svg", "/logo-192.png"]) {
+      const a = await exports.default.fetch(`http://${DIR_HOST}:8787${asset}`)
+      expect(a.status, asset).toBe(200)
+      expect(a.headers.get("set-cookie"), asset).toBeNull()
+      await a.body?.cancel()
+    }
+    for (const blocked of ["/index.html", "/tokoh.js", "/cetak.js", "/couriers/jne.svg", "/app/logo.svg", "/tidak-ada"]) {
+      const b = await exports.default.fetch(`http://${DIR_HOST}:8787${blocked}`)
+      expect(b.status, blocked).toBe(404)
+      await b.body?.cancel()
+    }
 
     expect((await post("/settings/profile", t.cookie, { ...PROFILE, name: "Mawar & Anak", street: "Jl. Mawar No. 9" })).status).toBe(200)
     const renamed = await page()
@@ -66,6 +121,41 @@ describe("Gerai Terdekat", () => {
 
     await post("/settings/situs", t.cookie, { listed: false })
     expect(await row(t.tenantId)).toEqual({ listed: 0, name: null, street: null, district: null, city: null, latitude: null })
+  })
+
+  it("stays well under 40,000 B gzip with 15 listed gerai across Indonesia", async () => {
+    const sample = [
+      ["Medan", "Medan Petisah", "Kota Medan", 3.5952, 98.6722],
+      ["Palembang", "Ilir Timur I", "Kota Palembang", -2.9761, 104.7754],
+      ["Tebet", "Tebet", "Jakarta Selatan", -6.2383, 106.8467],
+      ["Bekasi", "Bekasi Selatan", "Kota Bekasi", -6.2615, 106.9896],
+      ["Bandung", "Coblong", "Kota Bandung", -6.8848, 107.6136],
+      ["Semarang", "Semarang Tengah", "Kota Semarang", -6.9898, 110.4229],
+      ["Jogja", "Gondokusuman", "Kota Yogyakarta", -7.7829, 110.3895],
+      ["Surabaya", "Gubeng", "Kota Surabaya", -7.2705, 112.7587],
+      ["Sidoarjo", "Sukodono", "Sidoarjo", -7.3986, 112.6712],
+      ["Denpasar", "Denpasar Selatan", "Kota Denpasar", -8.6705, 115.2126],
+      ["Mataram", "Selaparang", "Kota Mataram", -8.5833, 116.1167],
+      ["Pontianak", "Pontianak Kota", "Kota Pontianak", -0.0263, 109.3425],
+      ["Balikpapan", "Balikpapan Selatan", "Kota Balikpapan", -1.2654, 116.8312],
+      ["Makassar", "Panakkukang", "Kota Makassar", -5.1477, 119.4327],
+      ["Jayapura", "Abepura", "Kota Jayapura", -2.6012, 140.6691],
+    ] as const
+    const now = Date.now()
+    await env.DB.batch(
+      sample.flatMap(([k, kec, kota, lat, lng], i) => [
+        env.DB.prepare("INSERT OR REPLACE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)").bind(`sz-${i}`, `sz${i}gerai`, `Gerai ${k}`, now, now),
+        env.DB.prepare("INSERT OR REPLACE INTO gerai_directory (tenant_id, listed, name, street, district, city, latitude, longitude, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)").bind(`sz-${i}`, `Gerai ${k}`, `Jl. Raya ${k} No. ${i + 1}`, kec, kota, lat, lng, now),
+      ]),
+    )
+    const html = await page()
+    const gz = await new Response(new Blob([html]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
+    expect(gz.byteLength).toBeLessThan(40_000)
+    // Nearby gerai cluster into numbered pins while keeping all 15 in the HTML list.
+    expect(html.match(/<li id="g-\d+"/g)?.length).toBe(15)
+    expect(html).toContain('class="mpin cluster"')
+    await env.DB.prepare("DELETE FROM gerai_directory WHERE tenant_id LIKE 'sz-%'").run()
+    await env.DB.prepare("DELETE FROM tenants WHERE id LIKE 'sz-%'").run()
   })
 
   it("a form that does not name the consent never changes it; a copy that fails is said, not hidden", async () => {
@@ -130,7 +220,11 @@ describe("Gerai Terdekat", () => {
     expect(await page()).not.toContain("Jl. Demo")
   })
 
-  it("GET only", async () => {
-    expect((await exports.default.fetch(`http://${HOST}:8787/gerai-terdekat`, { method: "POST" })).status).toBe(404)
+  it("GET/HEAD only and foreign API families stay 404 on geraimitra.com", async () => {
+    expect((await exports.default.fetch(`http://${DIR_HOST}:8787/`, { method: "POST" })).status).toBe(404)
+    expect((await exports.default.fetch(`http://${BRAND_HOST}:8787/gerai-terdekat`, { method: "POST" })).status).toBe(404)
+    for (const p of ["/api/app/workspace", "/api/owner/overview", "/mcp", "/webhooks/mengantar/x", "/internal/ops/do-migrate"]) {
+      expect((await exports.default.fetch(`http://${DIR_HOST}:8787${p}`)).status, p).toBe(404)
+    }
   })
 })

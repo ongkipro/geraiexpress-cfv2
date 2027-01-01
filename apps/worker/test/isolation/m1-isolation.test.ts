@@ -105,6 +105,10 @@ describe("sessions and cookies", () => {
     expect((await exports.default.fetch("http://isob.geraimitra.localhost:8787/", { headers: { cookie: A.ownerCookie } })).status).toBe(200)
     expect(await (await exports.default.fetch("http://isob.geraimitra.localhost:8787/", { headers: { cookie: A.ownerCookie } })).text()).not.toContain("isoa")
     expect((await exports.default.fetch("http://geraiexpress.localhost:8787/api/app/auth/me", { headers: { cookie: A.ownerCookie } })).status).toBe(404)
+    expect((await exports.default.fetch("http://geraimitra.localhost:8787/api/app/auth/me", { headers: { cookie: A.ownerCookie } })).status).toBe(404)
+    const dir = await exports.default.fetch("http://geraimitra.localhost:8787/", { headers: { cookie: A.ownerCookie } })
+    expect([dir.status, dir.headers.get("set-cookie")]).toEqual([200, null])
+    expect(await dir.text()).not.toContain("isoa")
     // Invitation created by A's owner lands in A even when the body names B.
     const res = await exports.default.fetch(`${APP}/api/app/members/invitations`, {
       method: "POST",

@@ -65,6 +65,13 @@ describe("host routing through D1 tenant_hostnames (TASK-102)", () => {
       ["owner.geraiexpress.localhost", "/api/v1/shipments"],
       ["owner.geraiexpress.localhost", "/mcp"],
       ["geraiexpress.localhost", "/api/app/kiriman"],
+      ["geraimitra.localhost", "/api/app/kiriman"],
+      ["geraimitra.localhost", "/api/owner/gerai"],
+      ["geraimitra.localhost", "/webhooks/mengantar/abc", "POST"],
+      ["geraimitra.localhost", "/internal/ops/do-migrate", "POST"],
+      ["geraimitra.localhost", "/mcp"],
+      ["geraimitra.localhost", "/kiriman"],
+      ["geraimitra.localhost", "/", "PUT"],
       ["hooks.geraiexpress.localhost", "/kiriman"],
     ]
     for (const [h, p, m] of cases) {
@@ -74,7 +81,8 @@ describe("host routing through D1 tenant_hostnames (TASK-102)", () => {
     }
   })
 
-  it("relay., IP literals and non-tenant names never answer /healthz", async () => {
+  it("relay., IP literals and non-tenant names never answer /healthz; geraimitra apex answers /healthz", async () => {
+    expect((await get("geraimitra.localhost", "/healthz")).status).toBe(200)
     expect((await get("relay.geraiexpress.localhost", "/healthz")).status).toBe(404)
     expect((await get("x.y.geraimitra.localhost", "/healthz")).status).toBe(404)
     expect((await exports.default.fetch("http://127.0.0.1:8787/healthz")).status).toBe(404)

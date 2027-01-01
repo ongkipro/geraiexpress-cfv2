@@ -43,3 +43,17 @@ export function hostNames(env: Pick<Env, "PLATFORM_APEX" | "TENANT_ZONE" | "GX_E
 export function platformHostOf(env: Pick<Env, "TENANT_ZONE" | "GX_ENV">, slug: string): string {
   return `${slug}${env.GX_ENV === "staging" ? "-stg" : ""}.${env.TENANT_ZONE}`
 }
+
+/**
+ * The public directory map host (TASK-911): `geraimitra.com` in production, `staging-stg.geraimitra.com` on staging
+ * (reuses the existing `*-stg.geraimitra.com/*` route and Universal SSL), and `geraimitra.localhost` locally.
+ */
+export function directoryHostOf(env: Pick<Env, "TENANT_ZONE" | "GX_ENV">): string {
+  return env.GX_ENV === "staging" ? `staging-stg.${env.TENANT_ZONE}` : env.TENANT_ZONE
+}
+
+export function directoryOriginOf(env: Pick<Env, "TENANT_ZONE" | "GX_ENV">, url: URL): string {
+  return env.GX_ENV === "local"
+    ? `${url.protocol}//${env.TENANT_ZONE}${url.port ? `:${url.port}` : ""}`
+    : `https://${directoryHostOf(env)}`
+}

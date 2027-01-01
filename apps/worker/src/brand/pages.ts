@@ -2,8 +2,6 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
-import type { ListedGerai } from "../directory"
-import { geraiBody } from "./gerai"
 import { UPDATES, VERSION, type Service, type ServiceState, type UpdateKind } from "./status"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
@@ -867,11 +865,12 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 const KIND_CLASS: Record<UpdateKind, string> = { Baru: "baru", "Lebih Baik": "baik", Diperbaiki: "fix" }
 
 /** What changed, in one short list per version, newest first (DEC-405, DEC-406). */
-export function renderPembaruan(app: string, anyListed: boolean): string {
+export function renderPembaruan(app: string, anyListed: boolean, directoryOrigin: string): string {
+  const link = (href?: string) => (href === "https://geraimitra.com/" ? (anyListed ? `${directoryOrigin}/` : null) : href ?? null)
   const version = (u: (typeof UPDATES)[number], i: number) => {
     const v = u.date.replaceAll("-", ".")
     return `<article id="v${v}" aria-labelledby="t${v}"><h2 id="t${v}">Versi ${v}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
-<div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => `<li>${href && (anyListed || href !== "/gerai-terdekat") ? `<a href="${href}">${e(text)}</a>` : e(text)}</li>`).join("")}</ul></section>`).join("")}</div></article>`
+<div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => { const to = link(href); return `<li>${to ? `<a href="${e(to)}">${e(text)}</a>` : e(text)}</li>` }).join("")}</ul></section>`).join("")}</div></article>`
   }
   return `${pageHead("Pembaruan Aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", ["p", "rest"])}
 <section class="sec band pertama" aria-label="Daftar versi"><div class="wrap"><div class="upd">${UPDATES.map(version).join("\n")}</div></div></section>
@@ -962,12 +961,6 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 export function renderJenisUsaha(app: string): string {
   return `${pageHead("Usaha Agen Paket di Toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
 ${jenisUsahaBody()}
-${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
-}
-
-export function renderGerai(list: ListedGerai[], app: string): string {
-  return `${pageHead("Agen Ekspedisi Terdekat", list.length ? "Cari kota Anda, lalu buka situs gerainya." : "Punya toko? Jadilah gerai pertama di kota Anda.", ["p", "point"])}
-${geraiBody(list, app)}
 ${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
 }
 

@@ -67,7 +67,8 @@ describe("DEC-380 public status", () => {
       expect(u.items.length, u.date).toBeLessThanOrEqual(5)
       for (const [, text, href] of u.items) {
         expect(text.length, text).toBeLessThanOrEqual(70)
-        if (href) expect((await page(href)).r.status, href).toBe(200)
+        if (href === "https://geraimitra.com/") expect((await exports.default.fetch("http://geraimitra.localhost:8787/")).status, href).toBe(200)
+        else if (href) expect((await page(href)).r.status, href).toBe(200)
       }
     }
   })

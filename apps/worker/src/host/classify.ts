@@ -5,7 +5,7 @@ import { hmacSha256Hex } from "../crypto"
 // most 30 s per host; the resolved row carries routing_version, which every downstream edge-cache key includes) →
 // state outcome. KV is never consulted.
 
-export type PlatformContext = "MARKETING_APEX" | "GERAI_WORKSPACE" | "PLATFORM_OWNER" | "WEBHOOK_INGEST"
+export type PlatformContext = "MARKETING_APEX" | "DIRECTORY_APEX" | "GERAI_WORKSPACE" | "PLATFORM_OWNER" | "WEBHOOK_INGEST"
 export type HostContext =
   | { kind: "platform"; context: PlatformContext; host: string }
   | { kind: "tenant"; context: "TENANT_MINISITE"; host: string; tenantId: string; tenantSlug: string; routingVersion: number; role?: "primary" | "redirect" }
@@ -70,10 +70,12 @@ export function normalizeHost(raw: string | null): string | null {
 
 export function platformContextFor(host: string, names: HostNames): PlatformContext | null {
   const apex = names.platformApex
+  const zone = names.tenantZone
   const s = names.stagingLabels ? "-staging" : ""
   const map: Record<string, PlatformContext> = names.stagingLabels
     ? {
         [`staging.${apex}`]: "MARKETING_APEX",
+        [`staging-stg.${zone}`]: "DIRECTORY_APEX",
         [`app${s}.${apex}`]: "GERAI_WORKSPACE",
         [`owner${s}.${apex}`]: "PLATFORM_OWNER",
         [`hooks${s}.${apex}`]: "WEBHOOK_INGEST",
@@ -81,6 +83,8 @@ export function platformContextFor(host: string, names: HostNames): PlatformCont
     : {
         [apex]: "MARKETING_APEX",
         [`www.${apex}`]: "MARKETING_APEX",
+        [zone]: "DIRECTORY_APEX",
+        [`www.${zone}`]: "DIRECTORY_APEX",
         [`app.${apex}`]: "GERAI_WORKSPACE",
         [`owner.${apex}`]: "PLATFORM_OWNER",
         [`hooks.${apex}`]: "WEBHOOK_INGEST",

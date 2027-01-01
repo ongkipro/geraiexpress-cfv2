@@ -381,16 +381,6 @@ html:not(.js) .h-wt{display:none}
 `
 
 /** Rules of one page only, sent with that page: the home has a size limit (DEC-342). */
-const GERAI_CSS = `@media(max-width:767px){.gloc-w .groles{flex-wrap:nowrap;overflow-x:auto;margin:0 calc(var(--gut)*-1);padding:4px var(--gut);scrollbar-width:none}.gloc-w .groles button{flex:none}}.gloc-a>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.gloc-cari{display:grid;gap:12px}@media(min-width:768px){.gloc-cari{grid-template-columns:minmax(0,1fr) auto}.gloc-cari .cta{min-height:60px;border-radius:18px}}
-.gloc-cari [hidden],.glocs [hidden],.glocs[hidden]{display:none}
-.glocs{list-style:none;margin:0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}.glocs li{display:grid}
-.gloc{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:1fr auto;gap:16px;padding:20px;border-radius:20px;background:var(--tile);color:var(--body);text-decoration:none;transition:background-color .15s,box-shadow .2s}.gloc:hover{background:#fff;box-shadow:0 14px 34px -18px rgba(1,38,118,.35)}
-.gloc-i{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--action);color:#fff;font-weight:700;font-size:1.125rem}
-.gloc-b{display:grid;gap:4px;align-content:start;min-width:0;overflow-wrap:anywhere}.gloc-b strong{color:var(--ink);font-size:1.125rem;line-height:1.3}.gloc-k{color:var(--action);font-size:.875rem;font-weight:650}
-.gloc-a{display:flex;gap:6px;font-size:.9375rem;line-height:1.45;margin-top:4px}.gloc-a .ic{margin-top:2px}
-.gloc-w.gidx-shell{max-width:1160px}.gloc-f{grid-column:2;display:flex;align-items:center;gap:12px;font-size:.9375rem;font-weight:650}.gloc-d{padding:4px 10px;border-radius:999px;background:#fff1c2;color:#7a4a00;font-variant-numeric:tabular-nums;order:1;margin-left:auto}.gloc-go{display:inline-flex;align-items:center;gap:6px;color:var(--action)}
-.gempty .gloc-n{font-weight:400;color:var(--body)}`
 const ONGKIR_CSS = `.ck{display:grid;gap:32px;align-items:start}.ck>*{min-width:0}.ck form{gap:20px}.ck h2{margin:0;font-size:1.375rem;letter-spacing:-.015em}
 .ck form .cta{min-height:54px;border-radius:14px}.ck form .cta:disabled{opacity:.72;cursor:wait}.ck .opt-main{font-size:1rem}.ck-say{padding:12px 14px;font-size:1rem;color:var(--body)}
 .ck .qw button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:#fff;color:var(--body);font:inherit;font-size:.9375rem;font-weight:600;cursor:pointer;transition:background-color .15s,color .15s}.ck .qw button:hover{color:var(--action)}.ck .qw button[aria-pressed=true]{background:var(--action);color:#fff}.ck .qw:not([hidden]){display:grid;grid-template-columns:repeat(5,auto)}.ck .qw[hidden]{display:none}@media(max-width:480px){.ck .qw button{padding:0 4px}}@media(min-width:481px){.ck .qw:not([hidden]){justify-content:start}}
@@ -558,5 +548,5 @@ html:not(.js) .glight,html:not(.js) .gprint-btn,html:not(.js) .gprog{display:non
 .glight-stage{overflow:auto;padding:16px;display:grid;place-items:start center;background:#fff}
 .glight-stage img{display:block;max-width:100%;height:auto;border-radius:10px}
 @media(max-width:640px){.glight{width:calc(100vw - 16px);max-height:92dvh;border-radius:16px}.glight-bar{padding:10px 12px}.glight-stage{padding:10px}}`
-export const PAGE_CSS: Record<string, string> = { "/cek-ongkir": ONGKIR_CSS, "/gerai-terdekat": GERAI_CSS, "/status": STATUS_CSS, "/pembaruan": STATUS_CSS }
+export const PAGE_CSS: Record<string, string> = { "/cek-ongkir": ONGKIR_CSS, "/status": STATUS_CSS, "/pembaruan": STATUS_CSS }
 export const pageCss = (path: string) => PAGE_CSS[path] ?? (path === "/panduan" || path.startsWith("/panduan/") ? PANDUAN_CSS : "")

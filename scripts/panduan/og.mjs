@@ -39,7 +39,6 @@ const pages = [
   // The two app pages a visitor may find in search (DEC-400).
   { id: "masuk", title: "[Masuk] ke Dashboard Gerai" },
   { id: "daftar", title: "[Daftar] Gerai Ekspedisi" },
-  { id: "gerai-terdekat", title: "Agen Ekspedisi [Terdekat]", scene: "tentang-kami" },
 ].map((g) => ({ scene: g.id, file: g.id, key: `halaman-${g.id}`, ...g }))
 // A gerai without a photo or logo: its own colour, never our name.
 const colors = [...readFileSync(`${root}packages/domain/src/situs/index.ts`, "utf8").matchAll(/^ {2}(\w+): \{ label: "\w+", ac: "(#\w+)", dark: "(#\w+)"/gm)]

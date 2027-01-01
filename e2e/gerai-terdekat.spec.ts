@@ -1,8 +1,10 @@
 import { expect, test } from "./fixtures"
 import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
 
-// TASK-896 (DEC-404): the owner agrees in Situs Gerai, the public page shows the gerai at once; search, kota, and nearest.
-test("Gerai Terdekat: izin di Situs Gerai, lalu cari, saring kota, dan urut menurut lokasi", async ({ page, context, request, browserName }, info) => {
+// TASK-896 / TASK-911 (DEC-404): the owner agrees in Situs Gerai, geraimitra.com shows the gerai on the Indonesia map;
+// /gerai-terdekat permanently redirects there; interactive map camera, cluster expansion, keyboard navigation,
+// zoom controls, touch scroll safety, search, island filter, pagination, and nearest-by-tap all work.
+test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, cari, zoom, keyboard, dan lokasi terdekat", async ({ page, context, request, browserName }, info) => {
   const email = uniqueEmail("e2e-dekat")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -32,22 +34,94 @@ test("Gerai Terdekat: izin di Situs Gerai, lalu cari, saring kota, dan urut menu
   await page.getByRole("button", { name: "Simpan", exact: true }).filter({ visible: true }).first().click()
   await expect(page.getByText(/tersimpan/i).first()).toBeVisible()
 
+  const apex = APP.replace("app.", "")
+  const mitra = apex.replace("geraiexpress.", "geraimitra.")
+  const wwwMitra = mitra.replace("://", "://www.")
+
+  // Permanent 301 moves: /gerai-terdekat -> geraimitra and www.geraimitra -> geraimitra.
+  const redir = await request.get(`${apex}/gerai-terdekat`, { maxRedirects: 0 })
+  expect([redir.status(), redir.headers()["location"]]).toEqual([301, `${mitra}/`])
+  const wwwRedir = await request.get(`${wwwMitra}/`, { maxRedirects: 0 })
+  expect([wwwRedir.status(), wwwRedir.headers()["location"]]).toEqual([301, `${mitra}/`])
+
   const errors: string[] = []
+  const externalReqs: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()) })
-  const apex = APP.replace("app.", "")
+  page.on("request", (req) => {
+    const u = new URL(req.url())
+    if (u.origin !== new URL(mitra).origin && u.origin !== new URL(apex).origin) externalReqs.push(req.url())
+  })
+
   // Chromium only: WebKit has no position in this runner.
   const gps = browserName === "chromium"
-  if (gps) { await context.grantPermissions(["geolocation"], { origin: apex }); await context.setGeolocation({ latitude: -7.4, longitude: 112.67 }) }
+  if (gps) { await context.grantPermissions(["geolocation"], { origin: mitra }); await context.setGeolocation({ latitude: -7.4, longitude: 112.67 }) }
+
+  // Following /gerai-terdekat lands on geraimitra.
   await page.goto(`${apex}/gerai-terdekat`)
+  await expect(page).toHaveURL(`${mitra}/`)
+  await expect(page.locator("svg.id-map")).toBeVisible()
+  await expect(page.locator("svg.id-map .island")).toHaveCount(7)
+  await expect(page.locator("svg.id-map .neighbors path")).toHaveCount(1)
+
+  // Phone-first check: search and map are both visible above the fold without scrolling, and touch-action allows 1-finger page scroll.
+  const box = page.getByLabel("Cari kota, kecamatan, atau nama gerai")
+  const mapFrame = page.locator("#map-frame")
+  if (isPhone(info)) {
+    const vp = page.viewportSize()!
+    const sb = (await box.boundingBox())!
+    const mb = (await mapFrame.boundingBox())!
+    expect(sb.y + sb.height).toBeLessThan(vp.height)
+    expect(mb.y + mb.height).toBeLessThan(vp.height)
+    expect(mb.height).toBeGreaterThanOrEqual(200)
+    expect(await mapFrame.evaluate((el) => getComputedStyle(el).touchAction)).toBe("pan-y")
+  }
+
+  // Initial list caps at 5 rows when more than 5 exist in D1, revealing the rest via `Tampilkan gerai lainnya`.
+  const allRows = page.locator("#gerai-list > li")
+  const totalInDb = await allRows.count()
+  const visibleRows = page.locator("#gerai-list > li:not([hidden])")
+  const moreBtn = page.locator("#gerai-more")
+  if (totalInDb > 5) {
+    await expect(visibleRows).toHaveCount(5)
+    await expect(moreBtn).toBeVisible()
+    while (await moreBtn.isVisible()) await moreBtn.click()
+  }
   const mine = page.locator("#gerai-list > li").filter({ hasText: run, visible: true })
   await expect(mine).toHaveCount(5)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   await page.evaluate(() => scrollTo(0, 0))
   await page.screenshot({ path: info.outputPath("dekat.png"), fullPage: true })
-  const box = page.getByLabel("Cari kota, kecamatan, atau nama gerai")
+
+  // Every visible pin and zoom button is >= 44x44 px and carries an accessible name.
+  const pins = page.locator('#map-frame .mpin[data-base="1"]')
+  expect(await pins.count()).toBeGreaterThanOrEqual(2)
+  for (const pin of await pins.all()) {
+    const pb = await pin.boundingBox()
+    expect(pb).not.toBeNull()
+    expect(pb!.width).toBeGreaterThanOrEqual(44)
+    expect(pb!.height).toBeGreaterThanOrEqual(44)
+    expect((await pin.getAttribute("aria-label"))?.trim().length).toBeGreaterThan(5)
+  }
+  for (const zId of ["#zoom-in", "#zoom-out"]) {
+    const zb = (await page.locator(zId).boundingBox())!
+    expect(zb.width).toBeGreaterThanOrEqual(44)
+    expect(zb.height).toBeGreaterThanOrEqual(44)
+  }
+
+  // Zoom buttons work and surface `Semua Indonesia` reset button.
+  const baseTransform = await page.locator("#map-cam").evaluate((el) => el.style.transform)
+  await page.locator("#zoom-in").click()
+  await expect(page.locator("#zoom-out")).toBeEnabled()
+  await expect(page.locator("#map-reset")).toBeVisible()
+  expect(await page.locator("#map-cam").evaluate((el) => el.style.transform)).not.toBe(baseTransform)
+  await page.locator("#map-reset").click()
+  await expect(page.locator("#zoom-out")).toBeDisabled()
+
+  // Search filtering (kecamatan, kota, space-insensitive, prefixes, empty state) also moves the map camera to results.
   await box.fill("sukodono")
   await expect(mine).toHaveCount(2)
+  await expect.poll(() => page.locator("#map-cam").evaluate((el) => el.style.transform)).not.toBe(baseTransform)
   await box.fill("sukodono sido")
   await expect(mine).toHaveCount(1)
   await box.fill("kab. sidoarjo")
@@ -57,20 +131,66 @@ test("Gerai Terdekat: izin di Situs Gerai, lalu cari, saring kota, dan urut menu
   await box.fill("wamena")
   await expect(page.getByText("Belum ada gerai di daerah itu.")).toBeVisible()
   await page.screenshot({ path: info.outputPath("dekat-kosong.png") })
-  await page.getByRole("button", { name: /^Kota Bandung/ }).click()
-  await expect(box).toHaveValue("")
-  await expect(mine).toHaveCount(1)
+  await box.fill("")
+  await expect(page.locator("#map-reset")).toBeHidden()
+
+  // Tapping an island filters the list and moves the map; empty island shows honest message + signup invite.
+  await page.getByRole("button", { name: "Sumatra", exact: true }).click()
+  await expect(page.getByText("Belum ada gerai di Sumatra.")).toBeVisible()
+  await expect(page.locator('#gerai-kosong a[href$="/daftar-akun"]')).toBeVisible()
+  await expect(page.locator("#map-reset")).toBeVisible()
+  await page.locator("#map-reset").click()
+  await expect(page.locator("#gerai-kosong")).toBeHidden()
+
+  // Tapping a numbered cluster pin moves the map, opens into its member gerai, narrows the list, and Escape resets.
+  const firstPin = pins.first()
+  await firstPin.click()
+  await expect(page.locator("#map-reset")).toBeVisible()
+  await expect(mine).toHaveCount(2)
+  // West Java cluster (Jakarta + Bandung) opens into distinct sub-pins when zoomed in.
+  await expect(page.locator("#map-frame .mpin.sub")).toHaveCount(2)
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#map-reset")).toBeHidden()
+  await expect(page.locator("#map-frame .mpin.sub")).toHaveCount(0)
+
+  // Keyboard ArrowRight + Enter on region chips selects Sumatra, Escape returns to all Indonesia.
+  const semuaChip = page.getByRole("button", { name: "Semua", exact: true })
+  await semuaChip.focus()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Belum ada gerai di Sumatra.")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#gerai-kosong")).toBeHidden()
+
+  // Focusing a list item highlights its matching pin on the map (expand list first if paginated).
+  while (await moreBtn.isVisible()) await moreBtn.click()
+  await mine.first().locator("a").focus()
+  await expect(page.locator('#map-frame .mpin[data-hover="1"]')).toHaveCount(1)
+
   if (gps) {
-    await page.getByRole("button", { name: "Pakai Lokasi Saya" }).click()
+    await page.getByRole("button", { name: "Gerai Terdekat dari Saya" }).click()
+    await expect(page.getByText("Lokasi Anda tidak disimpan.")).toBeVisible()
+    while (await moreBtn.isVisible()) await moreBtn.click()
     await expect(mine).toHaveCount(5)
     await expect(mine.first()).toContainText("Sinar Jaya")
     await expect(mine.first()).toContainText("± 0,")
     await expect(mine.last()).toContainText("Warung Bu Sri")
-    await expect(page.getByText("Lokasi Anda tidak disimpan.")).toBeVisible()
     await page.screenshot({ path: info.outputPath("dekat-lokasi.png") })
   }
+
   for (const c of await mine.locator("a").all()) expect((await c.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(mine.first().getByRole("link")).toHaveAttribute("href", /^https:\/\/dk\d/)
-  if (isPhone(info)) { await page.evaluate(() => scrollTo(0, 0)); await page.getByRole("button", { name: /menu/i }).first().click(); await expect(page.getByRole("link", { name: "Gerai Terdekat" }).filter({ visible: true }).first()).toBeVisible() }
+  await expect(page.locator('a[href$="/daftar-akun"]').first()).toBeVisible()
+
+  // Brand site links to geraimitra in its nav once a gerai is listed.
+  if (isPhone(info)) {
+    await page.goto(`${apex}/`)
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.getByRole("button", { name: /menu/i }).first().click()
+    const lnk = page.getByRole("link", { name: "Gerai Terdekat" }).filter({ visible: true }).first()
+    await expect(lnk).toBeVisible()
+    await expect(lnk).toHaveAttribute("href", `${mitra}/`)
+  }
+  expect(externalReqs).toEqual([])
   expect(errors).toEqual([])
 })

@@ -29,7 +29,7 @@ describe("HSTS", () => {
 })
 
 describe("one address per site on the gerai zone", () => {
-  const live = { TENANT_ZONE: env.TENANT_ZONE, PLATFORM_APEX: env.PLATFORM_APEX, GX_ENV: "staging" as typeof env.GX_ENV }
+  const live = { TENANT_ZONE: env.TENANT_ZONE, GX_ENV: "staging" as typeof env.GX_ENV }
   const at = (url: string, method = "GET") => toOneAddress(new Request(url, { method }), live)
   const site = `toko-stg.${env.TENANT_ZONE}`
 
@@ -41,9 +41,11 @@ describe("one address per site on the gerai zone", () => {
     expect(at(`http://${site}/kirim/isi`, "POST")!.status).toBe(308)
   })
 
-  it("the zone itself and its www lead to the brand in one step", () => {
-    for (const from of [`http://${env.TENANT_ZONE}`, `https://${env.TENANT_ZONE}`, `https://www.${env.TENANT_ZONE}`]) {
-      expect(at(`${from}/apa-saja`)!.headers.get("location"), from).toBe(`https://${env.PLATFORM_APEX}/`)
+  it("the zone itself is the map of gerai: HTTPS stays, plain HTTP and www move to it in one step", () => {
+    expect(at(`https://${env.TENANT_ZONE}/`)).toBeNull()
+    for (const from of [`http://${env.TENANT_ZONE}`, `http://www.${env.TENANT_ZONE}`, `https://www.${env.TENANT_ZONE}`]) {
+      const r = at(`${from}/?q=suko`)!
+      expect([r.status, r.headers.get("location")], from).toEqual([301, `https://${env.TENANT_ZONE}/?q=suko`])
     }
   })
 

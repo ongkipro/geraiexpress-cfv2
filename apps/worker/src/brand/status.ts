@@ -53,7 +53,7 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, st
     items: [
       ["Baru", "Atur sendiri warna, foto, dan jam buka situs gerai.", "/panduan/situs-gerai"],
       ["Baru", "Siapa saja bisa cek ongkir antar kecamatan di situs ini.", "/cek-ongkir"],
-      ["Baru", "Gerai Anda bisa tampil di Gerai Terdekat.", "/gerai-terdekat"],
+      ["Baru", "Gerai Anda bisa tampil di Gerai Terdekat.", "https://geraimitra.com/"],
       ["Baru", "Tombol Panduan dan Chat WhatsApp di dashboard.", "/panduan"],
       ["Lebih Baik", "Kasir hanya menampilkan ekspedisi yang melayani rutenya.", "/panduan/kirim"],
     ],

@@ -40,6 +40,8 @@ describe("classify — platform contexts", () => {
   it.each([
     ["https://geraiexpress.com/", "MARKETING_APEX"],
     ["https://www.geraiexpress.com/", "MARKETING_APEX"],
+    ["https://geraimitra.com/", "DIRECTORY_APEX"],
+    ["https://www.geraimitra.com/", "DIRECTORY_APEX"],
     ["https://app.geraiexpress.com/kiriman", "GERAI_WORKSPACE"],
     ["https://owner.geraiexpress.com/", "PLATFORM_OWNER"],
     ["https://hooks.geraiexpress.com/webhooks/mengantar/x", "WEBHOOK_INGEST"],
@@ -60,7 +62,10 @@ describe("classify — platform contexts", () => {
     const s = setup()
     const st: HostNames = { ...NAMES, stagingLabels: true }
     expect(await classify(req("https://app-staging.geraiexpress.com/"), st, s.lookup, s.cache)).toMatchObject({ ctx: { context: "GERAI_WORKSPACE" } })
+    expect(await classify(req("https://staging-stg.geraimitra.com/"), st, s.lookup, s.cache)).toMatchObject({ ctx: { context: "DIRECTORY_APEX" } })
     expect(await classify(req("https://app.geraiexpress.com/"), st, s.lookup, s.cache)).toEqual({ outcome: "not_found" })
+    expect(await classify(req("https://geraimitra.com/"), st, s.lookup, s.cache)).toEqual({ outcome: "not_found" })
+    expect(s.calls).toEqual([])
   })
 })
 
@@ -84,9 +89,10 @@ describe("classify — tenant hosts", () => {
     expect(await classify(req("https://beku.geraimitra.com/"), NAMES, s.lookup, s.cache)).toEqual({ outcome: "suspended" })
     expect(await classify(req("https://pulih.geraimitra.com/"), NAMES, s.lookup, s.cache)).toEqual({ outcome: "recovery" })
   })
-  it("the tenant zone apex and two-level names under it are not tenants", async () => {
-    const s = setup({ ...ROWS, "geraimitra.com": ROWS["berkahjaya.geraimitra.com"]!, "a.berkahjaya.geraimitra.com": ROWS["berkahjaya.geraimitra.com"]! })
-    expect(await classify(req("https://geraimitra.com/"), NAMES, s.lookup, s.cache)).toEqual({ outcome: "not_found" })
+  it("the tenant zone apex and www are platform directory hosts, never tenants; two-level names under it are never served", async () => {
+    const s = setup({ ...ROWS, "geraimitra.com": ROWS["berkahjaya.geraimitra.com"]!, "www.geraimitra.com": ROWS["berkahjaya.geraimitra.com"]!, "a.berkahjaya.geraimitra.com": ROWS["berkahjaya.geraimitra.com"]! })
+    expect(await classify(req("https://geraimitra.com/"), NAMES, s.lookup, s.cache)).toMatchObject({ outcome: "ok", ctx: { kind: "platform", context: "DIRECTORY_APEX", host: "geraimitra.com" } })
+    expect(await classify(req("https://www.geraimitra.com/"), NAMES, s.lookup, s.cache)).toMatchObject({ outcome: "ok", ctx: { kind: "platform", context: "DIRECTORY_APEX", host: "www.geraimitra.com" } })
     expect(await classify(req("https://a.berkahjaya.geraimitra.com/"), NAMES, s.lookup, s.cache)).toEqual({ outcome: "not_found" })
     expect(s.calls).toEqual([])
   })
@@ -120,7 +126,7 @@ describe("classify — DCV and probe", () => {
   it("DCV is never passed through on platform hosts, relay., or for unsafe methods", async () => {
     const s = setup()
     const p = "/.well-known/acme-challenge/abc"
-    for (const h of ["relay.geraiexpress.com", "app.geraiexpress.com", "geraiexpress.com", "x.y.geraimitra.com"]) {
+    for (const h of ["relay.geraiexpress.com", "app.geraiexpress.com", "geraiexpress.com", "geraimitra.com", "www.geraimitra.com", "x.y.geraimitra.com"]) {
       expect(await classify(req(`https://${h}${p}`), NAMES, s.lookup, s.cache), h).toEqual({ outcome: "not_found" })
     }
     expect(await classify(new Request(`https://nope.geraimitra.com${p}`, { method: "POST" }), NAMES, s.lookup, s.cache)).toEqual({ outcome: "not_found" })
