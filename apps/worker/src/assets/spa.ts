@@ -58,7 +58,9 @@ function searchableHead(html: string, origin: string, path: string, page: { titl
     `<meta property="og:image" content="${image}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n    ")
-  return html.replace(/\s*<meta name="robots"[^>]*>/, "").replace(/<title>[^<]*<\/title>/, head)
+  // What a crawler without JavaScript can read; the page itself is drawn by the app.
+  const text = `<noscript><h1>${page.title.replace(" - GeraiExpress", "")}</h1><p>${page.description}</p><p><a href="${origin.replace("://app.", "://")}/cara-kerja">Cara kerja GeraiExpress</a></p><p>Aktifkan JavaScript untuk mengisi formulir.</p></noscript>`
+  return html.replace('<div id="root"></div>', () => `<div id="root"></div>${text}`).replace(/\s*<meta name="robots"[^>]*>/, "").replace(/<title>[^<]*<\/title>/, head)
 }
 
 const WIDE_COOKIE = /(?:^|;\s*)gx_wide=1(?:;|$)/

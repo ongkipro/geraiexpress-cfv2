@@ -74,7 +74,7 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
   "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),
   "/gerai-terdekat": (app, _l, _s, gerai) => ({ body: renderGerai(gerai, app), script: GERAI_SCRIPT }),
   "/status": (app, l, services) => ({ body: renderStatus(app, l, services, Date.now()) }),
-  "/pembaruan": (app) => ({ body: renderPembaruan(app) }),
+  "/pembaruan": (app, l) => ({ body: renderPembaruan(app, !!l?.any_listed) }),
   "/tentang-kami": (app, l) => ({ body: renderTentang(l, app) }),
   "/hubungi-kami": (app, l) => ({ body: renderHubungi(l, app) }),
   "/ketentuan": (app, l) => ({ body: renderKetentuan(l, app) }),

@@ -34,6 +34,7 @@ test("kecamatan from the list, weight, prices cheapest first; the result opens a
   await page.getByRole("option", { name: /Coblong/ }).click()
   await page.getByRole("button", { name: "2 kg", exact: true }).click()
   await expect(page.getByLabel("Berat paket (kg)")).toHaveValue("2")
+  await page.evaluate(() => { (window as unknown as { same: number }).same = 1 })
   await page.getByRole("button", { name: "Cek Ongkir" }).click()
 
   const out = page.locator("#hasil")
@@ -46,6 +47,8 @@ test("kecamatan from the list, weight, prices cheapest first; the result opens a
   await shot(page, "hasil", info.project.name)
   const count = await out.getByRole("listitem").count()
   expect(count).toBeGreaterThan(5)
+  // Only the prices changed, not the page (DEC-412).
+  expect(await page.evaluate(() => (window as unknown as { same?: number }).same)).toBe(1)
   await page.reload()
   await expect(out.getByRole("listitem")).toHaveCount(count)
   await expect(dari).toHaveValue("Coblong, Kota Bandung, Jawa Barat")

@@ -1177,6 +1177,9 @@ describe("Cek Resi", () => {
     await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
     const row = (await view(t.cookie, id)).rows.find((x) => x.shipment_slug)!
     const track = async (q: string) => ((await (await appGet(`/track?q=${encodeURIComponent(q)}`, t.cookie)).json()) as { data: { kind: string; items?: Array<{ slug: string; history: unknown[] | null }>; awb?: string } }).data
+    // The quick answer is our own record; only the second one waits for Mengantar.
+    const quick = ((await (await appGet(`/track?q=${row.awb_number}&cepat=1`, t.cookie)).json()) as { data: { kind: string; items: Array<{ slug: string; history: unknown[] | null }> } }).data
+    expect([quick.kind, quick.items[0]!.slug, quick.items[0]!.history]).toEqual(["found", row.shipment_slug, null])
     const byInv = await track(`INV ${row.shipment_slug!.toUpperCase()}`)
     expect(byInv.kind).toBe("found")
     expect(byInv.items![0]!.slug).toBe(row.shipment_slug)

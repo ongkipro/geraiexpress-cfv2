@@ -2,7 +2,7 @@ import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
-import { CheckIcon, CopyIcon, ExternalLinkIcon, SearchIcon, SearchXIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, LoaderCircleIcon, SearchIcon, SearchXIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
 import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
@@ -55,6 +55,7 @@ export function CekResiPage() {
   const [res, setRes] = useState<Result | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [loadedQ, setLoadedQ] = useState<string | null>(null)
+  const [live, setLive] = useState(false)
   const navigate = useNavigate()
   const [copied, setCopied] = useState<string | null>(null)
   const gen = useRef(0)
@@ -65,22 +66,34 @@ export function CekResiPage() {
     setPrevInitialQ(initialQ)
     setQ(initialQ)
     setRes(null)
+    setLive(false)
     setMsg(null)
     setLoadedQ(null)
   }
 
+  // Our own record first, it is there at once; then the newest status of that one parcel from Mengantar.
   const load = useCallback((term: string) => {
     const mine = ++gen.current
-    api<Result>(`/track?q=${encodeURIComponent(term)}`)
+    const ask = (quick: string) => api<Result>(`/track?q=${encodeURIComponent(term)}${quick}`)
+    ask("&cepat=1")
       .then((r) => {
         if (mine !== gen.current) return
         setMsg(null)
         setRes(r)
         setLoadedQ(term)
+        const one = r.kind === "found" && r.items.length === 1 && !!r.items[0]!.awb
+        setLive(one)
+        if (!one) return
+        ask("")
+          .then((fresh) => { if (mine === gen.current && fresh.kind === "found") setRes(fresh) })
+          .catch(() => undefined)
+          .finally(() => { if (mine === gen.current) setLive(false) })
       })
       .catch((err) => {
         if (mine !== gen.current) return
         setRes(null)
+        setLive(false)
+    setLive(false)
         setMsg(err instanceof ApiError ? err.body.message : "Pencarian gagal. Coba lagi.")
         setLoadedQ(term)
       })
@@ -110,6 +123,7 @@ export function CekResiPage() {
     if (busy || term.length < 4) return
     if (term !== initialQ) return void navigate({ to: "/kasir/cek-resi", search: { q: term } as never })
     setRes(null)
+    setLive(false)
     setMsg(null)
     setLoadedQ(null)
     load(term)
@@ -236,6 +250,7 @@ export function CekResiPage() {
                         </Button>
                       ) : null}
                     </div>
+                    {live ? <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircleIcon aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> Memeriksa status terbaru…</p> : null}
                     <ol className="flex flex-col">
                       {(it.history ?? []).slice().reverse().map(historyLine).map((h, j) => (
                         <li key={`h${j}`} className={TIMELINE_ROW}><EventIcon category={h.raw} status={h.mapped} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{h.label}</span>{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}<span className="block text-xs tabular-nums text-muted-foreground">{h.date}</span></span></li>

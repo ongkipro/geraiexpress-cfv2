@@ -442,7 +442,21 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     expect(pad, route).toBeGreaterThanOrEqual(16)
   }
   await page.setViewportSize(origVp)
-  await page.goto(`${site}/lacak?q=${slug.toUpperCase()}`)
+  // DEC-412: only the result changes, the page itself is never loaded again; its address opens the same result.
+  await page.goto(`${site}/lacak`)
+  await page.evaluate(() => { (window as unknown as { same: number }).same = 1 })
+  const find = async (text: string) => { await page.locator("#q").fill(text); await page.getByRole("button", { name: "Cek Resi", exact: true }).click() }
+  await find("JX0000000000")
+  await expect(page.locator(".loket-res").getByText("Kiriman tidak ditemukan di gerai ini.")).toBeVisible()
+  // The browser notes the 404 of that number by itself; nothing else may be in the console.
+  expect(errors.splice(0)).toEqual(["Failed to load resource: the server responded with a status of 404 (Not Found)"])
+  await find(slug.toUpperCase())
+  await expect(page.locator(".trk")).toContainText("J&T Express")
+  await expect(page.locator(".loket-res").getByText("Kiriman tidak ditemukan di gerai ini.")).toBeHidden()
+  await expect(page).toHaveURL(`${site}/lacak?q=${slug.toUpperCase()}`)
+  expect(await page.evaluate(() => (window as unknown as { same?: number }).same)).toBe(1)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/lacak-${test.info().project.name}.png`, fullPage: true })
+  await page.reload()
   await expect(page.locator(".trk")).toContainText("J&T Express")
   await expect(page.locator('.trk img[src="/couriers/jt.svg"]')).toBeVisible()
   await loaded(".trk img")

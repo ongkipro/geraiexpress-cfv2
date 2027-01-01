@@ -478,7 +478,7 @@ const STANDARD_INCLUDES = [
   "<strong>Diskon ongkir mitra sampai 25%</strong> sesuai ketentuan layanan aktif",
   "Kasir satuan, paket massal Excel/CSV, cetak label 100 mm &amp; struk 58 mm",
   "Akun pemilik dan akun kasir terpisah (angka margin tidak bocor)",
-  "Halaman publik <strong>namagerai.geraimitra.com</strong> dengan QR kirim dari rumah",
+  "Halaman publik <strong>namagerai.geraimitra.com</strong>; QR kirim dari rumah bisa diaktifkan",
   "Sinkronisasi mutasi saldo, pelacak COD cair, dan Meja Retur",
   "Kunci API toko &amp; konektor MCP berbatas kuota harian",
 ]
@@ -776,7 +776,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
       ["Berapa modal dan biaya daftar jadi agen?", "Rp 0, tanpa waralaba dan tanpa sewa mesin. Yang Anda siapkan: HP atau laptop, timbangan digital, printer thermal, dan saldo kiriman di akun Mengantar milik gerai."],
       ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, kelontong, koperasi, dan usaha rumahan bisa mendaftar, asalkan motor atau mobil kurir bisa masuk dan jam bukanya jelas."],
       ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim. Akun Mengantar dibuat otomatis; paket bisa dikirim setelah akun itu terhubung. Pengajuan yang pernah ditolak kami periksa dulu."],
-      ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Itu situs toko Anda sendiri, tanpa nama gerai lain. Bagikan ke grup WhatsApp: pelanggan bisa cek ongkir, mengisi data paket dari rumah menjadi kode QR, dan melacak resi."],
+      ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Itu situs toko Anda sendiri, tanpa nama gerai lain. Bagikan ke grup WhatsApp: pelanggan bisa cek ongkir dan melacak resi. Bila Anda aktifkan, mereka juga bisa mengisi data paket dari rumah menjadi kode QR."],
     ],
   ],
   [
@@ -867,11 +867,11 @@ ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 const KIND_CLASS: Record<UpdateKind, string> = { Baru: "baru", "Lebih Baik": "baik", Diperbaiki: "fix" }
 
 /** What changed, in one short list per version, newest first (DEC-405, DEC-406). */
-export function renderPembaruan(app: string): string {
+export function renderPembaruan(app: string, anyListed: boolean): string {
   const version = (u: (typeof UPDATES)[number], i: number) => {
     const v = u.date.replaceAll("-", ".")
     return `<article id="v${v}" aria-labelledby="t${v}"><h2 id="t${v}">Versi ${v}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
-<div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => `<li>${href ? `<a href="${href}">${e(text)}</a>` : e(text)}</li>`).join("")}</ul></section>`).join("")}</div></article>`
+<div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => `<li>${href && (anyListed || href !== "/gerai-terdekat") ? `<a href="${href}">${e(text)}</a>` : e(text)}</li>`).join("")}</ul></section>`).join("")}</div></article>`
   }
   return `${pageHead("Pembaruan Aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", ["p", "rest"])}
 <section class="sec band pertama" aria-label="Daftar versi"><div class="wrap"><div class="upd">${UPDATES.map(version).join("\n")}</div></div></section>

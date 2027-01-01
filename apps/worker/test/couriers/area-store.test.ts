@@ -1,0 +1,111 @@
+import { env } from "cloudflare:test"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { PER_RUN, REFRESH_MS, storedAreas, syncAreas, type Reading } from "../../src/couriers/area-store"
+import { searchAreas, searchDistricts, searchPlaces, type AreaItem } from "../../src/couriers/areas"
+import type { Kecamatan } from "../../src/couriers/kecamatan"
+
+// TASK-907 (DEC-412): our own copy of Mengantar's areas. Every id is synthetic.
+const db = env.DB
+const K = (name: string, city: string): Kecamatan => ({ name, city })
+const area = (id: string, kel: string, kec: string, city: string, zip: string): AreaItem => ({ id, label: `${kel}, ${kec}, ${city}, JAWA BARAT`, postalCode: zip, subdistrict: kel, district: kec, city, province: "JAWA BARAT" })
+const COBLONG = K("Coblong", "Bandung"), CICENDO = K("Cicendo", "Bandung")
+const ROWS: Record<string, AreaItem[]> = {
+  Coblong: [area("c2", "LEBAK GEDE", "COBLONG", "BANDUNG", "40132"), area("c1", "DAGO", "COBLONG", "BANDUNG", "40135")],
+  Cicendo: [area("d1", "ARJUNA", "CICENDO", "BANDUNG", "40172")],
+}
+const whole = async (k: Kecamatan): Promise<Reading> => ({ items: ROWS[k.name] ?? [], cut: false })
+const NOW = 1_800_000_000_000
+const ids = (x: AreaItem[] | null) => x?.map((a) => a.id) ?? null
+
+beforeEach(async () => {
+  await db.batch([db.prepare("DELETE FROM areas"), db.prepare("DELETE FROM area_sync")])
+  vi.unstubAllGlobals()
+})
+
+describe("our own copy of the areas", () => {
+  it("answers by kecamatan, start of a kelurahan, and kode pos, in the order of the list", async () => {
+    expect(await storedAreas(db, "coblong", [COBLONG], true)).toBeNull()
+    expect(await syncAreas(db, [COBLONG, CICENDO], whole, NOW)).toEqual({ read: 2, failed: 0, left: 0 })
+    expect(await storedAreas(db, "cob", [COBLONG], false)).toEqual([ROWS.Coblong![1], ROWS.Coblong![0]])
+    expect(ids(await storedAreas(db, "c", [CICENDO, COBLONG], false))).toBeNull()
+    expect(ids(await storedAreas(db, "ban", [CICENDO, COBLONG], false))).toEqual(["d1", "c1", "c2"])
+    expect(ids(await storedAreas(db, "lebakg", [], false))).toEqual(["c2"])
+    expect(ids(await storedAreas(db, "lebak gede", [], false))).toEqual(["c2"])
+    expect(ids(await storedAreas(db, "4013", [], false))).toEqual(["c2", "c1"])
+    expect(await storedAreas(db, "gede", [], false)).toBeNull()
+    expect(await storedAreas(db, "...", [], false)).toBeNull()
+  })
+
+  it("a kelurahan is answered only once every kecamatan was read; a kecamatan as soon as its own was", async () => {
+    await syncAreas(db, [COBLONG, CICENDO], whole, NOW, 1)
+    const first = (await db.prepare("SELECT kec FROM area_sync").first<{ kec: string }>())!.kec.startsWith("coblong") ? COBLONG : CICENDO
+    const other = first === COBLONG ? CICENDO : COBLONG
+    expect(await storedAreas(db, "xxx", [first], true)).not.toBeNull()
+    expect(await storedAreas(db, "xxx", [first], false)).toBeNull()
+    expect(await storedAreas(db, "xxx", [first, other], true)).toBeNull()
+    await syncAreas(db, [COBLONG, CICENDO], whole, NOW, 1)
+    expect(await storedAreas(db, "xxx", [first, other], false)).toHaveLength(3)
+  })
+
+  it("a kecamatan without rows, or cut off at 50, never decides where a parcel goes", async () => {
+    await syncAreas(db, [COBLONG, CICENDO], async (k) => (k === CICENDO ? { items: [], cut: false } : whole(k)), NOW)
+    expect(ids(await storedAreas(db, "ban", [CICENDO, COBLONG], true))).toEqual(["c1", "c2"])
+    expect(await storedAreas(db, "ban", [CICENDO, COBLONG], false)).toBeNull()
+    await db.prepare("DELETE FROM area_sync").run()
+    await syncAreas(db, [COBLONG], async (k) => ({ ...(await whole(k)), cut: true }), NOW)
+    expect(await storedAreas(db, "coblong", [COBLONG], false)).toBeNull()
+    expect(await storedAreas(db, "coblong", [COBLONG], true)).toHaveLength(2)
+  })
+
+  it("reads again after 30 days, drops what is gone, and keeps the rows when the new answer is empty", async () => {
+    await syncAreas(db, [COBLONG], whole, NOW)
+    const read = vi.fn(whole)
+    await syncAreas(db, [COBLONG], read, NOW + REFRESH_MS - 1)
+    expect(read).not.toHaveBeenCalled()
+    const later = NOW + REFRESH_MS + 1
+    await syncAreas(db, [COBLONG], async () => ({ items: [], cut: false }), later)
+    expect(ids(await storedAreas(db, "coblong", [COBLONG], true))).toEqual(["c1", "c2"])
+    await syncAreas(db, [COBLONG], async () => ({ items: [ROWS.Coblong![0]!], cut: false }), later + 8 * 86_400_000)
+    expect(ids(await storedAreas(db, "coblong", [COBLONG], false))).toEqual(["c2"])
+  })
+
+  it("a kelurahan that many places share is left to Mengantar", async () => {
+    await syncAreas(db, [COBLONG], async () => ({ items: Array.from({ length: 101 }, (_, i) => area(`s${i}`, `SUKA ${i}`, "COBLONG", "BANDUNG", "40100")), cut: false }), NOW)
+    expect(await storedAreas(db, "suka", [], false)).toBeNull()
+    expect(await storedAreas(db, "suka 10", [], false)).toHaveLength(2)
+  })
+
+  it("an area that always fails does not stop the next round of the others", async () => {
+    const all = Array.from({ length: 12 }, (_, i) => K(`K${i}`, "X"))
+    const ok = async () => ({ items: [], cut: false })
+    await syncAreas(db, all, ok, NOW)
+    const bad = new Set(["K0", "K1", "K2"]), seen = new Set<string>()
+    for (let t = 0; t < 12; t++) await syncAreas(db, all, async (k) => { if (bad.has(k.name)) throw new Error("x"); seen.add(k.name); return ok() }, NOW + 31 * 86_400_000 + t * 300_000)
+    expect(seen.size).toBe(9)
+  })
+
+  it("stops after a few failures, keeps what it read, and the next run starts elsewhere", async () => {
+    const all = Array.from({ length: 300 }, (_, i) => K(`K${i}`, "X"))
+    const down = vi.fn(async (): Promise<Reading> => { throw new Error("down") })
+    const r = await syncAreas(db, all, down, NOW)
+    expect(r.left).toBe(300)
+    expect(down.mock.calls.length).toBeLessThanOrEqual(4)
+    const seen: string[] = []
+    const note = async (k: Kecamatan) => (seen.push(k.name), { items: [], cut: false })
+    await syncAreas(db, all, note, NOW + 300_000)
+    expect(seen).toHaveLength(PER_RUN)
+    expect(seen).not.toContain((down.mock.calls as unknown as [Kecamatan][])[0]![0].name)
+  })
+
+  it("the search fields never ask Mengantar for what the copy knows", async () => {
+    await syncAreas(db, [COBLONG], whole, NOW)
+    const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env
+    const asked = vi.fn(async () => Response.json({ success: false }, { status: 500 }))
+    vi.stubGlobal("fetch", asked)
+    expect((await searchDistricts(live, "Kec. Coblong")).items).toEqual([{ id: "c1", label: "Coblong, Bandung, Jawa Barat" }])
+    expect(ids((await searchPlaces(live, "coblong bandung")).items)).toEqual(["c1", "c2"])
+    expect(asked).not.toHaveBeenCalled()
+    // Paket Massal decides without a person: always Mengantar's own answer.
+    await expect(searchAreas(live, "coblong")).rejects.toMatchObject({ code: "AREA_SEARCH_FAILED" })
+  })
+})

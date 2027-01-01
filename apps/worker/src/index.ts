@@ -27,6 +27,7 @@ import { handleApiV1 } from "./api-v1"
 import { exportIfDue } from "./cron/backup"
 import { copyIfDue } from "./cron/media-backup"
 import { pruneExpired } from "./cron/prune"
+import { refreshAreas } from "./couriers/areas"
 import { pruneFailures } from "./monitoring/action-failures"
 import { handleBackupOps } from "./ops/backup"
 import { handleTenantRestore } from "./ops/tenant-restore"
@@ -165,7 +166,10 @@ export default {
     // Expired sign-in rows, finished emails, old invitations and unused devices (periods in `cron/prune`, spec 05 §2).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(pruneExpired(env.DB, Date.now()).then(() => undefined))
     if (controller.cron === "*/5 * * * *") {
-      ctx.waitUntil(dispatchDue(env).then(() => undefined))
+      const sent = dispatchDue(env).then(() => undefined)
+      ctx.waitUntil(sent)
+      // DEC-412: our own copy of Mengantar's areas, a few kecamatan per run, after the parcels.
+      ctx.waitUntil(sent.catch(() => undefined).then(() => refreshAreas(env, Date.now())).then((r) => { if (r.failed) console.error("AREA_SYNC", JSON.stringify(r)) }, (e: unknown) => console.error("AREA_SYNC", e instanceof Error ? e.message : "")))
       ctx.waitUntil(runChecks(env).then(() => undefined))
       // Daily per-object export to R2 (TASK-603, ADR-0006 §7): from 02:00 WIB, one bounded run per tick until all are done.
       ctx.waitUntil(exportIfDue(env, controller.scheduledTime).then(() => undefined))

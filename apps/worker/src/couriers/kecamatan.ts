@@ -22,6 +22,8 @@ const all = () =>
     })
   }))
 
+export const allKecamatan = (): Kecamatan[] => all().map(({ name, city }) => ({ name, city }))
+
 /** Up to this length typed text has to fit inside one word: `ivj` across `IV Jurai` would be a chance hit. */
 const ONE_WORD = 3
 

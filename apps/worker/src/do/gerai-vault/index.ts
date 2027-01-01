@@ -1482,7 +1482,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * `Cek Resi` (spec 03 §1.4): INV, AWB or recipient phone of this gerai → shipments with their timeline (provider
    * history read through `GET /order?tracking_id=`, cached 5 min). Nothing found for an AWB-like input = `foreign`.
    */
-  async trackLookup(tenantId: string, q: string): Promise<VaultResult<{ kind: "found"; items: TrackItem[] } | { kind: "foreign"; awb: string } | { kind: "none" }>> {
+  async trackLookup(tenantId: string, q: string, live = true): Promise<VaultResult<{ kind: "found"; items: TrackItem[] } | { kind: "foreign"; awb: string } | { kind: "none" }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -1501,7 +1501,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const awb = raw.replace(/\s+/g, "").toUpperCase()
     if (!rows.length && /^[A-Z0-9]{8,30}$/.test(awb)) rows = sql.exec<S>(`SELECT ${cols} FROM shipments WHERE UPPER(awb_number) = ?`, awb).toArray()
     if (!rows.length) return { ok: true, value: !phone && /^[A-Z0-9]{8,30}$/.test(awb) ? { kind: "foreign", awb } : { kind: "none" } }
-    const key = rows.length === 1 && rows[0]!.awb_number ? await this.sellerKey(tenantId) : null
+    const key = live && rows.length === 1 && rows[0]!.awb_number ? await this.sellerKey(tenantId) : null
     const items: TrackItem[] = []
     for (const r of rows) {
       let history = this.trackCache.get(r.slug)

@@ -104,7 +104,7 @@ export function mountBulk(r: Route): void {
     const m = c.get("membership")!
     const q = (c.req.query("q") ?? "").slice(0, 40)
     if (q.trim().length < 4) throw new AppError(422, "QUERY_TOO_SHORT", "Ketik nomor INV, resi atau HP penerima.", { q: "Minimal 4 karakter." })
-    const x = await vaultFor(c.env, m.tenantId).trackLookup(m.tenantId, q)
+    const x = await vaultFor(c.env, m.tenantId).trackLookup(m.tenantId, q, c.req.query("cepat") !== "1")
     if (!x.ok) return vaultErr(x)
     return ok(x.value)
   })

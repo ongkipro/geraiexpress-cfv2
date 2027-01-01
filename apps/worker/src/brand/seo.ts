@@ -63,7 +63,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     titleStem: "Buka Agen Multi Ekspedisi, Diskon Ongkir Sampai 25%",
     description: "Buka agen multi ekspedisi di toko Anda: daftar Rp 0, aplikasi kasir sembilan ekspedisi, diskon ongkir mitra sampai 25%, cetak resi, dan COD.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
-    updated: "2026-12-31",
+    updated: "2027-01-02",
   },
   "/fitur": {
     crumb: "Fitur",
@@ -172,7 +172,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Hubungi kami lewat WhatsApp, telepon, atau email untuk pendaftaran gerai, domain sendiri, bantuan teknis, dan layanan pengaduan konsumen.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
     type: "ContactPage",
-    updated: "2026-12-31",
+    updated: "2027-01-02",
   },
   "/ketentuan": {
     crumb: "Ketentuan Layanan",

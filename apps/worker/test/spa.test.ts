@@ -46,6 +46,7 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
       const title = /<title>([^<]*)/.exec(html)![1]!
       const text = /name="description" content="([^"]*)/.exec(html)![1]!
       expect([title.length >= 55 && title.length <= 70, text.length >= 120 && text.length <= 155], `${p} ${title.length} ${text.length}`).toEqual([true, true])
+      expect(html, p).toMatch(/<div id="root"><\/div><noscript><h1>[^<]+<\/h1><p>[^<]+<\/p><p><a href="https:\/\/geraiexpress\.com\/cara-kerja">/)
       expect((await at("app", p, true, { method: "HEAD" })).headers.get("x-robots-tag"), `HEAD ${p}`).toBeNull()
       // A wide-mode browser gets both rewrites.
       expect(await (await at("app", p, true, { headers: { cookie: "gx_wide=1" } })).text()).toMatch(/data-shell-wide="1"[\s\S]*rel="canonical"/)

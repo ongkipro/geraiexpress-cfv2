@@ -97,7 +97,7 @@ describe("brand site", () => {
     expect(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
     expect(locs).toEqual([...PAGES, ...ORDERED_GUIDES.map((g) => `/panduan/${g.id}`)].map((p) => `https://geraiexpress.localhost${p}`))
-    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-31</lastmod>")
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2027-01-02</lastmod>")
     expect(sm).toContain("<loc>https://geraiexpress.localhost/panduan/kirim</loc><lastmod>2027-01-01</lastmod>")
     expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")

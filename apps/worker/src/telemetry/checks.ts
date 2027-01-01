@@ -166,7 +166,7 @@ export const loginCodeGuessing: Check = async (env, now) => {
 export const actionBroken: Check = async (env, now) => {
   const r = (
     await env.DB.prepare(
-      `SELECT ${REPORTED} AS reported, SUM(count) AS n, COUNT(DISTINCT tenant_id) AS gerai, MAX(last_at) AS last_at FROM action_failures WHERE day = ?1 AND kind = 'rusak' GROUP BY 1`,
+      `SELECT ${REPORTED} AS reported, SUM(count) AS n, COUNT(DISTINCT tenant_id) AS gerai, MAX(last_at) AS last_at FROM action_failures WHERE day = ?1 AND kind = 'rusak' GROUP BY 1 ORDER BY 1`,
     ).bind(wibDay(now)).all<{ reported: number; n: number; gerai: number; last_at: number }>()
   ).results.find((x) => x.n >= 3 && x.last_at >= now - 30 * 60_000 && (!x.reported || x.gerai >= 2))
   return r ? { key: "action_broken", severity: "error", text: `Tombol atau halaman gerai rusak ${r.n} kali hari ini di ${r.gerai} gerai. Buka Pengawasan › Tombol Bermasalah.` } : null

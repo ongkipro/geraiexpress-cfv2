@@ -29,13 +29,14 @@ export function failureOf(method: string, path: string, status: number, code: st
 export function countFailure(env: Env, wait: () => (p: Promise<unknown>) => void, tenantId: string | undefined, method: string, path: string, res: Response | { status: number; code: string }): void {
   try {
     if (!tenantId || !failureOf(method, path, res.status, "")) return
+    const later = wait()
     const copy = res instanceof Response && res.headers.get("content-type")?.includes("application/json") ? res.clone() : null
     const work = async () => {
       const said = copy ? ((await copy.json().catch(() => null)) as { error?: { code?: unknown } } | null)?.error?.code : res instanceof Response ? null : res.code
       const f = failureOf(method, path, res.status, typeof said === "string" && said ? said : `HTTP_${res.status}`)
       if (f) await recordFailure(env.DB, tenantId, f, Date.now())
     }
-    wait()(work().catch((e: unknown) => console.error("ACTION_FAILURE_COUNT", e instanceof Error ? e.name : "")))
+    later(work().catch((e: unknown) => console.error("ACTION_FAILURE_COUNT", e instanceof Error ? e.name : "")))
   } catch {
     // No execution context (a unit test) or a body already read.
   }

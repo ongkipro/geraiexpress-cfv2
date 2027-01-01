@@ -604,3 +604,26 @@ export const actionFailures = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.tenantId, t.action, t.kind, t.code] })],
 )
+
+/** DEC-412: our own copy of Mengantar's areas, one set per official kecamatan (`kec`). Public data, no tenant. */
+export const areas = sqliteTable(
+  "areas",
+  {
+    kec: text("kec").notNull(),
+    id: text("id").notNull(),
+    kelurahan: text("kelurahan"),
+    kecamatan: text("kecamatan"),
+    city: text("city"),
+    province: text("province"),
+    zip: text("zip"),
+    word: text("word").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kec, t.id] }), index("areas_word").on(t.word), index("areas_zip").on(t.zip)],
+)
+
+/** When each kecamatan was last read from Mengantar; the row `*` exists once all of them have been. */
+export const areaSync = sqliteTable("area_sync", {
+  kec: text("kec").primaryKey(),
+  readAt: integer("read_at").notNull(),
+  whole: integer("whole").notNull(),
+})

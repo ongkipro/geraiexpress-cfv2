@@ -1,12 +1,13 @@
-// Mengantar area search with a KV cache (TASK-206). KV only caches this public, non-tenant lookup (ADR-0006: never
-// routing or tenant data). Keys are the normalised keyword; non-empty values expire after 7 days.
+// Area search: our own copy in D1 first (`area-store.ts`, DEC-412), else Mengantar with a KV cache (TASK-206).
+// KV only caches this public, non-tenant lookup (ADR-0006: never routing or tenant data). Keys are the normalised keyword; non-empty values expire after 7 days.
 import { waitUntil } from "cloudflare:workers"
 import { placeName } from "@gx/domain/geo"
 import { MengantarError } from "@gx/mengantar-sdk"
 import { emit } from "@gx/telemetry"
 import { AppError } from "../http/envelope"
 import { isPlaceholderSecret, publicClient } from "../mengantar/factory"
-import { matchKecamatan, MAX_KECAMATAN, sameCity, sameKecamatan, spaced, tight, type Kecamatan } from "./kecamatan"
+import { storedAreas, syncAreas } from "./area-store"
+import { allKecamatan, matchKecamatan, MAX_KECAMATAN, sameCity, sameKecamatan, spaced, tight, type Kecamatan } from "./kecamatan"
 
 export interface AreaItem {
   id: string
@@ -38,7 +39,7 @@ const bareName = (kw: string) => kw.replace(/\b(kota|kab|kabupaten|kec|kecamatan
  * Rows whose kecamatan or kota carries the typed word hide the ones found through a kelurahan nobody sees here; those are
  * offered only when nothing else matches and the answer is complete.
  */
-export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; label: string }> {
+export function byDistrict(items: AreaItem[], q: string, whole = complete(items)): Array<{ id: string; label: string }> {
   const kw = words(q), bare = bareName(kw), parts = bare.split(" ")
   const seen = new Map<string, { id: string; label: string; rank: number }>()
   for (const a of items) {
@@ -54,22 +55,27 @@ export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; la
   }
   const all = [...seen.values()].sort((x, y) => y.rank - x.rank)
   const named = all.filter((x) => x.rank > 0)
-  return (named.length ? named : complete(items) ? all : []).map(({ id, label }) => ({ id, label }))
+  return (named.length ? named : whole ? all : []).map(({ id, label }) => ({ id, label }))
 }
 
+/** What the copy in D1 knows; null sends the search to Mengantar, also when D1 itself fails. */
+const stored = (env: Env, text: string, listed: Kecamatan[], kecamatanOnly = false) =>
+  storedAreas(env.DB, text, listed, kecamatanOnly).catch((e: unknown) => (console.error("AREA_STORE", e instanceof Error ? e.message : ""), null))
+
 /**
- * The area search behind every field (DEC-397): the official kecamatan that begin with the typed text, each read from
- * Mengantar, then Mengantar's own answer (kelurahan, kode pos, other spellings). Its rows say `BANDUNG`, never
+ * The area search behind every field (DEC-397). What the copy in D1 cannot answer: the official kecamatan that begin with
+ * the typed text, each read from Mengantar, then Mengantar's own answer (kelurahan, kode pos, other spellings). Its rows say `BANDUNG`, never
  * `KOTA BANDUNG`, so the bare name is asked as well. One kecamatan that cannot be read is left out, never the whole list;
  * `partial` says so, and such an answer must not be cached.
  *
  * A Worker holds six open connections and KV counts like a fetch, so the cache is read in one go and written after the answer.
  */
-export async function searchPlaces(env: Env, q: string): Promise<{ items: AreaItem[]; partial: boolean }> {
+export async function searchPlaces(env: Env, q: string, kecamatanOnly = false): Promise<{ items: AreaItem[]; partial: boolean; whole?: boolean }> {
   const kw = normaliseKeyword(words(q)), bare = bareName(kw), apart = normaliseKeyword(spaced(bare))
   if (kw.length < 3) return { items: [], partial: false }
   const listed = matchKecamatan(bare)
-  const fullName = (k: Kecamatan) => normaliseKeyword(`${spaced(k.name)} ${spaced(k.city)}`)
+  const known = await stored(env, bare, listed, kecamatanOnly)
+  if (known) return { items: known, partial: false, whole: true }
   // At most 3 + 2 × MAX_KECAMATAN keys; one KV read takes 100.
   const keys = [...new Set([kw, bare, apart, ...listed.flatMap((k) => [fullName(k), normaliseKeyword(k.name)])])].filter((x) => x.length >= 3)
   const cached = await env.CACHE_KV.get<AreaItem[]>(keys.map(areaKey), "json")
@@ -107,27 +113,45 @@ export async function searchPlaces(env: Env, q: string): Promise<{ items: AreaIt
     return rows.length || apart === bare ? rows : read(apart)
   })
   const [own, found] = await Promise.all([typed, Promise.allSettled(listed.map(kelurahanOf))])
-  if (fresh.size) waitUntil(Promise.allSettled([...fresh].map(([word, rows]) => store(env, word, rows, otherSpelling.has(word)))))
+  if (fresh.size) waitUntil(Promise.allSettled([...fresh].map(([word, rows]) => keep(env, word, rows, otherSpelling.has(word)))))
   const items = [...found.flatMap((x) => (x.status === "fulfilled" ? x.value : [])), ...own]
   return { items: [...new Map(items.map((a) => [a.id, a])).values()], partial: found.some((x) => x.status === "rejected") }
 }
 
+const fullName = (k: Kecamatan) => normaliseKeyword(`${spaced(k.name)} ${spaced(k.city)}`)
+
+/** Every five minutes: a few more kecamatan of Mengantar into our own copy. */
+export const refreshAreas = (env: Env, now: number) =>
+  syncAreas(env.DB, allKecamatan(), async (k) => {
+    const full = await fetchAreas(env, fullName(k)), both = full.filter((a) => sameKecamatan(k, a.district))
+    const here = both.filter((a) => sameCity(k, a.city))
+    if (here.length) return { items: here, cut: !complete(full) }
+    const named = await fetchAreas(env, normaliseKeyword(k.name))
+    const byName = named.filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
+    // Only under another spelling of the kota: shown with the kota it has, but never counted as whole.
+    return byName.length ? { items: byName, cut: !complete(named) } : { items: both, cut: true }
+  }, now)
+
 /** One row per kecamatan of `searchPlaces`. */
 export async function searchDistricts(env: Env, q: string) {
-  const { items, partial } = await searchPlaces(env, q)
-  return { items: byDistrict(items, q).slice(0, MAX_KECAMATAN), partial }
+  const { items, partial, whole } = await searchPlaces(env, q, true)
+  return { items: byDistrict(items, q, whole).slice(0, MAX_KECAMATAN), partial }
 }
 
-const store = (env: Env, kw: string, items: AreaItem[], lasting = false) =>
+const keep = (env: Env, kw: string, items: AreaItem[], lasting = false) =>
   env.CACHE_KV.put(areaKey(kw), JSON.stringify(items), { expirationTtl: items.length > 0 || lasting ? TTL_SECONDS : EMPTY_TTL_SECONDS })
 
+/**
+ * Mengantar's own answer. Paket Massal picks a parcel's destination from it without a person, so it never reads our copy:
+ * a row missing there could make the wrong place look like the only one (DEC-412).
+ */
 export async function searchAreas(env: Env, q: string): Promise<{ items: AreaItem[]; cache: "hit" | "miss" | "skip" }> {
   const kw = normaliseKeyword(q)
   if (kw.length < 3) return { items: [], cache: "skip" }
   const cached = await env.CACHE_KV.get<AreaItem[]>(areaKey(kw), "json")
   if (cached) return { items: cached, cache: "hit" }
   const items = await fetchAreas(env, kw)
-  await store(env, kw, items)
+  await keep(env, kw, items)
   return { items, cache: "miss" }
 }
 

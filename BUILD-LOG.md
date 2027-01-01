@@ -3042,3 +3042,6 @@ the rest. Each finding was checked in the code before it was changed.
   The eight painted share pictures come from `~/Documents/work/content/geraiexpress-og/build.mjs` (outside the repository), the others from `scripts/panduan/og.mjs`.
 - Search fields that write their words into the address a moment after typing (Super Admin: gerai, discounts, requests; gerai: Kiriman, Tiket) threw the page back to its top when that write landed (`scrollToTopSelectors`). They now pass `resetScroll: false`. Found by a hosted CI failure that first looked like a timing flake.
 - TASK-906 (DEC-411): `counted()` in `api/app.ts` wraps every route, so a new button is covered by itself; `action-labels.ts` needs its name (a test fails without one). `0034` stays reserved for the ads branch, hence `0036`.
+- TASK-907 (DEC-412): on staging the first search of a word took 1.1 to 5.0 s and the same word again 0.2 to 0.6 s: the kecamatan names were ours, but their ids were asked at Mengantar for every new word. The copy is filled by the cron, never by a migration: the ids come from a live account and differ per environment.
+  `loket.js` now serves `/lacak` too (`bR`, `bUl`); the address of the file carries its hash, pinned by a test.
+  Review of TASK-906 closed with APPROVE in round 2 (`docs/review/task-906/`).

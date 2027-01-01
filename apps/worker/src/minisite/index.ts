@@ -512,30 +512,31 @@ const trackPage = (q: string, result: string) =>
   `<div class="card"><form class="find" method="get" action="/lacak" role="search"><h1>Cek resi</h1>${field("q", "Nomor INV atau resi", { value: q, hint: "Contoh: INV 8K4M2P7 atau nomor resi ekspedisi.", attrs: ' placeholder="Masukkan INV atau resi" required maxlength="40" autocomplete="off"' })}<div class="row"><button class="btn pri" type="submit">Cek Resi</button></div></form>${result}</div>`
 
 async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Response> {
-  const s = await shell(env, c, "lacak", "Cek Resi", (at) => `Cek resi kiriman dari ${at} dengan nomor INV atau resi. Data penerima dilindungi.`, "/lacak", true)
-  if (!s) return preparing(env, c)
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 40)
+  // The page and the search do not need each other: asked together, the limit still before the search.
+  const search = async () => {
+    const lim = await hit(env.DB, `ms-track:${await ipHash(env.AUTH_SESSION_PEPPER, request)}`, 30, 60_000, Date.now())
+    return lim.allowed ? vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, q) : null
+  }
+  const [s, t] = await Promise.all([
+    shell(env, c, "lacak", "Cek Resi", (at) => `Cek resi kiriman dari ${at} dengan nomor INV atau resi. Data penerima dilindungi.`, "/lacak", true),
+    q ? search() : undefined,
+  ])
+  if (!s) return preparing(env, c)
   let result = ""
   let status = 200
   let found: PublicTrack | null = null
   const shareHost = c.canonicalHost ?? c.host
-  if (q) {
-    const ip = await ipHash(env.AUTH_SESSION_PEPPER, request)
-    const lim = await hit(env.DB, `ms-track:${ip}`, 30, 60_000, Date.now())
-    if (!lim.allowed) {
-      result = `<p class="err" role="alert">Terlalu banyak pencarian. Coba lagi sebentar lagi.</p>`
-      status = 429
-    } else {
-      const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, q)
-      if (t.ok && t.value) result = trackBody((found = t.value), shareHost, undefined, undefined, s.turnstileSiteKey, altTrack(env, c, t.value))
-      else {
-        result = `<p class="err" role="alert">Kiriman tidak ditemukan di gerai ini. Periksa kembali nomor INV atau resi.</p>`
-        status = 404
-      }
-    }
+  if (t === null) {
+    result = `<p class="err" role="alert">Terlalu banyak pencarian. Coba lagi sebentar lagi.</p>`
+    status = 429
+  } else if (t?.ok && t.value) result = trackBody((found = t.value), shareHost, undefined, undefined, s.turnstileSiteKey, altTrack(env, c, t.value))
+  else if (t) {
+    result = `<p class="err" role="alert">Kiriman tidak ditemukan di gerai ini. Periksa kembali nomor INV atau resi.</p>`
+    status = 404
   }
   const tracked = trackWa(s, found)
-  return html(env, page(tracked, trackPage(q, result), TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
+  return html(env, page(tracked, trackPage(q, result), LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
 }
 
 async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Promise<Response> {
@@ -552,7 +553,7 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const alt = altTrack(env, c, found)
   const view = (body: string, status = 200) => {
     const tracked = trackWa(s, found)
-    return html(env, page(tracked, trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
+    return html(env, page(tracked, trackPage(found.inv.toUpperCase(), body), LOKET_SCRIPT + TURNSTILE_SCRIPT(k)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
   }
   if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).
@@ -680,8 +681,8 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   const m = request.method
   // `/lacak`, `/kirim/isi` and the QR cards say noindex themselves: a crawler that may not open them never reads that.
   // Only the redirect and phone gate under `/lacak/` stay closed; OBSERVABILITY.md's probe looks for `Disallow: /lacak`.
-  if (path === "/robots.txt" && m === "GET") return new Response(`User-agent: *\nAllow: /\nDisallow: /lacak/\nSitemap: https://${c.canonicalHost ?? c.host}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } })
-  if (path === "/sitemap.xml" && m === "GET") {
+  if (path === "/robots.txt" && (m === "GET" || m === "HEAD")) return new Response(`User-agent: *\nAllow: /\nDisallow: /lacak/\nSitemap: https://${c.canonicalHost ?? c.host}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } })
+  if (path === "/sitemap.xml" && (m === "GET" || m === "HEAD")) {
     const sh = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
     // A failed read or an unfinished gerai must not leave a short list in caches for an hour.
     if (!sh.ok || !sh.value) return new Response(null, { status: 503, headers: { "cache-control": "no-store", "retry-after": "300" } })

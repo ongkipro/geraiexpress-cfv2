@@ -23,7 +23,7 @@ const SIDES: Array<[Side, string]> = [["dari", "Kecamatan pengirim"], ["ke", "Ke
 
 const FAQ: Array<[string, string]> = [
   ["Kenapa harga di gerai bisa berbeda?", "Halaman ini menampilkan tarif normal ekspedisi. Gerai menimbang ulang paket Anda, lalu bisa menambah biaya packing atau memberi potongan."],
-  ["Kapan pakai Kargo?", "Untuk paket mulai 5 kg. Beberapa ekspedisi baru menerima Kargo mulai 10 kg."],
+  ["Kapan pakai Kargo?", "Untuk paket mulai 5 kg. Di sebagian rute, ekspedisi baru menerima Kargo mulai 10 kg."],
   ["Bagaimana berat paket dihitung?", "Ekspedisi membulatkan berat ke kilogram. Paket besar tapi ringan dihitung dari ukurannya: panjang × lebar × tinggi (cm) dibagi 6.000, atau 4.000 di beberapa layanan."],
   ["Di mana saya bisa mengirim paketnya?", "Bawa paket ke gerai GeraiExpress di kota Anda. Petugas menimbang paket, mencetak resi, lalu kurir mengambilnya dari gerai."],
 ]
@@ -122,8 +122,27 @@ export const ONGKIR_SCRIPT = `<script>
   function sync(){var n=parseFloat(w.value.replace(",","."));kgs.forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.kg===n))})}
   kgs.forEach(function(b){b.addEventListener("click",function(){w.value=b.dataset.kg;w.dispatchEvent(new Event("input",{bubbles:true}))})});
   w.addEventListener("input",sync);sync();
-  f.addEventListener("submit",function(){go.disabled=true;go.textContent="Mengecek…"});
-  addEventListener("pageshow",function(){go.disabled=false;go.textContent="Cek Ongkir"});
+  var out=d.getElementById("hasil"),ask=0,all=function(s,r){return [].slice.call((r||d).querySelectorAll(s))};
+  function idle(){go.disabled=false;go.textContent="Cek Ongkir";out.removeAttribute("aria-busy")}
+  out.setAttribute("aria-live","polite");
+  function load(url){
+    var me=++ask;go.disabled=true;go.textContent="Mengecek…";out.setAttribute("aria-busy","true");
+    fetch(url.split("#")[0]).then(function(r){return r.text()}).then(function(t){
+      if(me!==ask)return;
+      var n=new DOMParser().parseFromString(t,"text/html"),no=n.getElementById("hasil"),nf=n.getElementById("ck");if(!no||!nf)throw 0;
+      all(".ck-err,.ck-pick",f).forEach(function(x){x.remove()});
+      var was=all(".fld",f);all(".fld",nf).forEach(function(x,i){
+        all(".ck-err,.ck-pick",x).forEach(function(y){was[i].append(d.importNode(y,true))});
+        var a=was[i].querySelector("input"),b=x.querySelector("input");a.value=b.value;
+        ["aria-invalid","aria-describedby"].forEach(function(k){if(b.hasAttribute(k))a.setAttribute(k,b.getAttribute(k));else a.removeAttribute(k)})});
+      sync();out.replaceChildren.apply(out,all("*",no).filter(function(x){return x.parentNode===no}).map(function(x){return d.importNode(x,true)}));
+      history.replaceState(null,"",url);idle();
+      var bad=f.querySelector("[aria-invalid]");if(bad)bad.focus();else{var top=out.getBoundingClientRect().top;if(top<80||top>innerHeight/2)out.scrollIntoView()}
+    }).catch(function(){if(me===ask)location.assign(url)});
+  }
+  f.addEventListener("submit",function(ev){ev.preventDefault();load(f.getAttribute("action").split("#")[0]+"?"+new URLSearchParams(new FormData(f))+"#hasil")});
+  f.addEventListener("click",function(ev){var a=ev.target.closest(".ck-pick a");if(a&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey){ev.preventDefault();load(a.getAttribute("href"))}});
+  addEventListener("pageshow",idle);
   [].forEach.call(f.querySelectorAll("[data-area]"),function(x){
     var ul=d.createElement("ul"),opts=[],at=-1,run=0,tm;
     ul.className="sel-list";ul.id=x.id+"-list";ul.hidden=true;ul.setAttribute("role","listbox");ul.setAttribute("aria-label","Pilihan kecamatan");x.after(ul);
