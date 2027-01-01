@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-884 (floating header on the brand site, site address without a frame in Daftar, owner 2027-01-01, DEC-398, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-883 (area search lists every kecamatan that begins with the typed letters, owner 2027-01-01, DEC-397, R2, no migration) — DONE, in production 2027-01-01 (`69b048a6`).**
 - **TASK-882 (services Mengantar does not serve are hidden, checklist for an unfinished Mengantar account, owner 2027-01-01, DEC-396, R2, no migration) — DONE, in production 2027-01-01 (`69b048a6`).**
 - **TASK-880 (public Cek Ongkir per kecamatan, DEC-391; gerai API off until Super Admin turns it on, DEC-392; owner 2027-01-01, R3: control migration `0033`, one column) — DONE, in production 2027-01-01 (`69b048a6`).** Built and checked locally; goes out with TASK-876 to TASK-878.

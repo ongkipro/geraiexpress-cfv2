@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import { geraiName } from "@gx/domain/contacts"
-import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon, PencilIcon } from "lucide-react"
 import { AreaPicker, type Area } from "../../components/area-picker"
 import { AuthCard, FormAlert, looksLikeEmail, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
@@ -334,7 +334,7 @@ export function DaftarPage() {
       footNote={step === 1 ? "Rp 0 untuk mendaftar dan memakai aplikasi kasir." : "Gerai langsung aktif setelah pendaftaran selesai."}
       title={step === 1 ? "Identitas gerai" : "Titik jemput kurir"}
       progress={<WizardBar current={step} steps={signedIn ? ["Gerai", "Titik Jemput"] : undefined} />}
-      description={step === 1 ? "Nama dan alamat situs gerai, serta kontak untuk akun Mengantar." : "Tempat kurir menjemput paket gerai Anda."}
+      description={step === 1 ? "Nama, situs, dan kontak gerai Anda." : "Tempat kurir menjemput paket gerai Anda."}
     >
       {rejectNote && !error ? <FormAlert tone="warn">Pengajuan sebelumnya perlu diperbaiki: {rejectNote}</FormAlert> : null}
       {error ? <FormAlert>{error}</FormAlert> : null}
@@ -342,13 +342,14 @@ export function DaftarPage() {
         <form ref={formRef} className="flex flex-col gap-3 sm:gap-3.5" onSubmit={toPickup} noValidate>
           <div className="flex flex-col gap-2">
             <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); clearErr("businessName"); if (!slugEdited) { setSlug(slugify(v)); clearErr("slug") } }} error={fieldErrors.businessName} required maxLength={80} />
-            {/* DEC-250: the live address pill; `Ubah` (or a server slug error) opens the editor. */}
-            <div data-domain-pill className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-gx-tile py-1.5 pr-1.5 pl-3 sm:gap-3 sm:pl-3.5">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-mono text-xs font-semibold [overflow-wrap:anywhere] text-slate-900 sm:text-[13px]">{slug || "namagerai"}<wbr />.geraimitra.com</span>
+            {/* DEC-250, DEC-398: the live address, no frame: the part the gerai owns stands on the marker. */}
+            <div data-domain-pill className="flex items-center gap-3">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="pl-1 text-[15px] leading-6 [overflow-wrap:anywhere] text-slate-600"><span className="mr-1.5 inline-block gx-stabilo font-semibold text-slate-950">{slug || "namagerai"}</span><wbr />.geraimitra.com</span>
                 <SlugStatus check={slugCheck?.slug === slug.trim() ? slugCheck : null} slug={slug} edited={slugEdited} />
               </span>
-              <button type="button" aria-expanded={slugOpen || Boolean(fieldErrors.slug)} aria-controls="slug-editor" onClick={() => setSlugOpen((v) => !v)} className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-white px-3 text-[13px] font-bold text-primary shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:px-4 md:min-h-9">
+              <button type="button" aria-expanded={slugOpen || Boolean(fieldErrors.slug)} aria-controls="slug-editor" onClick={() => setSlugOpen((v) => !v)} className="-mr-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
+                <PencilIcon aria-hidden className="size-3.5" />
                 Ubah
               </button>
             </div>
@@ -358,7 +359,7 @@ export function DaftarPage() {
               </div>
             ) : null}
           </div>
-          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} hint="Pastikan nomor ini aktif di WhatsApp." required />
+          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} hint="Nomor yang aktif di WhatsApp." required />
           <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" autoComplete="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Email aktif Anda: satu-satunya jalan ke saldo dan COD." required />
           <Button type="submit" size="lg">
             Lanjut ke Titik Jemput
@@ -423,29 +424,29 @@ export function DaftarPage() {
   )
 }
 
-/** The second line of the address pill: the live check when there is one, else how the address was made. */
+/** The line under the address: the live check when there is one, else how the address was made. */
 function SlugStatus({ check, slug, edited }: { check: { state: "checking" | "free" | "taken"; message?: string } | null; slug: string; edited: boolean }) {
   const how = edited ? "Diubah manual" : "Otomatis"
   if (check?.state === "checking")
     return (
-      <span data-slug-state="checking" className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+      <span data-slug-state="checking" className="inline-flex items-center gap-1 pl-1 text-xs font-medium text-slate-500">
         <LoaderCircleIcon aria-hidden className="size-3.5 motion-safe:animate-spin" />
         Memeriksa ketersediaan…
       </span>
     )
   if (check?.state === "taken")
     return (
-      <span data-slug-state="taken" role="alert" className="inline-flex items-center gap-1 text-xs font-semibold text-danger">
+      <span data-slug-state="taken" role="alert" className="inline-flex items-center gap-1 pl-1 text-xs font-medium text-danger">
         <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
         {check.message ?? "Sudah dipakai."}
       </span>
     )
   if (check?.state === "free")
     return (
-      <span data-slug-state="free" className="inline-flex items-center gap-1 text-xs font-semibold text-safe">
+      <span data-slug-state="free" className="inline-flex items-center gap-1 pl-1 text-xs font-medium text-safe">
         <CheckIcon aria-hidden strokeWidth={3} className="size-3.5" />
         Tersedia · {how}
       </span>
     )
-  return <span className="text-xs font-semibold text-slate-500">{slug ? how : "Diisi dari nama gerai"}</span>
+  return <span className="pl-1 text-xs text-slate-500">{slug ? how : "Situs Anda, ikut nama gerai"}</span>
 }

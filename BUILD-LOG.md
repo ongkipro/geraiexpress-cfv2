@@ -2908,3 +2908,9 @@ the rest. Each finding was checked in the code before it was changed.
 - SAP Reguler read again after 15:32: three gerai went from 1,42 % or 7,14 % to 20 % and 30 %. The cause was the flat-rate route (DEC-379).
 - Known, for the next release: the first search of a word takes 2 to 4 s (up to 20 reads at Mengantar, then cached 7 days);
   `gunungkidul` without a space finds nothing.
+
+## 2027-01-01 — Floating brand header, address without a frame (TASK-884, DEC-398)
+
+- The card is `.top::before`, so the page never shifts; without JavaScript it is always shown. The menu no longer measures the header
+  (a measure taken during the movement would be wrong), it reads `--hdr-h`. The step bar of a guide moved 8 px down to clear the card.
+- Checked in Chrome at 390, 820 and 1280, by day and night sky, menu open and closed, and a 28-letter gerai name in Daftar.

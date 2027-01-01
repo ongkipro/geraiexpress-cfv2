@@ -14,6 +14,7 @@ Primary-Worker: `aa7b35f0-adea-4a6f-a861-d9ba45d2050c`
   DEC-380, demo DEC-381, Dashboard Gerai DEC-382, `Aktifkan akun Mengantar` DEC-383). Guides DEC-384
   and DEC-386, borders DEC-385. Released last: TASK-883 (area search, DEC-397), TASK-882 (DEC-396), TASK-880 (DEC-391,
   DEC-392: the gerai API is off until Super Admin turns it on), TASK-878 (DEC-389, DEC-390, DEC-394, DEC-395), TASK-877 (DEC-388), TASK-876 (DEC-387).
+- **Waits for a release:** TASK-884 (floating brand header, address in Daftar, DEC-398).
 - **Watch next:** the daily discount check: SAP reads 20 % or 30 % on all gerai but one, which is checked again on 2027-01-02 13.00 WIB; the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
   small real order (balance before and after, then cancelled).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
