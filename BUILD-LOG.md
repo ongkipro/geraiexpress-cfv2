@@ -2877,6 +2877,7 @@ the rest. Each finding was checked in the code before it was changed.
   typecheck and eslint clean; renders looked at on all three widths.
 - Width sweep (100 widths, 320 to 1920; normal, long and missing content; 4 pages): no sideways scroll, overlap or cut block; CLS 0.000 to 0.023. Fixed from it: a long address ran to
   125 characters a line on a tablet; on a phone on its side header plus bar took 31 to 35 % of the height, now the header scrolls away; side notch insets were missing.
+- Sizes compared with GOV.UK, Carbon, Material, USWDS and six live sites: address and opening hours were 14 px on phones, now 16 (at least 16 for body text, USWDS).
 - Checked against published rules (sources in `docs/visual/03`): closed `/kirim` ran to 127 characters a line on a wide screen, now `64ch` at most; the `kg` choice was 39 px wide
   at 320, now 44. Known and kept: at 320 px a long gerai name is cut with an ellipsis when the reader forces wide text spacing.
 - Not done: no independent review of this delta (layout only).

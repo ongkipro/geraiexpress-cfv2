@@ -54,7 +54,7 @@ Without owner photos, the hero is a drawn shopfront with the gerai's name and th
 | Three choices to the card they change; stacked buttons under Lokasi | 12 | 12 |
 | Icon to text: in a button or address line / in a list | 8 / 12 | 8 / 12 |
 
-Text: 12, 14, 16, 20, 24 px plus the fluid page title. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.
+Text: 12, 14, 16, 20, 24 px plus the fluid page title. Address and hours are 16 (the landmark too in the address card); hints, state and secondary lines 14; captions 12. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.
 Sources for these choices (read 2027-01-01): space unites or separates groups ([NN/g](https://www.nngroup.com/articles/gestalt-proximity/)), steps of 8 with 4 and 12 for small parts
 ([Android](https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units), [Carbon](https://carbondesignsystem.com/elements/spacing/overview/)), running text up to 75 characters
 ([Baymard](https://baymard.com/blog/line-length-readability)), and WCAG 2.2 for contrast, targets, reflow at 320 px, text spacing and focus. The exact 24/16/12 steps are ours, not a published rule.

@@ -300,6 +300,8 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await expect(page.locator('a[href^="/kirim"]')).toHaveCount(0)
   const ongkirStart = await startTop()
   expect(await between(".o-head h1", ".o-facts")).toBe(16)
+  // Facts a visitor comes for are body size: address here, address and hours under Lokasi.
+  for (const fact of [".from-line strong", "#lokasi .vrow:not(.landmark)", "#lokasi .hrs li"]) expect(await page.locator(fact).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), fact).toBeGreaterThanOrEqual(16)
   expect(await between(".o-facts .state", ".o-facts .cutoff")).toBe(12)
   if (page.viewportSize()!.width < 900) {
     expect(await between(".o-head", ".hero .card")).toBe(24)
