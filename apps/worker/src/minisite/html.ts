@@ -21,6 +21,7 @@ import {
 } from "@gx/domain/situs"
 import { district } from "@gx/domain/geo"
 import { escapeHtml as e } from "../http/pages"
+import { kartuOf } from "./kartu"
 
 export interface Outlet {
   name: string
@@ -73,6 +74,8 @@ export interface Shell {
   noForm?: boolean
   /** Omit schema.org JSON-LD and OG tags on non-indexable POST responses (e.g., `POST /ongkir`). */
   noShare?: boolean
+  /** A page kept out of search that may still show a picture when its link is shared: `/lacak` before anything is searched. */
+  preview?: boolean
   /** Reference epoch ms for live open/closed status and active notice (defaults to `Date.now()`). */
   now?: number
 }
@@ -267,7 +270,7 @@ export function hoursHtml(situs: Situs, now: number): string {
 
 const SCHEMA_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
-/** Link preview and `LocalBusiness` data of an indexable page: only what the gerai filled in and the page shows. */
+/** Link preview, and on an indexable page `LocalBusiness` data: only what the gerai filled in and the page shows. */
 function shareTags(s: Shell): string {
   const o = s.outlet
   const origin = new URL(s.canonical).origin
@@ -276,6 +279,8 @@ function shareTags(s: Shell): string {
   const photos = o.photos.map(safePhotoPath).filter(Boolean)
   const photo = photos[0]
   const image = photo ? `${origin}${photo}` : logo
+  // Shared links without a photo show a card with the name and place of this gerai (`kartu.ts`).
+  const card = `${origin}${kartuOf(s.tab === "ongkir" ? "ongkir" : "gerai", { name: o.name, place: district(o.area), color: o.situs.color }).path}`
   const at = pin(o)
   const address = postalAddress(o), map = mapUrl(o)
   const instagram = socialHandle(o.situs.instagram, "instagram.com"), tiktok = socialHandle(o.situs.tiktok, "tiktok.com")
@@ -297,13 +302,9 @@ function shareTags(s: Shell): string {
     ...(social.length ? { sameAs: social } : {}),
   }
   // The front page names the site; without this a search engine may show the name of the shared parent domain.
-  const site = new URL(s.canonical).pathname === "/" ? { "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: o.name, url: `${origin}/`, inLanguage: "id", publisher: { "@id": `${origin}/#gerai` } } : {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [["Beranda", `${origin}/`], [TABS.find(([id]) => id === s.tab)![2], s.canonical]].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })),
-  }
-  return `<link rel="manifest" href="/manifest.webmanifest"><meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}"><meta property="og:image" content="${e(image ?? `${origin}/bagikan/${o.situs.color}.jpg`)}"><meta property="og:image:alt" content="${image ? `${photo ? "Foto" : "Logo"} ${e(o.name)}` : "Paket di loket pengiriman"}"><meta property="og:locale" content="id_ID"><meta name="twitter:card" content="${photo || !logo ? "summary_large_image" : "summary"}">
-${[data, site].map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("")}`
+  const site = new URL(s.canonical).pathname === "/" ? [{ "@context": "https://schema.org", "@type": "WebSite", "@id": `${origin}/#situs`, name: o.name, url: `${origin}/`, inLanguage: "id", publisher: { "@id": `${origin}/#gerai` } }] : []
+  return `<link rel="manifest" href="/manifest.webmanifest"><meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}"><meta property="og:image" content="${photo ? e(image!) : `${e(card)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630`}"><meta property="og:image:alt" content="${photo ? "Foto" : "Loket kirim paket"} ${e(o.name)}"><meta property="og:locale" content="id_ID"><meta name="twitter:card" content="summary_large_image">
+${(s.noindex ? [] : [data, ...site]).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, "\\u003c")}</script>`).join("")}`
 }
 
 /** Public services list (inline SVG icons + exact Indonesian labels from SITUS_SERVICES). */
@@ -355,7 +356,8 @@ export function page(s: Shell, body: string, scripts = "", after = ""): string {
   const iconTags =
     !masked && o.logoVersion
       ? `<link rel="icon" href="/favicon.ico?v=${e(o.logoVersion)}"><link rel="apple-touch-icon" href="/logo?v=${e(o.logoVersion)}">`
-      : `<link rel="icon" type="image/svg+xml" href="${e(favicon(masked ? "" : o.name, colorKey))}">`
+      // Google lists no SVG among the icons it shows; `/favicon.ico` answers with a PNG in the gerai's colour.
+      : `${masked ? "" : '<link rel="icon" href="/favicon.ico" sizes="96x96">'}<link rel="icon" type="image/svg+xml" href="${e(favicon(masked ? "" : o.name, colorKey))}">`
   const kec = masked ? null : district(o.area)
   const shown = masked ? "Cek Resi" : o.name
   const cur = (id: Shell["tab"]) => (s.tab === id ? ' aria-current="page"' : "")
@@ -369,7 +371,7 @@ export function page(s: Shell, body: string, scripts = "", after = ""): string {
   const logoCss = s.tab === "beranda" || s.tab === "ongkir" || s.tab === "lacak" ? LOGO_CSS : ""
   const mnavHtml = `<nav class="mnav" id="mnav" tabindex="-1" aria-label="Menu gerai (ponsel)">${tabs.map(([id, href, label]) => `<a href="${href}"${cur(id)}>${ICONS[TAB_ICON[id]]}${label}</a>`).join("")}${!masked && hasVisitContent ? `<a href="${showVisit ? "" : "/"}#lokasi">${ICONS.lokasi}Lokasi &amp; Jam Buka</a>` : ""}${chatHref ? `<a href="${e(chatHref)}" rel="noopener">${ICONS.wa}Chat WhatsApp Gerai</a>` : ""}</nav>`
   const contentHtml = `<header class="hdr"><div class="wrap bar"><a class="brand" href="/">${mark}<span><strong class="bname">${e(shown)}</strong>${kec ? `<small>${e(kec)}</small>` : ""}</span></a><nav class="tabs" aria-label="Menu gerai">${tabs.map(([id, href, label]) => `<a href="${href}"${cur(id)}>${label}</a>`).join("")}</nav>${headerCta}<a class="mbtn" id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a></div></header>${mnavHtml}<div class="dim" id="mnav-dim"></div>${noticeHtml}<main>${bodyWrapped}${afterWrapped}${visit}</main><footer><div class="wrap"><div>${s.attribution ? "<span>Didukung jaringan resmi GeraiExpress</span>" : `<span>${e(shown)}</span>`}${shortAddr ? `<br><span class="faddr">${e(shortAddr)}</span>` : ""}</div><a href="${e(s.brandOrigin)}/privasi" rel="noopener">Kebijakan Privasi</a></div></footer>`
-  return `<!doctype html><html lang="id"${masked ? ' data-masked="1"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(s.title)}</title>${iconTags}<meta name="description" content="${e(s.description)}"><link rel="canonical" href="${e(s.canonical)}">${`<meta name="robots" content="${s.noindex ? "noindex" : "max-image-preview:large"}">`}<meta name="theme-color" content="${palette.tint}"><meta property="og:title" content="${e(s.title)}"><meta property="og:description" content="${e(s.description)}"><meta property="og:type" content="website">${masked || s.noindex || s.noShare ? "" : shareTags(s)}<style>${CSS}${subCss}${logoCss}${formCss}${tabCss}${themeCss}</style></head><body>${contentHtml}${MENU_SCRIPT}${valJs}${scripts}</body></html>`
+  return `<!doctype html><html lang="id"${masked ? ' data-masked="1"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(s.title)}</title>${iconTags}<meta name="description" content="${e(s.description)}"><link rel="canonical" href="${e(s.canonical)}">${`<meta name="robots" content="${s.noindex ? "noindex" : "max-image-preview:large"}">`}<meta name="theme-color" content="${palette.tint}"><meta property="og:title" content="${e(s.title)}"><meta property="og:description" content="${e(s.description)}"><meta property="og:type" content="website">${masked || s.noShare || (s.noindex && !s.preview) ? "" : shareTags(s)}<style>${CSS}${subCss}${logoCss}${formCss}${tabCss}${themeCss}</style></head><body>${contentHtml}${MENU_SCRIPT}${valJs}${scripts}</body></html>`
 }
 
 /** Static progressive script for `/`, `/ongkir`, and `/kirim/isi` (area search, 3-way loket switch, lazy forms, quick weights, masked redirect, Salin Alamat, courier services). */
@@ -394,7 +396,7 @@ export const LACAK_SCRIPT = `<script>(()=>{const d=document,F='form[action="/lac
  * `/ongkir`: submit updates only the result block and form errors (like LACAK_SCRIPT), keeping Turnstile, stale prices,
  * and no-JS POST working. Does not touch loket.js.
  */
-export const ONGKIR_SCRIPT = `<script>(()=>{let d=document,q=(s,r=d)=>r.querySelector(s),Q=(s,r=d)=>[...r.querySelectorAll(s)],F='form[action^="/ongkir"]',f=q(F);if(!f)return;let x=f.parentElement,b=q('[type=submit]',f),lb=b.textContent,A='aria-invalid',D='aria-describedby',O='#hasil.out',T='[name=cf-turnstile-response]',E='p.err',w=m=>d.adoptNode(m),P=(o,c,t)=>o.insertAdjacentHTML('afterbegin','<p class='+c+' role=status>'+t+'</p>'),n=0,r=0,u=0,a,I=()=>{u=0;b.disabled=0;b.textContent=lb;b.style.minWidth='';x.removeAttribute('aria-busy')},S=()=>{let o=q(O,x);o&&q('.rates',o)&&!o.dataset.busy&&(o.dataset.stale=1,q('.sn',o)||P(o,'sn','Data berubah. Tekan Hitung Ongkir lagi.'))},K=()=>{r++;u||S()};f.oninput=f.onchange=K;f.onclick=e=>e.target.closest?.('.qw button')&&K();f.onsubmit=async e=>{e.preventDefault();a?.abort();a=new AbortController;let m=++n,v=r,o=q(O,x);u=1;b.style.minWidth=b.offsetWidth+'px';b.disabled=1;b.textContent='Menghitung\u2026';x.setAttribute('aria-busy','true');o?(o.style.minHeight=o.offsetHeight+'px',q('.sn',o)?.remove(),delete o.dataset.stale):(x.id='',f.insertAdjacentHTML('afterend','<div class=out id=hasil></div>'),o=q(O,x));o.dataset.busy=1;q('.bn',o)||P(o,'bn','Menghitung ongkir\u2026');try{let p=new DOMParser().parseFromString(await(await fetch('/ongkir',{method:'POST',body:new URLSearchParams(new FormData(f)),signal:a.signal})).text(),'text/html');if(m!==n)return;let nf=q(F,p),no=q(O,p);if(!nf)throw 0;Q(E,f).map(z=>z.remove());Q('['+A+']',f).map(z=>(z.removeAttribute(A),z.removeAttribute(D)));let t=q(':scope>'+E,nf);t&&q('h2',f).after(w(t));Q('['+A+']',nf).map(s=>{let i=q('[name='+s.name+']',f),c=q('#'+s.id+'-err',nf);i&&(i.setAttribute(A,'true'),c&&(i.setAttribute(D,c.id),i.after(w(c))))});let ds=q('fieldset:has(.dims)',f),de=q('fieldset:has(.dims) '+E,nf);q('details.fold',nf)?.open&&(q('details.fold',f).open=1);de&&ds?.append(w(de));let na=q('[data-ts-alt]',nf),al=q('[data-ts-alt]',f),nt=q(T,nf);al&&na&&(al.hidden=na.hidden);q('.cf-turnstile',f)&&window.turnstile?turnstile.reset():nt&&!q(T,f)&&f.append(w(nt));o.remove();no?(x.id='',x.append(w(no)),v!==r&&S()):x.id='hasil';I();(q(E,f)||q('#hasil h2,#hasil .err',x))?.scrollIntoView({block:'nearest'})}catch(z){if(z?.name!=='AbortError'&&m===n){I();delete o.dataset.busy;o.style.minHeight='';o.innerHTML='<p class=err role=alert>Koneksi bermasalah. Coba lagi.</p>'}}};addEventListener('pageshow',I)})()</script>`
+export const ONGKIR_SCRIPT = '<script src="/situs/ongkir.js?e0e9" defer></script>'
 
 /** `/kirim/isi`: the COD price field follows the Non-COD/COD choice at once. Without JS the field simply stays visible. */
 export const COD_SCRIPT = `<script>(()=>{const b=document.getElementById('codBox'),f=b&&b.closest('form');if(!f)return;const s=()=>{b.hidden=f.elements.cod.value!=='1'};f.addEventListener('change',ev=>{if(ev.target.name==='cod')s()});s()})()</script>`

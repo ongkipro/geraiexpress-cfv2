@@ -31,20 +31,22 @@ const STATIC_FILE = /^\/(?:assets\/[A-Za-z0-9._-]+|[A-Za-z0-9._-]+\.(?:ico|png|s
 
 // DEC-400: the two pages a visitor without an account opens may be found in search, in production only. Exact paths:
 // what lies under them (`/masuk/kode`, `/daftar/status`) and every owner page stay out. The client route is the same.
-const SEARCHABLE: Record<string, { title: string; description: string }> = {
+const SEARCHABLE: Record<string, { title: string; description: string; card: string }> = {
   "/masuk": {
+    card: "Pemilik toko membuka pintu tokonya, dengan tulisan Masuk ke Dashboard Gerai",
     title: "Masuk ke Dashboard Gerai dan Kasir Kiriman - GeraiExpress",
     description: "Masuk ke dashboard GeraiExpress untuk membuat kiriman, mencetak resi, mengatur pickup, dan memantau COD gerai Anda dari HP atau komputer.",
   },
   "/daftar": {
+    card: "Suami istri di depan toko mereka, dengan tulisan Daftar Gerai Ekspedisi",
     title: "Daftar Gerai Ekspedisi, Satu Loket Banyak Kurir - GeraiExpress",
     description: "Daftar gerai ekspedisi di GeraiExpress: isi nama dan alamat gerai, pilih alamat situs, lalu layani kiriman banyak kurir dari satu loket.",
   },
 }
 
 /** The shell's head for a page that may be indexed: `noindex` out, its own title, description, canonical and share card in. */
-function searchableHead(html: string, origin: string, path: string, page: { title: string; description: string }): string {
-  const image = `${origin.replace("://app.", "://")}/og/beranda.jpg`
+function searchableHead(html: string, origin: string, path: string, page: { title: string; description: string; card: string }): string {
+  const image = `${origin.replace("://app.", "://")}/og${path}.jpg`
   const head = [
     `<title>${page.title}</title>`,
     `<meta name="description" content="${page.description}" />`,
@@ -56,6 +58,9 @@ function searchableHead(html: string, origin: string, path: string, page: { titl
     `<meta property="og:description" content="${page.description}" />`,
     `<meta property="og:url" content="${origin}${path}" />`,
     `<meta property="og:image" content="${image}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${page.card}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n    ")
   // What a crawler without JavaScript can read; the page itself is drawn by the app.

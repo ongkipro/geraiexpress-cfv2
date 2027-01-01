@@ -88,7 +88,8 @@ describe("brand site", () => {
       }
       own.add(shown[0]![0]!)
     }
-    expect(own.size).toBe(11)
+    // One picture per page: a shared link tells which page it is (owner, TASK-910).
+    expect(own.size).toBe(PAGES.length)
   })
 
   it("sitemap lists every brand page plus thirty guide pages, with a day only where the content change was recorded; robots points to it", async () => {
@@ -756,7 +757,8 @@ describe("brand /panduan user guide catalogue", () => {
       const art = ld["@graph"][1] as { headline: string; datePublished: string; dateModified: string; image: string[] }
       expect(art.headline, p).toBe(/<h1[^>]*>([^<]+)<\/h1>/.exec(h)![1]!.replaceAll("&amp;", "&"))
       expect(art.datePublished <= art.dateModified, p).toBe(true)
-      expect(h, p).toContain(`Diperbarui <time datetime="${art.dateModified}">`)
+      expect(art.dateModified, p).toMatch(/T00:00:00\+07:00$/)
+      expect(h, p).toContain(`Diperbarui <time datetime="${art.dateModified.slice(0, 10)}">`)
       for (const src of art.image) expect(h, `${p} ${src}`).toContain(src.replace("https://geraiexpress.localhost", ""))
       // Own share picture (scripts/panduan/og.mjs), in both formats, with the title as its text.
       for (const type of ["webp", "jpg"]) expect(h, p).toContain(`<meta property="og:image" content="https://geraiexpress.localhost/og/panduan-${g.id}.${type}">`)
@@ -868,7 +870,7 @@ describe("brand /panduan user guide catalogue", () => {
     let narrowCount = 0
     for (const g of ORDERED_GUIDES) {
       const h = await html(`/panduan/${g.id}`)
-      const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp-s\.webp 672w, \/panduan\/\2-hp\.webp \d+w" sizes="calc\(100vw - 32px\)" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
+      const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp-s\.webp 672w, \/panduan\/\2-hp\.webp \d+w" sizes="calc\(100vw - 32px\)" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)"(?: loading="lazy"| fetchpriority="high") decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
       expect(figs.length, g.id).toBe(h.match(/<figure/g)?.length ?? 0)
       for (const f of figs) {
         seen.add(f[1]!)

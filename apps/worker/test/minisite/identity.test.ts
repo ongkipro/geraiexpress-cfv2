@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
 import { COURIER_LOGO_SPEC, DEFAULT_SITUS, SITUS_COLORS, situsTheme, type Situs, type SitusColor } from "@gx/domain/situs"
-import { COD_SCRIPT, favicon, LOKET_SCRIPT, MENU_SCRIPT, page, servicesSection, shopfrontSvg, SPRITE, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
+import { COD_SCRIPT, favicon, LOKET_SCRIPT, MENU_SCRIPT, ONGKIR_SCRIPT, page, servicesSection, shopfrontSvg, SPRITE, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
 import { notFoundHtml } from "../../src/http/pages"
 import { checkoutGerai, openBooking, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
@@ -57,14 +57,14 @@ describe("mini-site identity (DEC-247)", () => {
     expect(home).toContain(`<img class="mark" src="/logo?v=${logoId.slice(0, 8)}" alt="Logo Gerai Berkah Jaya"`)
     expect(home).toContain(`<link rel="icon" href="/favicon.ico?v=${logoId.slice(0, 8)}"><link rel="apple-touch-icon" href="/logo?v=${logoId.slice(0, 8)}">`)
     expect(home).not.toContain(logoId)
-    // Auto-favicon: `/favicon.ico` serves the uploaded 1:1 logo for this gerai (and SVG fallback for a gerai without logo).
+    // Auto-favicon: `/favicon.ico` serves the uploaded 1:1 logo for this gerai (and a PNG shop in its colour for a gerai without logo).
     const fav = await get(`${a.base}/favicon.ico`)
     expect(fav.status).toBe(200)
     expect(fav.headers.get("content-type")).toBe("image/png")
     expect(new Uint8Array(await fav.arrayBuffer())).toEqual(PNG)
     const bFav = await get(`${b.base}/favicon.ico`)
     expect(bFav.status).toBe(200)
-    expect(bFav.headers.get("content-type")).toContain("image/svg+xml")
+    expect(bFav.headers.get("content-type")).toBe("image/png")
     // Dedicated `/settings/logo` endpoint + workspace brand `logoUrl` + 2 MB cap enforcement.
     const logoGet = await exports.default.fetch(`${APP}/api/app/settings/logo`, { headers: { origin: APP, cookie: a.cookie } })
     expect(logoGet.status).toBe(200)
@@ -138,7 +138,7 @@ describe("mini-site identity (DEC-247)", () => {
     const home = await page("/")
     const img = `${origin}/logo?v=${logoId.slice(0, 8)}`
     expect(home).toContain('<meta name="description" content="Gerai Berkah Jaya melayani kirim paket di Coblong, Kota Bandung lewat JNE, SiCepat, SAP Express dan 6 ekspedisi lain. Bisa COD dan Kargo.">')
-    expect(home).toContain(`<meta property="og:url" content="${origin}/"><meta property="og:site_name" content="Gerai Berkah Jaya"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="Logo Gerai Berkah Jaya">`)
+    expect(home).toContain(`<meta property="og:url" content="${origin}/"><meta property="og:site_name" content="Gerai Berkah Jaya"><meta property="og:image" content="${origin}/bagikan/gerai.png?v=`)
     expect(ld(home)).toEqual([
       {
         "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/`, image: img, logo: img, telephone: "+6281234560045",
@@ -153,7 +153,9 @@ describe("mini-site identity (DEC-247)", () => {
     expect(ongkir).toContain('<meta name="description" content="Cek ongkir pengiriman dari Coblong, Kota Bandung di Gerai Berkah Jaya: JNE, SiCepat')
     // The site's name belongs to its front page only.
     expect(ongkir).not.toContain('"@type":"WebSite"')
-    expect(ld(ongkir)[1]).toEqual({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Beranda", item: `${origin}/` }, { "@type": "ListItem", position: 2, name: "Cek Ongkir", item: `${origin}/ongkir` }] })
+    // No breadcrumb data: the page shows none (TASK-910). The whole page, with its couriers and form, stays in budget.
+    expect(ld(ongkir)).toHaveLength(1)
+    expect(size(ongkir)).toBeLessThan(33_000)
     const kirim = await page("/kirim")
     expect(kirim).toContain("Siapkan data paket sebelum ke Gerai Berkah Jaya, Coblong, Kota Bandung.")
     expect(kirim).toContain(`<meta property="og:url" content="${origin}/kirim">`)
@@ -162,13 +164,26 @@ describe("mini-site identity (DEC-247)", () => {
     const closed = [...(await page("/robots.txt")).matchAll(/^Disallow: (.+)$/gm)].map((m) => m[1]!)
     for (const p of ["/", "/ongkir", "/lacak", "/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(closed.filter((x) => p.startsWith(x)), p).toEqual([])
     // Tracking pages and the answer to an unknown code never carry it.
-    for (const p of ["/lacak", "/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
+    for (const p of ["/lacak?q=2345678", "/kirim/2345678", "/kirim/isi"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
+    // The empty Cek Resi page shows a picture when shared, and still no data for search engines (TASK-910).
+    const lacak = await page("/lacak")
+    expect(lacak).toContain('<meta property="og:image" content=')
+    expect(lacak).not.toContain("ld+json")
     // Nothing the gerai left empty is made up, and the platform's picture is never used.
     await setOutlet(t, "UPDATE tenant_outlets SET whatsapp = NULL, logo_media_id = NULL, latitude = NULL, longitude = NULL, street_address = NULL, subdistrict_name = NULL WHERE is_default = 1")
     const bare = await page("/")
     expect(ld(bare)).toEqual([{ "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/` }, expect.objectContaining({ "@type": "WebSite", name: "Gerai Berkah Jaya" })])
-    // Without photo and logo: a neutral picture in the gerai's colour, never as a picture of the business itself.
-    expect(bare).toContain(`<meta property="og:image" content="${origin}/bagikan/biru.jpg"><meta property="og:image:alt" content="Paket di loket pengiriman">`)
+    // Without a photo: a card with this gerai's own name, place and colour; a change gives it a new address.
+    const card = (h: string) => /og:image" content="https:\/\/[^/]+(\/bagikan\/gerai\.png\?v=\w+)"/.exec(h)![1]!
+    expect(card(bare)).not.toBe(card(home))
+    const drawn = await get(`${t.base}${card(bare)}`)
+    expect([drawn.status, drawn.headers.get("content-type")]).toEqual([200, "image/png"])
+    const png = new Uint8Array(await drawn.arrayBuffer()), at = new DataView(png.buffer)
+    expect([String.fromCharCode(...png.slice(1, 4)), at.getUint32(16), at.getUint32(20)]).toEqual(["PNG", 1200, 630])
+    expect(png.length).toBeLessThan(300 * 1024)
+    // A letter we cannot draw: the fixed picture in the gerai's colour.
+    await setOutlet(t, "UPDATE tenant_outlets SET name = ? WHERE is_default = 1", "Gerai 花")
+    expect((await get(`${t.base}/bagikan/gerai.png`)).headers.get("content-type")).toBe("image/jpeg")
     expect((await get(`${t.base}/bagikan/hitam.jpg`)).status).toBe(404)
     expect(bare).toContain("<title>Gerai Berkah Jaya - Jasa Kirim Paket</title>")
     expect(bare).toContain("Gerai Berkah Jaya melayani kirim paket lewat JNE")
@@ -361,6 +376,7 @@ describe("mini-site identity (DEC-247)", () => {
     const tag = async (body: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 4)
     expect(SPRITE).toBe(`/ikon.svg?${await tag(spriteBody)}`)
     expect(LOKET_SCRIPT).toContain(`/situs/loket.js?${await tag(await (await get(`${t.base}/situs/loket.js`)).text())}"`)
+    expect(ONGKIR_SCRIPT).toContain(`/situs/ongkir.js?${await tag(await (await get(`${t.base}/situs/ongkir.js`)).text())}"`)
     const symIds = [...spriteBody.matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]!)
     expect(new Set(symIds).size).toBe(symIds.length)
     expect((await get(`${t.base}/situs/ikon.svg`, "POST")).status).toBe(404)

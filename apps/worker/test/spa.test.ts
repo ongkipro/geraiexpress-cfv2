@@ -41,7 +41,7 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
       expect(res.headers.get("x-robots-tag"), p).toBeNull()
       expect(html, p).not.toContain("noindex")
       expect(html, p).toContain(`<link rel="canonical" href="https://app.geraiexpress.com${p}" />`)
-      expect(html, p).toContain('content="https://geraiexpress.com/og/beranda.jpg"')
+      expect(html, p).toContain(`content="https://geraiexpress.com/og${p}.jpg"`)
       expect(html.match(/<title>/g), p).toHaveLength(1)
       const title = /<title>([^<]*)/.exec(html)![1]!
       const text = /name="description" content="([^"]*)/.exec(html)![1]!

@@ -16,3 +16,21 @@ export function withHsts(url: URL, env: Pick<Env, "PLATFORM_APEX" | "TENANT_ZONE
     return out
   }
 }
+
+/**
+ * One address per site on the gerai zone (TASK-910). The zone itself and its `www` have no site and lead to the brand;
+ * `www.<slug>` leads to the gerai; plain HTTP moves to HTTPS, because the booking form asks for names and phone numbers.
+ * `www.<slug>` has no certificate of ours (it covers one level), so that one only ever arrives over HTTP.
+ * lazy: a gerai's own domain is not redirected, because a zone of theirs that reaches us over HTTP would loop (spec 11 §6);
+ * add it once that is tested with a real one.
+ */
+export function toOneAddress(request: Request, env: Pick<Env, "TENANT_ZONE" | "PLATFORM_APEX" | "GX_ENV">): Response | null {
+  const url = new URL(request.url), zone = env.TENANT_ZONE, read = request.method === "GET" || request.method === "HEAD"
+  const ours = url.hostname === zone || url.hostname.endsWith(`.${zone}`)
+  if (env.GX_ENV === "local" || !ours || url.pathname.startsWith("/.well-known/")) return null
+  const host = url.hostname.replace(/^www\./, "")
+  if (host === zone) return read ? moved(301, `https://${env.PLATFORM_APEX}/`) : null
+  if (url.protocol === "https:" && host === url.hostname) return null
+  return moved(read ? 301 : 308, `https://${host}${url.pathname}${url.search}`)
+}
+const moved = (status: 301 | 308, location: string) => new Response(null, { status, headers: { location, "cache-control": "public, max-age=3600" } })

@@ -1389,11 +1389,11 @@ export const guideLinks = (ids: string[], title: string) => `<section class="gse
 export const guideShot = (g: Guide) => g.parts.flatMap((p) => (p.shot ? [`/panduan/${p.shot.file}.webp`] : []))[0]
 
 /** One screenshot. Phones receive the 390 px capture via `<picture>`: `-hp.webp` (2×), or the 672 px `-hp-s.webp` where that already fills the screen's own pixels. */
-const figure = (g: GuideShot) => {
+const figure = (g: GuideShot, first = false) => {
   const d = SIZES[g.file]!
   const hp = SIZES[`${g.file}-hp`]
   const source = hp ? `<source media="(max-width:700px)" srcset="/panduan/${g.file}-hp-s.webp ${SIZES[`${g.file}-hp-s`]!.w}w, /panduan/${g.file}-hp.webp ${hp.w}w" sizes="calc(100vw - 32px)" width="${hp.w}" height="${hp.h}">` : ""
-  return `<figure class="gshot${g.narrow ? " narrow" : ""}"><a href="/panduan/${g.file}.webp" aria-label="Perbesar gambar: ${e(g.caption)}"><picture>${source}<img src="/panduan/${g.file}.webp" width="${d.w}" height="${d.h}" alt="${e(g.alt)}" loading="lazy" decoding="async"></picture><span class="gzoom" aria-hidden="true">Perbesar</span></a><figcaption>${e(g.caption)}</figcaption></figure>`
+  return `<figure class="gshot${g.narrow ? " narrow" : ""}"><a href="/panduan/${g.file}.webp" aria-label="Perbesar gambar: ${e(g.caption)}"><picture>${source}<img src="/panduan/${g.file}.webp" width="${d.w}" height="${d.h}" alt="${e(g.alt)}"${first ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture><span class="gzoom" aria-hidden="true">Perbesar</span></a><figcaption>${e(g.caption)}</figcaption></figure>`
 }
 
 /** Lightweight `/panduan` index: zero steps, zero large screenshots. Desktop picks a group by its picture; the phone unfolds it in place. */
@@ -1460,7 +1460,7 @@ export function renderPanduanGuide(g: Guide, host: string): string {
       const start = n + 1
       n += p.steps.length
       const steps = `<ol class="gsteps" start="${start}" style="counter-reset:gstep ${start - 1}">${p.steps.map((st, si) => `<li data-step-n="${start + si}"><span>${st.html.replace(/(\d) (k?g)\b/g, "$1&nbsp;$2")}</span></li>`).join("")}</ol>`
-      return `<div class="gpart" id="bagian-${pi + 1}" data-from="${start}" data-title="${e(p.title ?? "")}">${p.title ? `<h2>${e(p.title)}</h2>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot) : ""}</div></div>`
+      return `<div class="gpart" id="bagian-${pi + 1}" data-from="${start}" data-title="${e(p.title ?? "")}">${p.title ? `<h2>${e(p.title)}</h2>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot, pi === 0) : ""}</div></div>`
     })
     .join("\n")
 

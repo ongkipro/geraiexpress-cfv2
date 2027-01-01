@@ -5,7 +5,7 @@ import { serveSpa } from "./assets/spa"
 import { classify, hostShape, normalizeHost, probeSignature } from "./host/classify"
 import { d1HostLookup, hostCache, hostNames, platformHostOf } from "./host/lookup"
 import { healthz, notFoundHtml, recoveryHtml, suspendedHtml } from "./http/pages"
-import { withHsts } from "./http/hsts"
+import { toOneAddress, withHsts } from "./http/hsts"
 import { handleDevLastMail } from "./ops/dev-mail"
 import { handleDevPreview } from "./ops/dev-preview"
 import { handleDoMigrate } from "./ops/do-migrate"
@@ -63,6 +63,9 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
     const host = normalizeHost(request.headers.get("host") ?? url.host)
     return host && hostShape(host, names) !== "never" ? healthz() : notFoundHtml()
   }
+
+  const moved = toOneAddress(request, env)
+  if (moved) return moved
 
   const c = await classify(request, names, d1HostLookup(env.DB), hostCache)
   switch (c.outcome) {

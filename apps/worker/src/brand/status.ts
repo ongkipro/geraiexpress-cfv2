@@ -70,7 +70,7 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, st
   {
     date: "2026-12-30",
     items: [
-      ["Baru", "Kelurahan dan kode pos muncul sendiri.", "/panduan/cek-ongkir"],
+      ["Baru", "Cari kecamatan tujuan dari tiga huruf.", "/panduan/cek-ongkir"],
       ["Baru", "Jam jemput utama bisa diatur.", "/panduan/pickup"],
       ["Baru", "Unduh laporan keuangan ke CSV.", "/panduan/keuangan"],
     ],

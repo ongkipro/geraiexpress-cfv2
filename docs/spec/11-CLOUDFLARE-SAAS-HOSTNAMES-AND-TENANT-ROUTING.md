@@ -19,6 +19,9 @@ Plans, prices and limits change: re-read the linked Cloudflare page at M6 provis
   first-level subdomains. Activation on outlet approval is a D1 row, not a Cloudflare API call.
 - `cname.geraimitra.com` replaces the earlier `custom.geraimitra.com` name (DEC-228); `custom` stays in `RESERVED_SLUGS`.
 - `relay.` is never a Worker host (spec 10).
+- One address per site (TASK-910, `http/hsts.ts`): `http://<slug>.geraimitra.com` and `www.<slug>.` move to `https://<slug>.geraimitra.com`;
+  `geraimitra.com` and `www.geraimitra.com` have no site and move to `https://geraiexpress.com/`. A gerai's own domain is not moved from
+  HTTP to HTTPS yet: a zone of theirs in Flexible mode would loop (§6).
 
 ## 2. One-time zone setup (M6, owner-approved production action)
 

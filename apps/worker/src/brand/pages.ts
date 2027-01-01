@@ -54,7 +54,7 @@ export const closing = (app: string, secondHref: string, secondLabel: string) =>
 /** Inner-page opening: the title, one sentence, and the figure who shows the way. */
 export const pageHead = (h1: string, lead: string, who: [Tokoh, string] | null = ["p", "point"], extra = "") => `<section class="phead" aria-labelledby="page-title"><div class="wrap head${who ? " with-tk" : ""}" data-look>
 <div class="ph-t"><h1 id="page-title">${h1}</h1>
-<p class="lead">${lead}</p>${extra}</div>${who ? `<div class="ph-tk">${tokoh(who[0], who[1])}</div>` : ""}
+<p class="lead">${lead}</p>${extra}</div>${who ? `<div class="ph-tk">${tokoh(who[0], who[1], "", true)}</div>` : ""}
 </div></section>`
 
 /** The full wording stays on the page for whoever wants it, closed by default. */
@@ -305,7 +305,7 @@ const FITUR_STEPS: FlowStep[] = [
 ]
 
 export function renderFitur(app: string): string {
-  return `${pageHead("Aplikasi Agen Ekspedisi untuk Toko", "Tekan satu ikon untuk melihat kerjanya.", null)}
+  return `${pageHead("Aplikasi Agen Ekspedisi untuk Toko", "Dari cek ongkir, resi, sampai tutup kas.", null)}
 <section class="sec band pertama" aria-label="Enam fitur utama"><div class="wrap">${flow("Enam fitur utama", FITUR_STEPS, "six")}</div></section>
 <section class="sec" aria-labelledby="layar-title"><div class="wrap">
 <h2 id="layar-title">Tampilan Aplikasi</h2>
@@ -354,7 +354,7 @@ export function renderEkspedisi(app: string): string {
     ["cod", "COD", all, "Semua bisa, dengan batas nilai tiap ekspedisi."],
     ["battery", "Baterai, cairan", ["sicepat", "idexpress"], "Hanya layanan reguler dua ekspedisi ini."],
   ]
-  return `${pageHead("Daftar Ekspedisi untuk Agen: Reguler, Kargo &amp; COD", "Mau kirim apa? Pilih, lalu lihat siapa yang bisa.", null)}
+  return `${pageHead("Daftar Ekspedisi untuk Agen: Reguler, Kargo &amp; COD", "Sembilan ekspedisi dalam satu loket. Mau kirim apa?", null)}
 <section class="sec band pertama" aria-labelledby="jaringan-title"><div class="wrap kurir" data-kurir>
 <h2 id="jaringan-title" class="sr">Ekspedisi Menurut Jenis Kiriman</h2>
 <div class="pick" role="group" aria-label="Jenis kiriman">${kinds.map(([ic, n, on, t], i) => `<button type="button" aria-pressed="${i === 0}" data-on="${on.join(" ")}" data-t="${t}">${icon(ic, 28)}<b>${n}</b></button>`).join("")}</div>
@@ -835,7 +835,7 @@ ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 export function renderTanyaJawab(app: string): string {
   const ic: IconName[] = ["store", "print", "cash", "back"]
   const index = `<nav class="faq-index" aria-label="Kelompok pertanyaan">${FAQ_GROUPS.map(([id, title], i) => `<a href="#${id}">${icon(ic[i]!, 26)}<span>${title}</span></a>`).join("")}</nav>`
-  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Tekan pertanyaannya, jawabannya pendek.", ["p", "rest"], index)}
+  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Daftar Rp 0, cukup HP atau laptop dan printer label.", ["p", "rest"], index)}
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
 </div></section>

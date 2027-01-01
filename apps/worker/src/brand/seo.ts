@@ -54,6 +54,8 @@ export interface BrandPageMeta {
 const HERO_WHOLE = '<link rel="expect" href="#h-live" blocking="render">'
 /** Link preview of a page. WebP is not in Meta's published list of formats, so the same picture follows as JPEG (DEC-367). */
 export const OG_TYPES = ["webp", "jpg"] as const
+/** Google asks for a time zone on every date in structured data. */
+const wib = (day: string) => `${day}T00:00:00+07:00`
 const ogPath = (meta: BrandPageMeta, type: (typeof OG_TYPES)[number] = "webp") => `/og/${meta.og ?? "beranda"}.${type}`
 
 export const BRAND_PAGES: Record<string, BrandPageMeta> = {
@@ -95,7 +97,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Modal dan keuntungan agen ekspedisi di GeraiExpress: daftar Rp 0, diskon ongkir mitra sampai 25%, contoh hitungan sebulan, dan opsi domain sendiri.",
     ogAlt: "Penjaga toko menghitung uang di meja loket, dengan tulisan Mulai Rp 0, diskon ongkir mitra sampai 25%",
     og: "biaya",
-    updated: "2026-12-31",
+    updated: "2027-01-02",
   },
   "/simulasi-kasir": {
     crumb: "Simulasi Kasir",
@@ -125,8 +127,9 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     crumb: "Tanya Jawab",
     titleStem: "Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra",
     description: "Syarat jadi agen ekspedisi di GeraiExpress: lokasi, modal, alat, keuntungan, alur dana COD, paket retur, kirim massal Excel/CSV, dan akses kasir.",
-    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
-    updated: "2027-01-01",
+    og: "tanya-jawab",
+    ogAlt: "Pemilik toko menjelaskan kepada pelanggan di loket, dengan tulisan Tanya Jawab Agen Ekspedisi",
+    updated: "2027-01-02",
   },
   "/cek-ongkir": {
     crumb: "Cek Ongkir",
@@ -140,7 +143,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     crumb: "Gerai Terdekat",
     titleStem: "Agen Ekspedisi Terdekat: Gerai di Kota Anda",
     description: "Agen ekspedisi terdekat menurut kota atau kecamatan: lihat alamat gerai, lalu buka situsnya untuk cek ongkir, cek resi, dan petunjuk arah.",
-    ogAlt: "Penjaga toko di meja loket, dengan tulisan Agen Ekspedisi Terdekat",
+    ogAlt: "Loket paket di jalan pertokoan, dengan tulisan Agen Ekspedisi Terdekat",
     og: "gerai-terdekat",
   },
   "/status": {
@@ -148,21 +151,22 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     titleStem: "Status Layanan Aplikasi Agen Ekspedisi Hari Ini",
     description: "Status layanan GeraiExpress saat ini: aplikasi gerai, cek ongkir, buat kiriman dan resi, status paket, email, dan pendaftaran gerai baru.",
     og: "status",
-    ogAlt: "Penjaga toko di meja loket, dengan tulisan Status Layanan Hari Ini",
+    ogAlt: "Timbangan, printer label, dan laptop di meja loket, dengan tulisan Status Layanan Hari Ini",
   },
   "/pembaruan": {
     crumb: "Pembaruan",
     titleStem: "Pembaruan Aplikasi Agen Ekspedisi: Fitur Terbaru",
     description: "Pembaruan aplikasi GeraiExpress per versi: fitur baru dan perbaikan kasir, cek ongkir, situs gerai, jam jemput, laporan keuangan, dan panduan.",
     og: "pembaruan",
-    ogAlt: "Penjaga toko di meja loket, dengan tulisan Yang Baru di GeraiExpress",
+    ogAlt: "Pemilik toko membuka printer label baru, dengan tulisan Yang Baru di GeraiExpress",
     updated: UPDATES[0]!.date,
   },
   "/tentang-kami": {
     crumb: "Tentang Kami",
     titleStem: "Tentang Kami, Aplikasi Agen Multi Ekspedisi",
     description: "Tentang GeraiExpress: siapa yang mengurus paket dan memegang uang, peran gerai mitra, Mengantar, dan ekspedisi, serta identitas penyelenggara.",
-    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
+    og: "tentang-kami",
+    ogAlt: "Mobil kurir di depan loket paket di jalan pertokoan, dengan tulisan Tentang GeraiExpress",
     type: "AboutPage",
     updated: "2027-01-01",
   },
@@ -170,7 +174,8 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     crumb: "Hubungi Kami",
     titleStem: "Hubungi Kami: Daftar Mitra Agen & Bantuan Gerai",
     description: "Hubungi kami lewat WhatsApp, telepon, atau email untuk pendaftaran gerai, domain sendiri, bantuan teknis, dan layanan pengaduan konsumen.",
-    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
+    og: "hubungi-kami",
+    ogAlt: "Petugas bantuan dengan headset di meja kerja, dengan tulisan Hubungi Tim GeraiExpress",
     type: "ContactPage",
     updated: "2027-01-02",
   },
@@ -178,13 +183,15 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     crumb: "Ketentuan Layanan",
     titleStem: "Ketentuan Layanan Perangkat Lunak Gerai Mitra",
     description: "Ketentuan layanan GeraiExpress untuk gerai mitra: peran perangkat lunak, kewajiban operasional gerai, keamanan akun dan akses kasir, serta pembaruan.",
-    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
+    og: "ketentuan",
+    ogAlt: "Dua orang berjabat tangan di atas meja loket, dengan tulisan Ketentuan Layanan",
   },
   "/privasi": {
     crumb: "Kebijakan Privasi",
     titleStem: "Kebijakan Privasi & Pelindungan Data Kiriman",
     description: "Kebijakan privasi dan pelindungan data kiriman sesuai UU PDP: jenis data yang diolah, penyamaran kontak di lacak publik, hak Anda, dan masa simpan.",
-    ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka Agen Kirim Paket di Toko Anda",
+    og: "privasi",
+    ogAlt: "Paket dan kotak besi bergembok di meja loket, dengan tulisan Kebijakan Privasi",
   },
 }
 
@@ -386,8 +393,8 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       description: meta.description,
       inLanguage: "id-ID",
       image: [...(a.shot ? [a.shot] : []), ogPath(meta)].map((p) => origin + p),
-      datePublished: a.published,
-      dateModified: a.modified,
+      datePublished: wib(a.published),
+      dateModified: wib(a.modified),
       author: { "@type": "Organization", "@id": `${origin}/#organization`, name: brand, url: `${origin}/` },
       publisher: { "@id": `${origin}/#organization` },
     } : {
@@ -399,7 +406,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       inLanguage: "id-ID",
       isPartOf: { "@id": `${origin}/#website` },
       publisher: { "@id": `${origin}/#organization` },
-      ...(meta.updated ? { dateModified: meta.updated } : {}),
+      ...(meta.updated ? { dateModified: wib(meta.updated) } : {}),
       ...(gerai.length ? {
         mainEntity: {
           "@type": "ItemList",
@@ -407,7 +414,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
           itemListElement: gerai.map((g, i) => ({
             "@type": "ListItem",
             position: i + 1,
-            item: { "@type": "LocalBusiness", "@id": `${g.url}#toko`, name: g.name, url: g.url, address: { "@type": "PostalAddress", streetAddress: g.street, addressLocality: `${g.district}, ${g.city}`, addressCountry: "ID" } },
+            item: { "@type": "LocalBusiness", "@id": `${new URL(g.url).origin}/#gerai`, name: g.name, url: g.url, address: { "@type": "PostalAddress", streetAddress: g.street, addressLocality: `${g.district}, ${g.city}`, addressCountry: "ID" } },
           })),
         },
       } : {}),
@@ -483,13 +490,13 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${e(o.meta.ogAlt)}">`).join("\n")}
-<meta name="twitter:card" content="summary_large_image">${o.meta.article ? `
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${e(origin + ogPath(o.meta, "jpg"))}">
-<meta name="twitter:image:alt" content="${e(o.meta.ogAlt)}">
-<meta property="article:published_time" content="${o.meta.article.published}">
-<meta property="article:modified_time" content="${o.meta.article.modified}">` : ""}
+<meta name="twitter:image:alt" content="${e(o.meta.ogAlt)}">${o.meta.article ? `
+<meta property="article:published_time" content="${wib(o.meta.article.published)}">
+<meta property="article:modified_time" content="${wib(o.meta.article.modified)}">` : ""}
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l, o.gerai)}</script>
-<style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}${pageCss(o.path)}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+<style>${BRAND_CSS}${o.path === "/" ? STREET_CSS : ""}${STAGE_CSS}${pageCss(o.path)}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">

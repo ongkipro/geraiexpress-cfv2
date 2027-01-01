@@ -22,6 +22,7 @@ name every table or column. Known differences between this document and the sche
   written by no code (rule columns are selected by name, `RULE_COLS`); control migrations only add.
 - **QR pre-bookings** live in `minisite_drafts` (`expires_at` = +48 h), not on `shipments`; expired unclaimed rows are
   deleted by the object's `status_poll` timer, not by Cron. `phone_hash` (keyed) and `known` serve the booking rules (spec 05 §2.2).
+- **Volume** (tenant `0031`, TASK-912): a lookup by `slug`, resi or order, a period, a waiting state and the polling order each have an index on `shipments`; the file says why. A counter step must not read every parcel (`test/load/scan.test.ts`).
 - **Situs Gerai** (tenant `0030`, DEC-387): `situs_settings` is one row of JSON checked by `parseSitus` (`@gx/domain/situs`); anything
   unreadable is the default. `booking_numbers` holds a keyed hash and the last four digits, never the number. A row goes after
   30 days without a missed code and once a 90-day block ends. Photos are `media_objects` with purpose `photo`.

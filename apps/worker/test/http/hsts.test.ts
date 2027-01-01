@@ -1,7 +1,7 @@
 // TASK-747: HSTS on every platform-owned host over HTTPS; never on plain HTTP or a customer's own domain.
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
-import { withHsts } from "../../src/http/hsts"
+import { toOneAddress, withHsts } from "../../src/http/hsts"
 
 describe("HSTS", () => {
   it("is sent on platform hosts over HTTPS (app, owner, apex), without includeSubDomains", async () => {
@@ -25,5 +25,33 @@ describe("HSTS", () => {
     const out = withHsts(new URL("https://app.geraiexpress.localhost/x"), env, immutable)
     expect(out.status).toBe(302)
     expect(out.headers.get("strict-transport-security")).toBe("max-age=31536000")
+  })
+})
+
+describe("one address per site on the gerai zone", () => {
+  const live = { TENANT_ZONE: env.TENANT_ZONE, PLATFORM_APEX: env.PLATFORM_APEX, GX_ENV: "staging" as typeof env.GX_ENV }
+  const at = (url: string, method = "GET") => toOneAddress(new Request(url, { method }), live)
+  const site = `toko-stg.${env.TENANT_ZONE}`
+
+  it("plain HTTP and www move to the gerai over https, with path and search; a form keeps its method", () => {
+    for (const from of [`http://${site}`, `http://www.${site}`, `https://www.${site}`]) {
+      const r = at(`${from}/kirim/isi?a=1`)!
+      expect([r.status, r.headers.get("location")], from).toEqual([301, `https://${site}/kirim/isi?a=1`])
+    }
+    expect(at(`http://${site}/kirim/isi`, "POST")!.status).toBe(308)
+  })
+
+  it("the zone itself and its www lead to the brand in one step", () => {
+    for (const from of [`http://${env.TENANT_ZONE}`, `https://${env.TENANT_ZONE}`, `https://www.${env.TENANT_ZONE}`]) {
+      expect(at(`${from}/apa-saja`)!.headers.get("location"), from).toBe(`https://${env.PLATFORM_APEX}/`)
+    }
+  })
+
+  it("leaves a gerai over https, certificate checks, its own domain and the local machine alone", () => {
+    expect(at(`https://${site}/`)).toBeNull()
+    expect(at(`http://${site}/.well-known/acme-challenge/x`)).toBeNull()
+    expect(at("http://kirim.tokobudi.id/")).toBeNull()
+    expect(at("http://www.tokobudi.id/")).toBeNull()
+    expect(toOneAddress(new Request(`http://${site}/`), { ...live, GX_ENV: "local" as typeof env.GX_ENV })).toBeNull()
   })
 })

@@ -26,8 +26,11 @@ const TAB_WHERE_BASE: Record<Exclude<Tab, "kendala">, string> = {
   retur: "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai')",
 }
 
-/** What Beranda and Keuangan count: a resi was issued and the INV is not cancelled (alias `s`). */
-export const ISSUED_WHERE = "s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at IS NOT NULL"
+/**
+ * What Beranda and Keuangan count: a resi was issued and the INV is not cancelled (alias `s`). The `+` keeps this term
+ * off the index: nearly every row has one of the two states, so a period must be read by `issued_at` (TASK-912).
+ */
+export const ISSUED_WHERE = "+s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at IS NOT NULL"
 /** `INV belum dibayar` and `Menunggu saldo` as the tabs define them (alias `s`); the Beranda counts use the same text. */
 export const UNPAID_WHERE = TAB_WHERE_BASE["belum-dibayar"]
 export const HOLD_WHERE = TAB_WHERE_BASE["menunggu-saldo"]

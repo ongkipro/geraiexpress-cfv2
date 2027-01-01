@@ -22,6 +22,8 @@ export default defineConfig({
           OPS_TOKEN: "test-ops-token",
           ALERT_WEBHOOK_URL: "",
           MENGANTAR_PARTNER_WEBHOOK_SECRET: "test-partner-webhook-secret",
+          GX_LOAD: process.env.GX_LOAD ?? "",
+          GX_LOAD_BARE: process.env.GX_LOAD_BARE ?? "",
         },
       },
     })),

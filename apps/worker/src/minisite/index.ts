@@ -29,8 +29,9 @@ import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } fro
 import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { medals } from "../pricing/quote/engine"
 import { district } from "@gx/domain/geo"
+import { kartu, kartuOf } from "./kartu"
 import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
-import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, LACAK_SCRIPT, LOKET_SCRIPT, mapUrl, ONGKIR_SCRIPT, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
+import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, KIRIM_PROGRESS_SCRIPT, LACAK_SCRIPT, LOKET_SCRIPT, mapUrl, ONGKIR_SCRIPT, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
@@ -536,7 +537,7 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
     status = 404
   }
   const tracked = trackWa(s, found)
-  return html(env, page(tracked, trackPage(q, result), LACAK_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
+  return html(env, page(q ? tracked : { ...tracked, preview: true }, trackPage(q, result), LACAK_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
 }
 
 async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Promise<Response> {
@@ -605,8 +606,8 @@ async function manifest(env: Env, c: Ctx): Promise<Response> {
   )
 }
 
-/** Mini-site `/favicon.ico`: auto-serves the outlet's uploaded 1:1 logo, or its white-label initial SVG when unset. */
-async function faviconIco(env: Env, c: Ctx, method: string): Promise<Response> {
+/** Mini-site `/favicon.ico`: auto-serves the outlet's uploaded 1:1 logo, or a shop in its own colour when unset (PNG: Google lists no SVG). */
+async function faviconIco(env: Env, c: Ctx, url: URL, method: string): Promise<Response> {
   const r = await vaultFor(env, c.tenantId).minisiteLogo(c.tenantId)
   const m = r.ok ? r.value : null
   const obj = m && m.key.startsWith(`t/${c.tenantId}/logo/`) ? await env.BUCKET.get(m.key) : null
@@ -614,9 +615,10 @@ async function faviconIco(env: Env, c: Ctx, method: string): Promise<Response> {
     return new Response(method === "HEAD" ? null : obj.body, { headers: { ...STATIC_HEADERS, "content-type": m.contentType, "cache-control": "public, max-age=3600" } })
   }
   const sh = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
-  const name = sh.ok && sh.value ? sh.value.name : c.tenantSlug
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0B4FE3"/><text x="16" y="22" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="#fff">${e(initials(name, 1))}</text></svg>`
-  return new Response(method === "HEAD" ? null : svg, { headers: { ...STATIC_HEADERS, "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=3600" } })
+  const color = sh.ok && sh.value ? sh.value.situs.color : "biru"
+  const res = await env.ASSETS.fetch(new Request(new URL(`/app/og-gerai/${color}.png`, url.origin)))
+  if (res.status !== 200) return notFoundHtml(true)
+  return new Response(method === "HEAD" ? null : res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/png", "cache-control": "public, max-age=3600" } })
 }
 
 const COURIER_PATH = /^\/couriers\/([a-z]+)\.svg$/
@@ -640,9 +642,10 @@ async function gambarAsset(env: Env, url: URL, path: string, method: string): Pr
   return new Response(method === "HEAD" ? null : res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/webp", "cache-control": "public, max-age=86400" } })
 }
 
-/** Progressive script for `/` served from `/app/situs/loket.js`; strict allow-list, 1-day cache. */
-async function loketScript(env: Env, url: URL, method: string): Promise<Response> {
-  const res = await env.ASSETS.fetch(new Request(new URL("/app/situs/loket.js", url.origin)))
+const SCRIPT_PATH = /^\/situs\/(?:loket|ongkir)\.js$/
+/** Progressive scripts served from `/app/situs/`; strict allow-list, 1-day cache. */
+async function situsScript(env: Env, url: URL, path: string, method: string): Promise<Response> {
+  const res = await env.ASSETS.fetch(new Request(new URL(`/app${path}`, url.origin)))
   if (res.status !== 200) return notFoundHtml(true)
   return new Response(method === "HEAD" ? null : res.body, { headers: { ...STATIC_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" } })
 }
@@ -658,6 +661,20 @@ async function ikonSprite(env: Env, url: URL, method: string): Promise<Response>
 
 /** Neutral share picture in the gerai's colour, for a gerai without photo and logo (`scripts/og-gerai`). */
 const SHARE_PATH = /^\/bagikan\/([a-z]+)\.jpg$/
+async function shareCard(env: Env, c: Ctx, url: URL, page: "gerai" | "ongkir", method: string): Promise<Response> {
+  const sh = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
+  if (!sh.ok || !sh.value) return notFoundHtml(true)
+  const k = kartuOf(page, { name: sh.value.name, place: district(sh.value.area), color: sh.value.situs.color })
+  const key = new Request(`${url.origin}${k.path}`)
+  const kept = await caches.default.match(key)
+  if (kept) return new Response(method === "HEAD" ? null : kept.body, kept)
+  const png = await kartu(env.ASSETS, url.origin, k)
+  if (!png) return sharePicture(env, url, k.color, method)
+  const res = new Response(png, { headers: { ...STATIC_HEADERS, "content-type": "image/png", "cache-control": "public, max-age=86400" } })
+  await caches.default.put(key, res.clone())
+  return method === "HEAD" ? new Response(null, res) : res
+}
+
 async function sharePicture(env: Env, url: URL, key: string, method: string): Promise<Response> {
   if (!Object.hasOwn(SITUS_COLORS, key)) return notFoundHtml(true)
   const res = await env.ASSETS.fetch(new Request(new URL(`/app/og-gerai/${key}.jpg`, url.origin)))
@@ -695,12 +712,14 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   if (path === "/area" && m === "GET") return publicAreaSearch(env, request, "ms-area", url.searchParams.get("per") === "kecamatan")
   const place = /^\/foto\/([1-3])$/.exec(path)
   if (place && (m === "GET" || m === "HEAD")) return photo(env, c, Number(place[1]), m)
+  const drawn = /^\/bagikan\/(gerai|ongkir)\.png$/.exec(path)
+  if (drawn && (m === "GET" || m === "HEAD")) return shareCard(env, c, url, drawn[1] as "gerai" | "ongkir", m)
   const share = SHARE_PATH.exec(path)
   if (share && (m === "GET" || m === "HEAD")) return sharePicture(env, url, share[1]!, m)
   if (path === "/manifest.webmanifest" && m === "GET") return manifest(env, c)
-  if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, m)
+  if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, url, m)
   if (GAMBAR_PATH.test(path) && (m === "GET" || m === "HEAD")) return gambarAsset(env, url, path, m)
-  if (path === "/situs/loket.js" && (m === "GET" || m === "HEAD")) return loketScript(env, url, m)
+  if (SCRIPT_PATH.test(path) && (m === "GET" || m === "HEAD")) return situsScript(env, url, path, m)
   // The short address keeps the pages small; pages a browser still holds ask for the long one.
   if ((path === "/ikon.svg" || path === "/situs/ikon.svg") && (m === "GET" || m === "HEAD")) return ikonSprite(env, url, m)
   if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)
