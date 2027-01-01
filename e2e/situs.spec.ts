@@ -1,4 +1,5 @@
 import { deflateSync } from "node:zlib"
+import { situsTheme } from "../packages/domain/src/situs"
 import { expect, test } from "./fixtures"
 import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
 
@@ -153,9 +154,10 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
     expect(card.y + card.height).toBeLessThanOrEqual(fold)
     expect(dir.y + dir.height).toBeLessThanOrEqual(fold)
     // DEC-394: a landing page, not an app. Nothing is pinned to the bottom; the Menu holds every page and the place.
-    expect(await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).position === "fixed" && getComputedStyle(el).display !== "none").length)).toBe(0)
+    expect(await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).position === "fixed" && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden").length)).toBe(0)
     await page.locator("#mnav-btn").click()
     expect(await page.locator("#mnav a").allInnerTexts()).toEqual(["Beranda", "Cek Ongkir", "Cek Resi", "Lokasi & Jam Buka"])
+    await page.waitForTimeout(300)
     await shot("menu", false)
     await page.locator("#mnav a", { hasText: "Lokasi" }).click()
     await expect(page.locator("#mnav")).toBeHidden()
@@ -203,7 +205,7 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
       const cs = getComputedStyle(cardEl)
       const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
       const gap = parseFloat(cs.rowGap) || 0
-      const kids = [...cardEl.children].filter((el) => getComputedStyle(el).display !== "none")
+      const kids = [...cardEl.children].filter((el) => getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden")
       const naturalH = padV + kids.reduce((s, el) => s + el.getBoundingClientRect().height, 0) + gap * Math.max(0, kids.length - 1)
       return { diffBottom: Math.abs(media.bottom - card.bottom), cardSlack: card.height - naturalH }
     })
@@ -464,8 +466,8 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByText("2 dari 8 terisi")).toBeVisible()
   await page.screenshot({ path: info.outputPath("atur-awal.png"), fullPage: true })
-  await open("Tampilan")
   await page.getByRole("radio", { name: "Ungu" }).click()
+  await open("Profil & Foto")
   await page.getByLabel("Kalimat singkat").fill("Kirim paket dekat rumah")
   await page.locator('input[type="file"]').first().setInputFiles({ name: "depan.png", mimeType: "image/png", buffer: picture([210, 200, 236]) })
   await expect(page.getByText("Foto utama")).toBeVisible()
@@ -474,7 +476,7 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   await expect(page.getByRole("button", { name: "Simpan", exact: true })).toHaveCount(0)
   await page.goBack()
   await expect(page.getByRole("button", { name: "Simpan", exact: true })).toBeVisible()
-  await open("Tampilan")
+  await open("Profil & Foto")
   await expect(page.getByLabel("Kalimat singkat")).toHaveValue("Kirim paket dekat rumah")
   await open("Layanan")
   // Already ticked from the gerai's couriers; adding one keeps it.
@@ -499,6 +501,10 @@ test("Situs Gerai: pemilik mengatur lewat Pengaturan, menandai spam, lalu membuk
   for (const words of ["Kirim paket dekat rumah", "Bantu packing", "Kirim COD", "Berapa ongkirnya?", "@geraikenanga.contoh"]) await expect(page.getByText(words).first()).toBeVisible()
   await expect(page.locator('img[src^="/foto/1"]')).toBeVisible()
   await expect(page.locator(".btn.pri").first()).toHaveCSS("background-color", "rgb(109, 40, 217)")
+  // DEC-395: one choice reaches the surfaces and the fields too, not only the buttons.
+  const theme = situsTheme("ungu")
+  await page.goto(`${site}/ongkir`)
+  expect(await page.evaluate(() => { const s = getComputedStyle(document.documentElement); return ["--tile", "--field", "--field-edge"].map((k) => s.getPropertyValue(k).trim()) })).toEqual([theme.tile, theme.field, theme.fieldEdge])
 
   const book = async (street: string) => {
     await page.goto(`${site}/kirim/isi`)

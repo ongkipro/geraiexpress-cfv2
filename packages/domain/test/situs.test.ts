@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_SITUS, SITUS_COLORS, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsAbout, situsSeo, situsFaq, situsServices, situsTagline, socialHandle } from "../src/situs"
+import { DEFAULT_SITUS, SITUS_COLORS, situsTheme, type SitusColor, activeNotice, cutoffToday, mapsLink, openState, parseSitus, readSitus, situsAbout, situsSeo, situsFaq, situsServices, situsTagline, socialHandle } from "../src/situs"
 
 const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0)
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m) as [number, number]; return (x + 0.05) / (y + 0.05) }
@@ -12,6 +12,15 @@ describe("Situs Gerai content (TASK-876)", () => {
       expect(ratio(c.ac, "#FFFFFF")).toBeGreaterThanOrEqual(4.5)
       expect(ratio(c.ac, c.tint)).toBeGreaterThanOrEqual(4.5)
       expect(ratio(c.dark, "#FFFFFF")).toBeGreaterThan(ratio(c.ac, "#FFFFFF"))
+    }
+  })
+  it("one choice colours every surface, and text and field edges stay readable on all of them (DEC-395)", () => {
+    for (const key of Object.keys(SITUS_COLORS) as SitusColor[]) {
+      const t = situsTheme(key)
+      for (const under of [t.tint, t.tile, t.tileHover]) expect(ratio(t.ac, under), `${key} accent on ${under}`).toBeGreaterThanOrEqual(4.5)
+      for (const under of [t.tint, t.tile, t.tileHover, t.field, t.fieldHover]) for (const text of ["#475569", "#0F172A"]) expect(ratio(text, under), `${key} ${text} on ${under}`).toBeGreaterThanOrEqual(4.5)
+      for (const under of [t.field, t.fieldHover]) expect(ratio("#5B6A80", under), `${key} placeholder on ${under}`).toBeGreaterThanOrEqual(4.5)
+      for (const under of ["#FFFFFF", t.tint, t.tile, t.field]) expect(ratio(t.fieldEdge, under), `${key} edge on ${under}`).toBeGreaterThanOrEqual(3)
     }
   })
   it("an empty form is the default, and a stored form reads back the same", () => {

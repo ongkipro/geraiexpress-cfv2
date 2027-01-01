@@ -20,7 +20,8 @@ from its active items, QRIS from its picture), `Cara kirim` (three steps) and `T
 
 | Section | Holds | On the site |
 |---|---|---|
-| Tampilan | colour (6 presets, each AA on white and on its tint), one line, `Tentang gerai` (400 characters), up to 3 photos | hero band, logo tile, buttons, photos |
+| Warna Situs | one of 6 schemes (DEC-395) | the whole site: accent, tint, surfaces, fields, edges and shadows, all derived by `situsTheme()` and checked for AA; text, open state, errors and the yellow marker stay |
+| Profil & Foto | one line, `Tentang gerai` (400 characters), up to 3 photos | hero band, logo tile, buttons, photos |
 | Jam & Lokasi | zone, hours per day, days off, same-day cutoff, landmark, Maps link | `Buka sampai …` / `Tutup, buka …`, week list, `Diantar sebelum 16.00 WIB, berangkat hari itu juga` in the yellow marker, `Lihat Ulasan` |
 | Layanan | 8 ticks, courier logos, packing prices | tiles with icons |
 | Info & Tanya Jawab | notice with an end date, up to 6 questions | ribbon under the header, folded answers |
@@ -62,7 +63,7 @@ Responsive rules: the layout may not rely on one width ([web.dev](https://web.de
 side (height up to 480 px, [Android](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)) the header scrolls away and the sides keep clear of the notch.
 Checked by `identity.test.ts` (every rule in the served CSS) and `e2e/situs.spec.ts` (card padding, gaps and headings as drawn). A new value means changing this table first.
 
-Nothing is pinned to the bottom of the screen (DEC-394): on phones the `Menu` button holds every page, `Lokasi & Jam Buka` and WhatsApp. The booking form has three parts and works without JavaScript.
+The header is one floating card on every width; the phone menu is a second card 8 px below it that fades in and out (220 ms, off with reduced motion) over a light blurred veil. Nothing is pinned to the bottom of the screen (DEC-394): on phones the `Menu` button holds every page, `Lokasi & Jam Buka` and WhatsApp. The booking form has three parts and works without JavaScript.
 A masked (dropship) tracking page carries none of this. Booking limits: spec 05 §2.2. `Tandai Spam` sits beside `Proses di Loket` in `Kiriman › Draf QR`.
 
 ### Page 2 Flow — `Kirim dari Rumah` (brief at `<slug>.geraimitra.com/kirim`, form at `/kirim/isi`, QR card at `/kirim/8k4m2p7`)

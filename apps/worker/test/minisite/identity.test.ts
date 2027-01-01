@@ -8,7 +8,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
-import { COURIER_LOGO_SPEC, DEFAULT_SITUS, SITUS_COLORS, type Situs, type SitusColor } from "@gx/domain/situs"
+import { COURIER_LOGO_SPEC, DEFAULT_SITUS, SITUS_COLORS, situsTheme, type Situs, type SitusColor } from "@gx/domain/situs"
 import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, shopfrontSvg, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
 import { notFoundHtml } from "../../src/http/pages"
 import { checkoutGerai, openBooking, DEST, ORIGIN, post } from "../dispatch/helpers"
@@ -539,7 +539,8 @@ describe("mini-site identity (DEC-247)", () => {
       const h = render({ ...baseOutlet, situs: { ...FULL_SITUS, color: key } }, { now: thursdayOpen })
       expect(size(h), key).toBeLessThan(34_500)
       expect(h, key).toContain(`content="${SITUS_COLORS[key].tint}"`)
-      if (key !== "biru") expect(h, key).toContain(`--ac:${SITUS_COLORS[key].ac}`)
+      const t = situsTheme(key)
+      for (const v of [`--ac:${t.ac}`, `--tile:${t.tile}`, `--field:${t.field}`, `--field-edge:${t.fieldEdge}`]) expect(h, key).toContain(v)
       expect(h, key).toContain("Tutup setengah hari tanggal 1 Jan.")
       expect(h, key).toContain("Patokan: Sebelah Apotek Sehat")
       expect(h, key).toContain('class="today"><span>Kamis<span class="htag">Hari ini</span></span><span>08.00–20.00 WIB</span>')

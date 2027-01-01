@@ -14,6 +14,30 @@ export const SITUS_COLORS = {
 } as const
 export type SitusColor = keyof typeof SITUS_COLORS
 
+/** `pct` percent of `a` over `b`, as `#rrggbb`. */
+const blend = (a: string, b: string, pct: number) =>
+  `#${[1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) * pct + parseInt(b.slice(i, i + 2), 16) * (100 - pct)) / 100).toString(16).padStart(2, "0")).join("")}`
+
+/**
+ * One choice, the whole site (DEC-395): every surface, field, line and shadow is derived from the accent, so no blue is
+ * left behind on a green gerai. Text, the open/closed state and the yellow marker keep their own meaning.
+ */
+export function situsTheme(color: SitusColor) {
+  const { ac, dark, tint } = SITUS_COLORS[color] ?? SITUS_COLORS.biru
+  return {
+    ac,
+    dark,
+    tint,
+    tile: blend(ac, "#FFFFFF", 5),
+    tileHover: blend(ac, "#FFFFFF", 11),
+    field: blend(ac, "#FFFFFF", 7),
+    fieldHover: blend(ac, "#FFFFFF", 10),
+    fieldSide: blend(ac, "#FFFFFF", 19),
+    fieldSideHover: blend(ac, "#FFFFFF", 50),
+    fieldEdge: blend(ac, "#64748B", 25),
+  }
+}
+
 /** Services an owner may tick. Until they choose, the page shows only what the gerai's own data proves (`situsServices`). */
 export const SITUS_SERVICES = {
   packing: "Bantu packing",

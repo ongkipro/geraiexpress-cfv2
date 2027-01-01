@@ -2882,4 +2882,5 @@ the rest. Each finding was checked in the code before it was changed.
   at 320, now 44. Known and kept: at 320 px a long gerai name is cut with an ellipsis when the reader forces wide text spacing.
 - Owner then dropped the bar pinned to the bottom (DEC-394): bar, its keyboard script and the empty strip under the footer removed; `Lokasi & Jam Buka` added to the phone menu.
 - WhatsApp buttons now carry the real mark from `brand/icons.ts` (sprite `#wa` and the settings preview), in the button colour; the preview lost its bottom bar too.
+- DEC-395: one colour choice now reaches surfaces, fields and shadows (they stayed blue on every scheme before); `Warna Situs` is its own section with a drawing per scheme, `Tampilan` became `Profil & Foto`; header floats on desktop too; menu opens and closes softly.
 - Not done: no independent review of this delta (layout only).

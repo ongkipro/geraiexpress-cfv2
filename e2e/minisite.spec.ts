@@ -217,7 +217,8 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
   const menuBtn = page.getByRole("button", { name: "Buka menu" })
   if (wide) {
     const bar = (await page.locator("header.hdr").boundingBox())!
-    expect([bar.x, bar.width]).toEqual([0, await page.evaluate(() => document.documentElement.clientWidth)])
+    // One floating card on every width; its edges line up with the content column.
+    expect([bar.x, bar.width]).toEqual([((await page.evaluate(() => document.documentElement.clientWidth)) - 1040) / 2, 1040])
     await expect(page.locator("header").getByRole("link", { name: "Petunjuk Arah" })).toBeHidden()
     await expect(page.locator(".addr-card").getByRole("link", { name: "Petunjuk Arah" })).toBeVisible()
     await expect(page.locator("header").getByRole("link", { name: "Kirim Paket" })).toHaveCount(0)
@@ -234,8 +235,8 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     await expect(menu).toBeFocused()
     expect(await menu.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none")
     const bar = (await page.locator("header.hdr").boundingBox())!
+    await expect.poll(async () => Math.abs((await menu.boundingBox())!.y - (bar.y + bar.height) - 8), { message: "menu settles 8 px under the header" }).toBeLessThanOrEqual(1)
     const sheet = (await menu.boundingBox())!
-    expect(Math.abs(sheet.y - (bar.y + bar.height) - 8)).toBeLessThanOrEqual(1)
     expect(bar.x).toBeGreaterThanOrEqual(8)
     expect([sheet.x, sheet.width]).toEqual([bar.x, bar.width])
     await expect(page.getByRole("button", { name: "Tutup menu" })).toHaveAttribute("aria-expanded", "true")
