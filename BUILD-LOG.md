@@ -2875,4 +2875,6 @@ the rest. Each finding was checked in the code before it was changed.
   `/ongkir` moved out of the address to the line of the opening state; the desktop header link is centred again. Table in `docs/visual/03` "Anatomy".
 - Evidence: `situs.spec.ts` now asserts these distances beside the first-screen fit; `situs` + `minisite` 9 passed on each of 390, 768 and 1280; Worker minisite 41 passed;
   typecheck and eslint clean; renders looked at on all three widths.
+- Checked against published rules (sources in `docs/visual/03`): closed `/kirim` ran to 127 characters a line on a wide screen, now `64ch` at most; the `kg` choice was 39 px wide
+  at 320, now 44. Known and kept: at 320 px a long gerai name is cut with an ellipsis when the reader forces wide text spacing.
 - Not done: no independent review of this delta (layout only).

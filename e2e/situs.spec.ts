@@ -342,6 +342,8 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await page.goto(`${site}/kirim/isi?tutup=1`)
   await expect(page.locator("form")).toHaveCount(0)
   await expect(page.getByRole("heading", { level: 1, name: "Kirim langsung di gerai" })).toBeVisible()
+  // A line of running text stays readable on a wide screen: at most about 75 characters.
+  expect(await page.locator("main .card > p").first().evaluate((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(37.5)
   const closedPost = await request.post(`${site}/kirim/isi`, { form: { senderName: "Ibu Contoh" } })
   expect(closedPost.status()).toBe(403)
   await shot("tutup")

@@ -55,6 +55,9 @@ Without owner photos, the hero is a drawn shopfront with the gerai's name and th
 | Icon to text: in a button or address line / in a list | 8 / 12 | 8 / 12 |
 
 Text: 12, 14, 16, 20, 24 px plus the fluid page title. Corners: 16 cards, pictures and panels, 12 fields and rows, full for buttons, 4 for the marker. Fields 48 px high, buttons and targets at least 44.
+Sources for these choices (read 2027-01-01): space unites or separates groups ([NN/g](https://www.nngroup.com/articles/gestalt-proximity/)), steps of 8 with 4 and 12 for small parts
+([Android](https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units), [Carbon](https://carbondesignsystem.com/elements/spacing/overview/)), running text up to 75 characters
+([Baymard](https://baymard.com/blog/line-length-readability)), and WCAG 2.2 for contrast, targets, reflow at 320 px, text spacing and focus. The exact 24/16/12 steps are ours, not a published rule.
 Checked by `identity.test.ts` (every rule in the served CSS) and `e2e/situs.spec.ts` (card padding, gaps and headings as drawn). A new value means changing this table first.
 
 Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.
