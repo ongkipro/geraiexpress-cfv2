@@ -73,7 +73,7 @@ export function registerMonitor(app: Hono<any>): void {
   // `Tombol Bermasalah` (DEC-411): counts and codes only, so no audit row.
   r("GET", "/pengawasan/tombol", "owner_aal2", async (c) => {
     const days = Number(c.req.query("hari"))
-    return ok({ items: await listFailures(c.env.DB, [1, 7, KEEP_DAYS].includes(days) ? days : 7, Date.now()) })
+    return ok(await listFailures(c.env.DB, [1, 7, KEEP_DAYS].includes(days) ? days : 7, Date.now()))
   })
 
   // `Kondisi per Gerai`: read only when asked (it wakes every object), so it is limited for all admins together.

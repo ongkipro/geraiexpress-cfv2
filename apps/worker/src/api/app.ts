@@ -6,7 +6,7 @@ import { sameOriginOk } from "../auth/csrf"
 import { readSession } from "../auth/session"
 import { turnstileDev } from "../auth/turnstile"
 import { AppError, fail, fromError, ok } from "../http/envelope"
-import { failureOf, recordFailure } from "../monitoring/action-failures"
+import { countFailure } from "../monitoring/action-failures"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
 import { type AppCtx, type Vars, type Route, loadMembership } from "./app/context"
@@ -71,20 +71,17 @@ export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Vari
 
 /** Runs a route and counts it when it fails (DEC-411). The answer never waits for the count and never depends on it. */
 async function counted(path: string, c: AppCtx, handler: (c: AppCtx) => Promise<Response>): Promise<Response> {
-  const count = (status: number, code: string) => {
-    const tenantId = c.get("membership")?.tenantId
-    const f = tenantId ? failureOf(c.req.method, path, status, code) : null
-    if (f) c.executionCtx.waitUntil(recordFailure(c.env.DB, tenantId!, f, Date.now()).catch((e: unknown) => console.error("ACTION_FAILURE_COUNT", e instanceof Error ? e.message : "")))
-  }
+  const count = (res: Response | { status: number; code: string }) =>
+    countFailure(c.env, () => c.executionCtx.waitUntil.bind(c.executionCtx), c.get("membership")?.tenantId, c.req.method, path, res)
+  let res: Response
   try {
-    const res = await handler(c)
-    if (res.status >= 400) count(res.status, ((await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code ?? `HTTP_${res.status}`)
-    return res
+    res = await handler(c)
   } catch (err) {
-    if (err instanceof AppError) count(err.status, err.code)
-    else count(500, "INTERNAL")
+    count(err instanceof AppError ? { status: err.status, code: err.code } : { status: 500, code: "INTERNAL" })
     throw err
   }
+  if (res.status >= 400) count(res)
+  return res
 }
 
 export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {

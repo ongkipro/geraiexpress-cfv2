@@ -161,7 +161,7 @@ export default {
     if (controller.cron === "0 19 * * *") ctx.waitUntil(syncAllDirectory(env))
     // Public API outcome counters older than 2 days (TASK-602).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(env.DB.prepare("DELETE FROM public_api_events WHERE minute < ?").bind(Math.floor((Date.now() - 2 * 86_400_000) / 60_000)).run().then(() => undefined))
-    if (controller.cron === "0 19 * * *") ctx.waitUntil(pruneFailures(env.DB, Date.now()))
+    if (controller.cron === "0 19 * * *") ctx.waitUntil(pruneFailures(env.DB, Date.now()).catch((e: unknown) => console.error("ACTION_FAILURE_PRUNE", e instanceof Error ? e.message : "")))
     // Expired sign-in rows, finished emails, old invitations and unused devices (periods in `cron/prune`, spec 05 §2).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(pruneExpired(env.DB, Date.now()).then(() => undefined))
     if (controller.cron === "*/5 * * * *") {

@@ -625,12 +625,12 @@ test("Tombol Bermasalah: names, causes and gerai; filter and period stay in the 
   const g = (o: Record<string, unknown>) => ({ action: "/print", kind: "rusak", code: "INTERNAL", count: 4, gerai: 1, lastAt: AT, top: [{ slug: "contoh-a", name: "Gerai Contoh A", count: 4 }], ...o })
   const items = [
     g({}),
-    g({ action: "halaman:/kiriman/$slug", code: "TypeError: Cannot read properties of undefined", count: 2 }),
+    g({ action: "halaman:/kiriman/$slug", code: "TypeError", count: 2 }),
     g({ action: "/shipments/:slug/dispatch", kind: "layanan", code: "PROVIDER_UNAVAILABLE", count: 12, gerai: 5, top: [{ slug: "contoh-a", name: "Gerai Contoh A", count: 6 }, { slug: "contoh-b", name: "Gerai Contoh B Cabang Pasar Lama", count: 4 }, { slug: "contoh-c", name: "Gerai Contoh C", count: 1 }] }),
     g({ action: "/shift/close", kind: "ditolak", code: "CASH_REASON_REQUIRED", count: 31, gerai: 3 }),
   ]
   const asked: string[] = []
-  await page.route("**/api/owner/pengawasan/tombol?*", (r) => (asked.push(new URL(r.request().url()).search), r.fulfill({ json: { ok: true, data: { items } } })))
+  await page.route("**/api/owner/pengawasan/tombol?*", (r) => (asked.push(new URL(r.request().url()).search), r.fulfill({ json: { ok: true, data: { items, more: false } } })))
   await page.goto(`${OWNER}/pengawasan`)
   await page.getByRole("tab", { name: "Tombol Bermasalah" }).click()
   const card = page.getByRole("region", { name: "Tombol Bermasalah" }).or(page.locator("#tombol-bermasalah")).first()

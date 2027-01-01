@@ -21,7 +21,7 @@ const PERIODS = [[1, "Hari ini"], [7, "7 hari"], [30, "30 hari"]] as const
 export function FailedActions() {
   const { hari = 7, jenis } = useSearch({ strict: false }) as { hari?: 1 | 7 | 30; jenis?: FailureKind }
   const navigate = useNavigate()
-  const { data, error, loading, refreshing, reload } = useApi<{ items: Group[] }>(`/pengawasan/tombol?hari=${hari}`, { keepPrevious: true })
+  const { data, error, loading, refreshing, reload } = useApi<{ items: Group[]; more: boolean }>(`/pengawasan/tombol?hari=${hari}`, { keepPrevious: true })
   const go = (next: { hari?: number; jenis?: FailureKind }) =>
     void navigate({ to: "/pengawasan", search: { tab: "tombol", hari: (next.hari ?? hari) === 7 ? undefined : ((next.hari ?? hari) as 1 | 30), jenis: "jenis" in next ? next.jenis : jenis }, replace: true, resetScroll: false })
   const times = (k?: FailureKind) => (data?.items ?? []).filter((g) => !k || g.kind === k).reduce((n, g) => n + g.count, 0)
@@ -76,6 +76,7 @@ export function FailedActions() {
       ) : (
         <DataTableShell
           bare
+          footer={data.more ? "Menampilkan 200 teratas. Pilih periode yang lebih pendek." : undefined}
           caption="Tombol bermasalah"
           rows={rows}
           rowKey={(g) => `${g.action}|${g.kind}|${g.code}`}

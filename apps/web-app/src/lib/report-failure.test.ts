@@ -4,7 +4,11 @@ const calls: Array<Record<string, unknown>> = []
 beforeEach(() => {
   calls.length = 0
   vi.resetModules()
-  vi.stubGlobal("fetch", vi.fn((_url: string, init: { body: string }) => (calls.push(JSON.parse(init.body)), Promise.resolve(new Response("{}")))))
+  vi.stubGlobal("fetch", vi.fn((url: string, init: { body: string }) => {
+    if (!url.endsWith("/monitoring/failure")) return Promise.resolve(new Response("<html>", { status: 502 }))
+    calls.push(JSON.parse(init.body))
+    return Promise.resolve(new Response("{}"))
+  }))
 })
 
 describe("report-failure", () => {
@@ -18,9 +22,17 @@ describe("report-failure", () => {
     expect(calls).toEqual([])
     reportCrash(new TypeError("a is not a function"))
     reportCrash(new TypeError("a is not a function"))
-    expect(calls).toEqual([{ kind: "halaman", at: "/kiriman/$slug", error: "TypeError: a is not a function" }])
-    for (let i = 0; i < 9; i++) reportAnswer(`/print?n=${i}`)
-    for (let i = 0; i < 9; i++) reportCrash(new Error(`galat ${i}`))
+    expect(calls).toEqual([{ kind: "halaman", at: "/kiriman/$slug", error: "TypeError" }])
+    for (let i = 0; i < 9; i++) reportAnswer(`/print${i}?n=1`)
+    reportCrash(new RangeError("x"))
     expect(calls).toHaveLength(5)
+  })
+
+  it("a button whose answer is not ours is reported without its query, also when it sends no body; reading is not", async () => {
+    const { api } = await import("./api")
+    await expect(api("/shipments?page=1")).rejects.toThrow()
+    expect(calls).toEqual([])
+    await expect(api("/shift/close?x=1", { method: "POST" })).rejects.toThrow()
+    expect(calls).toEqual([{ kind: "jawaban", at: "/shift/close" }])
   })
 })

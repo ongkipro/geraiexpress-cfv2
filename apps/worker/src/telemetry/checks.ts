@@ -10,6 +10,7 @@ import { relayHealth } from "../admin/audit"
 import { discountCounts } from "../pricing/rules/causes"
 import { isPlaceholderSecret, loadMengantarConfig } from "../mengantar/factory"
 import { wibDay } from "@gx/domain/period"
+import { REPORTED } from "../monitoring/action-failures"
 import { sendAlert, type Alert } from "./alerts"
 
 export type AlertEnv = Pick<Env, "DB" | "GX_ENV"> & Partial<Pick<Env, "GERAI_VAULT" | "PARTNER_RELAY_URL" | "PARTNER_TRANSPORT" | "MENGANTAR_PUBLIC_ORIGIN" | "MENGANTAR_PUBLIC_READ_KEY">> & { ALERT_WEBHOOK_URL?: string }
@@ -158,12 +159,17 @@ export const loginCodeGuessing: Check = async (env, now) => {
   return { key: "login_code_guessing", severity: "warn", text: `Kode masuk salah: ${r.hour} kali dalam 1 jam, ${r.day} kali dalam 24 jam, pada ${r.addresses} alamat email. Kemungkinan ada yang menebak kode; batas per alamat sudah menahan. Periksa log auth.code dan asal permintaan di Cloudflare.` }
 }
 
-/** "Does every button work?" — at least three crashes of our own today, the newest within 30 minutes (DEC-411). */
+/**
+ * "Does every button work?" — at least three crashes of our own today, the newest within 30 minutes (DEC-411). What only a
+ * browser reported counts from two gerai on.
+ */
 export const actionBroken: Check = async (env, now) => {
-  const r = await env.DB.prepare(
-    "SELECT COALESCE(SUM(count), 0) AS n, COUNT(DISTINCT tenant_id) AS gerai FROM action_failures WHERE day = ?1 AND kind = 'rusak' AND last_at >= ?2",
-  ).bind(wibDay(now), now - 30 * 60_000).first<{ n: number; gerai: number }>()
-  return r && r.n >= 3 ? { key: "action_broken", severity: "error", text: `Tombol atau halaman gerai rusak ${r.n} kali hari ini di ${r.gerai} gerai. Buka Pengawasan › Tombol Bermasalah.` } : null
+  const r = (
+    await env.DB.prepare(
+      `SELECT ${REPORTED} AS reported, SUM(count) AS n, COUNT(DISTINCT tenant_id) AS gerai, MAX(last_at) AS last_at FROM action_failures WHERE day = ?1 AND kind = 'rusak' GROUP BY 1`,
+    ).bind(wibDay(now)).all<{ reported: number; n: number; gerai: number; last_at: number }>()
+  ).results.find((x) => x.n >= 3 && x.last_at >= now - 30 * 60_000 && (!x.reported || x.gerai >= 2))
+  return r ? { key: "action_broken", severity: "error", text: `Tombol atau halaman gerai rusak ${r.n} kali hari ini di ${r.gerai} gerai. Buka Pengawasan › Tombol Bermasalah.` } : null
 }
 
 /** Discount work (`discountCounts`) stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */

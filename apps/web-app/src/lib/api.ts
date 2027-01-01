@@ -29,10 +29,11 @@ export const sessionEnded = () => endedAt > okAt
 
 export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string; keepalive?: boolean } = {}): Promise<T> {
   const started = ++order
+  const method = init.method ?? (init.body === undefined ? "GET" : "POST")
   let res: Response
   try {
     res = await fetch(`/api/app${path}`, {
-      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      method,
       headers: { ...CLIENT, ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...(init.idempotencyKey ? { "idempotency-key": init.idempotencyKey } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: "same-origin",
@@ -42,7 +43,7 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST"; body
     throw new ApiError(0, { code: "NETWORK", message: NETWORK_MESSAGE, field_errors: {} })
   }
   const json = (await res.json().catch(() => null)) as { ok: true; data: T } | { ok: false; error: ApiErrorBody } | null
-  if (!json && init.body !== undefined) reportAnswer(path)
+  if (!json && method === "POST" && !sessionEnded()) reportAnswer(path)
   if (!json) throw new ApiError(res.status, { code: "BAD_RESPONSE", message: "Terjadi kesalahan pada sistem. Silakan coba lagi.", field_errors: {} })
   if (json.ok) okAt = Math.max(okAt, started)
   else if (res.status === 401 && json.error.code === "UNAUTHENTICATED" && started > okAt) endedAt = ++order
