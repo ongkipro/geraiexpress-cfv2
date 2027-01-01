@@ -433,6 +433,7 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 - Daftar kecamatan muncul mulai 3 huruf, bisa dipilih dengan keyboard. Tanpa JavaScript, nama yang cocok ke beberapa kecamatan tampil sebagai tautan pilihan.
 - Hasil: logo, layanan, estimasi, harga; stabilo kuning hanya di harga termurah; tanpa garis antar baris. Catatan `Harga akhir mengikuti gerai.`
 
-### 9.10 Logo header (TASK-899)
+### 9.10 Logo header (TASK-899, TASK-908)
 
-- Di puncak halaman logo besar dengan `by Mengantar`; begitu header melayang, logo mengecil, turun ke tengah kartu, dan `by Mengantar` memudar. Hanya `transform` dan `opacity`, 0,42 dtk; tanpa gerak bila pengunjung memintanya. Menu dan tombol tidak bergeser.
+- Tinggi kotak logo di puncak 22px (HP, di bawah 768px) dan 26px (tablet, desktop); di kartu melayang 80%-nya (17,6px dan 20,8px). Tinggi huruf besar sekitar 0,78 dari kotak: 17px dan 20px di puncak, 14px dan 16px saat melayang. Area sentuh tautan tetap minimal 44px.
+- Di puncak halaman logo tampil dengan `by Mengantar`; begitu header melayang, logo mengecil, turun ke tengah kartu, dan `by Mengantar` memudar. Hanya `transform` dan `opacity`, 0,42 dtk; tanpa gerak bila pengunjung memintanya. Menu dan tombol tidak bergeser.

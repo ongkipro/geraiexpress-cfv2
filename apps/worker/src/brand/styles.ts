@@ -25,10 +25,9 @@ input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,su
 .top::before{content:"";position:absolute;z-index:-1;inset:calc(2px + env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) 2px max(8px,env(safe-area-inset-left,0px));border-radius:20px;background:rgba(255,255,255,.88);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);box-shadow:0 14px 36px -14px rgba(1,38,118,.28),0 2px 8px -3px rgba(1,38,118,.1);transition:opacity .28s var(--ease),transform .42s var(--ease)}
 .js .hdr:not([data-float],[data-menu-open]) .top{transform:none}.js .hdr:not([data-float],[data-menu-open]) .top::before{opacity:0;transform:translateY(-10px) scale(1.035,.9)}
 @media(max-width:767px){.hdr .brand{transform:translateX(4px)}.js .hdr:not([data-float],[data-menu-open]) .brand{transform:none}}
-/* The logo is large at the top of a page and small in the floating card (TASK-899); transforms only, so nothing beside it moves. */
+/* The logo has its own size at the top of a page and 80 % of it in the floating card (TASK-899, TASK-908); transforms only, so nothing beside it moves. */
 .hdr .brand .wm{transform-origin:0 50%;transition:transform .42s var(--ease)}.hdr .brand-by{transition:color .28s var(--ease),opacity .28s var(--ease),transform .42s var(--ease)}
-.js .hdr:not([data-float],[data-menu-open]) .wm{transform:translateY(-1px) scale(1.1)}@media(min-width:768px){.js .hdr:not([data-float],[data-menu-open]) .wm{transform:translateY(-2px) scale(1.2)}}
-.hdr:is([data-float],[data-menu-open]) .wm{transform:translateY(7px) scale(.88)}.hdr:is([data-float],[data-menu-open]) .brand-by{opacity:0;transform:translateY(-6px)}
+.hdr:is([data-float],[data-menu-open]) .wm{transform:translateY(7px) scale(.8)}.hdr:is([data-float],[data-menu-open]) .brand-by{opacity:0;transform:translateY(-6px)}
 .hdr :is(.brand,.dnav>a,.dmore>summary,.login-lk,.hround){transition:color .28s var(--ease),background-color .28s var(--ease),transform .42s var(--ease)}.hdr[data-menu-open] .top::before{background:#fff}
 .js .hdr[data-top]:not([data-menu-open]) .brand-by{color:#26375c}.js .hdr[data-top]:not([data-menu-open]) .hround{background:rgba(255,255,255,.62);border-color:transparent}
 .js .hdr[data-top]:not([data-menu-open]) :is(.dnav>a,.dmore>summary,.login-lk):hover{color:var(--navy)}
@@ -37,7 +36,7 @@ input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,su
 .js .hdr[data-top][data-sky=malam]:not([data-menu-open]) :is(.dnav>a,.login-lk)::after,.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .dmore summary::before{background:#fff}.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .hround{background:rgba(255,255,255,.16)}.hdr[data-menu-open] .hact :is(.cta,.login-lk){visibility:hidden}
 .top{position:relative;isolation:isolate;display:flex;align-items:center;gap:8px;height:var(--hdr-h);padding-top:env(safe-area-inset-top,0px);transform:translateY(6px);transition:transform .42s var(--ease)}
 .brand{--wm-a:#012676;--wm-b:#0B4FE3;display:inline-grid;gap:1px;align-content:center;text-decoration:none;min-height:44px;flex-shrink:0;margin-right:auto}
-.brand .wm{display:block;height:20px;width:auto}@media(min-width:380px){.brand .wm{height:24px}}@media(min-width:480px){.brand .wm{height:28px}}
+.brand .wm{display:block;height:22px;width:auto}@media(min-width:768px){.brand .wm{height:26px}}
 .brand-by{font-size:.75rem;font-weight:600;color:var(--slate);line-height:1.1}
 .dnav{display:none}
 .dnav a{position:relative;color:var(--ink);text-decoration:none;font-size:.9375rem;font-weight:550;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;white-space:nowrap;transition:color .18s}
