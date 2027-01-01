@@ -28,6 +28,7 @@ export const ALERT_KEYS = [
   "email_failure_rate",
   "email_bounce_rate",
   "login_code_guessing",
+  "action_broken",
   "hostname_quota",
   "hostname_probe",
   "hostname_active",

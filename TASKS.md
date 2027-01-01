@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-906 (`Pengawasan` › `Tombol Bermasalah`: failed buttons and pages of the gerai workspace, alert `action_broken`, DEC-411, owner 2027-01-02, R3, control migration `0036`, additive) — BUILT 2027-01-02.** Goes out with TASK-904. Independent review not done. Open: a button that does nothing without an error, and a lost connection, are not counted.
 - **TASK-905 (geraiexpress.com: headlines in title case, descriptions that open with the search phrase, alt texts, share pictures, DEC-410, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-904.
 - **TASK-904 (`/cek-ongkir` on the brand site: publish prices between two kecamatan, DEC-409, owner 2027-01-01, R2, no migration) — BUILT 2027-01-01.** Own release, after TASK-903. Open: ask Mengantar how often `allEstimatePublic` may be read; parcel size (P × L × T) is explained but cannot be typed.
 - **TASK-895 (gerai site: placeholder in every field, button beside the field on Cek Resi, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-893.

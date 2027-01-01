@@ -15,10 +15,11 @@ import { api, ApiError } from "../../lib/api"
 import { stepUp } from "../../lib/step-up"
 import { useApi } from "../../lib/use-api"
 import { GeraiConditions } from "./kondisi"
+import { FailedActions } from "./tombol"
 
 // Super Admin `Pengawasan` (visual 07 §3.3): cross-tenant read-only search and the COD risk radar (risk_review +
 // recent TOTP + audited read). No action here changes a gerai's shipments (DEC-209).
-type Tab = "kiriman" | "risiko"
+type Tab = "kiriman" | "tombol" | "risiko"
 
 export function PengawasanPage() {
   const { tab } = useSearch({ strict: false }) as { tab?: Tab }
@@ -27,15 +28,16 @@ export function PengawasanPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Pengawasan" description="Semua gerai" />
-      <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
+      <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as Exclude<Tab, "kiriman">) } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0">
           <TabsList aria-label="Bagian pengawasan" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
             <TabsTrigger value="kiriman">Kiriman & Sinkronisasi</TabsTrigger>
+            <TabsTrigger value="tombol">Tombol Bermasalah</TabsTrigger>
             <TabsTrigger value="risiko">Radar Risiko COD</TabsTrigger>
           </TabsList>
         </div>
       </Tabs>
-      {current === "kiriman" ? <Shipments /> : <RiskRadar />}
+      {current === "kiriman" ? <Shipments /> : current === "tombol" ? <FailedActions /> : <RiskRadar />}
     </div>
   )
 }

@@ -9,6 +9,7 @@ import type { HealthSnapshot } from "../do/gerai-vault"
 import { relayHealth } from "../admin/audit"
 import { discountCounts } from "../pricing/rules/causes"
 import { isPlaceholderSecret, loadMengantarConfig } from "../mengantar/factory"
+import { wibDay } from "@gx/domain/period"
 import { sendAlert, type Alert } from "./alerts"
 
 export type AlertEnv = Pick<Env, "DB" | "GX_ENV"> & Partial<Pick<Env, "GERAI_VAULT" | "PARTNER_RELAY_URL" | "PARTNER_TRANSPORT" | "MENGANTAR_PUBLIC_ORIGIN" | "MENGANTAR_PUBLIC_READ_KEY">> & { ALERT_WEBHOOK_URL?: string }
@@ -157,6 +158,14 @@ export const loginCodeGuessing: Check = async (env, now) => {
   return { key: "login_code_guessing", severity: "warn", text: `Kode masuk salah: ${r.hour} kali dalam 1 jam, ${r.day} kali dalam 24 jam, pada ${r.addresses} alamat email. Kemungkinan ada yang menebak kode; batas per alamat sudah menahan. Periksa log auth.code dan asal permintaan di Cloudflare.` }
 }
 
+/** "Does every button work?" — at least three crashes of our own today, the newest within 30 minutes (DEC-411). */
+export const actionBroken: Check = async (env, now) => {
+  const r = await env.DB.prepare(
+    "SELECT COALESCE(SUM(count), 0) AS n, COUNT(DISTINCT tenant_id) AS gerai FROM action_failures WHERE day = ?1 AND kind = 'rusak' AND last_at >= ?2",
+  ).bind(wibDay(now), now - 30 * 60_000).first<{ n: number; gerai: number }>()
+  return r && r.n >= 3 ? { key: "action_broken", severity: "error", text: `Tombol atau halaman gerai rusak ${r.n} kali hari ini di ${r.gerai} gerai. Buka Pengawasan › Tombol Bermasalah.` } : null
+}
+
 /** Discount work (`discountCounts`) stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */
 export const discountOverdue: Check = async (env, now) => {
   const sla = (await env.DB.prepare("SELECT apply_sla_minutes FROM platform_pricing_policy WHERE id = 1").first<{ apply_sla_minutes: number }>())?.apply_sla_minutes ?? 60
@@ -205,12 +214,12 @@ export const areaSearchKeyConfigured: Check = async (env) => {
   }
 }
 
-export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, bulkBatchStuck, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
+export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, bulkBatchStuck, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, actionBroken, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
 
 /** Keys the checks above send again every 30 minutes while the cause lasts; any other alert reports one event. */
 export const REPEATING_ALERTS: ReadonlySet<string> = new Set([
   "tenant_recovery", "issue_reconciliation_rate", "issue_failed_streak", "webhook_inbox_age", "finance_sync_age", "bulk_batch_stuck", "public_api_issue_volume_spike",
-  "public_api_auth_spike", "relay_down", "email_failure_rate", "email_bounce_rate", "login_code_guessing", "discount_overdue", "area_search_key_missing",
+  "public_api_auth_spike", "relay_down", "email_failure_rate", "email_bounce_rate", "login_code_guessing", "action_broken", "discount_overdue", "area_search_key_missing",
   "tenant_object_unreachable", "tenant_backup_stale", "media_copy_stale", "check_failed",
 ])
 

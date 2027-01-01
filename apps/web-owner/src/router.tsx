@@ -10,6 +10,7 @@ import { toast } from "@shared/components/ui/sonner"
 import { ErrorState } from "@shared/components/admin/page"
 import { OwnerMasukPage } from "./routes/masuk/page"
 import { ConsoleShell } from "./shell/console-shell"
+import type { FailureKind } from "./lib/action-labels"
 
 // Route-level code splitting (TASK-747): each console page is its own chunk, so the sign-in screen does not download
 // Recharts or the tariff editor. The router preloads a chunk on link intent; a stale chunk after a deploy reaches
@@ -174,7 +175,11 @@ const tarifGeraiRoute = createRoute({ getParentRoute: () => consoleRoute, path: 
 const pengawasanRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/pengawasan",
-  validateSearch: (s: Record<string, unknown>): { tab?: "risiko" } => ({ tab: s.tab === "risiko" ? "risiko" : undefined }),
+  validateSearch: (s: Record<string, unknown>): { tab?: "tombol" | "risiko"; hari?: 1 | 30; jenis?: FailureKind } => ({
+    tab: s.tab === "risiko" || s.tab === "tombol" ? s.tab : undefined,
+    hari: s.hari === 1 || s.hari === 30 ? s.hari : undefined,
+    jenis: s.jenis === "rusak" || s.jenis === "layanan" || s.jenis === "ditolak" ? s.jenis : undefined,
+  }),
   component: PengawasanPage,
 })
 const sistemRoute = createRoute({

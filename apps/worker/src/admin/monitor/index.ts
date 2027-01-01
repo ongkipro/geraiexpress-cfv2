@@ -14,6 +14,7 @@ import { DEMO_TENANT_ID } from "../../demo/constants"
 import { geraiConditions } from "./conditions"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { discountCounts } from "../../pricing/rules/causes"
+import { KEEP_DAYS, listFailures } from "../../monitoring/action-failures"
 
 /** Indonesian mobile number → canonical `62…` digits, or null when it is not one. */
 export function canonicalPhone(raw: unknown): string | null {
@@ -67,6 +68,12 @@ export function registerMonitor(app: Hono<any>): void {
     const tenants = rows.results.filter((x) => x.tenant_slug)
     const { work } = await discountCounts(c.env.DB)
     return ok({ queues: [...totals].map(([status, n]) => ({ status, n })), tenants: tenants.slice(0, 50), tenantRows: tenants.length, discountMismatch: work })
+  })
+
+  // `Tombol Bermasalah` (DEC-411): counts and codes only, so no audit row.
+  r("GET", "/pengawasan/tombol", "owner_aal2", async (c) => {
+    const days = Number(c.req.query("hari"))
+    return ok({ items: await listFailures(c.env.DB, [1, 7, KEEP_DAYS].includes(days) ? days : 7, Date.now()) })
   })
 
   // `Kondisi per Gerai`: read only when asked (it wakes every object), so it is limited for all admins together.

@@ -6,6 +6,7 @@ import { sameOriginOk } from "../auth/csrf"
 import { readSession } from "../auth/session"
 import { turnstileDev } from "../auth/turnstile"
 import { AppError, fail, fromError, ok } from "../http/envelope"
+import { failureOf, recordFailure } from "../monitoring/action-failures"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
 import { type AppCtx, type Vars, type Route, loadMembership } from "./app/context"
@@ -25,6 +26,7 @@ import { mountMasking } from "./app/masking"
 import { mountMedia } from "./app/media"
 import { mountMembers } from "./app/members"
 import { mountMengantarSettings } from "./app/mengantar-settings"
+import { mountMonitoring } from "./app/monitoring"
 import { mountOnboarding } from "./app/onboarding"
 import { mountOutletImages } from "./app/outlet-images"
 import { mountPickup } from "./app/pickup"
@@ -67,6 +69,24 @@ export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Vari
   }
 }
 
+/** Runs a route and counts it when it fails (DEC-411). The answer never waits for the count and never depends on it. */
+async function counted(path: string, c: AppCtx, handler: (c: AppCtx) => Promise<Response>): Promise<Response> {
+  const count = (status: number, code: string) => {
+    const tenantId = c.get("membership")?.tenantId
+    const f = tenantId ? failureOf(c.req.method, path, status, code) : null
+    if (f) c.executionCtx.waitUntil(recordFailure(c.env.DB, tenantId!, f, Date.now()).catch((e: unknown) => console.error("ACTION_FAILURE_COUNT", e instanceof Error ? e.message : "")))
+  }
+  try {
+    const res = await handler(c)
+    if (res.status >= 400) count(res.status, ((await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code ?? `HTTP_${res.status}`)
+    return res
+  } catch (err) {
+    if (err instanceof AppError) count(err.status, err.code)
+    else count(500, "INTERNAL")
+    throw err
+  }
+}
+
 export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   const app = new Hono<{ Bindings: Env; Variables: Vars }>().basePath("/api/app")
   // Handlers return plain Responses (envelope helpers); carry headers the guard set on the context (rolling cookie).
@@ -87,7 +107,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   app.notFound(() => fail(404, "NOT_FOUND", "Alamat tidak ditemukan."))
   const r: Route = (method, path, auth, projection, handler) =>
-    register(app, { context: "app", method, path, auth, projection }, guard, (c) => handler(c as AppCtx))
+    register(app, { context: "app", method, path, auth, projection }, guard, (c) => counted(path, c as AppCtx, handler))
 
   // Public auth page config (spec 05 §1): the Turnstile site key the browser renders; null = local test keys (no widget).
   r("GET", "/auth/config", "public", "none", async (c) => ok({ turnstileSiteKey: turnstileDev(c.env) ? null : c.env.TURNSTILE_SITE_KEY || null }))
@@ -120,6 +140,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   mountOutletImages(r)
   mountCouriers(r)
   mountMengantarSettings(r)
+  mountMonitoring(r)
   mountDev(r)
 
   return app

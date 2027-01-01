@@ -39,6 +39,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
     icon: ActivityIcon,
     children: [
       { to: "/pengawasan", label: "Kiriman & Sinkronisasi" },
+      { to: "/pengawasan?tab=tombol", label: "Tombol Bermasalah" },
       { to: "/pengawasan?tab=risiko", label: "Radar Risiko COD" },
     ],
   },
@@ -99,6 +100,7 @@ const KEYWORDS: Record<string, string> = {
   "/tarif": "tarif kurir ekspedisi cashback ongkir",
   "/tarif?tab=permintaan": "tarif selisih kirim mengantar",
   "/tarif?tab=kebijakan": "kebijakan tarif master margin batas cashback",
+  "/pengawasan?tab=tombol": "error gagal rusak macet",
   "/pengawasan?tab=risiko": "rts retur risiko",
   "/sistem?tab=mengantar": "mengantar partner api secret relay produksi sandbox",
   "/sistem?tab=audit": "audit log riwayat",

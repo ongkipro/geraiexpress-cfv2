@@ -56,7 +56,7 @@ infra/partner-relay/*
 |---|---|
 | `*` | 15 |
 | `apps/*` | 3 |
-| `apps/worker/src/*` | 35 |
+| `apps/worker/src/*` | 36 |
 | `apps/worker/src/do/gerai-vault/*` | 32 |
 | `apps/web-app/src/*` | 12 |
 | `apps/web-app/src/routes/*` | 16 |
@@ -187,6 +187,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 ### Public sites
 
 - [apps/worker/src/minisite](apps/worker/src/minisite): `<slug>.geraimitra.com` SSR (`Situs Gerai` in the workspace): Cek Ongkir (publish prices), the `Kirim dari Rumah` form with a 48 h QR pre-booking, masked public tracking (`/lacak`), its own `robots.txt`, `sitemap.xml` and favicon; `html.ts` holds the page shell and CSS.
+- [apps/worker/src/monitoring](apps/worker/src/monitoring): failed buttons and pages of the gerai workspace (`action-failures.ts`, DEC-411): what counts, the daily D1 counter, the list for `Pengawasan`, the 30-day prune.
 - [apps/worker/src/brand](apps/worker/src/brand): `geraiexpress.com` multi-page SEO SSR with zero cookies; one file per concern below, plus `shops-pages.ts` (`/jenis-usaha`, `/tentang-kami`, complaints), `icons.ts` (generated) and `wordmark.ts` (drawn logo text). Pages stay readable without JavaScript; inline scripts are allowed by hash and `/tokoh.js` is the only script file (DEC-342); no 3D engine (DEC-328).
 - [apps/worker/src/brand/index.ts](apps/worker/src/brand/index.ts): routes of the brand host: page renderers, static asset allowlist, `robots.txt`, `sitemap.xml`, CSP, `www.` redirect.
 - [apps/worker/src/brand/pages.ts](apps/worker/src/brand/pages.ts): page copy and page scripts: home page, fitur, ekspedisi, cara kerja, biaya, `/simulasi-kasir`, FAQ (`/tanya-jawab`), `/status`, contact, terms (`/ketentuan`), privacy policy (`/privasi`).
@@ -361,7 +362,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-owner/src/routes](apps/web-owner/src/routes): one folder per console page.
 - [apps/web-owner/src/routes/index](apps/web-owner/src/routes/index): `Ringkasan` with the same kit as the gerai dashboard.
 - [apps/web-owner/src/routes/gerai](apps/web-owner/src/routes/gerai): `Direktori Gerai`, detail (with the audited owner contact, `pemilik.tsx`), the read-only `Dashboard Gerai` (`dashboard.tsx`, shares `web-app/src/routes/index`), `Domain Mitra` states in operator words, and `pengajuan.tsx` (approve or reject an application).
-- [apps/web-owner/src/routes/pengawasan](apps/web-owner/src/routes/pengawasan): cross-tenant read-only search, stuck sync queues, `Kondisi per Gerai` (`kondisi.tsx`) and the COD risk radar.
+- [apps/web-owner/src/routes/pengawasan](apps/web-owner/src/routes/pengawasan): cross-tenant read-only search, stuck sync queues, `Kondisi per Gerai` (`kondisi.tsx`), failed buttons (`tombol.tsx`) and the COD risk radar.
 - [apps/web-owner/src/routes/tarif](apps/web-owner/src/routes/tarif): `Tarif & Kurir`: discount per gerai (`gerai-list.tsx`, `gerai.tsx`), request list (`permintaan.tsx`), courier bands, partner schedule and base discount monitor (`policy.tsx`).
 - [apps/web-owner/src/routes/sistem](apps/web-owner/src/routes/sistem): integration and relay health, alerts and email of the last 7 days, Mengantar API outcomes, Mengantar Partner config, audit log, admin access, company profile (`Profil Perusahaan`, the legal footer).
 - [apps/web-owner/src/routes/akun](apps/web-owner/src/routes/akun), [apps/web-owner/src/routes/masuk](apps/web-owner/src/routes/masuk), [apps/web-owner/src/routes/totp](apps/web-owner/src/routes/totp): own profile and security, sign-in, TOTP challenge (enrolment QR shown once).

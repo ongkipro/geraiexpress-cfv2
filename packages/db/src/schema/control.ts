@@ -589,3 +589,18 @@ export const geraiDirectory = sqliteTable("gerai_directory", {
   longitude: real("longitude"),
   updatedAt: integer("updated_at").notNull(),
 })
+
+/** DEC-411: failed buttons and pages of the gerai workspace per WIB day. Counts and codes only, kept 30 days. */
+export const actionFailures = sqliteTable(
+  "action_failures",
+  {
+    day: text("day").notNull(),
+    tenantId: text("tenant_id").notNull(),
+    action: text("action").notNull(),
+    kind: text("kind", { enum: ["rusak", "layanan", "ditolak"] }).notNull(),
+    code: text("code").notNull(),
+    count: integer("count").notNull().default(1),
+    lastAt: integer("last_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.tenantId, t.action, t.kind, t.code] })],
+)

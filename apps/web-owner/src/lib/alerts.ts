@@ -21,6 +21,7 @@ const KONDISI: AlertTarget = { to: "/pengawasan", hash: "kondisi", action: "Peri
 const API: AlertTarget = { to: "/sistem", hash: "api-mengantar", action: "Lihat API Mengantar" }
 const EMAIL: AlertTarget = { to: "/sistem", hash: "email", action: "Lihat Email" }
 const SINYAL: AlertTarget = { to: "/sistem", hash: "sinyal", action: "Lihat Sinyal" }
+const TOMBOL: AlertTarget = { to: "/pengawasan", search: { tab: "tombol" }, action: "Lihat Tombol Bermasalah" }
 const DIREKTORI: AlertTarget = { to: "/gerai", search: { tab: "direktori", status: "dibatasi" }, action: "Buka Direktori" }
 
 export const ALERTS: Record<string, { label: string; target: AlertTarget }> = {
@@ -47,6 +48,7 @@ export const ALERTS: Record<string, { label: string; target: AlertTarget }> = {
   email_failure_rate: { label: "Banyak email gagal terkirim", target: EMAIL },
   email_bounce_rate: { label: "Banyak email terpental", target: EMAIL },
   login_code_guessing: { label: "Banyak percobaan kode masuk yang salah", target: EMAIL },
+  action_broken: { label: "Tombol atau halaman gerai rusak", target: TOMBOL },
   hostname_quota: { label: "Kuota domain sendiri hampir habis", target: DOMAIN },
   hostname_probe: { label: "Domain sendiri gerai gagal diperiksa", target: DOMAIN },
   hostname_active: { label: "Domain sendiri aktif, tambahkan ke widget Turnstile", target: DOMAIN },

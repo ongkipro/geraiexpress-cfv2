@@ -3041,3 +3041,4 @@ the rest. Each finding was checked in the code before it was changed.
   The guide search stored `j&amp;t`, so typing `J&T` missed the payout guide; the blob now holds the plain sign. `/gerai-terdekat` has the phrase of its title in the `h1`.
   The eight painted share pictures come from `~/Documents/work/content/geraiexpress-og/build.mjs` (outside the repository), the others from `scripts/panduan/og.mjs`.
 - Search fields that write their words into the address a moment after typing (Super Admin: gerai, discounts, requests; gerai: Kiriman, Tiket) threw the page back to its top when that write landed (`scrollToTopSelectors`). They now pass `resetScroll: false`. Found by a hosted CI failure that first looked like a timing flake.
+- TASK-906 (DEC-411): `counted()` in `api/app.ts` wraps every route, so a new button is covered by itself; `action-labels.ts` needs its name (a test fails without one). `0034` stays reserved for the ads branch, hence `0036`.

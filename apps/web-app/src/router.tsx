@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { api, ApiError } from "./lib/api"
 import { isChunkLoadError, recoverFromChunkError } from "./lib/chunk-recovery"
+import { installFailureReports, reportCrash } from "./lib/report-failure"
 import { forgetArrivingName, takeArrivingName } from "./lib/arriving-name"
 import { takeLinkToken } from "./lib/link-token"
 import { signedInGoesHome } from "./lib/signed-in-home"
@@ -195,7 +196,8 @@ function PageError({ error, reset }: ErrorComponentProps) {
   const stale = isChunkLoadError(error)
   useEffect(() => {
     if (stale) recoverFromChunkError()
-  }, [stale])
+    else reportCrash(error)
+  }, [stale, error])
   return (
     <div className="mx-auto max-w-lg py-6">
       <ErrorState
@@ -363,6 +365,8 @@ export const router = createRouter({
   scrollToTopSelectors: ["[data-shell-scroll]"],
   defaultErrorComponent: PageError,
 })
+
+installFailureReports(() => router.state.matches.at(-1)?.fullPath ?? "/")
 
 // DEC-400: `/masuk` and `/daftar` arrive with a search title from the Worker. Past them the tab is the workspace again.
 const SEARCH_TITLE_PAGES = new Set(["/masuk", "/daftar"])

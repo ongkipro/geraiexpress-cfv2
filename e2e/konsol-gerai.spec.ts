@@ -619,3 +619,34 @@ test("Kesehatan: a gerai in recovery and a pending registration each have their 
   await expect(page).toHaveURL(/status=pemulihan/)
   await expect(page.getByRole("button", { name: /^Dalam pemulihan data/ })).toHaveAttribute("aria-pressed", "true")
 })
+
+test("Tombol Bermasalah: names, causes and gerai; filter and period stay in the address", async ({ page, request }, info) => {
+  await signIn(page, request)
+  const g = (o: Record<string, unknown>) => ({ action: "/print", kind: "rusak", code: "INTERNAL", count: 4, gerai: 1, lastAt: AT, top: [{ slug: "contoh-a", name: "Gerai Contoh A", count: 4 }], ...o })
+  const items = [
+    g({}),
+    g({ action: "halaman:/kiriman/$slug", code: "TypeError: Cannot read properties of undefined", count: 2 }),
+    g({ action: "/shipments/:slug/dispatch", kind: "layanan", code: "PROVIDER_UNAVAILABLE", count: 12, gerai: 5, top: [{ slug: "contoh-a", name: "Gerai Contoh A", count: 6 }, { slug: "contoh-b", name: "Gerai Contoh B Cabang Pasar Lama", count: 4 }, { slug: "contoh-c", name: "Gerai Contoh C", count: 1 }] }),
+    g({ action: "/shift/close", kind: "ditolak", code: "CASH_REASON_REQUIRED", count: 31, gerai: 3 }),
+  ]
+  const asked: string[] = []
+  await page.route("**/api/owner/pengawasan/tombol?*", (r) => (asked.push(new URL(r.request().url()).search), r.fulfill({ json: { ok: true, data: { items } } })))
+  await page.goto(`${OWNER}/pengawasan`)
+  await page.getByRole("tab", { name: "Tombol Bermasalah" }).click()
+  const card = page.getByRole("region", { name: "Tombol Bermasalah" }).or(page.locator("#tombol-bermasalah")).first()
+  for (const t of ["Cetak label atau struk", "Halaman Detail Kiriman", "Terbitkan resi", "Tutup shift"]) await expect(page.getByText(t, { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByText("+2 gerai").filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByText("20 Des 2026, 10.00 WIB").filter({ visible: true })).toHaveCount(4)
+  if (!isPhone(info)) await expect(page.locator("header").first()).toContainText("Tombol Bermasalah")
+  expect(asked[0]).toBe("?hari=7")
+  await noSideScroll(page)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/tombol-${page.viewportSize()!.width}.png`, fullPage: true })
+  await page.getByRole("button", { name: /^Layanan/ }).click()
+  await expect(page.getByText("Tutup shift", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "Hari ini" }).click()
+  await expect(page).toHaveURL(/hari=1/)
+  await page.reload()
+  await expect(page.getByRole("button", { name: /^Layanan/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText("Terbitkan resi", { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(card).toBeVisible()
+})
