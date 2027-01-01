@@ -58,6 +58,8 @@ Text: 12, 14, 16, 20, 24 px plus the fluid page title. Corners: 16 cards, pictur
 Sources for these choices (read 2027-01-01): space unites or separates groups ([NN/g](https://www.nngroup.com/articles/gestalt-proximity/)), steps of 8 with 4 and 12 for small parts
 ([Android](https://developer.android.com/design/ui/mobile/guides/layout-and-content/grids-and-units), [Carbon](https://carbondesignsystem.com/elements/spacing/overview/)), running text up to 75 characters
 ([Baymard](https://baymard.com/blog/line-length-readability)), and WCAG 2.2 for contrast, targets, reflow at 320 px, text spacing and focus. The exact 24/16/12 steps are ours, not a published rule.
+Responsive rules: the layout may not rely on one width ([web.dev](https://web.dev/articles/responsive-web-design-basics)), so it is swept from 320 to 1920 px with long and with missing content; on a phone on its
+side (height up to 480 px, [Android](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)) the header scrolls away and the sides keep clear of the notch.
 Checked by `identity.test.ts` (every rule in the served CSS) and `e2e/situs.spec.ts` (card padding, gaps and headings as drawn). A new value means changing this table first.
 
 Phones get a fixed bar (`Beranda · Ongkir · Cek Resi · Lokasi`; with booking on `Kirim` replaces `Lokasi`), hidden while the keyboard is open. The booking form has three parts and works without JavaScript.

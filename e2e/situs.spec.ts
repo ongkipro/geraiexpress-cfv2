@@ -342,6 +342,38 @@ test("Situs Gerai: profil di beranda, kalkulator di /ongkir, brief di /kirim, fo
   await page.goto(`${site}/kirim/isi?tutup=1`)
   await expect(page.locator("form")).toHaveCount(0)
   await expect(page.getByRole("heading", { level: 1, name: "Kirim langsung di gerai" })).toBeVisible()
+  // Layout rules hold at every width and with long or missing content, not only at the three test sizes (docs/visual/03 "Anatomy").
+  if (isPhone(info)) {
+    const size = page.viewportSize()!
+    const wrong: string[] = []
+    for (const path of ["/", "/ongkir", "/lacak"]) for (const kind of ["long", "bare"] as const) {
+      await page.goto(`${site}${path}?sapu=${kind}`)
+      await page.evaluate((k) => {
+        const text = "Jl. Raya Perumahan Griya Permata Indah Lestari Blok AA12 No. 128 RT 004 RW 015, Kabupaten Kepulauan Siau Tagulandang Biaro"
+        if (k === "long") document.querySelectorAll(".bname,.from-line strong,.addr-street,.tagline").forEach((el) => { el.textContent = text })
+        else document.querySelectorAll("main .state,main .cutoff,.tagline,.hero-media,.hrs").forEach((el) => el.remove())
+      }, kind)
+      for (let width = 320; width <= 1920; width += 40) {
+        await page.setViewportSize({ width, height: 844 })
+        wrong.push(...(await page.evaluate(() => {
+          const d = document.documentElement, q = (x: string) => document.querySelector(x)?.getBoundingClientRect(), out: string[] = []
+          if (d.scrollWidth > d.clientWidth) out.push("sideways scroll")
+          const top = document.querySelector("main > :first-child")!
+          if (parseFloat(getComputedStyle(top).paddingTop) < 24) out.push("tight top")
+          const h = q(".o-head h1"), facts = q(".o-facts"), head = q(".o-head"), card = q(".hero .card")
+          if (h && facts && head && card && card.left < head.right && card.top - head.bottom <= facts.top - h.bottom) out.push("card closer than the facts")
+          return out
+        })).map((x) => `${path} ${kind} ${width}: ${x}`))
+      }
+    }
+    expect(wrong).toEqual([])
+    // A phone on its side is short: the header scrolls away, so only the bottom bar stays.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.evaluate(() => window.scrollTo(0, 400))
+    expect(await page.locator("header.hdr").evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(0)
+    await page.setViewportSize(size)
+    await page.goto(`${site}/kirim/isi?tutup=1`)
+  }
   // A line of running text stays readable on a wide screen: at most about 75 characters.
   expect(await page.locator("main .card > p").first().evaluate((el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(37.5)
   const closedPost = await request.post(`${site}/kirim/isi`, { form: { senderName: "Ibu Contoh" } })
