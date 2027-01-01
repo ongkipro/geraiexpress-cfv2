@@ -18,7 +18,7 @@ import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { PublicTrack } from "../do/gerai-vault"
 import { parseDraft } from "../do/gerai-vault/minisite"
-import { byDistrict, searchAreas } from "../couriers/areas"
+import { searchAreas, searchDistricts } from "../couriers/areas"
 import { hit } from "../auth/throttle"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { ipHash } from "../http/request"
@@ -697,8 +697,8 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
     if (!lim.allowed) return Response.json({ items: [] }, { status: 429 })
     try {
       const q = url.searchParams.get("q") ?? ""
-      const { items } = await searchAreas(env, q)
-      return Response.json({ items: url.searchParams.get("per") === "kecamatan" ? byDistrict(items, q) : items }, { headers: { "cache-control": "public, max-age=3600" } })
+      const items = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : (await searchAreas(env, q)).items
+      return Response.json({ items }, { headers: { "cache-control": "public, max-age=3600" } })
     } catch (err) {
       const status = err instanceof AppError ? err.status : 502
       const message = err instanceof AppError ? err.userMessage : "Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi."

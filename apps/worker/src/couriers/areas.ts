@@ -23,6 +23,10 @@ export const normaliseKeyword = (q: string) => q.trim().toLowerCase().replace(/\
 /** Mengantar answers at most this many rows, so a short word may leave out the kecamatan that was meant. */
 const UPSTREAM_ROWS = 50
 
+const words = (q: string) => q.toLowerCase().replace(/[\s,]+/g, " ").trim()
+/** `kota bandung` and `kec. cicendo` without the kind of place; a name that is only that word stays as typed. */
+const bareName = (kw: string) => kw.replace(/\b(kota|kab|kabupaten|kec|kecamatan)\b\.?/g, " ").replace(/\s+/g, " ").trim() || kw
+
 /**
  * One row per kecamatan for the public Cek Ongkir (DEC-391): the first kelurahan stands for all of it, because the couriers
  * charge every kelurahan of a kecamatan the same. Only for prices: a parcel still needs its own kelurahan.
@@ -30,10 +34,7 @@ const UPSTREAM_ROWS = 50
  * offered only when nothing else matches and the answer is complete.
  */
 export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; label: string }> {
-  const kw = q.toLowerCase().replace(/[\s,]+/g, " ").trim()
-  // `kota bandung` and `coblong bandung` name a place just as well as `coblong` does.
-  const bare = kw.replace(/\b(kota|kab|kabupaten|kec|kecamatan)\b\.?/g, " ").replace(/\s+/g, " ").trim() || kw
-  const words = bare.split(" ")
+  const kw = words(q), bare = bareName(kw), parts = bare.split(" ")
   const seen = new Map<string, { id: string; label: string; rank: number }>()
   for (const a of items) {
     if (!a.district) continue
@@ -43,11 +44,18 @@ export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; la
     const names = d.split("|"), starts = (x: string) => names.some((n) => n.startsWith(x))
     const whole = `${d} ${a.city?.toLowerCase() ?? ""} ${province.toLowerCase()}`
     const key = [a.district, a.city, a.province].join("|")
-    if (!seen.has(key)) seen.set(key, { id: a.id, label, rank: starts(kw) ? 4 : starts(bare) ? 3 : d.includes(bare) ? 2 : words.every((x) => whole.includes(x)) ? 1 : 0 })
+    if (!seen.has(key)) seen.set(key, { id: a.id, label, rank: starts(kw) ? 4 : starts(bare) ? 3 : d.includes(bare) ? 2 : parts.every((x) => whole.includes(x)) ? 1 : 0 })
   }
   const all = [...seen.values()].sort((x, y) => y.rank - x.rank)
   const named = all.filter((x) => x.rank > 0)
   return (named.length ? named : items.length < UPSTREAM_ROWS ? all : []).map(({ id, label }) => ({ id, label }))
+}
+
+/** Mengantar matches the words as typed and its rows say `BANDUNG`, never `KOTA BANDUNG`: ask for the bare name as well. */
+export async function searchDistricts(env: Env, q: string) {
+  const kw = words(q), bare = bareName(kw)
+  const found = await Promise.all((bare === kw ? [kw] : [kw, bare]).map((x) => searchAreas(env, x)))
+  return byDistrict(found.flatMap((x) => x.items), q)
 }
 
 export async function searchAreas(env: Env, q: string): Promise<{ items: AreaItem[]; cache: "hit" | "miss" | "skip" }> {

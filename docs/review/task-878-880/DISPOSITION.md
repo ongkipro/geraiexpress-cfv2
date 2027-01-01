@@ -37,3 +37,7 @@ included, were reviewed on 2026-12-31 (`BUILD-LOG.md`).
 | Commas in the search words, unread body on `HEAD`, answer of a form that is gone | Fixed |
 | Word breaking on `body` could split short labels | Fixed: only headings and paragraphs |
 | `TABS.find(...)!`, `.hdr-dir` styles, `placeName` import, left-over `tabpanel` | Not a defect: every tab is in the list, the link is hidden at every width, no other importer, no `tabpanel` |
+
+## After round 2, found on staging with real area data (not sent to a reviewer)
+
+`kota bandung` gave one kecamatan in Jambi and `kec. cicendo` gave none: Mengantar matches the words as typed. Cek Ongkir now asks for the bare name as well (`searchDistricts`); test added.

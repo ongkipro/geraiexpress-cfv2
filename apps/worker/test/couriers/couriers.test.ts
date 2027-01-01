@@ -4,7 +4,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { placeName } from "@gx/domain/geo"
-import { byDistrict, searchAreas } from "../../src/couriers/areas"
+import { byDistrict, searchAreas, searchDistricts } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
@@ -119,6 +119,16 @@ describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
     expect(names("coblong bandung")).toEqual(["Coblong, Bandung, Jawa Barat"])
     expect(names("kec. cicendo")).toEqual(["Cicendo, Bandung, Jawa Barat"])
     expect(byDistrict([a("3", "X", "PASAR BARU LAMA", "KOTA X", "JAMBI"), a("2", "X", "BARU", "JAMBI", "JAMBI"), a("1", "X", "KOTA BARU", "JAMBI", "JAMBI")], "kota baru").map((x) => x.id)).toEqual(["1", "2", "3"])
+  })
+  it("asks for the bare name too: Mengantar finds little or nothing for `kota …` and `kec. …`", async () => {
+    const put = (kw: string, rows: unknown[]) => env.CACHE_KV.put(`area:v2:${kw}`, JSON.stringify(rows))
+    await put("kota bandung", [a("1", "RENGAS BANDUNG", "JAMBI LUAR KOTA", "MUARO JAMBI", "JAMBI")])
+    await put("bandung", [a("2", "TAMANSARI", "BANDUNG WETAN", "BANDUNG", "JAWA BARAT"), a("3", "ARJUNA", "CICENDO", "BANDUNG", "JAWA BARAT")])
+    await put("kec. cicendo", [])
+    await put("cicendo", [a("3", "ARJUNA", "CICENDO", "BANDUNG", "JAWA BARAT")])
+    expect((await searchDistricts(env, "Kota Bandung")).map((x) => x.id)).toEqual(["2", "3"])
+    expect((await searchDistricts(env, "kec. cicendo")).map((x) => x.id)).toEqual(["3"])
+    expect(await searchDistricts(env, "ko")).toEqual([])
   })
   it("tidies the names Mengantar writes", () => {
     const want = { "SEI/SUNGAI BEDUK": "Sungai Beduk", "BOGOR BARAT - KOTA": "Bogor Barat", "BERAMPU (BRAMPU)": "Berampu", "MADANG SUKU III": "Madang Suku III", "XIII KOTO KAMPAR": "XIII Koto Kampar", "BIRU-BIRU": "Biru-Biru", "PALENGA'AN": "Palenga'an", "KEP. BALA BALAKANG": "Kep. Bala Balakang", "NUSA TENGGARA TIMUR (NTT)": "Nusa Tenggara Timur", "DI YOGYAKARTA": "DI Yogyakarta", "Kota Bandung": "Kota Bandung" }
