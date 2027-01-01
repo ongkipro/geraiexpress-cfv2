@@ -364,6 +364,12 @@ export const router = createRouter({
   defaultErrorComponent: PageError,
 })
 
+// DEC-400: `/masuk` and `/daftar` arrive with a search title from the Worker. Past them the tab is the workspace again.
+const SEARCH_TITLE_PAGES = new Set(["/masuk", "/daftar"])
+router.subscribe("onResolved", ({ toLocation }) => {
+  if (!SEARCH_TITLE_PAGES.has(toLocation.pathname) && document.title.endsWith(" - GeraiExpress")) document.title = "GeraiExpress"
+})
+
 declare module "@tanstack/react-router" {
   /** The email typed on `/masuk` or `/lupa-sandi`, carried to `/masuk/kode` without showing it in the URL. */
   interface HistoryState {

@@ -55,6 +55,9 @@ deferred to post-launch (TASK-704): no menu, command or status row; `/kasir/shif
 Owner-only `/status` (`Status Operasional`, DEC-244) sits outside the menus: topbar icon beside the bell, `⌘K`, and the
 sidebar status link; API `GET /api/app/status`, `POST /api/app/status/recheck` (`app_owner`, recheck 6/min).
 
+Search (DEC-400): in production only `/masuk` and `/daftar` may be indexed; every other path here, and all of
+`owner.geraiexpress.com`, answers `noindex`.
+
 Auth, onboarding, detail and sub-routes for every menu, with page content and role differences: `docs/visual/07-APP-SHELL-NAVIGATION-AND-PAGE-INVENTORY.md` §3.
 
 ---
