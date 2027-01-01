@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { PER_RUN, REFRESH_MS, storedAreas, syncAreas, type Reading } from "../../src/couriers/area-store"
-import { searchAreas, searchDistricts, searchPlaces, type AreaItem } from "../../src/couriers/areas"
-import type { Kecamatan } from "../../src/couriers/kecamatan"
+import { kecKey, PER_RUN, REFRESH_MS, storedAreas, syncAreas, type Reading } from "../../src/couriers/area-store"
+import { refreshAreas, searchAreas, searchDistricts, searchPlaces, type AreaItem } from "../../src/couriers/areas"
+import { allKecamatan, type Kecamatan } from "../../src/couriers/kecamatan"
 
 // TASK-907 (DEC-412): our own copy of Mengantar's areas. Every id is synthetic.
 const db = env.DB
@@ -47,9 +47,10 @@ describe("our own copy of the areas", () => {
     expect(await storedAreas(db, "xxx", [first, other], false)).toHaveLength(3)
   })
 
-  it("a kecamatan without rows, or cut off at 50, is not answered as if the list were complete", async () => {
+  it("a kecamatan without rows, or cut off at 50, is never the whole answer for a parcel's own kelurahan", async () => {
     await syncAreas(db, [COBLONG, CICENDO], async (k) => (k === CICENDO ? { items: [], cut: false } : whole(k)), NOW)
-    expect(await storedAreas(db, "ban", [CICENDO, COBLONG], true)).toBeNull()
+    expect(ids(await storedAreas(db, "ban", [CICENDO, COBLONG], true))).toEqual(["c1", "c2"])
+    expect(await storedAreas(db, "cicendo", [CICENDO], true)).toBeNull()
     expect(await storedAreas(db, "ban", [CICENDO, COBLONG], false)).toBeNull()
     await db.prepare("DELETE FROM area_sync").run()
     await syncAreas(db, [COBLONG], async (k) => ({ ...(await whole(k)), cut: true }), NOW)
@@ -95,6 +96,19 @@ describe("our own copy of the areas", () => {
     await syncAreas(db, all, note, NOW + 300_000)
     expect(seen).toHaveLength(PER_RUN)
     expect(seen).not.toContain((down.mock.calls as unknown as [Kecamatan][])[0]![0].name)
+  })
+
+  it("a kecamatan Mengantar spells differently is found through its kelurahan, in the same kota only", async () => {
+    const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env
+    const row = (id: string, city: string, district: string) => ({ _id: id, SUBDISTRICT_NAME: "TUMINTING", DISTRICT_NAME: district, CITY_NAME: city, PROVINCE_NAME: "SULAWESI UTARA", ZIP_CODE: "95239" })
+    vi.stubGlobal("fetch", async (url: string) => {
+      const kw = new URL(url).searchParams.get("keyword")!
+      return Response.json({ success: true, data: kw === "tuminting" ? [row("t1", "MANADO", "TUMINITING"), row("t2", "LAIN", "LAIN")] : [] })
+    })
+    await db.prepare("INSERT OR IGNORE INTO area_sync (kec, read_at, whole) SELECT value, ?1, 1 FROM json_each(?2)").bind(NOW, JSON.stringify(allKecamatan().map(kecKey).filter((k) => k !== "tuminting|manado"))).run()
+    expect(await refreshAreas(live, NOW)).toMatchObject({ read: 1, failed: 0, left: 0 })
+    vi.stubGlobal("fetch", async () => { throw new Error("not asked") })
+    expect((await searchDistricts(live, "tuminting")).items).toEqual([{ id: "t1", label: "Tuminiting, Manado, Sulawesi Utara" }])
   })
 
   it("the search fields never ask Mengantar for what the copy knows", async () => {

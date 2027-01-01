@@ -129,7 +129,10 @@ export const refreshAreas = (env: Env, now: number) =>
     const named = await fetchAreas(env, normaliseKeyword(k.name))
     const byName = named.filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
     // Only under another spelling of the kota: shown with the kota it has, but never counted as whole.
-    return byName.length ? { items: byName, cut: !complete(named) } : { items: both, cut: true }
+    if (byName.length) return { items: byName, cut: !complete(named) }
+    // Or Mengantar writes the kecamatan itself differently (`TUMINITING`), or still counts it to the older one: then the
+    // kelurahan of that name in the same kota lead there.
+    return { items: both.length ? both : [...full, ...named].filter((a) => sameCity(k, a.city)), cut: true }
   }, now)
 
 /** One row per kecamatan of `searchPlaces`. */

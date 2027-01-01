@@ -7,8 +7,8 @@ import type { AreaItem } from "./areas"
 export const REFRESH_MS = 30 * 86_400_000
 /** Kecamatan per run of five minutes: the first round takes about ten hours and never crowds out a counter. */
 export const PER_RUN = 60
-/** Not found under its official name, or more rows than Mengantar gives: asked again sooner. */
-const RETRY_MS = 7 * 86_400_000
+/** Not found under its official name, or more rows than Mengantar gives: asked again the next day. */
+const RETRY_MS = 86_400_000
 /** A Worker holds six connections and the same run also sends parcels: two are ours. */
 const AT_ONCE = 2
 const MAX_FAILED = 3
@@ -30,7 +30,8 @@ const COLS = "id, kelurahan, kecamatan, city, province, zip"
 
 /**
  * The kelurahan of the `listed` kecamatan in their order, then kelurahan that begin with the text or kode pos. Null when the
- * copy cannot answer: a listed kecamatan has no rows yet, or nothing matches. An operator picks a parcel's own
+ * copy cannot answer: a listed kecamatan was not read yet, or nothing matches. One that was read and
+ * has no rows is unknown to Mengantar, and asking again at every search would find nothing either. An operator picks a parcel's own
  * kelurahan from this list, so without `kecamatanOnly` every listed kecamatan must also be whole and the first round over.
  * lazy: a kelurahan is found by how its name begins, not by a word inside it; add a word table if anyone misses that.
  */
@@ -44,8 +45,7 @@ export async function storedAreas(db: D1Database, text: string, listed: Kecamata
     // Letters and digits only, so `~` ends the range of everything that begins with the text.
     db.prepare(`SELECT ${COLS} FROM areas WHERE ${digits ? "zip" : "word"} >= ?1 AND ${digits ? "zip" : "word"} < ?1 || '~' ORDER BY ${digits ? "zip" : "word"}, city, id LIMIT ${MAX_WORDS + 1}`).bind(word),
   ])) as unknown as [D1Result<{ kec: string; whole: number }>, D1Result<Row & { kec: string }>, D1Result<Row>]
-  const filled = new Set(rows.results.map((r) => r.kec))
-  const read = new Set(sync.results.filter((x) => x.whole || (kecamatanOnly && filled.has(x.kec))).map((x) => x.kec))
+  const read = new Set(sync.results.filter((x) => x.whole || kecamatanOnly).map((x) => x.kec))
   if (!keys.every((k) => read.has(k)) || !(read.has(ALL) || (kecamatanOnly && keys.length))) return null
   // More than fits: the word is too short to say which, as Mengantar's own 50 rows were.
   if (!keys.length && named.results.length > MAX_WORDS) return null
