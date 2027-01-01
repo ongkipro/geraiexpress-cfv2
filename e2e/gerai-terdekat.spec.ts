@@ -166,6 +166,9 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
   while (await moreBtn.isVisible()) await moreBtn.click()
   await mine.first().locator("a").focus()
   await expect(page.locator('#map-frame .mpin[data-hover="1"]')).toHaveCount(1)
+  // A mouse that leaves a row must not take the light from the focused one.
+  await mine.first().dispatchEvent("pointerleave")
+  await expect(page.locator('#map-frame .mpin[data-hover="1"]')).toHaveCount(1)
 
   if (gps) {
     await page.getByRole("button", { name: "Gerai Terdekat dari Saya" }).click()

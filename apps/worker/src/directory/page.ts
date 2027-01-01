@@ -691,20 +691,22 @@ setTimeout(function(){
       else if(ev.key==="0"){ev.preventDefault();resetAll(true)}
     }
   });
+  function lightRow(r){
+    for(var i=0;i<subPins.length;i++){
+      if((subPins[i].dataset.members||"").split(",").indexOf(r.dataset.idx)>-1){subPins[i].dataset.hover="1";return}
+    }
+    var p=pinByIdx[r.dataset.idx];
+    if(p)p.dataset.hover="1";
+  }
   rows.forEach(function(r){
-    var on=function(){
-      var p=pinByIdx[r.dataset.idx];
-      if(subPins.length){
-        for(var i=0;i<subPins.length;i++){
-          if((subPins[i].dataset.members||"").split(",").indexOf(r.dataset.idx)>-1){subPins[i].dataset.hover="1";return}
-        }
-      }
-      if(p)p.dataset.hover="1";
-    };
+    var on=function(){lightRow(r)};
     var off=function(){
       var p=pinByIdx[r.dataset.idx];
       if(p)p.dataset.hover="";
       for(var i=0;i<subPins.length;i++)subPins[i].dataset.hover="";
+      // The list can scroll away under a resting mouse: the row that has the keyboard focus keeps its pin lit.
+      var f=document.activeElement&&document.activeElement.closest("#gerai-list > li");
+      if(f)lightRow(f);
     };
     r.addEventListener("pointerenter",on);
     r.addEventListener("pointerleave",off);
