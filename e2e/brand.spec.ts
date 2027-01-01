@@ -333,16 +333,81 @@ test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizo
     await expect(page.locator(".mnav-dim"), p).toHaveCount(1)
   }
   await page.goto(`${apex}/fitur`)
-  // One app screen at a time; the others load when they are chosen. Phones get the phone picture.
-  for (const name of ["Kasir", "Beranda", "Kiriman", "Keuangan"]) {
+  // TASK-914: four moments of one parcel, switched with native radio controls (no dashboard screenshots).
+  for (const [name, id] of [["Cek Ongkir", "ongkir"], ["Bayar", "bayar"], ["Resi", "resi"], ["Tutup Kas", "kas"]] as const) {
     await page.getByRole("radio", { name, exact: true }).check()
-    const shot = page.locator("img.layar:visible")
-    await expect(shot).toHaveCount(1)
-    await shot.scrollIntoViewIfNeeded()
-    await expect.poll(() => shot.evaluate((i) => (i as HTMLImageElement).currentSrc.replace(/.*\//, ""))).toBe(`${name.toLowerCase()}${page.viewportSize()!.width <= 700 ? "-hp" : ""}.webp`)
-    await expect.poll(() => shot.evaluate((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)).toBe(true)
+    const pane = page.locator(`.fsim-pane[data-tahap="${id}"]`)
+    await expect(pane).toBeVisible()
+    await expect(pane.locator("svg[role='img']")).toBeVisible()
   }
   expect(errors).toEqual([])
+})
+
+// TASK-914: /fitur Tampilan Aplikasi simulation — keyboard radio switch, zero layout jump, no dashboard/profit words, no overflow.
+test("Brand TASK-914: simulasi /fitur pindah lewat keyboard, tanpa kata dashboard, tanpa geser dan tanpa lompatan tinggi", async ({ page }, info) => {
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/fitur`)
+  const section = page.locator('section[aria-labelledby="layar-title"]')
+  const stage = section.locator(".fsim-stage")
+  await section.scrollIntoViewIfNeeded()
+
+  // No dashboard/profit words anywhere inside the simulation section.
+  const allText = (await section.evaluate((el) => el.textContent ?? "")).toLowerCase()
+  for (const banned of ["laba", "modal", "selisih tarif", "saldo mengantar", "diskon"]) {
+    expect(allText, banned).not.toContain(banned)
+  }
+
+  // Touch targets >= 44 px on every radio label and the /simulasi-kasir link.
+  for (const label of await section.locator(".fsim label").all()) {
+    const box = (await label.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
+  const simLink = section.getByRole("link", { name: /Coba Simulasi Kasir/ })
+  await expect(simLink).toHaveAttribute("href", "/simulasi-kasir")
+  expect((await simLink.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+
+  // Keyboard switching across all four moments with zero layout jump and zero horizontal overflow.
+  const baseHeight = (await stage.boundingBox())!.height
+  const firstRadio = section.getByRole("radio", { name: "Cek Ongkir", exact: true })
+  await firstRadio.focus()
+  await expect(firstRadio).toBeChecked()
+
+  const order = [
+    ["Cek Ongkir", "ongkir", "Bandingkan Tarif"],
+    ["Bayar", "bayar", "Terima Pembayaran"],
+    ["Resi", "resi", "Cetak Label"],
+    ["Tutup Kas", "kas", "Cocokkan Kas"],
+  ] as const
+  for (let i = 0; i < order.length; i++) {
+    const [tab, id, heading] = order[i]!
+    if (i > 0) await page.keyboard.press("ArrowRight")
+    await expect(section.getByRole("radio", { name: tab, exact: true })).toBeChecked()
+    const pane = section.locator(`.fsim-pane[data-tahap="${id}"]`)
+    await expect(pane).toBeVisible()
+    await expect(pane.locator("h3")).toHaveText(heading)
+    const pic = pane.locator("svg[role='img']")
+    await expect(pic).toBeVisible()
+    const picBox = (await pic.boundingBox())!
+    expect(picBox.width).toBeGreaterThan(180)
+    expect(picBox.height).toBeGreaterThan(180)
+    expect(Math.abs((await stage.boundingBox())!.height - baseHeight), tab).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), tab).toBe(0)
+  }
+  // Moment 3 uses the real TASK-913 label renderer.
+  await expect(section.locator('[data-tahap="resi"]')).toContainText("CGK2 5008 1942 10")
+
+  // Extra width guard: 360 px narrow phone and 1440 px wide desktop never overflow or jump.
+  if (info.project.name === "desktop-1280") {
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 800 })
+      const h0 = (await stage.boundingBox())!.height
+      for (const [tab] of order) {
+        await section.getByRole("radio", { name: tab, exact: true }).check()
+        expect(Math.abs((await stage.boundingBox())!.height - h0), `${width} ${tab}`).toBeLessThanOrEqual(1)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width} ${tab}`).toBe(0)
+      }
+    }
+  }
 })
 
 // DEC-399: a phone header is logo, Daftar and menu; Masuk waits in the menu. The menu opens a screen-aligned card (inert toggles, focus moves in),

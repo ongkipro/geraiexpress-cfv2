@@ -3,7 +3,6 @@
 // robots, legal footer renders only filled fields (NULL vs filled).
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
-import { SCREEN_ASSETS } from "../../src/brand/pages"
 import { PRIMARY_NAV } from "../../src/brand/seo"
 import { LAST4_NOTE } from "../../src/brand/panduan"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../../src/cron/prune"
@@ -642,15 +641,30 @@ describe("brand site DEC-247", () => {
     expect(new Set(cols.flat()).size).toBe(15)
   })
 
-  it("DEC-247 asset: the app pictures of /fitur are served as WebP from the allow-list", async () => {
-    for (const p of SCREEN_ASSETS) expect((await get(p)).status, p).toBe(200)
-    const r = await exports.default.fetch(`${APEX}${SCREEN_ASSETS[0]}`, { headers: { cookie: "dev_ge_app=whatever" } })
-    expect(r.headers.get("content-type")).toContain("image/webp")
-    expect(r.headers.get("set-cookie")).toBeNull()
-    const bytes = new Uint8Array(await r.arrayBuffer())
-    expect(bytes.length).toBeLessThan(150_000)
-    expect(new TextDecoder().decode(bytes.slice(8, 12))).toBe("WEBP")
-    expect((await get(`${SCREEN_ASSETS[0]}.map`)).status).toBe(404)
+  it("TASK-914 /fitur simulation: 4 native radio moments with real TASK-913 label, no dashboard screenshots or cost/profit terms, /layar/* returns 404", async () => {
+    for (const p of ["/layar/kasir.webp", "/layar/kasir-hp.webp", "/layar/beranda.webp", "/layar/kiriman.webp", "/layar/keuangan.webp"]) {
+      expect((await get(p)).status, p).toBe(404)
+    }
+    const h = await html("/fitur")
+    const secStart = h.indexOf('<section class="sec" aria-labelledby="layar-title">')
+    const secEnd = h.indexOf("</section>", secStart)
+    expect(secStart).toBeGreaterThan(-1)
+    const sec = h.slice(secStart, secEnd)
+    expect([...sec.matchAll(/<input type="radio" name="tahap" value="([^"]+)"/g)].map((m) => m[1])).toEqual(["ongkir", "bayar", "resi", "kas"])
+    expect(sec).toContain('href="/simulasi-kasir">Coba Simulasi Kasir')
+    // Real TASK-913 100×100 label rendered via @gx/thermal-print (fixed rows, grouped AWB, destination bar, redacted phones).
+    expect(sec).toContain("CGK2 5008 1942 10")
+    expect(sec).toContain("TEBET, JAKARTA SELATAN")
+    expect(sec).toContain("INV 8K4M2P7")
+    expect(sec).toContain("08xx-xxxx-8821")
+    expect(sec).not.toMatch(/(?<![\dA-Za-z])(?:\+?62|0)8\d{8,11}(?!\d)/)
+    expect(sec).not.toContain("/layar/")
+    for (const m of sec.matchAll(/<svg\b[\s\S]*?<\/svg>/g)) {
+      expect(new TextEncoder().encode(m[0]).byteLength).toBeLessThan(10 * 1024)
+    }
+    for (const banned of ["laba", "modal", "selisih tarif", "saldo mengantar", "diskon"]) {
+      expect(sec.toLowerCase(), banned).not.toContain(banned)
+    }
   })
 
   it("every page ships the Indonesian validation net and the menu script once; every <img> has an alt", async () => {

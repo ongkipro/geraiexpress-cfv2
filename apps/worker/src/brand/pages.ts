@@ -2,6 +2,7 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
+import { labelSvg, type LabelData } from "@gx/thermal-print"
 import { UPDATES, VERSION, type Service, type ServiceState, type UpdateKind } from "./status"
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
@@ -32,14 +33,94 @@ export const courierImg = (key: string, h = 26, decorative = false) => {
   return `<img src="/couriers/${key}.svg" alt="${decorative ? "" : `Logo ${e(c.name)}`}" width="${Math.round((c.w * h) / 20)}" height="${h}" decoding="async">`
 }
 
-/** The app pictures of `/fitur`, taken from the demo account by `e2e/layar.spec.ts`; `-hp` is the same screen on a phone. */
-export const SCREENS = [
-  { id: "kasir", name: "Kasir", alt: "Layar kasir GeraiExpress: harga tiap kurir dan total bayar di loket" },
-  { id: "beranda", name: "Beranda", alt: "Beranda GeraiExpress: pekerjaan mendesak, jumlah kiriman, dan uang masuk" },
-  { id: "kiriman", name: "Kiriman", alt: "Daftar kiriman GeraiExpress: resi, kurir, pembayaran, dan status paket" },
-  { id: "keuangan", name: "Keuangan", alt: "Keuangan GeraiExpress: saldo Mengantar, COD menunggu cair, dan kas loket" },
+/** Synthetic parcel shared across all four moments of `/fitur` (`Tampilan Aplikasi`, TASK-914): same data as the new TASK-913 label. */
+const FITUR_LABEL: LabelData = {
+  inv: "8k4m2p7",
+  courierCode: "jne",
+  courierName: "JNE",
+  serviceName: "REG",
+  awb: "CGK25008194210",
+  isCargo: false,
+  printedAt: "02/01 09:15",
+  issuedAt: "02/01/2027 09:15",
+  sortingCode: null,
+  destinationFallback: "TEBET 12810",
+  cod: null,
+  recipient: {
+    name: "Rina Kartika",
+    phone: "08xx-xxxx-8821",
+    street: "Jl. Tebet Contoh No. 14",
+    area: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta 12810",
+  },
+  sender: { name: "Toko Contoh Maju", phone: "08xx-xxxx-5678", area: "Sukodono, Sidoarjo" },
+  outlet: { name: "Berkah Jaya Cell", whatsapp: "08xx-xxxx-1234" },
+  content: "Kemeja katun",
+  quantity: 2,
+  actualWeightGram: 1000,
+  billableWeightGram: 1000,
+  dims: null,
+  insuranceIdr: null,
+  remark: "",
+  trackingUrl: "berkahjaya.geraimitra.com/lacak/8k4m2p7",
+  showShippingFee: true,
+  stub: {
+    shippingIdr: 12000,
+    packingIdr: 0,
+    serviceFeeIdr: 0,
+    promoIdr: 0,
+    totalIdr: 12000,
+    payment: { status: "paid", method: "tunai", cashIdr: null, changeIdr: null },
+    codGoodsIdr: null,
+    senderPayableIdr: null,
+    feeMode: "none",
+    reprint: false,
+  },
+}
+
+/** Real TASK-913 100×100 mm label rendered once at module load, zero per-request cost (< 10 KB inline SVG). */
+const FITUR_LABEL_SVG = labelSvg(FITUR_LABEL, "label_10x10")
+  .replace(
+    /^<svg\b[^>]*>/,
+    '<svg class="fsim-lbl" viewBox="0 0 100 100" role="img" aria-label="Contoh label resi JNE REG untuk Rina Kartika di Tebet, Jakarta Selatan">',
+  )
+  .replaceAll(' font-family="Helvetica,Arial,sans-serif"', "")
+  .replaceAll(' fill="#000000"', "")
+  .replaceAll('"#ffffff"', '"#fff"')
+
+/** Rubber stamp `DIPILIH` (same geometry as DEC-403 `PickedStamp`). */
+const DIPILIH_PATHS = `<path fill="currentColor" d="M20.4 2.7L49.5 2.55L77.2 2.85L89.2 2.7Q93.9 2.7 93.8 7.5L93.95 16.4L93.75 21.7L91.4 21.5L91.55 15.6L91.35 7.7Q91.35 5.15 88.8 5.2L66.8 5.08L41.2 5.25L20.3 4.95ZM91.4 23.6L93.85 23.75L93.75 28.6Q93.75 33.3 89.1 33.25L63.1 33.42L63.2 30.88L88.7 30.92Q91.4 30.9 91.35 28.2ZM60.9 30.92L61 33.3L33.4 33.15L6.8 33.3Q2.15 33.25 2.25 28.5L2.08 16.1L2.25 7.4Q2.15 2.65 6.9 2.75L18.1 2.65L18.2 5.02L7.25 5.15Q4.65 5.15 4.7 7.75L4.52 17.8L4.7 28.25Q4.7 30.88 7.3 30.88L39.6 31.05Z"/><path d="M9.1 18.2L12.4 21.7L18.2 14.2" stroke="currentColor" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round"/><path fill="currentColor" fill-rule="evenodd" d="M30.7 11.1H35C38 11.1 39.5 13.4 39.5 18C39.5 22.6 38 24.9 35 24.9H30.7ZM33.15 13.35V22.65H34.85C36.4 22.65 37.05 21.05 37.05 18C37.05 14.95 36.4 13.35 34.85 13.35ZM41.9 11.1H44.35V24.9H41.9ZM46.8 11.1H51.5C53.95 11.1 55.3 12.7 55.3 15.45C55.3 18.2 53.95 19.8 51.5 19.8H49.25V24.9H46.8ZM49.25 13.25V17.65H51.2C52.35 17.65 52.88 16.9 52.88 15.45C52.88 14 52.35 13.25 51.2 13.25ZM57.4 11.1H59.85V24.9H57.4ZM62.3 11.1H64.75V22.6H69.3V24.9H62.3ZM71.3 11.1H73.75V24.9H71.3ZM76.2 11.1H78.65V16.65H82.65V11.1H85.1V24.9H82.65V18.85H78.65V24.9H76.2Z"/>`
+
+const FITUR_SIM: Array<{ id: string; tab: string; title: string; line: string; cls?: string; svg: string }> = [
+  {
+    id: "ongkir",
+    tab: "Cek Ongkir",
+    title: "Bandingkan Tarif",
+    line: "Pilih kurir paket Anda.",
+    svg: `<svg class="fsim-svg" viewBox="0 0 340 264" role="img" aria-label="Contoh pilihan tiga kurir ke Tebet 1 kg: JNE REG Rp 12.000 dipilih, J&amp;T EZ Rp 12.500, SiCepat REG Rp 13.000"><rect width="340" height="264" rx="16" fill="#fff"/><text x="20" y="34" font-size="14" font-weight="600" fill="#475569">Tebet, Jakarta Selatan · 1 kg</text><path d="M20 48h300" stroke="#E2E8F0"/><rect x="12" y="58" width="316" height="72" rx="12" fill="#EFF6FF" stroke="#0B4FE3" stroke-width="1.5"/><rect x="22" y="76" width="54" height="36" rx="8" fill="#fff"/><image href="/couriers/jne.svg" x="27" y="83" width="44" height="22" preserveAspectRatio="xMidYMid meet"/><text x="86" y="90" font-size="15" font-weight="700" fill="#0F172A">JNE · REG</text><text x="86" y="111" font-size="14" fill="#475569">2–3 hari</text><rect x="231" y="68" width="90" height="23" rx="5" fill="#FFE66B"/><text x="314" y="85" font-size="16" font-weight="700" fill="#012676" text-anchor="end">Rp 12.000</text><g class="fsim-st" transform="translate(245 96) rotate(-3) scale(0.74)" fill="none" color="#0B4FE3">${DIPILIH_PATHS}</g><rect x="22" y="148" width="54" height="36" rx="8" fill="#F4F6FA"/><image href="/couriers/jt.svg" x="26" y="156" width="46" height="20" preserveAspectRatio="xMidYMid meet"/><text x="86" y="162" font-size="15" font-weight="600" fill="#0F172A">J&amp;T · EZ</text><text x="86" y="181" font-size="14" fill="#475569">2–3 hari</text><text x="314" y="170" font-size="15" font-weight="600" fill="#0F172A" text-anchor="end">Rp 12.500</text><path d="M22 197h296" stroke="#E2E8F0"/><rect x="22" y="208" width="54" height="36" rx="8" fill="#F4F6FA"/><image href="/couriers/sicepat.svg" x="26" y="216" width="46" height="20" preserveAspectRatio="xMidYMid meet"/><text x="86" y="222" font-size="15" font-weight="600" fill="#0F172A">SiCepat · REG</text><text x="86" y="241" font-size="14" fill="#475569">1–2 hari</text><text x="314" y="230" font-size="15" font-weight="600" fill="#0F172A" text-anchor="end">Rp 13.000</text></svg>`,
+  },
+  {
+    id: "bayar",
+    tab: "Bayar",
+    title: "Terima Pembayaran",
+    line: "Catat tunai atau QRIS.",
+    svg: `<svg class="fsim-svg" viewBox="0 0 340 264" role="img" aria-label="Contoh pembayaran loket Rp 12.000 untuk INV 8K4M2P7, pilihan Tunai dan QRIS, cap Lunas"><rect width="340" height="264" rx="16" fill="#fff"/><text x="20" y="34" font-size="14" font-weight="600" fill="#475569">INV 8K4M2P7 · JNE REG</text><path d="M20 48h300" stroke="#E2E8F0"/><text x="20" y="78" font-size="14" font-weight="600" fill="#475569">Tagihan loket</text><text x="20" y="116" font-size="30" font-weight="800" fill="#012676">Rp 12.000</text><text x="20" y="139" font-size="14" fill="#475569">Kemeja katun · 1 kg</text><g class="fsim-st" transform="rotate(-5 270 90)"><rect x="218" y="68" width="104" height="44" rx="10" fill="#DCFCE7" stroke="#15803D" stroke-width="2.2"/><path d="m231 90 5 5 10-11" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><text x="253" y="96" font-size="16" font-weight="800" letter-spacing="1.1" fill="#166534">LUNAS</text></g><text x="20" y="178" font-size="14" font-weight="600" fill="#475569">Cara bayar</text><rect x="20" y="192" width="144" height="50" rx="12" fill="#EFF6FF" stroke="#0B4FE3" stroke-width="2"/><circle cx="46" cy="217" r="10" fill="#0B4FE3"/><path d="m41.5 217 3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><text x="66" y="222" font-size="15" font-weight="700" fill="#012676">Tunai</text><rect x="176" y="192" width="144" height="50" rx="12" fill="#F4F6FA"/><g stroke="#475569" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="196" y="208" width="6" height="6" rx="1"/><rect x="208" y="208" width="6" height="6" rx="1"/><rect x="196" y="220" width="6" height="6" rx="1"/><path d="M208 220h2v2h4v4h-6z"/></g><text x="224" y="222" font-size="15" font-weight="600" fill="#475569">QRIS</text></svg>`,
+  },
+  {
+    id: "resi",
+    tab: "Resi",
+    title: "Cetak Label",
+    line: "Label siap ditempel.",
+    cls: "fsim-pic-lbl",
+    svg: FITUR_LABEL_SVG,
+  },
+  {
+    id: "kas",
+    tab: "Tutup Kas",
+    title: "Cocokkan Kas",
+    line: "Uang di laci pas.",
+    svg: `<svg class="fsim-svg" viewBox="0 0 340 264" role="img" aria-label="Contoh tutup kas harian: kas tercatat Rp 185.000 sama dengan uang dihitung Rp 185.000, kas laci cocok"><rect width="340" height="264" rx="16" fill="#fff"/><text x="20" y="34" font-size="14" font-weight="600" fill="#475569">Tutup kas harian · 12 paket</text><path d="M20 48h300" stroke="#E2E8F0"/><rect x="16" y="60" width="308" height="48" rx="12" fill="#F4F6FA"/><text x="30" y="89" font-size="15" font-weight="600" fill="#475569">Kas tercatat</text><text x="310" y="90" font-size="17" font-weight="700" fill="#0F172A" text-anchor="end">Rp 185.000</text><rect x="16" y="120" width="308" height="48" rx="12" fill="#F4F6FA"/><text x="30" y="149" font-size="15" font-weight="600" fill="#475569">Uang dihitung</text><text x="310" y="150" font-size="17" font-weight="700" fill="#0F172A" text-anchor="end">Rp 185.000</text><circle cx="170" cy="114" r="13" fill="#fff" stroke="#CBD5E1" stroke-width="1.5"/><path d="M164 111.5h12M164 116.5h12" stroke="#0B4FE3" stroke-width="2.2" stroke-linecap="round"/><rect x="16" y="186" width="308" height="58" rx="14" fill="#DCFCE7"/><circle cx="44" cy="215" r="13" fill="#15803D"/><path d="m38.5 215 3.8 3.8 7.5-8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><text x="68" y="211" font-size="16" font-weight="700" fill="#166534">Kas laci cocok</text><text x="68" y="232" font-size="14" font-weight="500" fill="#166534">INV 8K4M2P7 ikut tercatat</text></svg>`,
+  },
 ]
-export const SCREEN_ASSETS = SCREENS.flatMap((s) => [`/layar/${s.id}.webp`, `/layar/${s.id}-hp.webp`])
 
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
 export const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
@@ -294,25 +375,26 @@ const CAPABILITIES: Array<[string, string]> = [
 ]
 /** Ids are the anchors other pages link to. */
 const FITUR_STEPS: FlowStep[] = [
-  { id: "kasir", icon: "weigh", name: "Kasir", say: "Tarif semua ekspedisi berdampingan. Tinggal pilih.", poses: "p:weigh", things: ["laptop", "timbangan"] },
-  { id: "kirim-dari-rumah", icon: "home", name: "Dari rumah", say: "Pelanggan isi alamat di rumah, Anda cukup memindai QR.", poses: "i:point", things: ["qr-rumah", "pemindai"] },
+  { id: "kasir", icon: "weigh", name: "Kasir", say: "Tarif semua ekspedisi berdampingan.", poses: "p:weigh", things: ["laptop", "timbangan"] },
+  { id: "kirim-dari-rumah", icon: "home", name: "Dari rumah", say: "Pelanggan isi, Anda pindai QR.", poses: "i:point", things: ["qr-rumah", "pemindai"] },
   { id: "paket-massal", icon: "boxes", name: "Banyak paket", say: "Sampai 200 kiriman dari satu berkas Excel.", poses: "i:label", things: ["berkas-excel", "karung"] },
-  { id: "pickup", icon: "truck", name: "Pickup", say: "Paket milik kurir lain langsung ditolak.", poses: "p:refuse k:refuse", things: ["surat-jalan"] },
-  { id: "retur", icon: "back", name: "Retur", say: "Paket yang kembali diambil pemiliknya dengan Kode Ambil.", poses: "i:handover", things: ["meja-retur", "hp"] },
-  { id: "keuangan", icon: "cash", name: "Keuangan", say: "Kas loket dan saldo Mengantar dicocokkan per resi.", poses: "p:count", things: ["laci-kas", "uang"] },
+  { id: "pickup", icon: "truck", name: "Pickup", say: "Resi kurir lain ditolak.", poses: "p:refuse k:refuse", things: ["surat-jalan"] },
+  { id: "retur", icon: "back", name: "Retur", say: "Diambil dengan Kode Ambil.", poses: "i:handover", things: ["meja-retur", "hp"] },
+  { id: "keuangan", icon: "cash", name: "Keuangan", say: "Kas cocok per resi.", poses: "p:count", things: ["laci-kas", "uang"] },
 ]
 
 export function renderFitur(app: string): string {
-  return `${pageHead("Aplikasi Agen Ekspedisi untuk Toko", "Dari cek ongkir, resi, sampai tutup kas.", null)}
+  return `${pageHead("Aplikasi Agen Ekspedisi untuk Toko", "Cek ongkir, resi, sampai tutup kas.", null)}
 <section class="sec band pertama" aria-label="Enam fitur utama"><div class="wrap">${flow("Enam fitur utama", FITUR_STEPS, "six")}</div></section>
 <section class="sec" aria-labelledby="layar-title"><div class="wrap">
 <h2 id="layar-title">Tampilan Aplikasi</h2>
-<div class="screens"><fieldset><legend class="sr">Pilih Layar</legend>${SCREENS.map((s, i) => `<label><input type="radio" name="layar" value="${s.id}"${i ? "" : " checked"}>${s.name}</label>`).join("")}</fieldset>
-${SCREENS.map((s) => `<picture data-layar="${s.id}"><source media="(max-width:700px)" srcset="/layar/${s.id}-hp.webp" width="780" height="1560"><img class="layar" src="/layar/${s.id}.webp" alt="${s.alt}, dengan data contoh" width="1440" height="900" loading="lazy" decoding="async"></picture>`).join("\n")}</div>
+<div class="fsim"><fieldset><legend class="sr">Tahap</legend>${FITUR_SIM.map((m, i) => `<label><input type="radio" name="tahap" value="${m.id}"${i ? "" : " checked"}>${m.tab}</label>`).join("")}</fieldset>
+<div class="fsim-stage">${FITUR_SIM.map((m, i) => `<article class="fsim-pane" data-tahap="${m.id}"><div class="fsim-copy"><div class="fsim-dots" aria-hidden="true">${FITUR_SIM.map((_, j) => `<i${j === i ? ' class="on"' : ""}></i>`).join("")}</div><h3>${m.title}</h3><p>${m.line}</p></div><div class="fsim-pic${m.cls ? ` ${m.cls}` : ""}">${m.svg}</div></article>`).join("\n")}</div>
+<p class="more fsim-go"><a href="/simulasi-kasir">Coba Simulasi Kasir ${icon("right", 20)}</a></p></div>
 </div></section>
 <section class="sec" aria-labelledby="harian-title"><div class="wrap">
-<h2 id="harian-title">Fitur yang Dipakai Setiap Hari</h2>
-${marks([["print", "Label 100 mm dan struk 58 mm"], ["lock", "Modal dan laba hanya untuk Pemilik"], ["monitor", "Layar Pelanggan dengan QRIS"], ["contact", "Buku alamat langganan"], ["history", "Riwayat COD penerima"], ["code", "API toko dan konektor MCP"]])}
+<h2 id="harian-title">Dipakai Setiap Hari</h2>
+${marks([["print", "Label dan struk"], ["lock", "Modal dan laba hanya untuk Pemilik"], ["monitor", "Layar Pelanggan QRIS"], ["contact", "Buku alamat"], ["history", "Riwayat COD"], ["code", "API dan MCP"]])}
 ${detail("Rincian semua fitur", `${PILLARS.map((p) => `<h3>${p.title}</h3><ul>${p.points.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}<dl class="caps">${CAPABILITIES.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}<div><dt>Halaman lacak publik</dt><dd>Tanpa nomor HP, alamat, &amp; COD</dd></div></dl>`)}
 </div></section>
 <div class="wrap gsee-w">${guideLinks(["kirim", "cetak", "massal", "pickup"], "Panduan Bergambar")}</div>

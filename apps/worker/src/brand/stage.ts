@@ -77,12 +77,6 @@ export const STAGE_CSS = `.ic{flex-shrink:0}
 .flow-on .fl-steps button{grid-row:1}.flow-on .fl-steps button[aria-pressed=true]{background:var(--action);color:#fff}
 .flow-on .fl-say{grid-row:2;grid-column:1/-1;min-height:3em;padding:8px 8px 0}
 .flow-on .fl-next{display:inline-flex;align-items:center;justify-self:center;min-height:44px;padding:0 24px;border:0;border-radius:999px;background:#fff;color:var(--action);font:inherit;font-weight:700;cursor:pointer}.fl-next:hover{background:var(--tint)}
-.layar{display:block;width:100%;height:auto;border-radius:16px;box-shadow:0 18px 50px rgba(1,38,118,.16)}
-.screens fieldset{display:flex;gap:4px;width:fit-content;max-width:100%;margin:0 auto 20px;padding:4px;border:0;border-radius:999px;background:var(--tint)}
-.screens label{position:relative;display:flex;align-items:center;min-height:44px;padding:0 clamp(11px,3.2vw,22px);border-radius:999px;color:var(--body);font-size:.9375rem;font-weight:650;cursor:pointer}.screens label:hover{color:var(--ink)}
-.screens input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}.screens label:has(:checked){background:var(--action);color:#fff}.screens label:has(:focus-visible){outline:3px solid var(--action);outline-offset:2px}
-.screens picture{display:none}.screens:has([value=kasir]:checked) [data-layar=kasir],.screens:has([value=beranda]:checked) [data-layar=beranda],.screens:has([value=kiriman]:checked) [data-layar=kiriman],.screens:has([value=keuangan]:checked) [data-layar=keuangan]{display:block}
-@media(max-width:700px){.screens .layar{width:min(100%,340px);margin:0 auto;border-radius:24px}}
 .marks{list-style:none;margin:0;padding:0;display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
 .marks li{display:flex;align-items:center;gap:12px;font-weight:650;line-height:1.35}.marks .ic{color:var(--action)}
 .est-grid{display:grid;gap:20px}.est-grid h2{margin:0}

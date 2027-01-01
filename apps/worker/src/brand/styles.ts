@@ -548,5 +548,30 @@ html:not(.js) .glight,html:not(.js) .gprint-btn,html:not(.js) .gprog{display:non
 .glight-stage{overflow:auto;padding:16px;display:grid;place-items:start center;background:#fff}
 .glight-stage img{display:block;max-width:100%;height:auto;border-radius:10px}
 @media(max-width:640px){.glight{width:calc(100vw - 16px);max-height:92dvh;border-radius:16px}.glight-bar{padding:10px 12px}.glight-stage{padding:10px}}`
-export const PAGE_CSS: Record<string, string> = { "/cek-ongkir": ONGKIR_CSS, "/status": STATUS_CSS, "/pembaruan": STATUS_CSS }
+const FITUR_CSS = `#layar-title{text-align:center;margin-inline:auto}
+.fsim{display:grid;gap:20px;max-width:860px;margin:0 auto}
+.fsim fieldset{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:fit-content;max-width:100%;margin:0 auto;padding:4px;border:0;border-radius:26px;background:var(--tint)}
+.fsim label{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:0 clamp(10px,2.8vw,20px);border-radius:999px;color:var(--body);font-size:clamp(.8125rem,2.8vw,.9375rem);font-weight:650;white-space:nowrap;cursor:pointer;transition:background-color .18s var(--ease),color .18s var(--ease)}
+.fsim label:hover{color:var(--ink)}
+.fsim input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.fsim label:has(:checked){background:var(--action);color:#fff}
+.fsim label:has(:focus-visible){outline:3px solid var(--action);outline-offset:2px}
+.fsim-stage{display:grid;border-radius:24px;background:var(--tile);padding:20px 14px;overflow:hidden}
+.fsim-pane{grid-area:1/1;display:grid;gap:16px;align-items:center;visibility:hidden;opacity:0;transform:translateY(4px);pointer-events:none}
+.fsim:has([value=ongkir]:checked) [data-tahap=ongkir],.fsim:has([value=bayar]:checked) [data-tahap=bayar],.fsim:has([value=resi]:checked) [data-tahap=resi],.fsim:has([value=kas]:checked) [data-tahap=kas]{visibility:visible;opacity:1;transform:none;pointer-events:auto;transition:opacity .18s var(--ease),transform .18s var(--ease)}
+.fsim-copy{display:grid;gap:6px;min-width:0}
+.fsim-copy h3{margin:0;font-size:clamp(1.25rem,1.05rem + .8vw,1.625rem);font-weight:750;line-height:1.18;letter-spacing:-.02em;color:var(--navy)}
+.fsim-copy p{margin:0;color:var(--body);font-size:1rem;line-height:1.5;max-width:30ch}
+.fsim-dots{display:flex;gap:6px;margin-bottom:4px}
+.fsim-dots i{display:block;width:8px;height:8px;border-radius:999px;background:#cbd5e1}
+.fsim-dots i.on{width:22px;background:var(--action)}
+.fsim-pic{display:grid;place-items:center;width:100%;max-width:440px;margin:0 auto;aspect-ratio:340/264;border-radius:16px;background:#fff;box-shadow:var(--shadow-float)}
+.fsim-pic-lbl{background:none;box-shadow:none}
+.fsim-svg{display:block;width:100%;height:auto;font-family:inherit;font-variant-numeric:tabular-nums}
+.fsim-lbl{display:block;width:77.65%;height:auto;aspect-ratio:1/1;border-radius:8px;background:#fff;box-shadow:var(--shadow-float);font-family:Helvetica,Arial,sans-serif}
+.fsim-go{margin:0;text-align:center}
+@media(min-width:768px){.fsim-stage{padding:32px 36px}.fsim-pane{grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:32px}.fsim-pic{margin:0 0 0 auto}.fsim-copy p{font-size:1.0625rem}}
+@media(min-width:960px){.fsim-stage{padding:36px 44px}.fsim-pane{grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:44px}}
+@media(prefers-reduced-motion:reduce){.fsim label,.fsim-pane{transition:none!important;transform:none!important}}`
+export const PAGE_CSS: Record<string, string> = { "/fitur": FITUR_CSS, "/cek-ongkir": ONGKIR_CSS, "/status": STATUS_CSS, "/pembaruan": STATUS_CSS }
 export const pageCss = (path: string) => PAGE_CSS[path] ?? (path === "/panduan" || path.startsWith("/panduan/") ? PANDUAN_CSS : "")
