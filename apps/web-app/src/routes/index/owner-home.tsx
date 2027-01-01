@@ -1,22 +1,18 @@
 import { paramsOf, periodFromParams, previousOf, rangeLabel, wibStartMs, type Period } from "@gx/domain/period"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, BanknoteIcon, ChartColumnIcon, CircleCheckIcon, GaugeIcon, HistoryIcon, PackageIcon, PieChartIcon, ReceiptIcon, TrophyIcon, WalletIcon } from "lucide-react"
-import { CourierLogo } from "../../components/admin/courier-logo"
-import { DataTableShell } from "../../components/admin/data-table"
-import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
-import { LinkButton } from "../../components/admin/link-button"
-import { EmptyState, ErrorState, LoadingState, PageHeader, PartDot, SectionCard, ShareBar, SplitBar, StatusBadge } from "../../components/admin/page"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { BanknoteIcon, ChartColumnIcon, CircleCheckIcon, PackageIcon, ReceiptIcon, WalletIcon } from "lucide-react"
+import { ErrorState, LoadingState, PageHeader } from "../../components/admin/page"
 import { readTime } from "../../components/balance-advice"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { useWibDay } from "../../hooks/use-wib-day"
-import { courierLabel, statusLabel } from "../../lib/status"
 import { pct } from "../../lib/trend"
 import { wibClock } from "../../lib/utils"
 import { useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
-import { CHANNEL, nf, OWNER_SHORTCUTS, statusTone, ownerWork, bucketLabel, shownPeriod, useDashboard } from "./types"
-import { PaymentBadge, WorkCard, FirstShipmentCard, Figures, Figure, ChartCard, MobileHero, Shortcuts, MobileWork, FigureRail, RefreshFailed } from "./work-cards"
+import { Insights } from "./insights"
+import { nf, OWNER_SHORTCUTS, ownerWork, shownPeriod, useDashboard } from "./types"
+import { WorkCard, FirstShipmentCard, Figures, Figure, MobileHero, Shortcuts, MobileWork, FigureRail, RefreshFailed } from "./work-cards"
 
 export function OwnerDashboard() {
   const search = useSearch({ strict: false }) as { periode?: string; dari?: string; sampai?: string }
@@ -70,143 +66,7 @@ export function OwnerDashboard() {
     `Transfer ${rp(k.paidByMethod.transfer)}`,
     ...(k.paidByMethod.deposit ? [`Deposit ${rp(k.paidByMethod.deposit)}`] : []),
   ].join(" · ")
-  const rest = (
-    <>
-      <ChartCard
-        description={period.granularity === "hour" ? "Per jam" : period.granularity === "day" ? "Per hari" : "Per minggu"}
-      >
-        {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
-          <EmptyState icon={ChartColumnIcon} title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
-        ) : <LazyBarChart
-          data={d.chart}
-          xKey="bucket"
-          stacked
-          series={[
-            { key: "nonCod", label: "Non-COD", color: "var(--chart-1)" },
-            { key: "cod", label: "COD", color: "var(--chart-2)" },
-          ]}
-          xLabel={(b) => bucketLabel(period, String(b))}
-          caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
-          height={phone ? 196 : 240}
-          unit={period.granularity === "hour" ? "jam" : period.granularity === "day" ? "hari" : "minggu"}
-        />}
-      </ChartCard>
-      <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
-        <SectionCard
-          id="riwayat"
-          icon={HistoryIcon}
-          title="Riwayat pengiriman"
-          // The server sends the 10 newest (`analytics/queries.ts`).
-          description={d.recent.length === 10 ? "10 terbaru di periode ini" : undefined}
-          inlineAction
-          action={
-            <LinkButton variant="outline" size="sm" to="/kiriman">
-              Semua <ArrowRightIcon aria-hidden data-icon="inline-end" />
-            </LinkButton>
-          }
-          flush
-        >
-          <DataTableShell
-            bare
-            caption="Riwayat pengiriman"
-            rows={d.recent}
-            rowKey={(r) => r.slug}
-            empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
-            columns={[
-              { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
-              { key: "kurir", header: "Ekspedisi", cell: (r) => <>{courierLabel(r.courier)}{/* Below 56rem of card the Penerima column is hidden. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden">{r.recipient ?? "—"}</span></> },
-              { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true, wrap: true },
-              { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => rp(r.due) },
-              { key: "bayar", header: "Pembayaran", cell: (r) => <PaymentBadge payment={r.payment} method={r.method} /> },
-              { key: "status", header: "Status", cell: (r) => <StatusBadge tone={statusTone(r.status)} className="whitespace-nowrap">{statusLabel(r.status)}</StatusBadge> },
-            ]}
-            mobile={(r) => (
-              <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="flex flex-col gap-1.5 text-sm">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-primary tabular-nums">INV {r.slug.toUpperCase()}</span>
-                  <span className="tabular-nums">{rp(r.due)}</span>
-                </span>
-                <span className="text-muted-foreground">{courierLabel(r.courier)} · {r.recipient ?? "—"}</span>
-                <span className="flex flex-wrap gap-2">
-                  <PaymentBadge payment={r.payment} method={r.method} />
-                  <StatusBadge tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusBadge>
-                </span>
-              </Link>
-            )}
-          />
-        </SectionCard>
-        <SectionCard id="kurir" icon={GaugeIcon} title="Performa ekspedisi" flush>
-          <DataTableShell
-            bare
-            caption="Performa ekspedisi"
-            rows={d.couriers}
-            rowKey={(c) => c.courier}
-            empty={<EmptyState icon={GaugeIcon} title="Belum ada kiriman" body="Performa tiap ekspedisi muncul setelah resi pertama terbit pada periode ini." />}
-            columns={[
-              {
-                key: "kurir",
-                header: "Kurir",
-                cell: (c) => (
-                  <span className="flex min-w-36 flex-col gap-1.5 font-medium">
-                    <span className="inline-flex items-center gap-2">
-                      <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
-                      <span>{courierLabel(c.courier)}</span>
-                    </span>
-                    <SplitBar total={c.shipments} parts={[{ value: c.delivered, tone: "safe" }, { value: c.rts, tone: "violet" }]} />
-                  </span>
-                ),
-              },
-              { key: "paket", header: "Paket", align: "right", cell: (c) => nf.format(c.shipments) },
-              { key: "laba", header: "Estimasi Laba", align: "right", cell: (c) => rp(c.estimated_margin_idr) },
-              { key: "terkirim", header: <><PartDot tone="safe" />Terkirim</>, align: "right", cell: (c) => nf.format(c.delivered) },
-              { key: "retur", header: <><PartDot tone="violet" />Retur</>, align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
-            ]}
-            mobile={(c) => (
-              <div className="flex flex-col gap-1.5 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
-                    <span>{courierLabel(c.courier)}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums">{nf.format(c.shipments)} paket</span>
-                </div>
-                <SplitBar total={c.shipments} parts={[{ value: c.delivered, tone: "safe" }, { value: c.rts, tone: "violet" }]} />
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-                  <span>Estimasi Laba {rp(c.estimated_margin_idr)}</span>
-                  <span><PartDot tone="safe" />Terkirim {nf.format(c.delivered)}</span>
-                  <span><PartDot tone="violet" />Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
-                </div>
-              </div>
-            )}
-          />
-        </SectionCard>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 md:gap-5">
-        <SectionCard id="top" icon={TrophyIcon} title="Pengirim teratas">
-          {d.topSenders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Belum ada pengirim pada periode ini.</p>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {d.topSenders.map((s, i) => (
-                <ShareBar key={s.id} label={`${i + 1}. ${s.name}${s.reseller ? " · reseller" : ""}`} value={s.shipments} total={Math.max(1, d.topSenders[0]!.shipments)} suffix={`${nf.format(s.shipments)} paket`} />
-              ))}
-            </div>
-          )}
-        </SectionCard>
-        <SectionCard id="sumber" icon={PieChartIcon} title="Sumber order">
-          {d.sources.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Belum ada kiriman pada periode ini.</p>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {d.sources.map((s) => (
-                <ShareBar key={s.channel} label={CHANNEL[s.channel] ?? "Saluran lain"} value={s.shipments} total={Math.max(1, k.shipments)} suffix={`${nf.format(s.shipments)} paket`} />
-              ))}
-            </div>
-          )}
-        </SectionCard>
-      </div>
-    </>
-  )
+  const rest = <Insights data={d} period={period} senders={d.topSenders} links />
   if (phone) {
     const mobilePaidFooter = [
       k.paidByMethod.tunai ? "Tunai" : "",

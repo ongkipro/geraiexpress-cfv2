@@ -285,7 +285,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 ### Screens — `src/routes`
 
 - [apps/web-app/src/routes](apps/web-app/src/routes): one folder per URL family; the paths are in [router.tsx](apps/web-app/src/router.tsx), the page inventory in [visual 07 §3](docs/visual/07-APP-SHELL-NAVIGATION-AND-PAGE-INVENTORY.md).
-- [apps/web-app/src/routes/index](apps/web-app/src/routes/index): Beranda: period filter, `Perlu dikerjakan` queues, first-shipment steps, figures and charts (owner); Kasir view without money.
+- [apps/web-app/src/routes/index](apps/web-app/src/routes/index): Beranda: period filter, `Perlu dikerjakan` queues, first-shipment steps, figures (owner); `insights.tsx` = everything below the figures, shared with `Dashboard Gerai`; Kasir view without money.
 - [apps/web-app/src/routes/keuangan](apps/web-app/src/routes/keuangan): `Keuangan`, both books: balance and Saldo Aman, Mutasi Mengantar, Laba per Kiriman, Aktivitas Anggota, Cadangan Retur, Selisih; owner only (the API refuses Kasir).
 - [apps/web-app/src/routes/kontak](apps/web-app/src/routes/kontak): Kontak: Data Pengirim and Data Penerima with per-contact shipment history, COD risk, archive and restore, and `Hapus Data Pribadi` (owner only).
 - [apps/web-app/src/routes/tiket](apps/web-app/src/routes/tiket): `Tiket` workstation (visual 06 §5): tab counts as the summary, split pane ≥ 1024, conversation route on phones, reply composer with attachments, `Buat Tiket` sheet; no browser polling.

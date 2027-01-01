@@ -1,12 +1,13 @@
 import { useMemo, useState, type MouseEvent } from "react"
-import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
+import { Bar, CartesianGrid, Cell, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { XIcon } from "lucide-react"
 import { cn } from "cn"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "../ui/chart"
 
 // Shared interactive bar chart (Round 2): solid fills from `--chart-*` tokens (no gradients), clickable series toggles
-// when > 1 series, real sparse-data summary strip (total, active days, peak), subtle bar track for readability on low
-// volume, hover tooltip on desktop, and click/tap bar selection readout for both desktop and phone.
+// when > 1 series, summary strip (total, average, peak), an optional dashed line for the period before, hover tooltip on desktop, and click/tap bar selection readout for both desktop and phone.
+const COMPARE = "#64748b"
+
 export interface BarSeries {
   key: string
   label: string
@@ -14,6 +15,7 @@ export interface BarSeries {
 }
 
 const nf = new Intl.NumberFormat("id-ID")
+const avg = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 })
 
 export function AdminBarChart<T extends Record<string, string | number>>({
   data,
@@ -24,6 +26,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
   stacked,
   height = 240,
   unit = "hari",
+  compare,
 }: {
   data: T[]
   xKey: keyof T & string
@@ -36,8 +39,11 @@ export function AdminBarChart<T extends Record<string, string | number>>({
   height?: number
   /** What one bar stands for. */
   unit?: "jam" | "hari" | "minggu"
+  /** The same places in the period before, as one dashed line over the bars. */
+  compare?: { key: keyof T & string; label: string }
 }) {
   const [hidden, setHidden] = useState<string[]>([])
+  const [comparing, setComparing] = useState(true)
   // The bucket itself, not its position: after a period change the same position is another date.
   const [selectedKey, setSelectedKey] = useState<string | number | null>(null)
   const activeSeries = useMemo(() => {
@@ -54,7 +60,6 @@ export function AdminBarChart<T extends Record<string, string | number>>({
   }
   const summary = useMemo(() => {
     let total = 0
-    let activeBuckets = 0
     let peakVal = 0
     let peakLabel = ""
     const perSeries: Record<string, number> = {}
@@ -67,13 +72,12 @@ export function AdminBarChart<T extends Record<string, string | number>>({
         if (activeSeries.some((a) => a.key === s.key)) daySum += v
       }
       total += daySum
-      if (daySum > 0) activeBuckets++
       if (daySum > peakVal) {
         peakVal = daySum
         peakLabel = xLabel(row[xKey] as string | number)
       }
     }
-    return { total, activeBuckets, peakVal, peakLabel, perSeries }
+    return { total, peakVal, peakLabel, perSeries }
   }, [data, series, activeSeries, xKey, xLabel])
 
   const foundIdx = selectedKey === null ? -1 : data.findIndex((row) => row[xKey] === selectedKey)
@@ -87,7 +91,10 @@ export function AdminBarChart<T extends Record<string, string | number>>({
     const key = data[Math.floor(((e.clientX - axis.left) / axis.width) * data.length)]?.[xKey]
     if (key !== undefined) setSelectedKey((cur) => (cur === key ? null : (key as string | number)))
   }
-  const config = Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) satisfies ChartConfig
+  const line = compare && comparing ? compare : null
+  // Four equal steps of whole parcels, so the grid lines are evenly spaced.
+  const step = Math.max(1, Math.ceil(Math.max(summary.peakVal, line ? Math.max(0, ...data.map((r) => Number(r[line.key] ?? 0))) : 0) / 4))
+  const config = Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }]).concat(compare ? [[compare.key, { label: compare.label, color: COMPARE }]] : [])) satisfies ChartConfig
   // The tooltip's own `label` is the series name; the x value lives on the hovered row (payload[0].payload).
   const tooltipLabel = (payload: ReadonlyArray<{ payload?: Record<string, unknown> }> | undefined) => {
     const x = payload?.[0]?.payload?.[xKey]
@@ -108,7 +115,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
                   aria-pressed={on}
                   onClick={() => toggleSeries(s.key)}
                   className={cn(
-                    "inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8",
+                    "inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs sm:px-3 font-medium tabular-nums transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8",
                     on
                       ? "border-slate-200 bg-white text-slate-900 hover:border-primary/40 hover:bg-brand-tint hover:text-primary"
                       : "border-dashed border-slate-200 bg-slate-50 text-muted-foreground hover:text-slate-700",
@@ -122,12 +129,24 @@ export function AdminBarChart<T extends Record<string, string | number>>({
                 </button>
               )
             })}
+            {compare ? (
+              <button
+                type="button"
+                aria-pressed={comparing}
+                onClick={() => setComparing((v) => !v)}
+                className={cn("inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs sm:px-3 font-medium tabular-nums transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8", comparing ? "border-slate-200 bg-white text-slate-900 hover:border-primary/40 hover:bg-brand-tint hover:text-primary" : "border-dashed border-slate-200 bg-slate-50 text-muted-foreground hover:text-slate-700")}
+              >
+                <span aria-hidden className={cn("w-3.5 shrink-0 border-t-2 border-dashed border-slate-500", !comparing && "opacity-35")} />
+                <span>{compare.label}</span>
+                <span className="font-semibold max-sm:sr-only">{nf.format(data.reduce((a, r) => a + Number(r[compare.key] ?? 0), 0))}</span>
+              </button>
+            ) : null}
           </div>
         ) : <span />}
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
           <span>Total <strong className="font-semibold text-slate-900">{nf.format(summary.total)}</strong></span>
           <span aria-hidden>·</span>
-          <span>Aktif <strong className="font-semibold text-slate-900">{summary.activeBuckets}/{data.length}</strong> {unit}</span>
+          <span>Rata-rata <strong className="font-semibold text-slate-900">{avg.format(summary.total / Math.max(1, data.length))}</strong>/{unit}</span>
           {summary.peakVal > 0 ? (
             <>
               <span aria-hidden>·</span>
@@ -156,6 +175,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
                 ({activeSeries.map((s) => `${s.label} ${nf.format(Number(selectedRow[s.key] ?? 0))}`).join(" · ")})
               </span>
             ) : null}
+            {compare ? <span className="text-muted-foreground">{compare.label} {nf.format(Number(selectedRow[compare.key] ?? 0))}</span> : null}
           </span>
           <button
             type="button"
@@ -168,7 +188,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
         </div>
       ) : null}
       <ChartContainer config={config} className="aspect-auto w-full" style={{ height }} role="img" aria-label={caption} onClick={onChartClick}>
-        <BarChart
+        <ComposedChart
           data={data}
           margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
           // The table below carries the data; without this the hidden SVG would be an unnamed keyboard stop.
@@ -177,7 +197,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
         >
           <CartesianGrid vertical={false} stroke="#e4e4e7" strokeDasharray="3 3" />
           <XAxis dataKey={xKey as string} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} tickMargin={8} minTickGap={16} tickFormatter={xLabel} tick={{ fontSize: 12, fill: "#68686f" }} />
-          <YAxis tickLine={false} axisLine={false} width={40} allowDecimals={false} domain={[0, (max: number) => Math.max(4, Math.ceil(max * 1.15))]} tick={{ fontSize: 12, fill: "#68686f" }} tickFormatter={(v: number) => nf.format(v)} />
+          <YAxis tickLine={false} axisLine={false} width={40} allowDecimals={false} domain={[0, step * 4]} ticks={[0, 1, 2, 3, 4].map((i) => i * step)} tick={{ fontSize: 12, fill: "#68686f" }} tickFormatter={(v: number) => nf.format(v)} />
           <ChartTooltip cursor={{ fill: "rgba(46,71,186,0.06)" }} content={<ChartTooltipContent labelFormatter={(_, payload) => tooltipLabel(payload)} />} />
           {activeSeries.map((s) => (
             <Bar
@@ -185,7 +205,6 @@ export function AdminBarChart<T extends Record<string, string | number>>({
               dataKey={s.key}
               stackId={stacked ? "a" : undefined}
               fill={`var(--color-${s.key})`}
-              background={s.key === lastActiveKey ? { fill: "#f4f4f5", radius: 4 } : undefined}
               radius={stacked ? (s.key === lastActiveKey ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]}
               maxBarSize={32}
               isAnimationActive={false}
@@ -200,7 +219,8 @@ export function AdminBarChart<T extends Record<string, string | number>>({
               ))}
             </Bar>
           ))}
-        </BarChart>
+          {line ? <Line dataKey={line.key} type="linear" stroke={COMPARE} strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={{ r: 3 }} isAnimationActive={false} /> : null}
+        </ComposedChart>
       </ChartContainer>
       <p className="text-xs text-muted-foreground">Ketuk batang untuk rincian.</p>
       <div className="sr-only">
@@ -214,6 +234,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
                 {s.label}
               </th>
             ))}
+            {compare ? <th scope="col">{compare.label}</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -223,6 +244,7 @@ export function AdminBarChart<T extends Record<string, string | number>>({
               {series.map((s) => (
                 <td key={s.key}>{nf.format(Number(row[s.key] ?? 0))}</td>
               ))}
+              {compare ? <td>{nf.format(Number(row[compare.key] ?? 0))}</td> : null}
             </tr>
           ))}
         </tbody>

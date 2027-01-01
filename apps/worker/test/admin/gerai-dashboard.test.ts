@@ -25,7 +25,8 @@ describe("Dashboard Gerai", () => {
     expect(b.data.data.recent.length).toBeGreaterThan(0)
     for (const row of b.data.data.recent) expect(Object.keys(row).sort()).toEqual(["at", "courier", "due", "method", "payment", "slug", "status"])
     expect(b.data.data).not.toHaveProperty("topSenders")
-    expect(JSON.stringify(b)).not.toMatch(/recipient|sender|phone/i)
+    // `rts_returned_to_sender` is a parcel status, not a person.
+    expect(JSON.stringify(b).replaceAll("rts_returned_to_sender", "")).not.toMatch(/recipient|sender|phone/i)
     const { results } = await audits()
     expect(results).toHaveLength(before + 1)
     expect(results.at(-1)).toMatchObject({ actor_type: "super_admin", tenant_id: results.at(-1)!.target_id })

@@ -3020,3 +3020,6 @@ the rest. Each finding was checked in the code before it was changed.
 - Second visual check with 60 sample gerai: kota chips are one sliding row on phones and the answer stands above them, an address takes at most
   three lines, the mark of the rail no longer slides through the middle, `by Mengantar` starts under the logo.
 - TASK-901: the period dropdown shows one month beside the presets and one row of typed dates below; `Batal` is gone (Esc or a click outside).
+- TASK-902 (DEC-407): `ownerDashboard` also answers `statuses`, `hours`, `cities` and `chart[].prev`; the sections below the figures moved out of two
+  copies into `routes/index/insights.tsx`. The chart lost its grey tracks (they stood only behind days with COD) and its uneven axis (0, 3, 6, 10).
+  A contact keeps its area as one text, so the kota is read from that label when `city_name` is empty.

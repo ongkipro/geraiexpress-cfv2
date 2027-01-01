@@ -28,7 +28,10 @@ export interface OwnerData {
     cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }
-  chart: Array<{ bucket: string; nonCod: number; cod: number }>
+  chart: Array<{ bucket: string; nonCod: number; cod: number; prev: number }>
+  statuses: Array<{ status: string; shipments: number }>
+  hours: number[]
+  cities: Array<{ city: string; shipments: number }>
   recent: Array<{ slug: string; courier: string; recipient: string | null; due: number; payment: string; method: string | null; status: string; at: number }>
   couriers: Array<{ courier: string; shipments: number; delivered: number; rts: number; estimated_margin_idr: number }>
   topSenders: Array<{ id: string; name: string; reseller: boolean; shipments: number }>
@@ -111,6 +114,19 @@ export function useDashboard(params: Record<string, string>) {
 }
 
 export const statusTone = (s: string): StatusTone => statusColour(s)
+
+/** Where parcels are, in the order of their way. Every status falls in exactly one place, so the counts add up to all. */
+export function parcelPlaces(statuses: OwnerData["statuses"]): Array<{ label: string; tone: StatusTone; n: number }> {
+  const of = (s: string): StatusTone => (s === "ready_for_pickup" ? "warn" : statusColour(s))
+  const sum = (tone: StatusTone, or?: StatusTone) => statuses.reduce((a, x) => a + ([tone, or].includes(of(x.status)) ? x.shipments : 0), 0)
+  return [
+    { label: "Belum berangkat", tone: "warn", n: sum("warn") },
+    { label: "Di jalan", tone: "primary", n: sum("primary", "muted") },
+    { label: "Terkirim", tone: "safe", n: sum("safe") },
+    { label: "Bermasalah", tone: "danger", n: sum("danger") },
+    { label: "Retur", tone: "violet", n: sum("violet") },
+  ]
+}
 
 export type WorkItem = { n: number; label: string; to: string; tone: "warn" | "danger" }
 export type GroupTone = "danger" | "primary" | "violet"

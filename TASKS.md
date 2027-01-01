@@ -219,6 +219,7 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-896 (`/gerai-terdekat`: gerai by kota, consent of the owner, updates itself, DEC-404, owner 2027-01-01, R3, control migration `0035`) — BUILT 2027-01-01.** Independent review not done. Open: pages per kota when a kota has enough gerai.
 - **TASK-897 (icon rail of the sidebar: one centre line, equal steps, nothing cut, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**
 - **TASK-898 (`/status` and `/pembaruan` apart, `/log` leads to the second, DEC-405, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**
+- **TASK-902 (Beranda from the chart down: previous period, `Posisi paket`, `Jam ramai`, `Tujuan teratas`, shared with `Dashboard Gerai`, owner 2027-01-01, DEC-407, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-900.
 - **TASK-901 (period dropdown of the workspace: one month, half as wide, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-900.
 - **TASK-900 (short `/pembaruan`, one notice about Gerai Terdekat, defects of the second visual check, owner 2027-01-01, DEC-406, R1, no migration) — BUILT 2027-01-01.** Goes out with TASK-899.
 - **TASK-899 (logo of the brand header: large at the top, small and centred in the floating card, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.**

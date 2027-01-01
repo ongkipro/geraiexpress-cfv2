@@ -236,12 +236,13 @@ export function Figure({
 }
 
 /** Grafik pengiriman — rendered directly on phones too so operators do not need an extra tap. */
-export function ChartCard({ description, children }: { description: string; children: ReactNode }) {
+export function ChartCard({ description, children, className }: { description: string; children: ReactNode; className?: string }) {
   return (
     <SectionCard
       id="grafik"
       icon={ChartColumnIcon}
       title="Grafik pengiriman"
+      className={className}
       description={description}
     >
       <div id="grafik">{children}</div>

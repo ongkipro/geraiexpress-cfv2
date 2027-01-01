@@ -1,5 +1,6 @@
 // TASK-309 dashboard (PR-18, DEC-213/221): WIB period from the URL, owner KPIs with Estimasi Laba and Laba Kas kept
 // apart, Kasir home without money, daily stats pushed through the outbox as absolute versioned rows.
+import { resolvePreset } from "@gx/domain/period"
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -55,6 +56,30 @@ describe("dashboard", () => {
     })
     const afterDisc = ((await (await dash(t.cookie)).json()) as { data: Owner }).data
     expect(afterDisc.data.actions.variance).toBe(1)
+  })
+
+  it("places, hours, kota and the period before add up to the shipments of the period", async () => {
+    const t = await checkoutGerai("dasborposisi")
+    const slugs = [await readyInv(t), await readyInv(t), await readyInv(t)]
+    for (const s of slugs) await post(`/shipments/${s}/dispatch`, t.cookie, {})
+    const day = resolvePreset("today", Date.now()).fromMs
+    await runInDurableObject(t.vault, (_i, st) => {
+      const q = st.storage.sql
+      // Two of today (00.30 and 00.45 WIB), one exactly seven days earlier.
+      q.exec("UPDATE shipments SET issued_at = ?, status = 'delivered' WHERE slug = ?", day + 30 * 60_000, slugs[0]!)
+      q.exec("UPDATE shipments SET issued_at = ?, status = 'in_transit' WHERE slug = ?", day + 45 * 60_000, slugs[1]!)
+      q.exec("UPDATE shipments SET issued_at = ? WHERE slug = ?", day + 30 * 60_000 - 7 * 86_400_000, slugs[2]!)
+      q.exec("UPDATE recipient_contacts SET subdistrict_name = 'DAGO, COBLONG, KOTA BANDUNG, JAWA BARAT', city_name = NULL")
+    })
+    type Extra = { chart: Array<{ nonCod: number; cod: number; prev: number }>; statuses: Array<{ status: string; shipments: number }>; hours: number[]; cities: Array<{ city: string; shipments: number }>; kpi: { shipments: number; shipmentsPrev: number } }
+    const d = ((await (await dash(t.cookie)).json()) as { data: { data: Extra } }).data.data
+    expect(d.kpi).toMatchObject({ shipments: 2, shipmentsPrev: 1 })
+    expect(d.statuses.sort((a, b) => a.status.localeCompare(b.status))).toEqual([{ status: "delivered", shipments: 1 }, { status: "in_transit", shipments: 1 }])
+    expect(d.hours).toHaveLength(24)
+    expect(d.hours[0]).toBe(2)
+    expect(d.cities).toEqual([{ city: "Kota Bandung", shipments: 2 }])
+    expect(d.chart.at(-1)).toMatchObject({ nonCod: 2, cod: 0, prev: 1 })
+    expect(d.chart.reduce((a, c) => a + c.prev, 0)).toBe(1)
   })
 
   it("an owner tab from before the release is told to reload; the Kasir home, the new client and a tool are answered", async () => {

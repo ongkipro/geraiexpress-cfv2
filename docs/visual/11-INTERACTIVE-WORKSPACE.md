@@ -93,6 +93,20 @@ Diperbarui 14.05 WIB                                                            
 │ …                                                ││ INV · penerima · status pill · Rp                 │
 ```
 
+Below the figures (DEC-407, replaces the chart row of the drawing above), from 1280 px in three columns, from 768 px in two, one on phones:
+
+```
+[ Grafik pengiriman ················ ] [ Posisi paket  ]
+[ Jam ramai    ] [ Performa ekspedisi ················ ]
+[ Tujuan teratas ] [ Pengirim teratas ] [ Sumber order ]
+[ Riwayat pengiriman ································· ]
+```
+
+- Chart: stacked Non-COD and COD; `Periode lalu` is a dashed line, place by place (first day beside first day). The axis has four equal steps of whole parcels.
+- `Posisi paket`: Belum berangkat, Di jalan, Terkirim, Bermasalah, Retur. Every status falls in one place; the ring is for the eye, the counts stand beside it.
+- `Jam ramai`: resi issued per WIB hour over the whole period, the busiest hour on the yellow marker. Hidden for a one-day period, where the chart is already per hour.
+- `Tujuan teratas`: five kota. `Performa ekspedisi` and `Riwayat pengiriman` show five rows; the rest opens with one button.
+
 - `Selisih rekonsiliasi` counts only the open rows of `Keuangan › Selisih`; a shift cash difference joins it when
   Shift Loket ships (DEC-241).
 - `Klaim belum diajukan` opens `bucket=bisa_klaim&perlu=ajukan` and `Gagal diantar` opens `bucket=gagal_antar`; both are

@@ -113,6 +113,17 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await expect(chart).toBeVisible()
   if (phone) await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Riwayat pengiriman" })).toBeVisible()
+  // TASK-902: the parcels of the period in five places that add up, the busy hour, and the dashed line of the period before.
+  const places = page.getByRole("region", { name: "Posisi paket" }).getByRole("listitem")
+  await expect(places).toHaveCount(5)
+  const counts = await places.evaluateAll((li) => li.map((x) => Number(x.lastElementChild!.textContent)))
+  expect(counts.reduce((a, n) => a + n, 0)).toBe(1)
+  await expect(page.getByRole("region", { name: "Jam ramai" })).toContainText(/Paling ramai\s*\d\d\.00–\d\d\.00/)
+  const before = page.getByRole("button", { name: /^Periode lalu/ })
+  await expect(page.locator("figure .recharts-line")).toHaveCount(1)
+  await before.click()
+  await expect(before).toHaveAttribute("aria-pressed", "false")
+  await expect(page.locator("figure .recharts-line")).toHaveCount(0)
 
   await row.click()
   await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
@@ -147,7 +158,7 @@ test("Beranda: ketukan pada grafik membuka batang itu, juga setelah periode diga
   await expect(read.locator("strong").first()).not.toHaveText(today)
   await tap(6)
   await expect(read.locator("strong").first()).toHaveText(today)
-  await expect(chart).toContainText("Aktif 1/7 hari")
+  await expect(chart).toContainText("Rata-rata 0,1/hari")
   await expect(chart.locator("svg[tabindex='0']")).toHaveCount(0)
   await page.screenshot({ path: info.outputPath("grafik.png") })
 
@@ -167,7 +178,7 @@ test("Beranda: ketukan pada grafik membuka batang itu, juga setelah periode diga
   await expect(read).toContainText("Total 1")
   await expect(read.locator("strong").first()).toHaveText(today)
   await choose(/^Hari ini/)
-  await expect(chart).toContainText("Aktif 1/24 jam")
+  await expect(chart).toContainText("Rata-rata 0/jam")
   await expect(read).toHaveCount(0)
 })
 

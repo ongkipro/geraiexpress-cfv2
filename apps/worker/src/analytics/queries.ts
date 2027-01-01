@@ -1,7 +1,9 @@
 // Gerai Dashboard queries (PR-18, DEC-213/221, visual 07 `/`, spec 02 §3.5). Pure SQL over the tenant object's own
 // tables; the caller passes WIB-resolved bounds `[fromMs, toMs)`. A shipment counts on its issue time; drafts and
 // cancelled INVs never count. `Estimasi Laba` and `Laba Kas` are separate numbers, never summed.
-import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
+import { areaName, district } from "@gx/domain/geo"
+import { bucketOf, bucketsOf, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
+import { RECIPIENT_AREA_SQL } from "../do/gerai-vault/contacts"
 import { CASH_PENDING_SQL, CASH_PROFIT_SQL, COD_LOST_SQL, known } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
@@ -30,7 +32,14 @@ export interface OwnerDashboard {
     cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }
-  chart: Array<{ bucket: string; nonCod: number; cod: number }>
+  /** `prev`: all shipments of the same place in the period before. */
+  chart: Array<{ bucket: string; nonCod: number; cod: number; prev: number }>
+  /** Where the parcels issued in the period are now. */
+  statuses: Array<{ status: string; shipments: number }>
+  /** Shipments per WIB hour of the day, 0 to 23. */
+  hours: number[]
+  /** The five kota most parcels went to. */
+  cities: Array<{ city: string; shipments: number }>
   recent: Array<{ slug: string; courier: string; recipient: string | null; due: number; payment: string; method: string | null; status: string; at: number }>
   couriers: Array<{ courier: string; shipments: number; delivered: number; rts: number; estimated_margin_idr: number }>
   topSenders: Array<{ id: string; name: string; reseller: boolean; shipments: number }>
@@ -80,11 +89,26 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   const reserve = { s: res.total, c: res.rows.length }
   const balance = conn?.synced_balance_idr ?? null
 
-  const buckets = new Map(bucketsOf(p).map((b) => [b, { bucket: b, nonCod: 0, cod: 0 }]))
+  const buckets = new Map(bucketsOf(p).map((b) => [b, { bucket: b, nonCod: 0, cod: 0, prev: 0 }]))
+  const hours = Array<number>(24).fill(0)
   for (const r of sql.exec<{ issued_at: number; cod_fee_mode: string }>(`SELECT issued_at, cod_fee_mode FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs)) {
     const b = buckets.get(bucketOf(p, r.issued_at))
     if (b) b[r.cod_fee_mode === "none" ? "nonCod" : "cod"]++
+    hours[new Date(r.issued_at + WIB_OFFSET_MS).getUTCHours()]!++
   }
+  // The period before has the same number of days: moved by that distance, each of its shipments falls beside its counterpart.
+  for (const r of sql.exec<{ issued_at: number }>(`SELECT issued_at FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, prev.fromMs, prev.toMs)) {
+    const b = buckets.get(bucketOf(p, r.issued_at + p.fromMs - prev.fromMs))
+    if (b) b.prev++
+  }
+  const statuses = sql.exec<{ status: string; shipments: number }>(`SELECT status, COUNT(*) AS shipments FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ? GROUP BY status`, p.fromMs, p.toMs).toArray()
+  const perCity = new Map<string, number>()
+  for (const r of sql.exec<{ city: string | null; area: string | null; c: number }>(`SELECT r.city_name AS city, ${RECIPIENT_AREA_SQL} AS area, COUNT(*) AS c FROM shipments s JOIN recipient_contacts r ON r.id = s.recipient_contact_id WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ? GROUP BY r.city_name, area`, p.fromMs, p.toMs)) {
+    // A contact holds the whole area label in one text; only some rows carry the kota by itself.
+    const city = r.city ?? district(areaName(r.area))?.split(", ")[1]
+    if (city) perCity.set(city, (perCity.get(city) ?? 0) + r.c)
+  }
+  const cities = [...perCity].map(([city, shipments]) => ({ city, shipments })).sort((a, b) => b.shipments - a.shipments || a.city.localeCompare(b.city, "id")).slice(0, 5)
 
   const recent = sql
     .exec<{ slug: string; courier_code: string; true_recipient_json: string | null; counter_due_idr: number; counter_payment_status: string; counter_payment_method: string | null; status: string; issued_at: number }>(
@@ -138,6 +162,9 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
       balance: { synced_balance_idr: balance, reserve_idr: n(reserve.s), safe_balance_idr: balance === null ? null : balance - n(reserve.s), reserveCount: n(reserve.c), syncedAt: conn?.last_invoice_synced_at ?? null },
     },
     chart: [...buckets.values()],
+    statuses,
+    hours,
+    cities,
     recent,
     couriers,
     topSenders,
