@@ -389,7 +389,7 @@ describe("mini-site identity (DEC-247)", () => {
       const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
       expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">(?:<svg aria-hidden="true"><use href="\/ikon\.svg\?9967#wa"\/><\/svg>)?Chat WhatsApp Gerai<\/a><\/div>/)
       const menu = /<nav class="mnav" id="mnav"[^>]*>([\s\S]*?)<\/nav>/.exec(h)![1]!
-      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener"><svg aria-hidden="true"><use href="\/ikon\.svg\?9967#wa"\/><\/svg>Chat WhatsApp Gerai<\/a>$/)
+      expect(menu, name).toMatch(/<a href="https:\/\/wa\.me\/6281234560045" rel="noopener"><svg aria-hidden="true"><use href="\/ikon\.svg\?9967#wa"\/><\/svg>Chat WhatsApp Gerai<\/a>$/)
       // Verify every external sprite reference resolves to a symbol in /situs/ikon.svg.
       const useIds = [...h.matchAll(/<use href="\/ikon\.svg\?9967#([^"]+)"/g)].map((m) => m[1]!)
       for (const u of useIds) expect(symIds, `${name} missing symbol ${u}`).toContain(u)

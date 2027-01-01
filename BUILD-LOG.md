@@ -2890,6 +2890,7 @@ the rest. Each finding was checked in the code before it was changed.
 
 - Found by the owner on the phone: `suko` listed only Lhoksukon. Mengantar's 50 rows were used up by other kelurahan; sorting them could not help.
 - Now the official names choose what to ask Mengantar for. In a random sample of 55, 51 matched on name and kota; the others are spelled differently (`GUNUNG KIDUL`) and go by name alone.
+- Found by the owner on staging: the phone menu showed two active rows, since `Chat WhatsApp Gerai` had the tint of the current page. Only the current page is tinted now (test in `e2e/minisite.spec.ts`).
 - Found on the way: the addresses with a version made the largest gerai page 34,548 B (limit 34,500); the sprite is now `/ikon.svg?…`, the long address still answers.
 
 ## 2027-01-01 — Discounts of all gerai read again; services not served are hidden (TASK-882, DEC-396)

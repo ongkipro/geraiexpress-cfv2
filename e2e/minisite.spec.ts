@@ -242,7 +242,9 @@ test("Mini-site DEC-247/DEC-389: profil beranda, logo, peta, ekspedisi aktif, /o
     await expect(page.getByRole("button", { name: "Tutup menu" })).toHaveAttribute("aria-expanded", "true")
     await expect(menu.getByRole("link", { name: /^Cek Resi/ })).toBeVisible()
     const last = menu.locator("a").last()
-    await expect(last).toHaveClass("mwa")
+    // Only the current page is tinted: a second tinted row reads as a second active page.
+    const tinted = await menu.locator("a").evaluateAll((els) => els.filter((el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)").map((el) => el.getAttribute("aria-current")))
+    expect(tinted).toEqual(["page"])
     await expect(last).toHaveAttribute("href", "https://wa.me/6281234560045")
     await expect(last).toBeVisible()
     expect(await overflow()).toBe(0)
