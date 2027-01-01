@@ -1,7 +1,7 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
-import { icon, whatsappMark } from "./icons"
+import { icon, type IconName, whatsappMark } from "./icons"
 import { BRAND_CSS } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
@@ -177,15 +177,15 @@ export const MORE_NAV: Array<[string, string]> = [
   ["/hubungi-kami", "Hubungi Kami"],
 ]
 
-/** Phone menu rows: the main pages, with one short line of what is there. */
-export const MENU_ROWS: Array<[string, string, string]> = [
-  ["/fitur", "Fitur", "Kasir, cetak resi, retur & keuangan"],
-  ["/ekspedisi", "Ekspedisi", "Sembilan kurir mitra, Reguler & Kargo"],
-  ["/cara-kerja", "Cara Kerja", "Lima langkah daftar & peralatan loket"],
-  ["/biaya-dan-paket", "Biaya & Paket", "Rp 0 daftar, diskon ongkir sampai 25%"],
-  ["/simulasi-kasir", "Simulasi Kasir", "Hitung ongkir & struk tanpa login"],
+/** Phone menu (DEC-399): what people come for, one icon and one name each; the rest as small links under it. */
+export const MENU_ROWS: Array<[string, string, IconName]> = [
+  ["/fitur", "Fitur", "store"],
+  ["/ekspedisi", "Ekspedisi", "truck"],
+  ["/biaya-dan-paket", "Biaya & Paket", "percent"],
+  ["/simulasi-kasir", "Simulasi Kasir", "laptop"],
+  ["/cara-kerja", "Cara Kerja", "choose"],
+  ["/panduan", "Panduan Pakai", "book"],
 ]
-
 /**
  * Shared page script (every brand page, inline like the page demos; the apex sends no CSP).
  * (1) Phone menu: [Masuk] [menu ⇄ ×] opens a screen-aligned card; Escape, outside click, a menu link, `pageshow`
@@ -429,16 +429,15 @@ ${WORDMARK_SYMBOL}
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
-<a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
 <button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="bar bar-t" d="M4 7H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/><path class="bar bar-b" d="M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></button>
 <a class="hround nojs-menu" href="#peta-situs" aria-label="Lihat semua halaman"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7H16M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></a>
 </div>
 </div></header>
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
-<ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${navCur(h)}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
-<div class="mnav-more">${MORE_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
-<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Masuk</a></div>
+<ul>${MENU_ROWS.map(([h, t, i]) => `<li><a href="${h}"${navCur(h)}><span class="r-i">${icon(i)}</span>${e(t)}</a></li>`).join("")}</ul>
+<div class="mnav-more">${MORE_NAV.filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
+<div class="mnav-foot"><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">${icon("user")}Masuk</a><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></div>
 </nav>
 ${breadcrumbHtml}
 <main id="konten-utama">${o.body}</main>

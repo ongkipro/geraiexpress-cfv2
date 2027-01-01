@@ -344,23 +344,24 @@ test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizo
   expect(errors).toEqual([])
 })
 
-// DEC-247: phone thumb order [Masuk] [menu ⇄ ×]; the menu opens a screen-aligned card (inert toggles, focus moves in),
+// DEC-399: a phone header is logo, Daftar and menu; Masuk waits in the menu. The menu opens a screen-aligned card (inert toggles, focus moves in),
 // closes on Escape (focus back on the button), on an outside tap and on a menu link.
-test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus", async ({ page }, info) => {
+test("Brand DEC-247: menu ponsel [Daftar] [Menu] buka, Escape, klik luar, fokus", async ({ page }, info) => {
   test.skip(info.project.name === "desktop-1280", "the phone menu exists below 1100 px")
   const apex = APP.replace("app.", "")
   await page.goto(`${apex}/fitur`)
   const btn = page.locator("#mnav-btn")
-  const acct = page.locator(".hdr a.acct")
+  const cta = page.locator(".hdr .hact .cta")
   const menu = page.locator("#mnav")
   await expect(page.locator(".dnav")).toBeHidden()
-  await expect(acct).toHaveAttribute("href", `${APP}/masuk`)
-  for (const b of [acct, btn]) {
+  await expect(cta).toHaveAttribute("href", `${APP}/daftar`)
+  await expect(page.locator(".hdr a:visible")).toHaveCount(isPhone(info) ? 2 : 3)
+  for (const b of [cta, btn]) {
     const box = (await b.boundingBox())!
     expect(box.width).toBeGreaterThanOrEqual(44)
     expect(box.height).toBeGreaterThanOrEqual(44)
   }
-  expect((await acct.boundingBox())!.x).toBeLessThan((await btn.boundingBox())!.x)
+  expect((await cta.boundingBox())!.x).toBeLessThan((await btn.boundingBox())!.x)
   await expect(btn).toHaveAttribute("aria-expanded", "false")
   await expect(menu).toHaveAttribute("inert", "")
   await expect(menu).toBeHidden()
@@ -372,7 +373,7 @@ test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus",
   await expect(menu).not.toHaveAttribute("inert", "")
   await expect(page.locator("#mnav a").first()).toBeFocused()
   await expect(menu.getByRole("link", { name: /Fitur/ })).toHaveAttribute("aria-current", "page")
-  await expect(menu.getByText("Sembilan kurir mitra, Reguler & Kargo")).toBeVisible()
+  await expect(menu.locator("li a")).toHaveText(["Fitur", "Ekspedisi", "Biaya & Paket", "Simulasi Kasir", "Cara Kerja", "Panduan Pakai"])
   await expect(menu.getByRole("link", { name: "Daftar Gerai", exact: true })).toHaveAttribute("href", `${APP}/daftar`)
   await expect(menu.getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", `${APP}/masuk`)
   const vw = page.viewportSize()!.width
@@ -382,8 +383,9 @@ test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus",
   expect(card.x + card.width).toBeLessThanOrEqual(vw - 7)
   expect(card.width).toBeLessThanOrEqual(440)
   for (const more of ["Jenis Usaha", "Panduan Pakai", "Tanya Jawab", "Tentang Kami", "Hubungi Kami"]) expect((await menu.getByRole("link", { name: more, exact: true }).boundingBox())!.height, more).toBeGreaterThanOrEqual(44)
-  // Every row fits on one line: the hint never wraps.
-  for (const hint of await menu.locator(".r-h").all()) expect((await hint.boundingBox())!.height).toBeLessThan(24)
+  // The whole menu shows at once on a small iPhone, without scrolling inside it.
+  await page.setViewportSize({ width: vw, height: 664 })
+  expect(await menu.evaluate((m) => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 
   await page.keyboard.press("Escape")
@@ -415,7 +417,6 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
   const nav = page.locator(".dnav")
   await expect(nav).toBeVisible()
   await expect(page.locator("#mnav-btn")).toBeHidden()
-  await expect(page.locator(".hdr a.acct")).toBeHidden()
   await expect(page.locator(".hdr .login-lk")).toBeVisible()
   await expect(page.locator(".hdr .hact .cta")).toHaveText("Daftar Gerai")
   await expect(nav.getByRole("link")).toHaveText(["Fitur", "Ekspedisi", "Cara Kerja", "Biaya & Paket", "Simulasi Kasir"])

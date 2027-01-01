@@ -344,13 +344,13 @@ describe("brand site DEC-247", () => {
       if (!["/", "/status", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
       else expect(nav, p).not.toContain("aria-current")
       expect(h, p).toContain('<a class="login-lk" href="http://app.geraiexpress.localhost:8787/masuk">Masuk</a>')
-      expect(h, p).toContain('<a class="hround acct" href="http://app.geraiexpress.localhost:8787/masuk" aria-label="Masuk"')
+      expect(h, p).not.toContain('class="hround acct"') // DEC-399: on phones Masuk is in the menu
       expect(h, p).toContain('<button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav">')
       expect(h, p).toContain('<nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>')
       const menu = h.slice(h.indexOf('<nav id="mnav"'), h.indexOf("</nav>", h.indexOf('<nav id="mnav"')))
-      expect([...menu.matchAll(/<span class="r-h">([^<]+)<\/span>/g)].length, p).toBe(5)
+      expect([...menu.matchAll(/<span class="r-i"><svg/g)].length, p).toBe(6)
       expect(menu.match(/<a href="\/[a-z-]+"/g)?.length, p).toBe(10)
-      expect(menu, p).toMatch(/<a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="mnav-sec" href="[^"]+\/masuk">Masuk<\/a>/)
+      expect(menu, p).toMatch(/<a class="mnav-sec" href="[^"]+\/masuk"><svg.*?<\/svg>Masuk<\/a><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a>/)
       // DEC-328: the drawn wordmark, once as a symbol, used in the header and the footer.
       expect(h.match(/<symbol id="gx-wm"/g)?.length, p).toBe(1)
       expect(h.match(/<use href="#gx-wm"/g)?.length, p).toBe(2)
@@ -880,7 +880,7 @@ describe("brand /panduan user guide catalogue", () => {
 
   it("is linked from `Lainnya`, the phone menu and the footer", async () => {
     const h = await html("/")
-    expect(h.match(/<a href="\/panduan">Panduan Pakai<\/a>/g)?.length).toBe(3)
+    expect(h.match(/<a href="\/panduan">(<span class="r-i">.*?<\/span>)?Panduan Pakai<\/a>/g)?.length).toBe(3)
     expect(h).toContain('<details class="dmore"><summary>Lainnya</summary>')
   })
 

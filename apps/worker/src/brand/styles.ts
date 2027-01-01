@@ -4,6 +4,7 @@
 // FAQ dividers and the footer top. 90% neutral ink + one brand signal (#0B4FE3) for CTAs, active and winning states.
 // The first screen (the gerai from morning to night) has its own CSS in `street.ts` (DEC-328).
 
+// Hover and the current page never look alike (owner 2026-12-31): hover is a grey row, the current page blue text and the square of the phone menu.
 export const BRAND_CSS = `:root{color-scheme:light;--hdr-h:calc(64px + env(safe-area-inset-top,0px));--navy:#012676;--ink:#0F172A;--body:#475569;--slate:#5B6A80;--muted:#94A3B8;--action:#0B4FE3;--action-h:#083CB3;--tint:#EFF6FF;--canvas:#FFFFFF;--tile:#F4F6FA;--field:#eff2fb;--field-side:#d3daeb;--field-edge:#7c86a8;--field-hover:#e8edfa;--field-side-hover:#8291d6;--field-off:#e9ecf4;--field-invalid:#fff5f5;--danger:#c92a2a;--hairline:1px solid rgba(15,23,42,.07);--shadow-float:0 20px 50px -12px rgba(15,23,42,.08),0 2px 6px -1px rgba(15,23,42,.04);--ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 @property --f-fill{syntax:"<color>";inherits:false;initial-value:#eff2fb}
 @property --f-side{syntax:"<color>";inherits:false;initial-value:#d3daeb}
@@ -29,7 +30,7 @@ input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,su
 .js .hdr[data-top]:not([data-menu-open]) :is(.dnav>a,.dmore>summary,.login-lk):hover{color:var(--navy)}
 .js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .brand{--wm-a:#fff;--wm-b:#fff}
 .js .hdr[data-top][data-sky=malam]:not([data-menu-open]) :is(.brand-by,.dnav>a,.dmore>summary,.login-lk,.hround){color:#fff}
-.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .hround{background:rgba(255,255,255,.16)}.hdr[data-menu-open] .hact .cta,.hdr[data-menu-open] .acct{visibility:hidden}
+.js .hdr[data-top][data-sky=malam]:not([data-menu-open]) .hround{background:rgba(255,255,255,.16)}.hdr[data-menu-open] .hact :is(.cta,.login-lk){visibility:hidden}
 .top{position:relative;isolation:isolate;display:flex;align-items:center;gap:8px;height:var(--hdr-h);padding-top:env(safe-area-inset-top,0px);transform:translateY(6px);transition:transform .42s var(--ease)}
 .brand{--wm-a:#012676;--wm-b:#0B4FE3;display:inline-grid;gap:1px;align-content:center;text-decoration:none;min-height:44px;flex-shrink:0;margin-right:auto}
 .brand .wm{display:block;height:20px;width:auto}@media(min-width:380px){.brand .wm{height:24px}}@media(min-width:480px){.brand .wm{height:28px}}
@@ -42,7 +43,7 @@ input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,su
 .hact{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .login-lk{display:none;color:var(--ink);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 8px;align-items:center;transition:color .15s}
 .login-lk:hover{color:var(--action)}.login-lk:active{color:var(--action-h)}
-.hact .cta{gap:0;padding:0 16px}.hact .cta span{display:none}@media(max-width:359px){.hact .cta{display:none}}
+.hact .cta{gap:0;padding:0 16px}.hact .cta span{display:none}@media(min-width:600px){.login-lk{display:inline-flex;margin-right:4px}}
 .hround{width:44px;height:44px;flex-shrink:0;padding:0;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--tile);border:0;color:var(--ink);cursor:pointer;transition:color .2s var(--ease),background-color .2s var(--ease)}
 .hround:hover{color:var(--action);background:var(--tint)}
 .hround:active{color:var(--action-h);background:#DBEAFE}
@@ -59,18 +60,14 @@ html:not(.js) .burger{display:none}html:not(.js) .nojs-menu{display:inline-flex}
 @media(min-width:520px){.mnav{left:auto;width:440px;transform-origin:top right}}
 .mnav.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s var(--ease),transform .2s var(--ease),visibility 0s}
 .mnav ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-.mnav li a{display:flex;align-items:center;gap:12px;min-height:56px;padding:9px 12px;border-radius:14px;color:var(--ink);text-decoration:none;transition:background-color .15s,color .15s}
+.mnav li a{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 8px;border-radius:14px;color:var(--ink);font-weight:650;font-size:1rem;text-decoration:none;transition:background-color .15s,color .15s}
+.r-i{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--tint);color:var(--action)}.r-i svg{width:20px;height:20px}
 .mnav li a:hover,.mnav li a:focus-visible{background:var(--tile)}.mnav li a:active{background:#EBEEF4}
-.r-t{flex:1;display:grid;gap:1px;min-width:0}
-.r-l{font-weight:700;font-size:1rem;letter-spacing:-.01em}
-.r-h{font-size:.8125rem;line-height:1.35;color:var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r-m{flex-shrink:0;width:7px;height:7px;margin-right:4px;border-top:2px solid var(--muted);border-right:2px solid var(--muted);transform:rotate(45deg)}
-.mnav li a[aria-current=page]{background:var(--tile)}.mnav li a[aria-current=page] .r-l{color:var(--action)}
-.mnav li a[aria-current=page] .r-m{border:0;width:7px;height:7px;border-radius:2px;background:var(--action);transform:none}
+.mnav li a[aria-current=page]{background:var(--tint);color:var(--action)}.mnav li a[aria-current=page] .r-i{background:#fff}
 .mnav-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;padding:8px 4px 4px}
 .mnav-foot .cta{display:inline-flex;width:100%;border-radius:999px}
-.mnav-sec{display:flex;align-items:center;justify-content:center;gap:4px;min-height:46px;padding:0 1rem;border-radius:999px;background:var(--tile);color:var(--ink);font-weight:600;font-size:.9375rem;text-decoration:none;text-align:center;transition:background-color .15s,color .15s}
-.mnav-sec b{color:var(--action)}.mnav-sec:hover{color:var(--ink);background:#EBEEF4}.mnav-sec:active{color:var(--ink);background:#E2E7F0}
+.mnav-sec{display:flex;align-items:center;justify-content:center;gap:4px;min-height:46px;padding:0 1rem;border-radius:999px;background:var(--tint);color:var(--action);font-weight:600;font-size:.9375rem;text-decoration:none;text-align:center;transition:background-color .15s,color .15s}
+.mnav-sec svg{width:18px;height:18px}.mnav-sec:is(:hover,:active){color:var(--action-h);background:#DBEAFE}
 .mnav-more{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-top:8px}
 .mnav-more a{display:flex;align-items:center;min-height:46px;padding:0 12px;border-radius:12px;color:var(--ink);font-weight:600;font-size:.9375rem;text-decoration:none}
 .mnav-more a:hover{background:var(--tile)}.mnav-more a:active{background:#EBEEF4}.mnav-more a[aria-current=page]{background:var(--tile);color:var(--action)}
@@ -79,7 +76,6 @@ html:not(.js) .burger{display:none}html:not(.js) .nojs-menu{display:inline-flex}
 .dmore summary::after{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(45deg);transition:transform .2s,margin .2s}
 .dmore[open] summary::after{transform:rotate(-135deg);margin-top:4px}.dmore summary:hover,.dmore[open] summary{color:var(--action)}.dmore summary:active{color:var(--action-h)}
 .dmore>div{position:absolute;top:calc(100% + 4px);right:0;display:grid;gap:4px;min-width:220px;padding:8px;border-radius:16px;background:#fff;box-shadow:0 18px 44px -14px rgba(15,23,42,.28),0 2px 6px rgba(15,23,42,.06)}
-/* Hover and the current page never look alike (owner 2026-12-31): hover is a grey row, the current page blue text and the square of the phone menu. */
 .dnav .dmore>div a{justify-content:space-between;gap:16px;padding:0 12px;border-radius:10px;transition:background-color .15s}.dnav .dmore>div a::after{content:none}.dmore>div a:hover{background:#EAEEF5}
 .dnav .dmore>div a[aria-current=page]::after{content:"";position:static;width:7px;height:7px;border-radius:2px;background:var(--action);transform:none}
 @media(min-width:1100px){

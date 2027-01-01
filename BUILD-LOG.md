@@ -2920,3 +2920,9 @@ the rest. Each finding was checked in the code before it was changed.
 
 - Owner saw `Gangguan` on `Antrean Kiriman`. The one parcel behind it was a Non-COD order waiting for that gerai's Mengantar balance, which
   only the gerai can settle. Now only `reconciliation_needed` is a fault; waiting for balance is `attention` and says what the gerai must do.
+
+## 2027-01-01 — Phone header and menu (TASK-886, DEC-399)
+
+- Owner looked at staging on an iPhone: the account icon crowded the header. `Masuk` is in the menu now; five hint lines went, icons came.
+- The home hit its 40,000-byte limit again (132 over). The rest of the code comments that travelled inside the page CSS and the hero script
+  moved into the source, so the limit stays as it was.
