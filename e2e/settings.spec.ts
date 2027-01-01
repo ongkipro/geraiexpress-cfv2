@@ -80,6 +80,14 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
 
   await page.getByRole("radio", { name: /10×15 · Paket \+ Bukti/ }).click()
   await expect(page.getByText("100 × 150 mm")).toBeVisible()
+  // The preview is the printed template: readable size, and the longest name and address the forms take stay whole.
+  const preview = page.getByRole("img", { name: /^Pratinjau label 10×15/ })
+  const drawn = async () => decodeURIComponent((await preview.getAttribute("src"))!)
+  await page.getByRole("button", { name: "Alamat Panjang" }).click()
+  await expect.poll(drawn).toContain("KEC. KEBAYORAN BARU, JAKARTA SELATAN")
+  for (const t of ["Muhammad Abdurrahman Wahid Santoso Putra", "DKI Jakarta 12110"]) expect(await drawn()).toContain(t)
+  expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(270)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/pratinjau-${page.viewportSize()!.width}.png`, fullPage: true })
   await page.getByRole("button", { name: "Cetak Uji Contoh" }).click()
   await expect(page.getByText(/Dialog cetak 100 × 150 mm dibuka/)).toBeVisible()
   await expect(page.getByRole("link", { name: /Buka \/ Unduh PDF Uji/ })).toBeVisible()
