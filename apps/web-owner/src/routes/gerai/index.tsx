@@ -178,7 +178,7 @@ function Directory({ refreshTick, status, sort, q, page = 1, counts }: { refresh
   const navigate = useNavigate()
   const [now] = useState(() => Date.now())
   // Other words, another list: it starts at its first page.
-  const [text, setText] = useSearchWords(q, (words) => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort, q: words }, replace: true }))
+  const [text, setText] = useSearchWords(q, (words) => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort, q: words }, replace: true, resetScroll: false }))
   const { data, error, loading, refreshing, reload } = useApi<Paged<GeraiItem>>(`/gerai?page=${page}&q=${encodeURIComponent(q ?? "")}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   const hasFilter = Boolean(q || status)

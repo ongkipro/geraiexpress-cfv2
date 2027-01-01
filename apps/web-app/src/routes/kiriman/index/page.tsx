@@ -125,7 +125,7 @@ export function KirimanPage() {
   const refreshing = !station && data !== null && loadedQs !== qs && !error
   const go = (p: Partial<Search>) => {
     const resetPage = !("page" in p)
-    void navigate({ to: "/kiriman", search: { ...search, ...p, lihat: undefined, ...(resetPage ? { page: undefined } : {}) } as never })
+    void navigate({ to: "/kiriman", search: { ...search, ...p, lihat: undefined, ...(resetPage ? { page: undefined } : {}) } as never, resetScroll: !("q" in p) })
   }
   // Bulk selection (visual 11 §4): printable rows only, at most 50, cleared when the tab or a filter changes.
   const [sel, setSel] = useState<string[]>([])

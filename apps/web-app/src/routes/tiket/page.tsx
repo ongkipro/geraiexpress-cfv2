@@ -85,7 +85,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   const list = useTicketList(filters)
   const data = list.data
   const tab: TicketTab = search.tab ?? defaultTab(data?.counts)
-  const go = (next: Partial<Search>) => void navigate({ to: selected ? "/tiket/$ticketId" : "/tiket", params: selected ? { ticketId: selected } : undefined, search: { ...raw, ...next } as never, replace: true })
+  const go = (next: Partial<Search>) => void navigate({ to: selected ? "/tiket/$ticketId" : "/tiket", params: selected ? { ticketId: selected } : undefined, search: { ...raw, ...next } as never, replace: true, resetScroll: !("q" in next) })
 
   // Debounced server-side search (`q`); the field follows the URL when it changes elsewhere (Back).
   const [text, setText] = useState(search.q ?? "")

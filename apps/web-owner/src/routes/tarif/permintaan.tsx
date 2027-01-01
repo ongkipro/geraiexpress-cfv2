@@ -42,7 +42,7 @@ export function RequestList() {
   const [picked, setPicked] = useState<{ on: ReqFilter; keys: ReadonlySet<string> }>({ on: filter, keys: new Set() })
   const selected = picked.on === filter ? picked.keys : NONE
   const setSelected = (keys: ReadonlySet<string>) => setPicked({ on: filter, keys })
-  const [q, setQ] = useSearchWords(words, (w) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, q: w }, replace: true }))
+  const [q, setQ] = useSearchWords(words, (w) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, q: w }, replace: true, resetScroll: false }))
   const [preparing, setPreparing] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
@@ -96,7 +96,7 @@ export function RequestList() {
 
   const resend = filter === "terkirim"
   const selectable = (r: ReqRow) => askable(r, resend)
-  const go = (next: { sebab?: ReqFilter; tampil?: "layanan" }) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, q: q.trim() || undefined, ...next }, replace: true })
+  const go = (next: { sebab?: ReqFilter; tampil?: "layanan" }) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, q: q.trim() || undefined, ...next }, replace: true, resetScroll: false })
   const toggle = (rows: ReqRow[], on: boolean) => {
     const n = new Set(selected)
     for (const r of rows.filter(selectable)) {

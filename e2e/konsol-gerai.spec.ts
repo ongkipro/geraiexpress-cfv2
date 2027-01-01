@@ -192,6 +192,9 @@ test("Permintaan: the message follows the search, opens in view, and a kept one 
     await opener.click()
     await expect(box).toBeInViewport()
     await expect(box).toBeFocused()
+    // The address follows the search a moment later, and the page stays where the operator scrolled to.
+    await expect(page).not.toHaveURL(/q=/)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     // A long message scrolls in its own box: what to do with it stays in reach.
     await expect(page.getByRole("button", { name: "Tandai Sudah Dikirim" })).toBeInViewport({ ratio: 1 })
   }

@@ -31,7 +31,7 @@ export function GeraiList() {
   const filter: GeraiFilter = saring ?? "semua"
   const navigate = useNavigate()
   // Other words or another filter, another list: it starts at its first page.
-  const [text, setText] = useSearchWords(q, (words) => void navigate({ to: "/tarif", search: { q: words, saring }, replace: true }))
+  const [text, setText] = useSearchWords(q, (words) => void navigate({ to: "/tarif", search: { q: words, saring }, replace: true, resetScroll: false }))
 
   const items = useMemo(() => data?.items ?? [], [data])
   const filtered = useMemo(() => {
