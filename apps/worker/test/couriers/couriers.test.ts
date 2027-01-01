@@ -4,6 +4,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { placeName } from "@gx/domain/geo"
+import { matchKecamatan } from "../../src/couriers/kecamatan"
 import { byDistrict, searchAreas, searchDistricts } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
 import { hostCache } from "../../src/host/lookup"
@@ -129,6 +130,25 @@ describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
     expect((await searchDistricts(env, "Kota Bandung")).map((x) => x.id)).toEqual(["2", "3"])
     expect((await searchDistricts(env, "kec. cicendo")).map((x) => x.id)).toEqual(["3"])
     expect(await searchDistricts(env, "ko")).toEqual([])
+  })
+  it("three letters list the kecamatan that begin with them, also those Mengantar's 50 rows leave out (DEC-397)", async () => {
+    const names = matchKecamatan("suko").map((k) => k.name)
+    expect(names).toHaveLength(20)
+    expect(names.every((n) => n.startsWith("Suko"))).toBe(true)
+    expect(names.filter((n) => n === "Sukodono")).toHaveLength(3)
+    expect(names.filter((n) => n === "Sukoharjo").length).toBeGreaterThan(1)
+    expect(matchKecamatan("sukodono sragen")).toEqual([{ name: "Sukodono", city: "Sragen" }])
+    expect(matchKecamatan("kartasura")[0]).toEqual({ name: "Kartasura", city: "Sukoharjo" })
+    expect(matchKecamatan("su")).toEqual([])
+    const put = (kw: string, rows: unknown[]) => env.CACHE_KV.put(`area:v2:${kw}`, JSON.stringify(rows))
+    await put("suko", Array.from({ length: 50 }, (_, i) => a(`l${i}`, `K${i}`, "LHOKSUKON", "ACEH UTARA", "ACEH")))
+    await put("sukoharjo wonosobo", [a("w1", "SUKOHARJO", "SUKOHARJO", "WONOSOBO", "JAWA TENGAH")])
+    await put("sukodono lumajang", [])
+    await put("sukodono", [a("m1", "X", "SUKODONO", "KAB LUMAJANG", "JAWA TIMUR"), a("m2", "X", "SUKODONO", "SIDOARJO", "JAWA TIMUR")])
+    const labels = (await searchDistricts(env, "Suko")).map((x) => x.label)
+    expect(labels).toEqual(expect.arrayContaining(["Sukoharjo, Wonosobo, Jawa Tengah", "Sukodono, Sragen, Jawa Tengah", "Sukodono, Sidoarjo, Jawa Timur"]))
+    expect(labels.some((l) => l.startsWith("Sukodono") && l.includes("Lumajang"))).toBe(true)
+    expect(labels.at(-1)).toBe("Lhoksukon, Aceh Utara, Aceh")
   })
   it("tidies the names Mengantar writes", () => {
     const want = { "SEI/SUNGAI BEDUK": "Sungai Beduk", "BOGOR BARAT - KOTA": "Bogor Barat", "BERAMPU (BRAMPU)": "Berampu", "MADANG SUKU III": "Madang Suku III", "XIII KOTO KAMPAR": "XIII Koto Kampar", "BIRU-BIRU": "Biru-Biru", "PALENGA'AN": "Palenga'an", "KEP. BALA BALAKANG": "Kep. Bala Balakang", "NUSA TENGGARA TIMUR (NTT)": "Nusa Tenggara Timur", "DI YOGYAKARTA": "DI Yogyakarta", "Kota Bandung": "Kota Bandung" }

@@ -1,6 +1,6 @@
 // Active couriers, the pickup hour and the area search.
 import { AppError, ok } from "../../http/envelope"
-import { searchAreas } from "../../couriers/areas"
+import { searchPlaces } from "../../couriers/areas"
 import { listCouriers, updateCourier } from "../../couriers/catalog"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { type Route, body, demoSearchLimit, vaultErr } from "./context"
@@ -27,6 +27,6 @@ export function mountCouriers(r: Route): void {
   })
   r("GET", "/areas", "app_member", "none", async (c) => {
     await demoSearchLimit(c, c.req.query("q") ?? "")
-    return ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items })
+    return ok({ items: await searchPlaces(c.env, c.req.query("q") ?? "") })
   })
 }

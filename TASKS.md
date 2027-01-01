@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-883 (area search lists every kecamatan that begins with the typed letters, owner 2027-01-01, DEC-397, R2, no migration) — BUILT 2027-01-01.** Goes out with TASK-876 to TASK-882.
 - **TASK-882 (services Mengantar does not serve are hidden, checklist for an unfinished Mengantar account, owner 2027-01-01, DEC-396, R2, no migration) — BUILT 2027-01-01.** Goes out with TASK-876 to TASK-880.
 - **TASK-880 (public Cek Ongkir per kecamatan, DEC-391; gerai API off until Super Admin turns it on, DEC-392; owner 2027-01-01, R3: control migration `0033`, one column) — IN PROGRESS.** Built and checked locally; goes out with TASK-876 to TASK-878.
 - **TASK-879 (all 32 guides compared with the app of today, text and pictures refreshed, owner 2027-01-01, R1, no migration) — IN PROGRESS.** Interface by agy on `task-879-panduan`; goes out after TASK-880.

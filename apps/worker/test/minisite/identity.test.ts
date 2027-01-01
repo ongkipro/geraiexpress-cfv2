@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
 import { COURIER_LOGO_SPEC, DEFAULT_SITUS, SITUS_COLORS, situsTheme, type Situs, type SitusColor } from "@gx/domain/situs"
-import { COD_SCRIPT, favicon, MENU_SCRIPT, page, servicesSection, shopfrontSvg, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
+import { COD_SCRIPT, favicon, LOKET_SCRIPT, MENU_SCRIPT, page, servicesSection, shopfrontSvg, SPRITE, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT, type Outlet } from "../../src/minisite/html"
 import { notFoundHtml } from "../../src/http/pages"
 import { checkoutGerai, openBooking, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
@@ -188,7 +188,7 @@ describe("mini-site identity (DEC-247)", () => {
     expect((await post("/settings/profile", t.cookie, { ...PROFILE, latitude: "-6.9456", longitude: "107.5703" })).status).toBe(200)
     const h = await (await get(`${t.base}/`)).text()
     expect(h).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=-6.9456,107.5703" target="_blank" rel="noopener">Petunjuk Arah</a>')
-    expect(h).toContain('<p class="vrow"><svg aria-hidden="true"><use href="/situs/ikon.svg#lokasi"/></svg><span>Jl. Merdeka No. 45, Dago, Coblong, Kota Bandung</span></p><p class="vrow"><svg aria-hidden="true"><use href="/situs/ikon.svg#clock"/></svg><span>Buka 08.00–21.00</span></p>')
+    expect(h).toContain('<p class="vrow"><svg aria-hidden="true"><use href="/ikon.svg?9967#lokasi"/></svg><span>Jl. Merdeka No. 45, Dago, Coblong, Kota Bandung</span></p><p class="vrow"><svg aria-hidden="true"><use href="/ikon.svg?9967#clock"/></svg><span>Buka 08.00–21.00</span></p>')
     // Header line under the name: kecamatan + kota.
     expect(h).toContain('<strong class="bname">Gerai Berkah Jaya</strong><small>Coblong, Kota Bandung</small>')
     const icon = /<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/.exec(h)![1]!
@@ -229,11 +229,11 @@ describe("mini-site identity (DEC-247)", () => {
     expect((await post("/settings/situs", t.cookie, { hours: [day, day, day, day, day, day, null] })).status).toBe(200)
     const home = await (await get(`${t.base}/`)).text()
     expect(size(home)).toBeLessThan(34_500)
-    expect(home).toContain('<script src="/situs/loket.js" defer></script>')
+    expect(home).toContain(LOKET_SCRIPT)
     expect(home).not.toMatch(/<form|<input|cf-turnstile/)
     expect(home).toContain('<div class="loket-sw"')
-    expect(home).toContain('<a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir"><svg aria-hidden="true"><use href="/situs/ikon.svg#ongkir"/></svg><span>Cek Ongkir</span></a>')
-    expect(home).toContain('href="/lacak" data-ch="resi"><svg aria-hidden="true"><use href="/situs/ikon.svg#lacak"/></svg><span>Cek Resi</span></a>')
+    expect(home).toContain('<a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir"><svg aria-hidden="true"><use href="/ikon.svg?9967#ongkir"/></svg><span>Cek Ongkir</span></a>')
+    expect(home).toContain('href="/lacak" data-ch="resi"><svg aria-hidden="true"><use href="/ikon.svg?9967#lacak"/></svg><span>Cek Resi</span></a>')
     expect(home).toContain('<details class="hrs-fold">')
     expect(home).not.toContain('<p class="gname">')
     expect(home).not.toContain("hrs-panel")
@@ -346,7 +346,8 @@ describe("mini-site identity (DEC-247)", () => {
       ["/lacak", get(`${t.base}/lacak`)],
       [`/lacak?q=${slug}`, get(`${t.base}/lacak?q=${slug.toUpperCase()}`)],
     ]
-    const spriteRes = await get(`${t.base}/situs/ikon.svg`)
+    expect((await get(`${t.base}/situs/ikon.svg`)).status).toBe(200)
+    const spriteRes = await get(`${t.base}/ikon.svg`)
     expect(spriteRes.status).toBe(200)
     expect(spriteRes.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8")
     expect(spriteRes.headers.get("cache-control")).toBe("public, max-age=86400")
@@ -356,6 +357,10 @@ describe("mini-site identity (DEC-247)", () => {
     // The WhatsApp button carries the real mark, the same one as on geraiexpress.com, in the colour of its button.
     const mark = /d="([^"]+)"/.exec(whatsappMark())![1]!
     expect(spriteBody).toContain(`<symbol id="wa" viewBox="-1 -1 26 26"><path fill="currentColor" stroke="none" d="${mark}"/>`)
+    // A changed file gets a new address, or phones show the old one for a day.
+    const tag = async (body: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 4)
+    expect(SPRITE).toBe(`/ikon.svg?${await tag(spriteBody)}`)
+    expect(LOKET_SCRIPT).toContain(`/situs/loket.js?${await tag(await (await get(`${t.base}/situs/loket.js`)).text())}"`)
     const symIds = [...spriteBody.matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]!)
     expect(new Set(symIds).size).toBe(symIds.length)
     expect((await get(`${t.base}/situs/ikon.svg`, "POST")).status).toBe(404)
@@ -382,11 +387,11 @@ describe("mini-site identity (DEC-247)", () => {
       expect(h, `${name} motion`).not.toMatch(/@keyframes|@view-transition|interpolate-size/)
       expect(header, name).toContain('id="mnav-btn" href="#mnav" role="button" aria-controls="mnav" aria-expanded="false" aria-label="Buka menu"><i aria-hidden="true"></i>Menu</a>')
       const visit = /<section class="band-visit" id="lokasi"[\s\S]*?<\/section>/.exec(h)![0]
-      expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">(?:<svg aria-hidden="true"><use href="\/situs\/ikon\.svg#wa"\/><\/svg>)?Chat WhatsApp Gerai<\/a><\/div>/)
+      expect(visit, name).toMatch(/<h2 id="visit">Lokasi &amp; Jam Buka<\/h2>[\s\S]*>Petunjuk Arah<\/a><a class="btn soft" href="https:\/\/wa\.me\/6281234560045" rel="noopener">(?:<svg aria-hidden="true"><use href="\/ikon\.svg\?9967#wa"\/><\/svg>)?Chat WhatsApp Gerai<\/a><\/div>/)
       const menu = /<nav class="mnav" id="mnav"[^>]*>([\s\S]*?)<\/nav>/.exec(h)![1]!
-      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener"><svg aria-hidden="true"><use href="\/situs\/ikon\.svg#wa"\/><\/svg>Chat WhatsApp Gerai<\/a>$/)
+      expect(menu, name).toMatch(/<a class="mwa" href="https:\/\/wa\.me\/6281234560045" rel="noopener"><svg aria-hidden="true"><use href="\/ikon\.svg\?9967#wa"\/><\/svg>Chat WhatsApp Gerai<\/a>$/)
       // Verify every external sprite reference resolves to a symbol in /situs/ikon.svg.
-      const useIds = [...h.matchAll(/<use href="\/situs\/ikon\.svg#([^"]+)"/g)].map((m) => m[1]!)
+      const useIds = [...h.matchAll(/<use href="\/ikon\.svg\?9967#([^"]+)"/g)].map((m) => m[1]!)
       for (const u of useIds) expect(symIds, `${name} missing symbol ${u}`).toContain(u)
       // The front page also has it in the address card.
       expect(h.match(/https:\/\/wa\.me\//g) ?? [], name).toHaveLength(name === "/" ? 3 : 2)
@@ -568,7 +573,7 @@ describe("mini-site identity (DEC-247)", () => {
         now: thursdayOpen,
       },
       `<section class="hero-band"><div class="wrap phero"><div class="pcopy"><h1>Kirim paket di Coblong</h1><p class="tagline">Cepat, ramah, dekat stasiun.</p></div><div class="loket" data-loket><div class="loket-sw"><a class="loket-ch" id="tab-datang" href="#panel-datang" data-ch="datang" aria-current="true">Datang ke Gerai</a><a class="loket-ch" id="tab-ongkir" href="/ongkir" data-ch="ongkir">Cek Ongkir</a><a class="loket-ch" id="tab-resi" href="/lacak" data-ch="resi">Cek Resi</a></div><div class="loket-stage"><div class="loket-pane" id="panel-datang" data-pane="datang"><div class="addr-card"><p class="addr-street">Jl. Merdeka No. 45</p></div></div></div></div></div></section>`,
-      '<script src="/situs/loket.js" defer></script>',
+      LOKET_SCRIPT,
       servicesSection(FULL_SITUS.services!),
     )
     expect(size(fullHome), "full beranda").toBeLessThan(34_500)
@@ -617,8 +622,8 @@ describe("mini-site identity (DEC-247)", () => {
     }
     const open = shopfrontSvg('Gerai <b>"Uji"</b>', "Coblong, Kota Bandung", { open: true, until: "20:00" })
     expect(open).toContain('class="shopfront"')
-    expect(open).toContain('href="/situs/ikon.svg#toko"')
-    expect(open).toContain('href="/situs/ikon.svg#toko-ac"')
+    expect(open).toContain('href="/ikon.svg?9967#toko"')
+    expect(open).toContain('href="/ikon.svg?9967#toko-ac"')
     expect(open).toContain("&lt;b&gt;&quot;Uji&quot;&lt;/b&gt;")
     expect(open).not.toContain("<b>")
     expect(open).toContain(">BUKA<")

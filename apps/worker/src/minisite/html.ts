@@ -112,7 +112,10 @@ const TABS: Array<[Shell["tab"], string, string]> = [
   ["kirim", "/kirim", "Kirim dari Rumah"],
 ]
 
-const useIcon = (id: string) => `<svg aria-hidden="true"><use href="/situs/ikon.svg#${id}"/></svg>`
+// Browsers keep these files for a day: the address carries the start of their SHA-256, so a changed file is fetched at once.
+// `identity.test.ts` fails when a file changes and its address does not.
+export const SPRITE = "/ikon.svg?9967"
+const useIcon = (id: string) => `<svg aria-hidden="true"><use href="${SPRITE}#${id}"/></svg>`
 
 const ICON_KEYS = ["home", "clock", "check", "info", "notice", "ongkir", "kirim", "lacak", "lokasi", "star", "ig", "tt", "wa", "flag", "compare", "scale", "ruler"] as const
 type IconName = (typeof ICON_KEYS)[number]
@@ -136,7 +139,7 @@ export function shopfrontSvg(name: string, area: string | null, st: OpenState | 
       ? '<rect x="332" y="135" width="46" height="18" rx="9" fill="#EAF7EF"/><text x="355" y="147.5" font-size="10" font-weight="600" fill="#15703A">BUKA</text>'
       : '<rect x="328" y="135" width="52" height="18" rx="9" fill="#FFF4E0"/><text x="354" y="147.5" font-size="10" font-weight="600" fill="#8A4B00">TUTUP</text>'
     : ""
-  return `<svg class="shopfront" viewBox="0 0 480 240" role="img" aria-label="Ilustrasi tampak depan ${e(name)}"><use href="/situs/ikon.svg#toko"/><use class="sf-ac" href="/situs/ikon.svg#toko-ac"/><g text-anchor="middle"><text x="240" y="${sub ? 69 : 75}" font-size="${fs}" font-weight="600" fill="#fff">${e(label)}</text>${sub ? `<text x="240" y="83" font-size="10.5" fill="#cbd5e1">${e(sub)}</text>` : ""}${badge}</g></svg>`
+  return `<svg class="shopfront" viewBox="0 0 480 240" role="img" aria-label="Ilustrasi tampak depan ${e(name)}"><use href="${SPRITE}#toko"/><use class="sf-ac" href="${SPRITE}#toko-ac"/><g text-anchor="middle"><text x="240" y="${sub ? 69 : 75}" font-size="${fs}" font-weight="600" fill="#fff">${e(label)}</text>${sub ? `<text x="240" y="83" font-size="10.5" fill="#cbd5e1">${e(sub)}</text>` : ""}${badge}</g></svg>`
 }
 
 const SERVICE_ICON: Record<SitusService, string> = {
@@ -370,7 +373,7 @@ export function page(s: Shell, body: string, scripts = "", after = ""): string {
 }
 
 /** Static progressive script for `/`, `/ongkir`, and `/kirim/isi` (area search, 3-way loket switch, lazy forms, quick weights, masked redirect, Salin Alamat, courier services). */
-export const LOKET_SCRIPT = '<script src="/situs/loket.js" defer></script>'
+export const LOKET_SCRIPT = '<script src="/situs/loket.js?6b55" defer></script>'
 
 /** Phone menu: [Menu ⇄ ×] opens the page list (no JS: `#mnav` via `:target`); Escape, outside click, a link, wide screens close it. */
 export const MENU_SCRIPT = `<script>(()=>{const d=document,g=i=>d.getElementById(i),on=(t,e,f)=>t.addEventListener(e,f),b=g('mnav-btn'),m=g('mnav'),k=g('mnav-dim'),h=d.querySelector('.hdr'),A='aria-expanded',C='open';if(!b||!m||!k||!h)return;m.inert=true;const o=()=>b.getAttribute(A)==='true',s=(x,r,y)=>{if(x)d.documentElement.style.setProperty('--hdr-b',Math.round(h.getBoundingClientRect().bottom)+'px');b.setAttribute(A,x);b.setAttribute('aria-label',x?'Tutup menu':'Buka menu');m.inert=!x;m.classList.toggle(C,x);k.classList.toggle(C,x);if(x){(y&&m.querySelector('a')||m).focus({preventScroll:true})}else if(r)b.focus()};b.onclick=e=>{e.preventDefault();s(!o(),false,!e.detail)};b.onkeydown=e=>{if(e.key===' '||e.key==='Spacebar'){e.preventDefault();s(!o(),false,true)}};on(d,'pointerdown',e=>{o()&&!m.contains(e.target)&&!b.contains(e.target)&&s(false)});on(d,'keydown',e=>{if(e.key==='Escape'&&o()){e.preventDefault();s(false,true)}});m.onclick=e=>{e.target.closest('a')&&s(false)};on(window,'pageshow',()=>o()&&s(false));const q=matchMedia('(min-width:960px)');q.addEventListener&&on(q,'change',e=>e.matches&&o()&&s(false))})()</script>`

@@ -5,6 +5,7 @@ import { MengantarError } from "@gx/mengantar-sdk"
 import { emit } from "@gx/telemetry"
 import { AppError } from "../http/envelope"
 import { isPlaceholderSecret, publicClient } from "../mengantar/factory"
+import { matchKecamatan, MAX_KECAMATAN, sameCity, sameKecamatan, type Kecamatan } from "./kecamatan"
 
 export interface AreaItem {
   id: string
@@ -51,12 +52,29 @@ export function byDistrict(items: AreaItem[], q: string): Array<{ id: string; la
   return (named.length ? named : items.length < UPSTREAM_ROWS ? all : []).map(({ id, label }) => ({ id, label }))
 }
 
-/** Mengantar matches the words as typed and its rows say `BANDUNG`, never `KOTA BANDUNG`: ask for the bare name as well. */
-export async function searchDistricts(env: Env, q: string) {
-  const kw = words(q), bare = bareName(kw)
-  const found = await Promise.all((bare === kw ? [kw] : [kw, bare]).map((x) => searchAreas(env, x)))
-  return byDistrict(found.flatMap((x) => x.items), q)
+/** The kelurahan of one official kecamatan; by name alone where Mengantar spells the kota differently. */
+async function kelurahanOf(env: Env, k: Kecamatan): Promise<AreaItem[]> {
+  const both = (await searchAreas(env, `${k.name} ${k.city}`)).items.filter((a) => sameKecamatan(k, a.district))
+  return both.length ? both : (await searchAreas(env, k.name)).items.filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
 }
+
+/**
+ * The area search behind every field (DEC-397): the official kecamatan that begin with the typed text, each read from
+ * Mengantar, then Mengantar's own answer (kelurahan, kode pos, other spellings). Its rows say `BANDUNG`, never
+ * `KOTA BANDUNG`, so the bare name is asked as well. One kecamatan that cannot be read is left out, never the whole list.
+ */
+export async function searchPlaces(env: Env, q: string): Promise<AreaItem[]> {
+  const kw = words(q), bare = bareName(kw)
+  const [own, listed] = await Promise.all([
+    Promise.all((bare === kw ? [kw] : [kw, bare]).map((x) => searchAreas(env, x))),
+    Promise.allSettled(matchKecamatan(bare).map((k) => kelurahanOf(env, k))),
+  ])
+  const items = [...listed.flatMap((x) => (x.status === "fulfilled" ? x.value : [])), ...own.flatMap((x) => x.items)]
+  return [...new Map(items.map((a) => [a.id, a])).values()]
+}
+
+/** One row per kecamatan of `searchPlaces`. */
+export const searchDistricts = async (env: Env, q: string) => byDistrict(await searchPlaces(env, q), q).slice(0, MAX_KECAMATAN)
 
 export async function searchAreas(env: Env, q: string): Promise<{ items: AreaItem[]; cache: "hit" | "miss" | "skip" }> {
   const kw = normaliseKeyword(q)

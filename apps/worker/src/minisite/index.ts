@@ -18,7 +18,7 @@ import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { PublicTrack } from "../do/gerai-vault"
 import { parseDraft } from "../do/gerai-vault/minisite"
-import { searchAreas, searchDistricts } from "../couriers/areas"
+import { searchDistricts, searchPlaces } from "../couriers/areas"
 import { hit } from "../auth/throttle"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { ipHash } from "../http/request"
@@ -697,7 +697,7 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
     if (!lim.allowed) return Response.json({ items: [] }, { status: 429 })
     try {
       const q = url.searchParams.get("q") ?? ""
-      const items = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : (await searchAreas(env, q)).items
+      const items = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : await searchPlaces(env, q)
       return Response.json({ items }, { headers: { "cache-control": "public, max-age=3600" } })
     } catch (err) {
       const status = err instanceof AppError ? err.status : 502
@@ -713,7 +713,8 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   if (path === "/favicon.ico" && (m === "GET" || m === "HEAD")) return faviconIco(env, c, m)
   if (GAMBAR_PATH.test(path) && (m === "GET" || m === "HEAD")) return gambarAsset(env, url, path, m)
   if (path === "/situs/loket.js" && (m === "GET" || m === "HEAD")) return loketScript(env, url, m)
-  if (path === "/situs/ikon.svg" && (m === "GET" || m === "HEAD")) return ikonSprite(env, url, m)
+  // The short address keeps the pages small; pages a browser still holds ask for the long one.
+  if ((path === "/ikon.svg" || path === "/situs/ikon.svg") && (m === "GET" || m === "HEAD")) return ikonSprite(env, url, m)
   if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)
   if (path === "/" && m === "POST") return ongkir(env, c, request)
   if (path === "/" && (m === "GET" || m === "HEAD")) return beranda(env, c)
