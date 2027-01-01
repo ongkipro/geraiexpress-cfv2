@@ -47,9 +47,9 @@ describe("our own copy of the areas", () => {
     expect(await storedAreas(db, "xxx", [first, other], false)).toHaveLength(3)
   })
 
-  it("a kecamatan without rows, or cut off at 50, never decides where a parcel goes", async () => {
+  it("a kecamatan without rows, or cut off at 50, is not answered as if the list were complete", async () => {
     await syncAreas(db, [COBLONG, CICENDO], async (k) => (k === CICENDO ? { items: [], cut: false } : whole(k)), NOW)
-    expect(ids(await storedAreas(db, "ban", [CICENDO, COBLONG], true))).toEqual(["c1", "c2"])
+    expect(await storedAreas(db, "ban", [CICENDO, COBLONG], true)).toBeNull()
     expect(await storedAreas(db, "ban", [CICENDO, COBLONG], false)).toBeNull()
     await db.prepare("DELETE FROM area_sync").run()
     await syncAreas(db, [COBLONG], async (k) => ({ ...(await whole(k)), cut: true }), NOW)

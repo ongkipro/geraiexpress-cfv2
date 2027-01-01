@@ -30,7 +30,7 @@ import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notInclud
 import { medals } from "../pricing/quote/engine"
 import { district } from "@gx/domain/geo"
 import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
-import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, LOKET_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
+import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, initials, KIRIM_PROGRESS_SCRIPT, LACAK_SCRIPT, LOKET_SCRIPT, mapUrl, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
@@ -536,7 +536,7 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
     status = 404
   }
   const tracked = trackWa(s, found)
-  return html(env, page(tracked, trackPage(q, result), LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
+  return html(env, page(tracked, trackPage(q, result), LACAK_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
 }
 
 async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Promise<Response> {
@@ -553,7 +553,7 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const alt = altTrack(env, c, found)
   const view = (body: string, status = 200) => {
     const tracked = trackWa(s, found)
-    return html(env, page(tracked, trackPage(found.inv.toUpperCase(), body), LOKET_SCRIPT + TURNSTILE_SCRIPT(k)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
+    return html(env, page(tracked, trackPage(found.inv.toUpperCase(), body), LACAK_SCRIPT + TURNSTILE_SCRIPT(k)), status, "no-store", tracked.masked ? { "x-gx-masked": "1" } : undefined)
   }
   if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).

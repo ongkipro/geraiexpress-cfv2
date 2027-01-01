@@ -723,6 +723,12 @@ test("Situs Gerai: papan loket interaktif (switch, pilihan berat, harga lama, of
   await page.locator("#panel-resi #q").fill(maskedInv)
   await page.locator("#panel-resi").getByRole("button", { name: "Cek Resi" }).click()
   await expect(page).toHaveURL(new RegExp(`/lacak\\?q=${maskedInv}$`))
+  // The same from the page itself: nothing of this gerai may stay around a masked parcel.
+  await page.goto(`${site}/lacak`)
+  await page.locator("#q").fill(maskedInv)
+  await page.getByRole("button", { name: "Cek Resi", exact: true }).click()
+  await expect(page.locator("html[data-masked]")).toHaveCount(1)
+  await expect(page).toHaveURL(new RegExp(`/lacak\\?q=${maskedInv}$`))
   await expect(page.locator("header .bname")).toHaveText("Cek Resi")
   await expect(page.locator("body")).not.toContainText("Gerai Papan Loket")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

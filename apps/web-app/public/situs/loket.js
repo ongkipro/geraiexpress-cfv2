@@ -121,17 +121,30 @@
     })
   }
 
-  // `/lacak` has the form in the page itself: the same search, without loading the page again.
-  const lf = rt ? 0 : q('form[action="/lacak"]'), rw = rt || lf?.parentElement
-  if (!rw) return
-  const lv = c("div", "sr-only"); sa(lv, "aria-live", "polite"); sa(lv, "aria-atomic", "true"); rw.append(lv)
+  if (!rt) return
+  const ph = rt.closest(".phero"), sw = q(".loket-sw", rt), sg = q(".loket-stage", rt), dt = q("#panel-datang", sg), hd = q(".hdr-dir")
+  const lv = c("div", "sr-only"); sa(lv, "aria-live", "polite"); sa(lv, "aria-atomic", "true"); rt.append(lv)
   const say = (t) => { lv.textContent = ""; requestAnimationFrame(() => { lv.textContent = t }) }
   const pR = "Buka halaman Cek Resi", pO = "Buka halaman Cek Ongkir"
   const fail = (bx, m, h, l) => { bx.replaceChildren(...mkE(m, h, l)); say(m) }
-  let vl = 0, tp = 0
-  const tw = new WeakMap()
+  const ts = qa(".loket-ch", sw), ids = ts.map((t) => t.dataset.ch)
+  const pn = { datang: dt };
+  ["ongkir", "resi"].forEach((i) => {
+    const e = c("div", "loket-pane"); e.id = "panel-" + i; e.hidden = true
+    sa(e, "role", "tabpanel"); sa(e, "aria-labelledby", "tab-" + i); e.append(c("div", "loket-card")); sg.append(e); pn[i] = e
+  })
+  sa(sw, "role", "tablist"); sa(dt, "role", "tabpanel"); sa(dt, "aria-labelledby", "tab-datang")
+  ts.forEach((t, i) => { sa(t, "role", "tab"); sa(t, "aria-controls", "panel-" + ids[i]); sa(t, "aria-selected", !i); t.removeAttribute("aria-current"); t.tabIndex = i ? -1 : 0 })
+
+  let kb = 0, vl = 0, tp = 0, cur = "datang", bh = 0
+  const ld = {}, tw = new WeakMap()
+  const bKb = () => {
+    if (kb || !w.visualViewport) return; kb = 1
+    const v = w.visualViewport, r = d.documentElement, f = () => r.toggleAttribute("data-kb", v.scale <= 1.01 && r.clientHeight - v.height > 150)
+    on(v, "resize", f); on(v, "scroll", f); f()
+  }
   const bVal = () => {
-    if (vl || lf) return; vl = 1
+    if (vl) return; vl = 1
     const os = new WeakSet(), rl = (f) => os.has(f) && (os.delete(f), f.setCustomValidity(""))
     on(rt, "invalid", (ev) => {
       const f = ev.target; if (!f.setCustomValidity || f.validity.valid || (f.validity.customError && !os.has(f))) return
@@ -150,68 +163,7 @@
     tp.then(go, sh)
   }
   const xTs = (f) => { const e = q(".cf-turnstile", f); if (e && w.turnstile && tw.has(e)) try { w.turnstile.reset(tw.get(e)) } catch { e.dataset.reset = "0" } }
-  const bUl = (bx, lk, bad) => {
-    const uf = q("#rincian", bx); if (!uf || uf.tagName !== "FORM") return
-    const eb = c("div"); uf.after(eb); if (bad) eb.append(mkE("", lk, pR)[1])
-    rTs(uf); bVal()
-    uf.onsubmit = async (ev) => {
-      ev.preventDefault(); if (!uf.reportValidity()) return
-      eb.replaceChildren()
-      try {
-        const rs = await post(uf.action.split("#")[0], uf), nd = pd(await rs.text())
-        if (!uf.isConnected) return
-        if (msk(rs, nd)) return location.assign(lk)
-        const nx = q("#rincian", nd); if (!nx) throw 0
-        const ip = d.importNode(nx, true); uf.replaceWith(ip); eb.remove()
-        if (ip.tagName === "FORM") {
-          if (!rs.ok) say(q(".err", ip)?.textContent.trim() || "Gagal membuka rincian.")
-          bUl(bx, lk, !rs.ok)
-        } else say(ip.textContent.trim())
-      } catch { xTs(uf); eb.replaceChildren(...mkE("Gagal membuka rincian.", lk, pR)) }
-    }
-  }
-  const bR = (f, rb, pg) => {
-    const qi = q("#q", f), bt = q("button[type=submit]", f); let ab
-    f.onsubmit = async (ev) => {
-      ev.preventDefault(); if (!f.reportValidity()) return
-      const lk = "/lacak?q=" + encodeURIComponent(qi.value.trim()); bt.textContent = "Mencari\u2026"; sa(rb, "aria-busy", "true")
-      const end = () => { bt.textContent = "Cek Resi"; rb.removeAttribute("aria-busy") }
-      const no = (m, l) => { fail(rb, m, lk, l); if (pg && l === pR) q(".way-out", rb)?.remove() }
-      ab?.abort(); ab = new AbortController()
-      try {
-        const rs = await fetch(lk, { signal: ab.signal }), nd = pd(await rs.text())
-        if (msk(rs, nd) || (pg && msk(rs, d))) return location.assign(lk)
-        end(); const out = q("#hasil.out", nd)
-        if (pg) {
-          history.replaceState(null, "", lk)
-          const wl = (r) => qa('a[href^="https://wa.me/"]', r).filter((a) => !a.closest("#hasil")), nw = wl(nd); wl(d).forEach((a, i) => { if (nw[i]) a.href = nw[i].href })
-        }
-        if (out && rs.ok) { const ip = d.importNode(out, true); rb.replaceChildren(ip); bUl(rb, lk); say((q("h2", ip)?.textContent || "") + " " + (q(".st", ip)?.textContent || "")) }
-        else no((q(".err", nd)?.textContent || "Kiriman tidak ditemukan.").trim(), pR)
-      } catch (er) { if (er?.name === "AbortError") return; end(); no("Koneksi bermasalah. Coba lagi.", pg ? "Coba Lagi" : pR) }
-    }
-  }
-  if (lf) {
-    const rb = c("div", "loket-res"); while (lf.nextSibling) rb.append(lf.nextSibling); lf.after(rb, lv)
-    return bR(lf, rb, 1)
-  }
-  const ph = rt.closest(".phero"), sw = q(".loket-sw", rt), sg = q(".loket-stage", rt), dt = q("#panel-datang", sg), hd = q(".hdr-dir")
-  const ts = qa(".loket-ch", sw), ids = ts.map((t) => t.dataset.ch)
-  const pn = { datang: dt };
-  ["ongkir", "resi"].forEach((i) => {
-    const e = c("div", "loket-pane"); e.id = "panel-" + i; e.hidden = true
-    sa(e, "role", "tabpanel"); sa(e, "aria-labelledby", "tab-" + i); e.append(c("div", "loket-card")); sg.append(e); pn[i] = e
-  })
-  sa(sw, "role", "tablist"); sa(dt, "role", "tabpanel"); sa(dt, "aria-labelledby", "tab-datang")
-  ts.forEach((t, i) => { sa(t, "role", "tab"); sa(t, "aria-controls", "panel-" + ids[i]); sa(t, "aria-selected", !i); t.removeAttribute("aria-current"); t.tabIndex = i ? -1 : 0 })
 
-  let kb = 0, cur = "datang", bh = 0
-  const ld = {}
-  const bKb = () => {
-    if (kb || !w.visualViewport) return; kb = 1
-    const v = w.visualViewport, r = d.documentElement, f = () => r.toggleAttribute("data-kb", v.scale <= 1.01 && r.clientHeight - v.height > 150)
-    on(v, "resize", f); on(v, "scroll", f); f()
-  }
   const ldO = async (cd) => {
     if (ld.o) return; ld.o = 1; cd.innerHTML = '<p class="loket-loading">Memuat kalkulator\u2026</p>'
     try {
@@ -264,6 +216,27 @@
     } catch { ld.o = 0; fail(cd, "Kalkulator belum bisa dimuat.", "/ongkir", pO) }
   }
 
+  const bUl = (bx, lk, bad) => {
+    const uf = q("#rincian", bx); if (!uf || uf.tagName !== "FORM") return
+    const eb = c("div"); uf.after(eb); if (bad) eb.append(mkE("", lk, pR)[1])
+    rTs(uf); bVal()
+    uf.onsubmit = async (ev) => {
+      ev.preventDefault(); if (!uf.reportValidity()) return
+      eb.replaceChildren()
+      try {
+        const rs = await post(uf.action.split("#")[0], uf), nd = pd(await rs.text())
+        if (!uf.isConnected) return
+        if (msk(rs, nd)) return location.assign(lk)
+        const nx = q("#rincian", nd); if (!nx) throw 0
+        const ip = d.importNode(nx, true); uf.replaceWith(ip); eb.remove()
+        if (ip.tagName === "FORM") {
+          if (!rs.ok) say(q(".err", ip)?.textContent.trim() || "Gagal membuka rincian.")
+          bUl(bx, lk, !rs.ok)
+        } else say(ip.textContent.trim())
+      } catch { xTs(uf); eb.replaceChildren(...mkE("Gagal membuka rincian.", lk, pR)) }
+    }
+  }
+
   const ldR = async (cd) => {
     if (ld.r) return; ld.r = 1; cd.innerHTML = '<p class="loket-loading">Memuat cek resi\u2026</p>'
     try {
@@ -272,7 +245,20 @@
       const src = q('form[action="/lacak"]', pd(t)); if (!src) throw 0
       const f = d.importNode(src, true), h1 = q("h1", f); if (h1) h1.replaceWith(Object.assign(c("h2", "sr-only"), { textContent: h1.textContent }))
       const rb = c("div", "loket-res"); sa(rb, "aria-live", "polite"); cd.replaceChildren(f, rb)
-      bVal(); bKb(); bR(f, rb)
+      const qi = q("#q", f), bt = q("button[type=submit]", f); bVal(); bKb()
+      let ab
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); if (!f.reportValidity()) return
+        const lk = "/lacak?q=" + encodeURIComponent(qi.value.trim()); bt.textContent = "Mencari\u2026"
+        ab?.abort(); ab = new AbortController()
+        try {
+          const rs = await fetch(lk, { signal: ab.signal }), nd = pd(await rs.text())
+          if (msk(rs, nd)) return location.assign(lk)
+          bt.textContent = "Cek Resi"; const out = q("#hasil.out", nd)
+          if (out && rs.ok) { const ip = d.importNode(out, true); rb.replaceChildren(ip); bUl(rb, lk); say((q("h2", ip)?.textContent || "") + " " + (q(".st", ip)?.textContent || "")) }
+          else fail(rb, (q(".err", nd)?.textContent || "Kiriman tidak ditemukan.").trim(), lk, pR)
+        } catch (er) { if (er?.name === "AbortError") return; bt.textContent = "Cek Resi"; fail(rb, "Koneksi bermasalah. Coba lagi.", lk, pR) }
+      }
     } catch { ld.r = 0; fail(cd, "Cek resi belum bisa dimuat.", "/lacak", pR) }
   }
 

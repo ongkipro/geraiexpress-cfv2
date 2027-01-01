@@ -93,7 +93,6 @@ export function CekResiPage() {
         if (mine !== gen.current) return
         setRes(null)
         setLive(false)
-    setLive(false)
         setMsg(err instanceof ApiError ? err.body.message : "Pencarian gagal. Coba lagi.")
         setLoadedQ(term)
       })
