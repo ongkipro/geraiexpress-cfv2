@@ -99,7 +99,7 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
       if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, exec)
       if (path === "/mcp") return handleOutletMcp(request, env, exec)
       if (isApiFamily(path)) return notFoundHtml()
-      return serveSpa(request, env.ASSETS, "app")
+      return serveSpa(request, env.ASSETS, "app", env.GX_ENV === "production")
     case "PLATFORM_OWNER":
       if (path === "/internal/ops/do-migrate" && request.method === "POST") return handleDoMigrate(request, env)
       if (path === "/internal/dev/last-mail" && request.method === "GET") return handleDevLastMail(request, env)

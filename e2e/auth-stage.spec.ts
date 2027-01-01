@@ -892,3 +892,17 @@ test("IAM-02, IAM-09: undangan untuk anggota gerai lain dan email yang ditolak d
   await fits(page, "lupa-sandi 422")
   await page.screenshot({ path: info.outputPath("lupa-sandi.png") })
 })
+
+test("DEC-400: the search title of Masuk does not stay on the tab once the visitor goes on", async ({ page }) => {
+  // The Worker writes this title in production only, so the answer is rewritten here.
+  await page.route(`${APP}/masuk`, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, body: (await res.text()).replace(/<title>[^<]*/, "<title>Masuk ke Dashboard Gerai dan Kasir Kiriman - GeraiExpress") })
+  })
+  await page.goto(`${APP}/masuk`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await expect(page).toHaveTitle("Masuk ke Dashboard Gerai dan Kasir Kiriman - GeraiExpress")
+  await page.getByRole("link", { name: "Lupa kata sandi?" }).click()
+  await expect(page).toHaveURL(/\/lupa-sandi$/)
+  await expect(page).toHaveTitle("GeraiExpress")
+})

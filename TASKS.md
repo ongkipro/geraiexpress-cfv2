@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-891 (Masuk and Daftar may be found in search, workspaces and Super Admin stay out, owner 2027-01-01, DEC-400, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-886 (phone header without the account icon, Masuk in the menu, menu with icons, owner 2027-01-01, DEC-399, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-885 (console: a shipment that waits for the gerai's balance is follow-up work, not a fault, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-884 (floating header on the brand site, site address without a frame in Daftar, owner 2027-01-01, DEC-398, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
