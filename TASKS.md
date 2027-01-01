@@ -215,6 +215,7 @@ From three audits of the day (features, worker structure, supporting systems).
 
 ## Agent-ready
 
+- **TASK-892 (drawn line under the desktop menu of the brand site, owner 2027-01-01, DEC-401, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-891 (Masuk and Daftar may be found in search, workspaces and Super Admin stay out, owner 2027-01-01, DEC-400, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release.
 - **TASK-888 (area search: names with or without spaces, faster first answer, owner 2027-01-01, R1, no migration) — BUILT 2027-01-01.** Goes out with the next release; real speed to be measured on staging.
 - **TASK-887 (`Sudah beres` in the console and the bell, WhatsApp help with context, Telegram as alert channel, Workers traces off, owner 2027-01-01, R2, no migration) — BUILT 2027-01-01.** Goes out with the next release. The alert address is set by the owner.

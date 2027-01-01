@@ -2946,3 +2946,7 @@ the rest. Each finding was checked in the code before it was changed.
 - TASK-888: cause of the slow first search was connections, not order: about 21 KV reads, 21 upstream reads and 21 KV writes
   shared six connections. Now one KV read, and the writes happen after the answer. Names compare without spaces.
 - Gotcha: a worktree without the local variables file cannot run e2e that signs up accounts (`otpId` undefined, `ENOENT`).
+
+## 2027-01-01 — Line under the desktop menu (TASK-892, DEC-401)
+
+- `brand/styles.ts`: links use `::after`, `Lainnya` uses `summary::before` because its `::after` is the chevron. It enters from the left and leaves to the right.

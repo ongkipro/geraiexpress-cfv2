@@ -42,7 +42,7 @@ input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,su
 .dnav a:active{color:var(--action-h)}.dnav a[aria-current=page]{color:var(--action)}
 .hact{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .login-lk{position:relative;display:none;color:var(--ink);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 10px;align-items:center;transition:color .15s}
-.login-lk:hover{color:var(--action)}.login-lk:active{color:var(--action-h)}
+.login-lk:active{color:var(--action-h)}
 .hact .cta{gap:0;padding:0 16px}.hact .cta span{display:none}@media(min-width:600px){.login-lk{display:inline-flex;margin-right:4px}}
 .hround{width:44px;height:44px;flex-shrink:0;padding:0;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--tile);border:0;color:var(--ink);cursor:pointer;transition:color .2s var(--ease),background-color .2s var(--ease)}
 .hround:hover{color:var(--action);background:var(--tint)}
