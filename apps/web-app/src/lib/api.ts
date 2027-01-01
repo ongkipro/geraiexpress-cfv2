@@ -18,13 +18,15 @@ export class ApiError extends Error {
 const CLIENT = { "x-gx-client": "2" }
 const NETWORK_MESSAGE = "Koneksi terputus. Periksa internet lalu coba lagi."
 
-/** When a 401 said that the session is over; 0 once a later request succeeded. An answer already on its way back does not count. */
+// Requests in the order they were sent: an answer that was already on its way says nothing about a newer sign-in or sign-out.
+let order = 0
 let endedAt = 0
+let okAt = 0
 /** The session is over: a refresh cannot help, only signing in (`RefreshFailed`). */
-export const sessionEnded = () => endedAt > 0
+export const sessionEnded = () => endedAt > okAt
 
 export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string; keepalive?: boolean } = {}): Promise<T> {
-  const started = performance.now()
+  const started = ++order
   let res: Response
   try {
     res = await fetch(`/api/app${path}`, {
@@ -39,9 +41,8 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST"; body
   }
   const json = (await res.json().catch(() => null)) as { ok: true; data: T } | { ok: false; error: ApiErrorBody } | null
   if (!json) throw new ApiError(res.status, { code: "BAD_RESPONSE", message: "Terjadi kesalahan pada sistem. Silakan coba lagi.", field_errors: {} })
-  if (json.ok) {
-    if (started > endedAt) endedAt = 0
-  } else if (res.status === 401 && json.error.code === "UNAUTHENTICATED") endedAt = performance.now()
+  if (json.ok) okAt = Math.max(okAt, started)
+  else if (res.status === 401 && json.error.code === "UNAUTHENTICATED" && started > okAt) endedAt = ++order
   if (!json.ok) throw new ApiError(res.status, json.error)
   return json.data
 }

@@ -32,6 +32,9 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
   const [status, setStatus] = useState<Status | null>(null)
   // The highest stored publication mark seen from the server (status, pair, state answers); the publisher's floor.
   const serverSeq = useRef(0)
+  const sentSeq = useRef(0)
+  // A checkout of this page may be on the display.
+  const live = useRef(false)
   const adopt = useCallback((s: Status) => {
     if (typeof s.seq === "number") serverSeq.current = Math.max(serverSeq.current, s.seq)
     setStatus(s)
@@ -74,6 +77,7 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
       keyOf: ({ pairId: pid, key: k, visit: v }) => `${pid}|${v}|${k}`,
       floor: () => serverSeq.current,
       send: async ({ pairId: pid, key: k }, seq) => {
+        sentSeq.current = seq
         try {
           const r = await api<Status & { stale?: boolean }>("/customer-display/state", { body: { ...(JSON.parse(k) as object), seq } })
           if (typeof r.seq === "number") serverSeq.current = Math.max(serverSeq.current, r.seq)
@@ -97,18 +101,15 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
       },
     })
     publisher.current = p
-    // The counter left this checkout: its total and QRIS go with it. Above every mark, so a late checkout is stale.
-    // Once only (best effort): a retry could overwrite the next checkout. `paid` ends by itself after 20 s.
-    let left = false
+    // The counter left this checkout: its total and QRIS go with it. Above every mark of this page, so a checkout still
+    // on its way is stale. Once only (best effort): a retry could overwrite the next checkout. `paid` ends by itself after 20 s.
     const leave = () => {
-      if (left) return
-      left = true
-      if (shown.current.pairId && shown.current.kind === "checkout") void api("/customer-display/state", { body: { kind: "idle", seq: Math.max(Date.now(), serverSeq.current + 1) + 1 }, keepalive: true }).catch(() => undefined)
+      if (!shown.current.pairId || !live.current) return
+      live.current = false
+      void api("/customer-display/state", { body: { kind: "idle", seq: Math.max(Date.now(), serverSeq.current + 1, sentSeq.current + 1) }, keepalive: true }).catch(() => undefined)
     }
     const back = (e: PageTransitionEvent) => {
-      if (!e.persisted) return
-      left = false
-      setVisit((n) => n + 1)
+      if (e.persisted && shown.current.kind === "checkout") setVisit((n) => n + 1)
     }
     window.addEventListener("pagehide", leave)
     window.addEventListener("pageshow", back)
@@ -122,7 +123,10 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
   }, [])
   useEffect(() => {
     if (!pairId) return
-    const id = setTimeout(() => publisher.current?.publish({ pairId, key, visit }), 250)
+    const id = setTimeout(() => {
+      live.current = shown.current.kind === "checkout"
+      publisher.current?.publish({ pairId, key, visit })
+    }, 250)
     return () => clearTimeout(id)
   }, [key, pairId, visit])
   const onPaired = authoritative

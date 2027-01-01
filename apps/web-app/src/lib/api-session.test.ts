@@ -12,7 +12,6 @@ it("an ended session stays ended until a later request succeeds", async () => {
   const fetchMock = vi.fn().mockImplementationOnce(() => new Promise<Response>((done) => (late = done))).mockResolvedValueOnce(answer(401, ENDED))
   vi.stubGlobal("fetch", fetchMock)
   const before = quiet(api("/a"))
-  await new Promise((done) => setTimeout(done, 5))
   await quiet(api("/b"))
   expect(sessionEnded()).toBe(true)
   // Sent before the session ended, answered after it: says nothing about now.
@@ -24,8 +23,14 @@ it("an ended session stays ended until a later request succeeds", async () => {
   await quiet(api("/c"))
   await quiet(api("/d"))
   expect(sessionEnded()).toBe(true)
-  await new Promise((done) => setTimeout(done, 5))
   fetchMock.mockResolvedValueOnce(answer(200, OK))
   await api("/e")
+  expect(sessionEnded()).toBe(false)
+  // A refusal of a request sent before that success says nothing about the new session.
+  fetchMock.mockImplementationOnce(() => new Promise<Response>((done) => (late = done))).mockResolvedValueOnce(answer(200, OK))
+  const old = quiet(api("/f"))
+  await api("/g")
+  late(answer(401, ENDED))
+  await old
   expect(sessionEnded()).toBe(false)
 })
