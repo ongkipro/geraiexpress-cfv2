@@ -7,7 +7,7 @@ import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
 import { escapeHtml as e } from "../http/pages"
-import { LAST4_NOTE, renderPanduanGuide, renderPanduanIndex, type Guide } from "./panduan"
+import { guideLinks, LAST4_NOTE, longDate, renderPanduanGuide, renderPanduanIndex, type Guide } from "./panduan"
 import { contactOf, type Legal } from "./seo"
 import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
 import { icon, whatsappMark, type IconName } from "./icons"
@@ -315,6 +315,7 @@ ${SCREENS.map((s) => `<picture data-layar="${s.id}"><source media="(max-width:70
 ${marks([["print", "Label 100 mm dan struk 58 mm"], ["lock", "Modal dan laba hanya untuk Pemilik"], ["monitor", "Layar Pelanggan dengan QRIS"], ["contact", "Buku alamat langganan"], ["history", "Riwayat COD penerima"], ["code", "API toko dan konektor MCP"]])}
 ${detail("Rincian semua fitur", `${PILLARS.map((p) => `<h3>${p.title}</h3><ul>${p.points.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}<dl class="caps">${CAPABILITIES.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}<div><dt>Halaman lacak publik</dt><dd>Tanpa nomor HP, alamat, &amp; COD</dd></div></dl>`)}
 </div></section>
+<div class="wrap gsee-w">${guideLinks(["kirim", "cetak", "massal", "pickup"], "Panduan bergambar")}</div>
 ${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
 }
 
@@ -368,6 +369,7 @@ ${detail("Rincian layanan dan aturan", `<div class="tbl-wrap"><table class="tbl 
 </table></div>
 <h3>Berat aktual &amp; volumetrik</h3><p>Sistem memakai yang lebih besar antara berat timbangan dan berat volumetrik kotak (pembagi mengikuti layanan: <code>4.000</code> untuk JNE Reguler dan iDexpress Cargo, <code>6.000</code> untuk layanan lain).</p><h3>Batas nilai COD</h3><p>Setiap ekspedisi punya batas tagihan COD dan ketentuan nilai barang, misalnya syarat tingkat terkirim untuk COD Pos Indonesia. Kasir hanya melihat layanan yang memenuhi syarat.</p><h3>Barang berbahaya (DG)</h3><p>Kiriman berisi baterai, cairan, parfum, atau aerosol dapat ditandai di kasir sehingga hanya layanan reguler SiCepat dan iDexpress yang menerimanya yang tampil.</p><p>Ketersediaan rute dan jadwal penjemputan mengikuti cakupan aktif jaringan Mengantar pada titik jemput gerai Anda.</p>`)}
 </div></section>
+<div class="wrap gsee-w">${guideLinks(["cek-ongkir", "ekspedisi-aktif", "banding-berat", "kendala"], "Panduan bergambar")}</div>
 ${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
 }
 
@@ -394,7 +396,7 @@ const STEPS: Step[] = [
   {
     label: "Profil &amp; Printer",
     title: "Atur titik jemput, printer &amp; akun kasir",
-    text: "Status paket diperbarui otomatis dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan#persiapan\">Lihat panduan bergambar →</a>",
+    text: "Status paket diperbarui otomatis dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan/persiapan\">Lihat panduan bergambar →</a>",
     who: "Pemilik gerai",
     mitra: "Menentukan pin lokasi toko, memilih format label 100 mm atau roll 58 mm, dan mengundang kasir.",
     sistem: "Menghubungkan akun seller Mengantar dan memperbarui status kiriman secara otomatis.",
@@ -466,6 +468,7 @@ ${detail("Rincian langkah, uang, dan alat", `${STEPS.map((x, i) => `<h3>${i + 1}
 </tbody>
 </table></div>`)}
 </div></section>
+<div class="wrap gsee-w">${guideLinks(["daftar", "aktifkan-mengantar", "persiapan", "pickup"], "Panduan bergambar")}</div>
 ${closing(app, "/biaya-dan-paket", "Lihat Biaya")}`
 }
 
@@ -834,11 +837,11 @@ export function renderTanyaJawab(app: string): string {
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
 </div></section>
+<div class="wrap gsee-w">${guideLinks(["daftar", "cod", "massal", "retur"], "Panduan bergambar")}</div>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
 const STATE_WORD: Record<ServiceState, string> = { normal: "Normal", terganggu: "Terganggu", tidak_terbaca: "Belum terbaca" }
-const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
 
 /** Status now, version and changes on one page (DEC-380). A disturbance is said in the title, not only by a colour. */
 export function renderStatus(app: string, l: Legal | null, services: Service[], now: number): string {

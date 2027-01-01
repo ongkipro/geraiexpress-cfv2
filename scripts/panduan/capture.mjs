@@ -1474,13 +1474,13 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     if (!saved.ok()) throw new Error(`situs settings: ${saved.status()}`)
     await page.goto(`${APP}/pengaturan/mini-site`)
     await tall(page, PHONE ? 3000 : 7000, WN)
-    await page.getByRole("heading", { name: "Tampilan", exact: true }).waitFor()
-    if (PHONE) for (const name of ["Poster QR loket", "Tampilan"]) await page.getByRole("button", { name, exact: true }).click()
+    await page.getByRole("heading", { name: "Warna Situs", exact: true }).waitFor()
+    if (PHONE) for (const name of ["Poster QR loket", "Profil & Foto"]) await page.getByRole("button", { name, exact: true }).click()
     await page.getByLabel("Kalimat singkat").fill("Kirim paket tanpa antre, dekat rumah")
     await settle(page, 600)
-    const look = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Tampilan", exact: true }) }).first()
+    const card = (name) => main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name, exact: true }) }).first()
     await shot(page, "situs-1-atur", {
-      clip: look,
+      clip: [card("Warna Situs"), card("Profil & Foto")],
       marks: [{ n: 1, loc: page.getByLabel("Kalimat singkat"), label: "Isi bagian ini" }],
     })
     await page.getByRole("button", { name: "Batal", exact: true }).click()
@@ -1634,11 +1634,11 @@ await section("mini-site", async () => {
   await page.getByLabel("Nama penerima").fill("Rina Kartika")
   await page.getByLabel("No. HP penerima").fill("085712348821")
   await page.getByLabel("Kecamatan penerima").fill("tebet")
-  await page.getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByLabel("Alamat lengkap").fill("Jl. Tebet Barat No. 14")
   await page.getByLabel("Isi paket").fill("Pakaian")
   await page.setViewportSize({ width: MS, height: PHONE ? 3200 : 2200 })
-  await shot(page, "minisite-2-kirim-dari-rumah", { clip: page.locator("main .card").first(), marks: [{ n: 4, loc: page.getByRole("button", { name: "Buat Kode QR" }), side: "r" }] })
+  await shot(page, "minisite-2-kirim-dari-rumah", { clip: page.locator("main .card").first(), marks: [{ n: 7, loc: page.getByRole("button", { name: "Buat Kode QR" }), side: "r" }] })
   await page.getByRole("button", { name: "Buat Kode QR" }).click()
   await page.waitForURL(/\/kirim\/[0-9a-z]{7}$/)
   await page.setViewportSize({ width: MS, height: PHONE ? 1800 : 1400 })

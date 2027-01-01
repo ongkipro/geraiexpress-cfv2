@@ -43,6 +43,8 @@ export interface BrandPageMeta {
   type?: "AboutPage" | "ContactPage"
   /** Optional parent crumb for nested pages such as `/panduan/<id>`. */
   parent?: { path: string; crumb: string }
+  /** A guide: marked up as an Article with the dates and the screenshot the page itself shows. */
+  article?: { headline: string; published: string; modified: string; shot?: string }
 }
 
 /** The hero is pinned to the foot of the screen, so on a slow line it is painted once, whole (`#h-live` is its last element). */
@@ -66,7 +68,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Aplikasi agen ekspedisi untuk kasir toko: cek ongkir, cetak resi thermal, kiriman COD, paket massal Excel, Surat Jalan kurir, retur, dan catatan kas.",
     ogAlt: "Laptop, printer resi, dan timbangan di meja loket, dengan tulisan Satu aplikasi untuk loket paket",
     og: "fitur",
-    updated: "2026-12-31",
+    updated: "2027-01-01",
   },
   "/ekspedisi": {
     crumb: "Ekspedisi",
@@ -74,7 +76,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Sembilan ekspedisi mitra Mengantar dalam satu loket gerai: J&T, JNE, SiCepat, SAP, Lion Parcel, iDexpress, Anteraja, Pos Indonesia, dan SPX.",
     ogAlt: "Logo sembilan ekspedisi mitra, dengan tulisan Sembilan ekspedisi, satu loket",
     og: "ekspedisi",
-    updated: "2026-12-31",
+    updated: "2027-01-01",
   },
   "/cara-kerja": {
     crumb: "Cara Kerja",
@@ -82,7 +84,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Cara daftar jadi agen multi ekspedisi dalam lima langkah: isi titik jemput, akun Mengantar, alat loket, terima paket, sampai serah terima ke kurir.",
     ogAlt: "Kurir berdiri di depan toko yang baru buka, dengan tulisan Buka loket dalam lima langkah",
     og: "cara-kerja",
-    updated: "2026-12-31",
+    updated: "2027-01-01",
   },
   "/biaya-dan-paket": {
     crumb: "Biaya & Paket",
@@ -121,7 +123,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     titleStem: "Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra",
     description: "Syarat jadi agen ekspedisi di GeraiExpress: lokasi, modal, alat, keuntungan, alur dana COD, paket retur, kirim massal Excel/CSV, dan akses kasir.",
     ogAlt: "Penjaga toko tersenyum di balik loket kirim paket, dengan tulisan Buka agen kirim paket di toko Anda",
-    updated: "2026-12-31",
+    updated: "2027-01-01",
   },
   "/status": {
     crumb: "Status & Pembaruan",
@@ -337,7 +339,21 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       },
     )
   } else {
-    graph.push({
+    const a = meta.article
+    graph.push(a ? {
+      // `Article` is the type Google documents; its subtypes (TechArticle, HowTo) have no result of their own.
+      "@type": "Article",
+      "@id": `${canonical}#article`,
+      mainEntityOfPage: canonical,
+      headline: a.headline,
+      description: meta.description,
+      inLanguage: "id-ID",
+      image: [...(a.shot ? [a.shot] : []), ogPath(meta)].map((p) => origin + p),
+      datePublished: a.published,
+      dateModified: a.modified,
+      author: { "@type": "Organization", "@id": `${origin}/#organization`, name: brand, url: `${origin}/` },
+      publisher: { "@id": `${origin}/#organization` },
+    } : {
       "@type": meta.type ?? "WebPage",
       "@id": canonical,
       url: canonical,
@@ -409,7 +425,7 @@ ${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>do
 ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" content="max-image-preview:large">'}
 <meta property="og:title" content="${e(title)}">
 <meta property="og:description" content="${e(o.meta.description)}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="${o.meta.article ? "article" : "website"}">
 <meta property="og:url" content="${e(canonical)}">
 <meta property="og:site_name" content="${e(brand)}">
 <meta property="og:locale" content="id_ID">
@@ -418,7 +434,11 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${e(o.meta.ogAlt)}">`).join("\n")}
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="summary_large_image">${o.meta.article ? `
+<meta name="twitter:image" content="${e(origin + ogPath(o.meta, "jpg"))}">
+<meta name="twitter:image:alt" content="${e(o.meta.ogAlt)}">
+<meta property="article:published_time" content="${o.meta.article.published}">
+<meta property="article:modified_time" content="${o.meta.article.modified}">` : ""}
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
 <style>${BRAND_CSS}${STREET_CSS}${STAGE_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}

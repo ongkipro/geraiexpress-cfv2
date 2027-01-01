@@ -102,13 +102,16 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 4. **Open Graph, Author & Publisher:**
    - `<meta name="author" content="GeraiExpress">` & `<meta name="publisher" content="...">` (menggunakan `legal_name` jika sudah diisi di Super Admin, atau `GeraiExpress`).
    - `og:title`, `og:description`, `og:type="website"`, `og:url` (= canonical), `og:site_name="GeraiExpress"`, `og:locale="id_ID"`, `og:image` dua kali (DEC-367): `https://geraiexpress.com/og/<nama>.webp` milik halaman itu, atau `og/beranda.webp` bila tidak punya, lalu gambar yang sama sebagai `.jpg`; masing-masing dengan `og:image:type`, `og:image:width="1200"`, `og:image:height="630"`, `og:image:alt` deskriptif, dan `twitter:card="summary_large_image"`.
+   - **Panduan (TASK-889):** setiap `/panduan/<id>` memakai gambar bagikan sendiri `og/panduan-<id>.webp` dan `.jpg` (digambar `scripts/panduan/og.mjs` dari `h1`; semua tulisan berada di kotak tengah 630 px yang ditampilkan WhatsApp), `og:type="article"`, `article:published_time`, `article:modified_time`, `twitter:image`, dan `twitter:image:alt`.
 5. **Structured Data (`application/ld+json` dengan `<` di-escape `\u003c`):**
    - **Beranda (`/`):** `@graph` berisi `Organization` (dengan `name`, `url`, `logo` raster `https://geraiexpress.com/logo-192.png`, `email` & `contactPoint` dari kontak yang tampil di footer (TASK-860), `legalName` bila terisi di `platform_legal_profile`), `WebSite` (khusus beranda), dan `SoftwareApplication` (`applicationCategory: "BusinessApplication"`, `operatingSystem: "Web, Windows, macOS, Android"`).
    - **Seluruh Sub-halaman (`/fitur`, `/ekspedisi`, dst.):** `Organization` + **`BreadcrumbList`** yang sama persis dengan elemen navigasi **`<nav aria-label="Breadcrumb">`** yang tampak di atas `<h1>` (`Beranda › Nama Halaman`). *(Catatan: Schema `FAQPage` tidak dipasang karena Google menghentikan tampilan rich result FAQ untuk situs komersial umum sejak Mei 2026; fokus pada struktur `<details>`/`<h3>` yang bersih untuk pembaca dan cuplikan organik.)*
+   - **Panduan (`/panduan/<id>`, TASK-889):** `Organization` + `Article` (`headline` = `h1`, `datePublished` hari halaman pertama tayang, `dateModified` = tanggal `Diperbarui` yang tampil = `lastmod` di sitemap, `image` = gambar layar pertama lalu gambar bagikan, `author` dan `publisher` organisasi) + `BreadcrumbList`. Bukan `HowTo`, `FAQPage`, atau `TechArticle`: Google tidak punya tampilan hasil untuk ketiganya. Tanggal hanya dimajukan bila isi, data terstruktur, atau tautan benar-benar berubah; satu panduan yang berubah sendiri memakai `updated`.
    - **Teks gambar (TASK-861):** gambar yang menjadi isi (toko, alat loket, layar aplikasi, logo ekspedisi, panduan) memakai `alt` yang menyebut apa yang terlihat, dengan kata pencarian hanya bila memang cocok. Tokoh, ikon, dan gambar di samping teks yang sama tetap `alt=""` atau `aria-hidden`. SVG inline yang bermakna memakai `role="img"` dan `aria-label`.
 6. **Silo Tautan Internal (*Internal Linking*):**
    - Beranda menaut secara kontekstual ke `/simulasi-kasir`, `/fitur`, `/ekspedisi`, `/cara-kerja`, `/biaya-dan-paket`, dan `/tanya-jawab`.
    - Setiap sub-halaman memiliki pita langkah lanjut (*"Langkah berikutnya"*) ke halaman pendamping logis (mis. `/fitur` → `/ekspedisi` & `/simulasi-kasir`; `/cara-kerja` → `/biaya-dan-paket` & `Daftar Gerai`).
+   - `/fitur`, `/ekspedisi`, `/cara-kerja`, dan `/tanya-jawab` menaut empat panduan yang sesuai (`guideLinks`); setiap panduan menaut dua atau tiga `Panduan terkait` (`SEE`), dan setiap panduan disebut oleh paling sedikit satu panduan lain.
 
 ---
 
@@ -289,7 +292,9 @@ Sejak DEC-384 `/panduan` hanya **indeks** (tanpa langkah, tanpa gambar panduan) 
 | Kas & pelanggan | `shift-kas` · `keuangan` · `layar-pelanggan` · `kontak-penerima` |
 | Pengaturan & situs gerai | `ekspedisi-aktif` · `packing` · `privasi-label` · `situs-gerai` · `domain-sendiri` · `keamanan-akun` · `notifikasi` |
 
-Setiap panduan: pil pelaku (`Untuk pemilik` / `Untuk kasir, pemilik juga bisa` / `Untuk pemilik dan kasir` / `Yang dilihat pelanggan`), `h1`, satu kalimat kapan dipakai, jumlah langkah, `Menu: …`, kotak `Siapkan dulu` (bila perlu), lalu bagian-bagian berisi **langkah bernomor diikuti satu gambar**, ditutup kotak `Kalau ada kendala` berlatar hangat lembut, tombol `Sudah Paham`, lalu `Berikutnya`, `Sebelumnya`, `Daftar panduan`, `Kirim ke WhatsApp`, dan `Cetak panduan`. Tidak ada istilah teknis (webhook, API, sinkron skema); nama tombol ditulis persis seperti di layar dan dicetak tebal. Panduan yang memuat ketentuan Mengantar menampilkan tautan artikel sumber dan tanggal dibaca.
+Setiap panduan: pil pelaku (`Untuk pemilik` / `Untuk kasir, pemilik juga bisa` / `Untuk pemilik dan kasir` / `Yang dilihat pelanggan`), `h1`, satu kalimat kapan dipakai, jumlah langkah, `Menu: …`, kotak `Siapkan dulu` (bila perlu), lalu bagian-bagian berisi **langkah bernomor diikuti satu gambar**, ditutup kotak `Kalau ada kendala` berlatar hangat lembut, tombol `Sudah Paham`, `Panduan terkait`, lalu `Berikutnya`, `Sebelumnya`, `Daftar panduan`, `Kirim ke WhatsApp`, dan `Cetak panduan`. Tidak ada istilah teknis (webhook, API, sinkron skema); nama tombol ditulis persis seperti di layar dan dicetak tebal. Panduan yang memuat ketentuan Mengantar menampilkan tautan artikel sumber dan tanggal dibaca.
+
+Judul memakai kata yang diketik pemilik toko (`Cara …`, `Ciri …`, `Lupa …`), bukan awalan `Panduan` di semua halaman; `h1` memuat kata pembuka yang sama. Bagian di dalam panduan adalah `h2`.
 
 ### 7.2 Gambar
 
@@ -306,6 +311,7 @@ Setiap panduan: pil pelaku (`Untuk pemilik` / `Untuk kasir, pemilik juga bisa` /
   sesudah penyamaran (AGENTS "Example data policy").
 - **Sorotan:** bagian di luar kontrol yang ditunjuk diredupkan satu lapis biru; tombol yang membuka formulir selalu punya gambarnya sendiri.
 - **Ponsel:** semua 68 gambar memiliki versi layar 390 px (`<nama>-hp.webp`, 2×) lewat `<picture>` (`max-width:700px`);
+  salinan 672 px (`<nama>-hp-s.webp`) dipakai ponsel yang pikselnya tidak lebih dari itu, lewat `srcset`/`sizes`;
   layar desktop yang dikecilkan ke ponsel tidak terbaca. Layar ponsel yang lebih panjang dari 1.400 px CSS dibingkai
   pada pita yang memuat semua penanda langkahnya, dan `capture.mjs` gagal bila ada penanda jatuh di luar gambar atau
   menutupi teks/kontrol.

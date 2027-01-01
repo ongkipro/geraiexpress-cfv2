@@ -96,7 +96,7 @@ describe("brand site", () => {
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
     expect(locs).toEqual([...PAGES, ...ORDERED_GUIDES.map((g) => `/panduan/${g.id}`)].map((p) => `https://geraiexpress.localhost${p}`))
     expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-31</lastmod>")
-    expect(sm).toContain("<loc>https://geraiexpress.localhost/panduan/kirim</loc><lastmod>2026-12-31</lastmod>")
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/panduan/kirim</loc><lastmod>2027-01-01</lastmod>")
     expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")
   })
@@ -721,7 +721,7 @@ describe("brand /panduan user guide catalogue", () => {
     expect((await get("/panduan/tidak-ada")).status).toBe(404)
   })
 
-  it("every /panduan/<id> page: 200, title 55–70, description 120–155, canonical, single h1, 3-item BreadcrumbList + WebPage only, WhatsApp share, print, CSP", async () => {
+  it("every /panduan/<id> page: 200, title 55–70, description 120–155, canonical, single h1, 3-item BreadcrumbList + Article with the dates and picture of the page, WhatsApp share, print, CSP", async () => {
     const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
     for (let i = 0; i < ORDERED_GUIDES.length; i++) {
       const g = ORDERED_GUIDES[i]!
@@ -750,7 +750,23 @@ describe("brand /panduan user guide catalogue", () => {
       if (i < ORDERED_GUIDES.length - 1) expect(h, p).toContain("Berikutnya:")
       const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)![1]!) as { "@graph": Array<Record<string, unknown>> }
       const types = ld["@graph"].map((n) => n["@type"])
-      expect(types, p).toEqual(["Organization", "WebPage", "BreadcrumbList"])
+      expect(types, p).toEqual(["Organization", "Article", "BreadcrumbList"])
+      const art = ld["@graph"][1] as { headline: string; datePublished: string; dateModified: string; image: string[] }
+      expect(art.headline, p).toBe(/<h1[^>]*>([^<]+)<\/h1>/.exec(h)![1]!.replaceAll("&amp;", "&"))
+      expect(art.datePublished <= art.dateModified, p).toBe(true)
+      expect(h, p).toContain(`Diperbarui <time datetime="${art.dateModified}">`)
+      for (const src of art.image) expect(h, `${p} ${src}`).toContain(src.replace("https://geraiexpress.localhost", ""))
+      // Own share picture (scripts/panduan/og.mjs), in both formats, with the title as its text.
+      for (const type of ["webp", "jpg"]) expect(h, p).toContain(`<meta property="og:image" content="https://geraiexpress.localhost/og/panduan-${g.id}.${type}">`)
+      const ogAlt = /<meta property="og:image:alt" content="([^"]+)">/.exec(h)![1]!
+      expect(ogAlt, p).toContain(art.headline)
+      expect(ogAlt.length, p).toBeLessThanOrEqual(125)
+      // No heading level is skipped.
+      let level = 0
+      for (const m of h.matchAll(/<h([1-6])[\s>]/g)) {
+        expect(Number(m[1]), `${p} h${level} -> h${m[1]}`).toBeLessThanOrEqual(level + 1)
+        level = Number(m[1])
+      }
       expect(JSON.stringify(ld), p).not.toMatch(/FAQPage|HowTo|aggregateRating|"review"/i)
       const bc = ld["@graph"].find((n) => n["@type"] === "BreadcrumbList")!.itemListElement as Array<{ position: number; name: string }>
       expect(bc.map((x) => x.name), p).toEqual(["Beranda", "Panduan", g.nav])
@@ -763,6 +779,26 @@ describe("brand /panduan user guide catalogue", () => {
       }
       // Header nav highlights Panduan Pakai on nested guide pages.
       expect(h, p).toContain('<a href="/panduan" aria-current="page">Panduan Pakai</a>')
+    }
+  })
+
+  it("every guide has its share pictures on disk and is named as related by another guide; the product pages link guides directly", async () => {
+    const { ORDERED_GUIDES } = await import("../../src/brand/panduan")
+    const files = Object.keys(import.meta.glob("../../../web-app/public/og/panduan-*.{webp,jpg}")).map((f) => f.split("/").pop())
+    expect(files.sort()).toEqual(ORDERED_GUIDES.flatMap((g) => [`panduan-${g.id}.jpg`, `panduan-${g.id}.webp`]).sort())
+    const related = (h: string) => [.../<section class="gsee"[\s\S]*?<\/section>/.exec(h)![0].matchAll(/href="\/panduan\/([a-z-]+)"/g)].map((m) => m[1]!)
+    const named = new Set<string>()
+    for (const g of ORDERED_GUIDES) {
+      const ids = related(await html(`/panduan/${g.id}`))
+      expect(ids.length, g.id).toBeGreaterThanOrEqual(2)
+      expect(ids, g.id).not.toContain(g.id)
+      for (const id of ids) named.add(id)
+    }
+    expect([...named].sort()).toEqual(ORDERED_GUIDES.map((g) => g.id).sort())
+    for (const p of ["/fitur", "/ekspedisi", "/cara-kerja", "/tanya-jawab"]) {
+      const h = await html(p)
+      expect(related(h).length, p).toBeGreaterThanOrEqual(4)
+      expect(h, p).not.toContain('href="/panduan#')
     }
   })
 
@@ -780,6 +816,7 @@ describe("brand /panduan user guide catalogue", () => {
       ["tiket", "tiket/conversation", ["Tidak Perlu Dibalas"]],
       ["situs-gerai", "pengaturan/mini-site/page", ["TXT", "Periksa Lagi"]],
       ["situs-gerai", "kasir/scan-box", ["QR atau INV"]],
+      ["situs-gerai", "pengaturan/mini-site/page", ["Warna Situs", "Info & Tanya Jawab"]],
       ["domain-sendiri", "pengaturan/mini-site/page", ["Tambah Domain", "Cetak Poster QR", "Buka Situs Gerai"]],
       ["shift-kas", "kasir/shift", ["Modal awal laci", "Buka Shift", "Uang tunai fisik dihitung", "Tutup Shift"]],
       ["cetak-massal", "kiriman/cetak-massal/page", ["Belum Cetak", "Pilih Semua"]],
@@ -829,7 +866,7 @@ describe("brand /panduan user guide catalogue", () => {
     let narrowCount = 0
     for (const g of ORDERED_GUIDES) {
       const h = await html(`/panduan/${g.id}`)
-      const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp\.webp" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
+      const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp-s\.webp 672w, \/panduan\/\2-hp\.webp \d+w" sizes="calc\(100vw - 32px\)" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
       expect(figs.length, g.id).toBe(h.match(/<figure/g)?.length ?? 0)
       for (const f of figs) {
         seen.add(f[1]!)

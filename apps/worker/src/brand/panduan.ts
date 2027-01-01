@@ -50,7 +50,7 @@ export interface Guide {
   titleStem: string
   /** Unique meta description (120–155 chars, ending in `.`). */
   description: string
-  /** Full `<h1>` title on `/panduan/<id>`. */
+  /** Full `<h1>` title on `/panduan/<id>`; also drawn on the share picture, so run `scripts/panduan/og.mjs` after a change. */
   title: string
   /** Who does this task. */
   who: GuideWho
@@ -65,7 +65,16 @@ export interface Guide {
   tips?: string[]
   /** Mengantar help article the rules come from, with the day we read it. */
   source?: { href: string; title: string; readOn: string }
+  /** Day of the last real change when this guide alone changed after `GUIDES_UPDATED`. */
+  updated?: string
 }
+
+/** Every `/panduan/<id>` page went live with the production release of this day. */
+export const GUIDES_PUBLISHED = "2026-12-31"
+/** Last day all guides changed together. One guide changed later carries its own `updated`; never move a date without a real change. */
+const GUIDES_UPDATED = "2027-01-01"
+export const guideUpdated = (g: Guide) => g.updated ?? GUIDES_UPDATED
+export const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
 
 /** Pixel sizes of every WebP, written by scripts/panduan/optimize.mjs. */
 const SIZES = SHOT_SIZES as Record<string, { w: number; h: number }>
@@ -87,9 +96,9 @@ export const GUIDES: Guide[] = [
     nav: "Daftar gerai",
     ask: "Cara daftar jadi gerai mitra",
     menu: "Daftar Gerai",
-    titleStem: "Panduan Daftar Gerai Mitra dan Titik Jemput",
+    titleStem: "Cara Isi Formulir Daftar Gerai dan Titik Jemput",
     description: "Langkah mendaftar gerai mitra GeraiExpress: isi identitas toko, pilih kecamatan titik jemput, buat kata sandi, dan verifikasi kode email 6 angka.",
-    title: "Mendaftar sebagai gerai mitra",
+    title: "Cara isi formulir daftar gerai",
     who: "Pemilik",
     intro: "Dilakukan satu kali di awal. Gerai aktif begitu kode email benar, lalu akun pengiriman Mengantar dibuat otomatis.",
     synonyms: ["registrasi", "buka agen", "akun baru", "verifikasi email", "alamat jemput", "otp"],
@@ -150,9 +159,9 @@ export const GUIDES: Guide[] = [
     nav: "Aktifkan Mengantar",
     ask: "Cara aktifkan akun Mengantar dan verifikasi",
     menu: "Aktifkan akun Mengantar",
-    titleStem: "Panduan Aktifkan Akun Mengantar Gerai Baru",
+    titleStem: "Cara Aktifkan Akun Mengantar dan Verifikasi Gerai",
     description: "Buat kata sandi Mengantar lewat Lupa Password, kirim data verifikasi identitas, lalu tekan Periksa Akun agar dashboard gerai Anda terbuka.",
-    title: "Mengaktifkan akun Mengantar",
+    title: "Cara aktifkan akun Mengantar",
     who: "Pemilik",
     intro: "Layar ini tampil saat pertama masuk. Resi, saldo, dan pencairan COD memakai akun Mengantar gerai Anda.",
     synonyms: ["kyc", "verifikasi akun", "verifikasi identitas", "password mengantar", "sandi mengantar", "lupa password", "dashboard terkunci", "tidak bisa masuk mengantar"],
@@ -181,9 +190,9 @@ export const GUIDES: Guide[] = [
     nav: "Persiapan pertama",
     ask: "Apa saja yang disiapkan setelah gerai aktif",
     menu: "Pengaturan",
-    titleStem: "Panduan Persiapan Awal Gerai, Saldo, dan Kasir",
+    titleStem: "Persiapan Loket Paket: Saldo, Printer Label, Kasir",
     description: "Siapkan profil gerai, pin lokasi jemput, saldo Mengantar, printer label, ketebalan cetak, dan undangan kasir sebelum melayani pelanggan pertama.",
-    title: "Menyiapkan gerai setelah aktif",
+    title: "Persiapan loket setelah gerai aktif",
     who: "Pemilik",
     intro: "Atur profil toko, saldo Mengantar, printer label, dan akun kasir sebelum paket pertama masuk.",
     synonyms: ["setup", "awal", "printer", "undang kasir", "saldo mengantar", "data usaha", "npwp", "nib", "api", "mcp", "pin peta"],
@@ -245,9 +254,9 @@ export const GUIDES: Guide[] = [
     nav: "Mengenal layar",
     ask: "Di mana letak menu utama di layar",
     menu: "Beranda",
-    titleStem: "Panduan Mengenal Layar Utama Kasir dan Pencarian",
+    titleStem: "Mengenal Menu Kasir, Cari Cepat, dan Ukuran Teks",
     description: "Kenali menu utama Beranda GeraiExpress di HP dan komputer: Buat Kiriman, Cek Ongkir & Resi, Kiriman, pencarian cepat, dan Ukuran Teks.",
-    title: "Mengenal layar utama",
+    title: "Mengenal menu kasir di HP dan komputer",
     who: "Pemilik & Kasir",
     intro: "Setelah masuk, Beranda menampilkan jalan pintas kerja harian di komputer dan di HP.",
     synonyms: ["beranda", "menu", "huruf besar", "ukuran teks", "zoom", "cari cepat", "tampilan"],
@@ -282,9 +291,9 @@ export const GUIDES: Guide[] = [
     nav: "Cek ongkir",
     ask: "Berapa ongkir ke kota tujuan",
     menu: "Cek Ongkir & Resi › Cek Ongkir",
-    titleStem: "Panduan Cek Ongkir Multi Ekspedisi untuk Pelanggan",
+    titleStem: "Cara Cek Ongkir Banyak Ekspedisi untuk Pelanggan",
     description: "Cara cek dan membandingkan tarif ongkir reguler atau kargo untuk pelanggan tanpa membuat kiriman dulu, lengkap dengan filter berat volume.",
-    title: "Cek ongkir untuk pelanggan",
+    title: "Cara cek ongkir untuk pelanggan",
     who: "Kasir",
     intro: "Jawab pertanyaan harga dari pelanggan dengan cepat sebelum mencatat data pengirim dan penerima.",
     synonyms: ["ongkir", "tarif", "harga kirim", "kargo", "berat volume", "ekspedisi termurah", "biaya kirim"],
@@ -318,9 +327,9 @@ export const GUIDES: Guide[] = [
     nav: "Kirim paket",
     ask: "Cara buat kiriman baru sampai resi keluar",
     menu: "Buat Kiriman › Kiriman Satuan",
-    titleStem: "Panduan Buat Kiriman Paket dan Cetak Resi Loket",
+    titleStem: "Cara Kirim Paket dan Cetak Resi di Loket Gerai",
     description: "Alur lengkap membuat kiriman Non-COD di loket: pilih pengirim dan penerima, isi berat paket, pilih ekspedisi, catat pembayaran, hingga resi terbit.",
-    title: "Membuat kiriman dan mencetak resi",
+    title: "Cara kirim paket dan cetak resi",
     who: "Kasir",
     intro: "Alur utama di meja loket dari pelanggan datang sampai label tertempel di paket.",
     synonyms: ["kirim paket", "resi", "nota", "struk", "non-cod", "awb", "buat order", "draf qr", "barang berbahaya"],
@@ -387,9 +396,9 @@ export const GUIDES: Guide[] = [
     nav: "Kirim & cairkan COD",
     ask: "Cara kirim paket COD dan mencairkan dananya",
     menu: "Kiriman Satuan › COD Barang",
-    titleStem: "Panduan Kirim Paket COD dan Cairkan ke Pengirim",
+    titleStem: "Cara Kirim Paket COD dan Cairkan Uang ke Pengirim",
     description: "Cara membuat kiriman COD Barang atau COD Ongkir, menjelaskan tagihan ke penjual, dan mencatat pencairan dana COD ke pengirim di loket.",
-    title: "Kiriman COD dan pencairan ke pengirim",
+    title: "Cara kirim paket COD dan cairkan uangnya",
     who: "Pemilik & Kasir",
     intro: "Pembeli membayar ke kurir saat paket tiba. Setelah dana masuk ke saldo Mengantar, cairkan hak penjual dari detail kiriman.",
     synonyms: ["cod", "bayar di tempat", "pencairan", "uang cod", "utang cod", "cod ongkir", "tagihan kurir", "resi tidak keluar"],
@@ -440,9 +449,9 @@ export const GUIDES: Guide[] = [
     nav: "Kenali COD fiktif",
     ask: "Tanda paket COD fiktif atau mencurigakan",
     menu: "Kiriman Satuan › COD",
-    titleStem: "Panduan Mengenali Order COD Fiktif di Loket",
+    titleStem: "Ciri Order COD Fiktif dan Cara Memeriksanya",
     description: "Periksa tanda order COD fiktif sebelum resi terbit agar akun Mengantar gerai tidak terkena peninjauan atau penahanan dana 90 hari.",
-    title: "Mengenali order COD fiktif",
+    title: "Ciri order COD fiktif",
     who: "Pemilik & Kasir",
     intro: "Kiriman memakai akun Mengantar gerai, sehingga order COD fiktif dari pengirim dapat berdampak pada akun gerai.",
     synonyms: ["fraud", "penipuan", "fiktif", "cod palsu", "tahan dana", "90 hari"],
@@ -467,9 +476,9 @@ export const GUIDES: Guide[] = [
     nav: "Pengirim baru",
     ask: "Cara tambah pengirim baru dan verifikasi WA",
     menu: "Kiriman Satuan › Pengirim Baru",
-    titleStem: "Panduan Tambah Pengirim Baru dan Verifikasi WA",
+    titleStem: "Cara Tambah Pengirim Baru dan Verifikasi WhatsApp",
     description: "Data pengirim baru cukup sekali, termasuk mode Umum atau Dropship serta verifikasi WhatsApp wajib di loket untuk pengiriman COD.",
-    title: "Menambah dan memverifikasi pengirim baru",
+    title: "Cara tambah pengirim baru",
     who: "Kasir",
     intro: "Pelanggan baru cukup didata satu kali. Kunjungan berikutnya tinggal dipilih dari daftar.",
     synonyms: ["pengirim", "customer baru", "verifikasi wa", "dropship", "whatsapp", "pelanggan baru"],
@@ -509,9 +518,9 @@ export const GUIDES: Guide[] = [
     nav: "Penerima baru",
     ask: "Cara tambah penerima baru dan alamatnya",
     menu: "Kiriman Satuan › Penerima Baru",
-    titleStem: "Panduan Tambah Penerima Baru dan Alamat Kirim",
+    titleStem: "Cara Tambah Penerima Baru dan Isi Alamat Paket",
     description: "Tambah penerima baru di loket: isi nama dan nomor HP, pilih kecamatan dan kelurahan, kode pos terisi otomatis, lalu tulis alamat lengkapnya.",
-    title: "Menambah penerima baru",
+    title: "Cara tambah penerima baru",
     who: "Kasir",
     intro: "Alamat yang lengkap membuat paket tidak salah tujuan. Penerima tersimpan untuk kiriman berikutnya.",
     synonyms: ["penerima", "alamat tujuan", "alamat pembeli", "kecamatan", "kelurahan", "kode pos", "pembeli baru"],
@@ -546,9 +555,9 @@ export const GUIDES: Guide[] = [
     nav: "Paket massal",
     ask: "Cara kirim banyak paket dari satu pengirim",
     menu: "Buat Kiriman › Paket Massal",
-    titleStem: "Panduan Kirim Paket Massal Manual dan Excel/CSV",
+    titleStem: "Cara Kirim Banyak Paket Sekaligus, Ketik atau Excel",
     description: "Kirim puluhan paket dari satu pengirim sekaligus: ketik manual beberapa baris di layar atau unggah berkas Excel dan CSV hingga 200 baris.",
-    title: "Mengirim banyak paket sekaligus",
+    title: "Cara kirim banyak paket sekaligus",
     who: "Kasir",
     intro: "Satu pengirim dan satu ekspedisi untuk banyak penerima. Anda bisa mengetik langsung di layar atau mengunggah berkas Excel/CSV.",
     synonyms: ["bulk", "banyak paket", "excel", "csv", "unggah", "massal", "template", "manual", "online shop"],
@@ -589,9 +598,9 @@ export const GUIDES: Guide[] = [
     nav: "Cetak label",
     ask: "Cara cetak ulang label atau ganti ukuran kertas",
     menu: "Detail Kiriman › Cetak Label",
-    titleStem: "Panduan Cetak dan Cetak Ulang Label Resi Paket",
+    titleStem: "Cara Cetak Ulang Label Resi 10×15 dan Thermal 58 mm",
     description: "Pilih format label 10×15, 10×10, atau roll thermal 58 mm, periksa pratinjau, cetak lewat sistem atau Bluetooth, dan unduh PDF label.",
-    title: "Mencetak dan mencetak ulang label",
+    title: "Cara cetak ulang label resi",
     who: "Kasir",
     intro: "Atur ukuran kertas dan cetak label dari jendela Pratinjau & Atur Cetak setelah resi terbit atau dari detail INV.",
     synonyms: ["print", "thermal", "58 mm", "10x15", "10x10", "label sobek", "cetak ulang", "struk", "pdf", "bluetooth"],
@@ -616,9 +625,9 @@ export const GUIDES: Guide[] = [
     nav: "Cetak resi massal",
     ask: "Cara cetak banyak resi sekaligus dalam satu PDF",
     menu: "Kiriman › Cetak Resi Massal",
-    titleStem: "Panduan Cetak Resi Massal Hingga 50 Label PDF",
+    titleStem: "Cara Cetak Banyak Resi Sekaligus dalam Satu PDF",
     description: "Saring kiriman belum cetak, pilih format label kertas, centang hingga 50 paket sekaligus, dan unduh satu berkas PDF siap cetak.",
-    title: "Mencetak banyak resi sekaligus",
+    title: "Cara cetak banyak resi sekaligus",
     who: "Kasir",
     intro: "Hemat waktu saat banyak paket selesai dibuat: cetak hingga 50 label sekaligus dalam satu berkas PDF.",
     synonyms: ["print banyak", "gabung pdf", "cetak massal", "50 label", "belum cetak", "resi banyak"],
@@ -643,9 +652,9 @@ export const GUIDES: Guide[] = [
     nav: "Lunasi & batalkan",
     ask: "Pelanggan bayar belakangan atau batal kirim",
     menu: "Kiriman › Belum Dibayar / Detail INV",
-    titleStem: "Panduan Lunasi Tagihan dan Batalkan Kiriman",
+    titleStem: "Cara Batalkan Kiriman dan Lunasi Bayar Nanti",
     description: "Catat pelunasan kiriman Bayar nanti di tab Belum Dibayar serta cara membatalkan kiriman atau pembayaran sebelum paket dibawa kurir.",
-    title: "Melunasi tagihan dan membatalkan kiriman",
+    title: "Cara batalkan kiriman dan lunasi tagihan",
     who: "Pemilik & Kasir",
     intro: "Dipakai saat pelanggan datang melunasi “Bayar nanti” atau meminta batal kirim sebelum paket dijemput.",
     synonyms: ["batal", "void", "cancel", "bayar nanti", "belum bayar", "lunas", "menunggu saldo", "hapus resi"],
@@ -681,9 +690,9 @@ export const GUIDES: Guide[] = [
     nav: "Serah ke kurir",
     ask: "Cara serahkan paket ke kurir dan buat Surat Jalan",
     menu: "Kiriman › Pickup & Surat Jalan",
-    titleStem: "Panduan Serah Terima Kurir dan Cetak Surat Jalan",
+    titleStem: "Cara Serah Paket ke Kurir dan Cetak Surat Jalan",
     description: "Pindai barcode paket per ekspedisi, catat data dan tanda tangan kurir, atau pilih Diantar Sendiri ke Agen untuk menerbitkan Surat Jalan.",
-    title: "Menyerahkan paket ke kurir",
+    title: "Cara serah paket ke kurir",
     who: "Kasir",
     intro: "Pindai setiap paket agar tidak tertukar ekspedisi, lalu minta tanda tangan kurir sebagai bukti Surat Jalan.",
     synonyms: ["pickup", "jemput", "kurir datang", "kurir belum datang", "surat jalan", "serah terima", "salah kurir", "drop off", "antar agen"],
@@ -730,9 +739,9 @@ export const GUIDES: Guide[] = [
     nav: "Lacak paket",
     ask: "Di mana daftar kiriman dan status perjalanan paket",
     menu: "Kiriman › Daftar / Detail INV",
-    titleStem: "Panduan Daftar Kiriman dan Melacak Detail INV",
+    titleStem: "Cara Lihat Daftar Kiriman dan Lacak Status Paket",
     description: "Cari paket di daftar Kiriman memakai INV, resi, nama, atau HP, saring paket macet, lalu tekan Sinkronkan Status untuk pembaruan langsung.",
-    title: "Melacak paket dari daftar kiriman",
+    title: "Cara lihat daftar kiriman dan statusnya",
     who: "Pemilik & Kasir",
     intro: "Pantau seluruh paket gerai dan periksa riwayat perjalanannya dari satu daftar.",
     synonyms: ["lacak", "tracking", "status paket", "detail inv", "riwayat", "sinkron", "daftar paket"],
@@ -764,9 +773,9 @@ export const GUIDES: Guide[] = [
     nav: "Cek resi",
     ask: "Cara cek satu resi cepat atau resi luar gerai",
     menu: "Cek Ongkir & Resi › Cek Resi",
-    titleStem: "Panduan Cek Resi Cepat dan Resi Luar Gerai",
+    titleStem: "Cara Cek Resi untuk Pelanggan dan Resi Luar Gerai",
     description: "Lacak satu paket dengan nomor INV, resi, atau HP penerima di Cek Resi, termasuk tombol ke situs lacak ekspedisi untuk resi bukan milik gerai.",
-    title: "Cek resi cepat",
+    title: "Cara cek resi untuk pelanggan",
     who: "Pemilik & Kasir",
     intro: "Cara tercepat menjawab pertanyaan satu resi, termasuk resi dari luar gerai Anda.",
     synonyms: ["cek resi", "lacak cepat", "resi luar", "bukan kiriman gerai", "nomor awb", "lacak hp"],
@@ -798,9 +807,9 @@ export const GUIDES: Guide[] = [
     nav: "Paket retur",
     ask: "Paket kembali ke toko, cara terima dan serahkan",
     menu: "Kiriman › Meja Retur",
-    titleStem: "Panduan Meja Retur Paket dan Kode Ambil Pengirim",
+    titleStem: "Cara Terima Paket Retur dan Serahkan ke Pengirim",
     description: "Terima paket retur dari kurir, foto paket yang penyok atau terbuka, kirim 4 angka Kode Ambil via WhatsApp, dan serahkan ke pengirim asli.",
-    title: "Menangani paket retur",
+    title: "Cara terima paket retur",
     who: "Kasir",
     intro: "Paket gagal antar dikembalikan ke gerai, bukan ke rumah pengirim. Serahkan hanya dengan 4 angka Kode Ambil.",
     synonyms: ["retur", "balikan", "rts", "gagal antar", "kode ambil", "paket kembali", "penyok", "rusak", "unboxing"],
@@ -836,9 +845,9 @@ export const GUIDES: Guide[] = [
     nav: "Paket macet & klaim",
     ask: "Paket macet, hilang, rusak, atau mau klaim",
     menu: "Kiriman › Kendala & Klaim",
-    titleStem: "Panduan Paket Macet, Gagal Antar, dan Klaim",
+    titleStem: "Paket Macet, Hilang, atau Rusak: Cara Ajukan Klaim",
     description: "Pantau paket tidak bergerak, gagal antar, selisih berat, dan batas klaim tiap ekspedisi, lalu siapkan draf dan bukti klaim ke Mengantar.",
-    title: "Menangani paket macet dan mengajukan klaim",
+    title: "Paket macet, hilang, atau rusak: cara klaim",
     who: "Pemilik & Kasir",
     intro: "Semua paket bermasalah terkumpul di satu layar lengkap dengan hitung mundur batas waktu klaim.",
     synonyms: ["macet", "nyangkut", "hilang", "rusak", "klaim", "ganti rugi", "bisa klaim", "status bertentangan", "48 jam"],
@@ -867,9 +876,9 @@ export const GUIDES: Guide[] = [
     nav: "Tiket & klaim",
     ask: "Cara buat tiket atau tanya masalah ke Mengantar",
     menu: "Tiket",
-    titleStem: "Panduan Membuat dan Membalas Tiket Mengantar",
+    titleStem: "Cara Buat Tiket Mengantar untuk Masalah Kiriman",
     description: "Ajukan Masalah Pengiriman, balas percakapan di tab Perlu Dibalas, dan ketahui batas klaim yang hanya bisa diajukan oleh pemilik gerai.",
-    title: "Membuat tiket dan klaim ke Mengantar",
+    title: "Cara buat tiket ke Mengantar",
     who: "Pemilik & Kasir",
     intro: "Gunakan Tiket untuk melapor masalah satu resi ke Mengantar agar jawabannya terbaca semua staf loket.",
     synonyms: ["tiket", "cs mengantar", "komplain", "lapor kurir", "bantuan paket", "perlu dibalas", "tidak perlu dibalas"],
@@ -897,9 +906,9 @@ export const GUIDES: Guide[] = [
     nav: "Banding selisih berat",
     ask: "Berat ditagih lebih besar, cara ajukan banding",
     menu: "Kendala & Klaim › Selisih Berat / Tujuan",
-    titleStem: "Panduan Banding Selisih Berat ke Mengantar",
+    titleStem: "Cara Ajukan Banding Selisih Berat ke Mengantar",
     description: "Siapkan foto paket di atas timbangan sebelum pickup, cek batas waktu tiap ekspedisi, lalu salin pesan banding selisih berat ke Live Chat Mengantar.",
-    title: "Mengajukan banding selisih berat",
+    title: "Cara ajukan banding selisih berat",
     who: "Pemilik & Kasir",
     intro: "Cocok bila berat tagihan ekspedisi lebih besar dari timbangan loket. Kuncinya adalah foto timbangan sebelum kurir menjemput.",
     synonyms: ["selisih berat", "berat beda", "overweight", "volume", "banding", "timbangan", "ongkir naik"],
@@ -932,9 +941,9 @@ export const GUIDES: Guide[] = [
     nav: "Shift loket",
     ask: "Cara buka shift, tutup kas, dan catat selisih",
     menu: "Bantuan & Panduan › Shift Loket",
-    titleStem: "Panduan Buka Shift Loket, Tutup Kas, dan Selisih",
+    titleStem: "Cara Buka Shift Loket, Tutup Kas, dan Catat Selisih",
     description: "Catat modal awal laci saat mulai jaga, hitung uang tunai fisik saat pergantian shift, dan isi alasan bila terjadi selisih di Shift Loket.",
-    title: "Buka dan tutup Shift Loket",
+    title: "Cara buka shift loket dan tutup kas",
     who: "Pemilik & Kasir",
     intro: "Buka shift di awal jam jaga dan tutup di akhir hari supaya uang tunai di laci cocok dengan catatan aplikasi.",
     synonyms: ["shift", "kasir", "tutup kas", "buka kas", "laci", "modal awal", "selisih uang", "setoran"],
@@ -967,9 +976,9 @@ export const GUIDES: Guide[] = [
     nav: "Keuangan & laporan",
     ask: "Cara lihat laba, utang COD, dan unduh CSV",
     menu: "Keuangan",
-    titleStem: "Panduan Laporan Keuangan, Utang COD, dan CSV",
+    titleStem: "Cara Baca Laporan Keuangan Gerai dan Ekspor CSV",
     description: "Pantau saldo Mengantar, kas loket, utang COD ke pengirim, sinkronkan mutasi, pilih periode, dan ekspor berkas CSV khusus akun pemilik.",
-    title: "Memantau keuangan dan ekspor CSV",
+    title: "Cara baca laporan keuangan gerai",
     who: "Pemilik",
     intro: "Pantau dua buku secara terpisah: kas loket lokal dan catatan saldo Mengantar. Halaman ini hanya tampil di akun pemilik.",
     synonyms: ["keuangan", "laporan", "laba", "untung", "saldo", "mutasi", "csv", "unduh", "rekonsiliasi", "periode"],
@@ -1001,9 +1010,9 @@ export const GUIDES: Guide[] = [
     nav: "Layar pelanggan",
     ask: "Cara tampilkan total bayar dan QRIS ke pelanggan",
     menu: "Kiriman Satuan › Layar Pelanggan",
-    titleStem: "Panduan Menghubungkan Layar Pelanggan dan QRIS",
+    titleStem: "Cara Pasang Layar Pelanggan untuk Total dan QRIS",
     description: "Pasangkan HP atau tablet kedua di loket lewat kode QR agar pelanggan melihat rincian ongkir, total bayar, dan QRIS gerai secara langsung.",
-    title: "Menghubungkan Layar Pelanggan",
+    title: "Cara pasang Layar Pelanggan",
     who: "Kasir",
     intro: "Gunakan tablet atau HP kedua menghadap pelanggan untuk menampilkan ongkir, total bayar, dan QRIS tanpa memperlihatkan data pemilik.",
     synonyms: ["layar kedua", "tablet", "qris", "display pelanggan", "qr pair", "total bayar", "monitor"],
@@ -1034,9 +1043,9 @@ export const GUIDES: Guide[] = [
     nav: "Kontak penerima",
     ask: "Cara cari, ubah, atau kirim ulang ke penerima lama",
     menu: "Kontak › Data Penerima",
-    titleStem: "Panduan Mengelola Kontak Penerima di GeraiExpress",
+    titleStem: "Cara Cari, Ubah, dan Kirim Ulang ke Penerima Lama",
     description: "Cari penerima lama lewat nama, HP, atau kecamatan, tambah atau ubah alamat penerima, lalu buat kiriman baru langsung dari halaman detailnya.",
-    title: "Mengelola kontak penerima",
+    title: "Cara cari dan ubah penerima lama",
     who: "Pemilik & Kasir",
     intro: "Pelanggan yang sering mengirim ke alamat sama tidak perlu mengetik ulang nomor dan kecamatan setiap kunjungan.",
     synonyms: ["penerima", "alamat", "buku alamat", "kontak", "ubah nomor", "pelanggan lama"],
@@ -1068,9 +1077,9 @@ export const GUIDES: Guide[] = [
     nav: "Ekspedisi aktif",
     ask: "Cara atur kurir yang tampil dan jam jemput",
     menu: "Pengaturan › Ekspedisi Aktif",
-    titleStem: "Panduan Mengatur Ekspedisi Aktif dan Jam Jemput",
+    titleStem: "Cara Atur Ekspedisi Aktif dan Jam Jemput Kurir",
     description: "Nyalakan atau matikan kurir yang tampil di kasir dan situs gerai, atur Jam jemput utama atau Secepatnya, serta cek status diskon mitra.",
-    title: "Mengatur ekspedisi aktif dan jam jemput",
+    title: "Cara atur ekspedisi aktif dan jam jemput",
     who: "Pemilik",
     intro: "Tentukan kurir mana saja yang bisa dipilih di loket serta jam penjemputan utama paket gerai Anda.",
     synonyms: ["ekspedisi", "kurir", "jam jemput", "pickup", "secepatnya", "matikan kurir", "aktifkan kurir"],
@@ -1094,9 +1103,9 @@ export const GUIDES: Guide[] = [
     nav: "Packing & biaya",
     ask: "Cara tambah harga bubble wrap, kardus, dan biaya loket",
     menu: "Pengaturan › Packing & Biaya",
-    titleStem: "Panduan Mengatur Harga Packing dan Biaya Loket",
+    titleStem: "Cara Atur Harga Packing dan Biaya Layanan Loket",
     description: "Tambahkan item packing seperti plastik, bubble wrap, atau kardus beserta harganya, dan aktifkan biaya layanan loket opsional untuk Non-COD.",
-    title: "Mengatur packing dan biaya layanan loket",
+    title: "Cara atur harga packing dan biaya loket",
     who: "Pemilik",
     intro: "Item packing dan biaya layanan loket muncul sebagai baris terpisah di struk pelanggan, khusus pendapatan gerai.",
     synonyms: ["packing", "bubble wrap", "kardus", "plastik", "biaya loket", "biaya tambahan", "jasa bungkus"],
@@ -1120,9 +1129,9 @@ export const GUIDES: Guide[] = [
     nav: "Label & privasi",
     ask: "Cara sembunyikan HP penerima atau pakai nama toko di label",
     menu: "Pengaturan › Label & Privasi",
-    titleStem: "Panduan Label & Privasi untuk Nomor HP dan Dropship",
+    titleStem: "Cara Samarkan Nomor HP Penerima di Label Paket",
     description: "Pelajari pengaturan Label & Privasi: pilihan menyamarkan nomor HP penerima COD dan syarat penggunaan nama toko pengirim pada label cetak.",
-    title: "Mengatur label dan privasi",
+    title: "Cara samarkan nomor HP di label",
     who: "Pemilik",
     intro: "Pengaturan opsional untuk memilih data pengirim dan penerima yang tercetak pada label paket.",
     synonyms: ["privasi", "label", "samarkan hp", "dropship", "dropshipper", "nama toko", "masking"],
@@ -1146,9 +1155,9 @@ export const GUIDES: Guide[] = [
     nav: "Situs gerai",
     ask: "Cara pelanggan cek ongkir dan isi data dari rumah",
     menu: "Situs Gerai (namagerai.geraimitra.com)",
-    titleStem: "Panduan Situs Gerai: Profil, Cek Ongkir, dan Cek Resi",
-    description: "Atur situs gerai agar pelanggan menemukan alamat, cek ongkir, dan cek resi sendiri dari HP. Kirim dari Rumah bisa dinyalakan bila diperlukan.",
-    title: "Situs gerai untuk pelanggan Anda",
+    titleStem: "Cara Atur Situs Gerai untuk Cek Ongkir dan Resi",
+    description: "Atur situs gerai agar pelanggan menemukan alamat, cek ongkir, dan cek resi sendiri dari HP. Kirim dari Rumah mati dari awal, nyalakan bila perlu.",
+    title: "Cara atur situs gerai Anda",
     who: "Pelanggan",
     intro: "Setiap gerai punya halaman publik di namagerai.geraimitra.com untuk mengurangi antrean ketik alamat di loket.",
     synonyms: ["minisite", "kirim dari rumah", "qr", "link gerai", "website gerai", "lacak pelanggan", "antrean", "jam buka", "foto gerai", "spam"],
@@ -1156,10 +1165,10 @@ export const GUIDES: Guide[] = [
       {
         title: "Atur isi situs",
         steps: [
-          s(`Pemilik membuka ${b("Pengaturan › Situs Gerai")}, lalu mengisi yang perlu saja: warna, foto, jam buka, layanan, dan tanya jawab.`),
+          s(`Pemilik membuka ${b("Pengaturan › Situs Gerai")}, lalu mengisi yang perlu saja: ${b("Warna Situs")}, ${b("Profil & Foto")}, ${b("Jam & Lokasi")}, ${b("Layanan")}, dan ${b("Info & Tanya Jawab")}.`),
           s(`Lihat contohnya, lalu tekan ${b("Simpan")}. Layanan dan tanya jawab umum sudah terisi otomatis.`),
         ],
-        shot: shot("situs-1-atur", "Kartu Tampilan di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
+        shot: shot("situs-1-atur", "Kartu Warna Situs dan Profil & Foto di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
       },
       {
         title: "Halaman depan situs",
@@ -1205,9 +1214,9 @@ export const GUIDES: Guide[] = [
     nav: "Domain sendiri",
     ask: "Cara pasang domain sendiri dan cetak poster QR",
     menu: "Pengaturan › Situs Gerai",
-    titleStem: "Panduan Pasang Domain Sendiri dan Poster QR Gerai",
+    titleStem: "Cara Pasang Domain Sendiri dan Cetak Poster QR",
     description: "Bagikan situs gerai lewat tautan atau poster QR loket, lalu hubungkan domain sendiri (paket Pro) lengkap dengan petunjuk record DNS.",
-    title: "Poster QR dan domain sendiri situs gerai",
+    title: "Cara pasang domain sendiri dan poster QR",
     who: "Pemilik",
     intro: "Ubah alamat gerai menjadi domain milik toko Anda (misalnya kirim.tokoanda.com) dan cetak poster QR untuk meja loket.",
     synonyms: ["domain", "dns", "cname", "txt", "https", "ssl", "poster qr", "pro", "alamat situs"],
@@ -1239,9 +1248,9 @@ export const GUIDES: Guide[] = [
     nav: "Keamanan akun",
     ask: "Lupa kata sandi, ganti sandi, atau cek perangkat",
     menu: "Masuk / Akun Saya",
-    titleStem: "Panduan Ganti Kata Sandi dan Kelola Perangkat",
+    titleStem: "Lupa Kata Sandi, Ganti Sandi, dan Cek Perangkat",
     description: "Cara masuk bila lupa kata sandi, mengganti kata sandi di menu Akun Saya, dan memeriksa atau mengeluarkan perangkat lain yang masih masuk.",
-    title: "Keamanan akun dan perangkat masuk",
+    title: "Lupa kata sandi dan cek perangkat masuk",
     who: "Pemilik & Kasir",
     intro: "Lindungi akun gerai dengan kata sandi pribadi dan rutin memeriksa daftar perangkat yang sedang masuk.",
     synonyms: ["lupa sandi", "reset password", "ganti sandi", "kata sandi", "perangkat", "logout", "keluar", "kode email", "keamanan"],
@@ -1273,9 +1282,9 @@ export const GUIDES: Guide[] = [
     nav: "Notifikasi",
     ask: "Di mana melihat pemberitahuan penting gerai",
     menu: "Notifikasi",
-    titleStem: "Panduan Memeriksa Notifikasi Operasional Gerai",
+    titleStem: "Cara Lihat Notifikasi Kiriman dan Kurir di Gerai",
     description: "Lihat semua kabar penting seputar kiriman, penjemputan kurir, dan koneksi akun Mengantar langsung dari ikon lonceng atau menu Notifikasi.",
-    title: "Memeriksa notifikasi gerai",
+    title: "Cara lihat notifikasi gerai",
     who: "Pemilik & Kasir",
     intro: "Kabar penting soal kiriman, jadwal penjemputan, dan status akun Mengantar dikumpulkan di halaman Notifikasi.",
     synonyms: ["notifikasi", "lonceng", "pemberitahuan", "info", "alert", "pesan sistem"],
@@ -1318,6 +1327,17 @@ const ART: Record<string, Art> = {
   "shift-kas": "laci-kas", keuangan: "uang", "layar-pelanggan": "laptop", "kontak-penerima": "berkas-excel",
   "ekspedisi-aktif": "van", packing: "botol-baterai", "privasi-label": "label", "situs-gerai": "qr-rumah", "domain-sendiri": "laptop", "keamanan-akun": "hp", notifikasi: "hp",
 }
+/** Guides a reader needs next to this one, shown as `Panduan terkait`. Every guide is named here by at least one other. */
+const SEE: Record<string, string[]> = {
+  daftar: ["aktifkan-mengantar", "persiapan"], "aktifkan-mengantar": ["daftar", "keuangan"], persiapan: ["ekspedisi-aktif", "cetak", "packing"], mengenal: ["keamanan-akun", "notifikasi"],
+  "cek-ongkir": ["ekspedisi-aktif", "situs-gerai"], kirim: ["cetak", "bayar-batal", "massal"], cod: ["cod-fiktif", "pengirim-baru", "keuangan"], "cod-fiktif": ["cod", "tiket"],
+  "pengirim-baru": ["cod", "privasi-label"], "penerima-baru": ["kontak-penerima", "kirim"], massal: ["cetak-massal", "pengirim-baru"], cetak: ["cetak-massal", "privasi-label"], "cetak-massal": ["cetak", "pickup"],
+  "bayar-batal": ["shift-kas", "kirim"], pickup: ["cetak-massal", "kendala"], lacak: ["cek-resi", "kendala"], "cek-resi": ["lacak", "situs-gerai"], retur: ["kendala", "cod"],
+  kendala: ["tiket", "banding-berat", "retur"], tiket: ["kendala", "banding-berat"], "banding-berat": ["kendala", "tiket"],
+  "shift-kas": ["bayar-batal", "keuangan"], keuangan: ["cod", "shift-kas"], "layar-pelanggan": ["kirim", "packing"], "kontak-penerima": ["penerima-baru", "pengirim-baru"],
+  "ekspedisi-aktif": ["pickup", "cek-ongkir"], packing: ["kirim", "layar-pelanggan"], "privasi-label": ["cetak", "pengirim-baru"], "situs-gerai": ["domain-sendiri", "cek-ongkir"],
+  "domain-sendiri": ["situs-gerai", "mengenal"], "keamanan-akun": ["mengenal", "persiapan"], notifikasi: ["tiket", "pickup"],
+}
 const art = (g: Guide) => benda(ART[g.id] ?? "paket")
 const groupOf = (id: string) => GROUPS.find((x) => x.ids.includes(id))!
 
@@ -1358,11 +1378,20 @@ function guideSearchBlob(g: Guide): string {
   ].join(" "))
 }
 
-/** One screenshot. Phones receive the 390 px capture (`-hp.webp`, 2×) via `<picture>`. */
+/** Links to guides by the question they answer; on a guide and on the product pages. */
+export const guideLinks = (ids: string[], title: string) => `<section class="gsee" aria-labelledby="gsee-t"><h2 id="gsee-t">${e(title)}</h2><ul class="glist">${ids.map((id) => {
+  const g = GUIDE_BY_ID.get(id)!
+  return `<li><a class="gitem" href="/panduan/${e(id)}"><span class="gart">${art(g)}</span><span class="gitem-body"><span class="gitem-q">${e(g.ask)}</span></span><span class="gitem-go">${icon("right", 20)}</span></a></li>`
+}).join("")}</ul></section>`
+
+/** Path of the first screenshot of a guide: the picture of the article in its structured data. */
+export const guideShot = (g: Guide) => g.parts.flatMap((p) => (p.shot ? [`/panduan/${p.shot.file}.webp`] : []))[0]
+
+/** One screenshot. Phones receive the 390 px capture via `<picture>`: `-hp.webp` (2×), or the 672 px `-hp-s.webp` where that already fills the screen's own pixels. */
 const figure = (g: GuideShot) => {
   const d = SIZES[g.file]!
   const hp = SIZES[`${g.file}-hp`]
-  const source = hp ? `<source media="(max-width:700px)" srcset="/panduan/${g.file}-hp.webp" width="${hp.w}" height="${hp.h}">` : ""
+  const source = hp ? `<source media="(max-width:700px)" srcset="/panduan/${g.file}-hp-s.webp ${SIZES[`${g.file}-hp-s`]!.w}w, /panduan/${g.file}-hp.webp ${hp.w}w" sizes="calc(100vw - 32px)" width="${hp.w}" height="${hp.h}">` : ""
   return `<figure class="gshot${g.narrow ? " narrow" : ""}"><a href="/panduan/${g.file}.webp" aria-label="Perbesar gambar: ${e(g.caption)}"><picture>${source}<img src="/panduan/${g.file}.webp" width="${d.w}" height="${d.h}" alt="${e(g.alt)}" loading="lazy" decoding="async"></picture><span class="gzoom" aria-hidden="true">Perbesar</span></a><figcaption>${e(g.caption)}</figcaption></figure>`
 }
 
@@ -1430,7 +1459,7 @@ export function renderPanduanGuide(g: Guide, host: string): string {
       const start = n + 1
       n += p.steps.length
       const steps = `<ol class="gsteps" start="${start}" style="counter-reset:gstep ${start - 1}">${p.steps.map((st, si) => `<li data-step-n="${start + si}"><span>${st.html.replace(/(\d) (k?g)\b/g, "$1&nbsp;$2")}</span></li>`).join("")}</ol>`
-      return `<div class="gpart" id="bagian-${pi + 1}" data-from="${start}" data-title="${e(p.title ?? "")}">${p.title ? `<h3>${e(p.title)}</h3>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot) : ""}</div></div>`
+      return `<div class="gpart" id="bagian-${pi + 1}" data-from="${start}" data-title="${e(p.title ?? "")}">${p.title ? `<h2>${e(p.title)}</h2>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot) : ""}</div></div>`
     })
     .join("\n")
 
@@ -1442,14 +1471,16 @@ export function renderPanduanGuide(g: Guide, host: string): string {
 <h1 id="${e(g.id)}-title">${e(g.title)}</h1>
 <p class="gintro">${e(g.intro)}</p>
 <ul class="gmeta"><li class="gwho-${wm.cls}">${icon(wm.ic, 18)}${e(wm.note)}</li><li>${icon("choose", 18)}${total} langkah</li><li>${icon("pin", 18)}<span>Menu: ${e(g.menu)}</span></li></ul>
+<p class="gupd">Diperbarui <time datetime="${guideUpdated(g)}">${longDate(guideUpdated(g))}</time></p>
 </div><span class="ghead-art gt-${here.id}">${art(g)}</span></header>
 ${g.need ? `<fieldset class="gneed"><legend>Siapkan dulu</legend>${g.need.map((x) => `<label><input type="checkbox"><span>${e(x)}</span></label>`).join("")}<p class="gneed-ok">${icon("check", 20)}Siap, mulai dari langkah 1.</p></fieldset>` : ""}
 <div class="gprog" id="gprog" hidden><p><strong id="gprog-txt">Langkah 1 dari ${total}</strong><span id="gprog-part"></span></p><button type="button" id="gprog-prev" aria-label="Bagian sebelumnya">${icon("right", 20)}</button><button type="button" id="gprog-next" aria-label="Bagian berikutnya">${icon("right", 20)}</button><span class="gprog-track" aria-hidden="true"><i id="gprog-bar"></i></span></div>
 <div class="gparts">${parts}</div>
-<p class="gnote-mini"><span class="gdot-ex" aria-hidden="true">1</span> Angka jingga di gambar sama dengan nomor langkah. Ketuk gambar untuk memperbesar.</p>
-${g.tips ? `<div class="gtips"><h3>Kalau ada kendala</h3><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
+${guideShot(g) ? `<p class="gnote-mini"><span class="gdot-ex" aria-hidden="true">1</span> Angka jingga di gambar sama dengan nomor langkah. Ketuk gambar untuk memperbesar.</p>` : ""}
+${g.tips ? `<div class="gtips"><h2>Kalau ada kendala</h2><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
 ${g.source ? `<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca ${e(g.source.readOn)}. Ketentuannya bisa berubah; yang terbaru ada di artikelnya. <a href="${e(g.source.href)}" target="_blank" rel="noopener noreferrer">${e(g.source.title)}</a></p>` : ""}
 <div class="gdone" id="gdone" hidden>${benda("surat-jalan")}<p id="gdone-t" aria-live="polite"><strong>Sudah bisa?</strong> Tandai supaya kemajuan Anda tercatat di perangkat ini.</p><button type="button" class="cta" id="gdone-b" aria-pressed="false">Sudah Paham</button></div>
+${guideLinks(SEE[g.id]!, "Panduan terkait")}
 <nav class="gfoot" aria-label="Navigasi panduan">
 ${next ? `<a class="gnext gt-${groupOf(next.id).id}" href="/panduan/${e(next.id)}" data-prefetch><span class="gart">${art(next)}</span><span><small>Berikutnya:</small> <strong>${e(next.nav)}</strong></span>${icon("right", 24)}</a>` : ""}
 <div class="gfoot-act">
@@ -1545,13 +1576,14 @@ ${DONE_JS}
  * (1) Match zoom links to active source (`-hp.webp` at <= 700 px).
  * (2) In-page `<dialog>` lightbox.
  * (3) Thin sticky `Langkah X dari Y` progress marker via `IntersectionObserver`.
+ *     The bar and the `Sudah Paham` card keep their room from the first paint (`visibility`), so filling them moves nothing.
  * (4) `Cetak panduan` button (`window.print()`).
  * (5) Hover/touch/focus prefetch for adjacent guides.
  */
 export const PANDUAN_GUIDE_SCRIPT = `<script>
 (function(){
   var d=document,mq=matchMedia("(max-width:700px)");
-  function activeSrc(a){var s=a.querySelector("source"),i=a.querySelector("img");if(!i)return "";return mq.matches&&s?s.getAttribute("srcset"):i.getAttribute("src")}
+  function activeSrc(a){var s=a.querySelector("source"),i=a.querySelector("img");if(!i)return "";return mq.matches&&s?s.getAttribute("srcset").split(", ").pop().split(" ")[0]:i.getAttribute("src")}
   function syncShots(){[].forEach.call(d.querySelectorAll(".gshot a"),function(a){var u=activeSrc(a);if(u)a.setAttribute("href",u)})}
   syncShots();if(mq.addEventListener)mq.addEventListener("change",syncShots);
 

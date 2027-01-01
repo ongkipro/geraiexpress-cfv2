@@ -8,7 +8,8 @@ so the images can be regenerated whenever the UI changes. Nothing here touches s
 |---|---|
 | `seed.mjs [port]` | creates one owner with a connected gerai (`berkahjaya`), pickup pin, one Kasir, three senders and three recipients; prints the state as JSON |
 | `capture.mjs <state.json> <out dir>` | runs every guide flow and saves one PNG per step, with the numbered markers drawn in; `GX_VIEW=phone` repeats the flows in a 390 px window (`<name>-hp.png`); `GX_ONLY="cod,retur"` runs only the named sections |
-| `optimize.mjs <desktop dir> <phone dir> [--merge]` | converts both sets to WebP in `apps/web-app/public/panduan/` and writes `apps/worker/src/brand/panduan-shots.json` (pixel sizes the page reads; pass `--merge` when updating a `GX_ONLY` subset); it cuts nothing, and flags a phone picture taller than 1,400 CSS px so its framing can be fixed in `capture.mjs` |
+| `optimize.mjs <desktop dir> <phone dir> [--merge]` | converts both sets to WebP in `apps/web-app/public/panduan/` and writes `apps/worker/src/brand/panduan-shots.json` (pixel sizes the page reads; pass `--merge` when updating a `GX_ONLY` subset); every phone picture also gets a 672 px copy (`<name>-hp-s.webp`) for screens that cannot show more; it cuts nothing, and flags a phone picture taller than 1,400 CSS px so its framing can be fixed in `capture.mjs` |
+| `og.mjs` | draws the share picture of every guide, `apps/web-app/public/og/panduan-<id>.webp` and `.jpg` (1200×630, readable in WhatsApp's square crop), from the titles in `panduan.ts`; run it after a guide's `title` changes or a guide is added (needs Chrome and Noto Sans, no server) |
 
 ## Regenerate
 

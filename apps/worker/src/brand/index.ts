@@ -25,7 +25,7 @@ import {
   SEL_SCRIPT,
   SIM_SCRIPT,
 } from "./pages"
-import { GUIDE_BY_ID, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
+import { GUIDE_BY_ID, GUIDES_PUBLISHED, guideShot, guideUpdated, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
 import { BRAND_PAGES, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 import { serviceStatus, type Service } from "./status"
@@ -47,7 +47,7 @@ const BRAND_ASSETS = new Set([
   "/email/pengajuan.png",
   // The preview of links shared before DEC-367.
   "/og-geraiexpress.png",
-  ...["beranda", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? [])].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),
+  ...["beranda", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? []), ...ORDERED_GUIDES.map((g) => `panduan-${g.id}`)].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),
   ...SCREEN_ASSETS,
   ...STAGE_ASSETS,
   ...["jne", "jt", "sicepat", "sap", "lion", "anteraja", "idexpress", "pos", "spx"].map((c) => `/couriers/${c}.svg`),
@@ -118,7 +118,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
     const brandUrls = Object.entries(BRAND_PAGES)
       .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
       .join("")
-    const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>2026-12-31</lastmod></url>`).join("")
+    const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>${guideUpdated(g)}</lastmod></url>`).join("")
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${brandUrls}${guideUrls}</urlset>\n`, {
       headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", ...robots },
     })
@@ -130,9 +130,9 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
         crumb: guide.nav,
         titleStem: guide.titleStem,
         description: guide.description,
-        ogAlt: BRAND_PAGES["/panduan"]!.ogAlt,
-        og: "panduan",
-        updated: "2026-12-31",
+        ogAlt: `Penjaga toko di meja loket, dengan tulisan ${guide.title}`,
+        og: `panduan-${guide.id}`,
+        article: { headline: guide.title, published: GUIDES_PUBLISHED, modified: guideUpdated(guide), shot: guideShot(guide) },
         parent: { path: "/panduan", crumb: "Panduan" },
       }
     : BRAND_PAGES[path]
