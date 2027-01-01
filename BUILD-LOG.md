@@ -2977,3 +2977,11 @@ the rest. Each finding was checked in the code before it was changed.
 
 - Run 53124248211, Worker `7b1a876c-7922-4faf-a97c-0f32a61cbcc2`, no migration, probes 6/6. TASK-884 to TASK-888, TASK-891 and TASK-892.
 - The cold area search still takes 1 to 2.4 s on a word nobody typed before; the second time 0.4 s.
+
+## 2027-01-01 — Gerai site: every empty field says what to type (TASK-895)
+
+- Owner: "bagian field ini harusnya ada isi". Placeholders on all fields of `/ongkir`, `/lacak` and `/kirim`; labels and hints stay, since a
+  placeholder goes away on typing. On `/lacak` the button stands beside the field from 768 px.
+- At 320 px the three size fields had room for 8 px of text, so a typed `120` was cut; they have less padding now and a test measures it.
+- Hosted CI 53125761534 failed on `webhooks.test.ts`: the queue applied the same row between two steps of the test. Both steps now run in one
+  turn of the object; the product was right (one apply, later ones answer `noop`).

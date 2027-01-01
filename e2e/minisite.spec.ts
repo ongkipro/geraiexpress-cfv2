@@ -157,6 +157,26 @@ test("Mini-site: alasan penolakan dan ongkir langsung terlihat, daftar kecamatan
   // The form kept its values: the next try gives the prices, and their heading is in sight too.
   await page.getByRole("button", { name: "Hitung Ongkir" }).click()
   await inSight(page.getByRole("heading", { name: "Ongkir Reguler ke Kecamatan Contoh 100, Kota Contoh" }))
+  // TASK-895: every field that waits for typing says what to type, and the words fit in it, down to 320 px.
+  for (const width of [320, page.viewportSize()!.width]) {
+    const was = page.viewportSize()!
+    await page.setViewportSize({ width, height: was.height })
+    for (const route of ["/ongkir", "/lacak", "/kirim/isi"]) {
+      await page.goto(`${site}${route}`)
+      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)))
+      const bad = await page.locator("input:visible:not([type=radio]):not([type=checkbox])").evaluateAll((els) =>
+        (els as HTMLInputElement[]).flatMap((x) => {
+          if (!x.placeholder) return [`${x.name}: kosong`]
+          const c = getComputedStyle(x), g = document.createElement("canvas").getContext("2d")!
+          g.font = c.font
+          const room = x.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), need = g.measureText(x.placeholder).width
+          return need > room ? [`${x.name}: ${Math.round(need)} > ${Math.round(room)}`] : []
+        }))
+      expect(bad, `${route} ${width}`).toEqual([])
+      if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/isi${route.replaceAll("/", "-")}-${width}.png`, fullPage: true })
+    }
+    await page.setViewportSize(was)
+  }
   await page.goto(`${site}/kirim/isi`)
   await refused("Buat Kode QR")
   await page.screenshot({ path: test.info().outputPath("kirim-ditolak.png") })

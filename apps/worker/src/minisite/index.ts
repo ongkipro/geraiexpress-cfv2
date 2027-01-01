@@ -104,7 +104,7 @@ const field = (name: string, label: string, opts: { value?: string; type?: strin
   `<label for="${name}">${label}</label><input id="${name}" name="${name}" type="${opts.type ?? "text"}" value="${e(opts.value ?? "")}"${opts.attrs ?? ""}${opts.error ? ` aria-invalid="true" aria-describedby="${name}-err"` : ""}>${opts.error ? `<p class="err" id="${name}-err">${e(opts.error)}</p>` : opts.hint ? `<p class="hint">${e(opts.hint)}</p>` : ""}`
 
 const areaField = (prefix: string, label: string, v: Record<string, string>, error?: string) =>
-  `${field(`${prefix}Text`, label, { value: v[`${prefix}Label`] ?? v[`${prefix}Text`] ?? "", hint: "Ketik minimal 3 huruf, lalu pilih dari daftar.", error, attrs: ` data-area="${prefix}" autocomplete="off" required` })}<input type="hidden" id="${prefix}Id" name="${prefix}Id" value="${e(v[`${prefix}Id`] ?? "")}"><input type="hidden" id="${prefix}Label" name="${prefix}Label" value="${e(v[`${prefix}Label`] ?? "")}">`
+  `${field(`${prefix}Text`, label, { value: v[`${prefix}Label`] ?? v[`${prefix}Text`] ?? "", hint: "Ketik minimal 3 huruf, lalu pilih dari daftar.", error, attrs: ` data-area="${prefix}" autocomplete="off" placeholder="Masukkan kecamatan" required` })}<input type="hidden" id="${prefix}Id" name="${prefix}Id" value="${e(v[`${prefix}Id`] ?? "")}"><input type="hidden" id="${prefix}Label" name="${prefix}Label" value="${e(v[`${prefix}Label`] ?? "")}">`
 
 /** Couriers this gerai actually offers (catalog active ∩ not disabled in its prefs), with a known logo. */
 async function enabledCouriers(env: Env, tenantId: string): Promise<CourierRow[]> {
@@ -290,7 +290,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
 <h2>Data paket</h2>
 ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.values(errors).some(Boolean) ? `<p class="err" role="alert">Periksa kembali isian yang ditandai.</p>` : ""}
 ${areaField("dest", "Kecamatan tujuan", v, errors.destinationAreaId)}
-<div class="grid2 pair"><div>${field("weight", "Berat paket", { value: v.weight, attrs: ' inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)?" data-msg-invalid="Isi berat dengan angka, contoh 1000 atau 1,5."', error: errors.weightGram })}</div>
+<div class="grid2 pair"><div>${field("weight", "Berat paket", { value: v.weight, attrs: ' placeholder="Isi berat" inputmode="decimal" required pattern="[0-9]+([.,][0-9]+)?" data-msg-invalid="Isi berat dengan angka, contoh 1000 atau 1,5."', error: errors.weightGram })}</div>
 <fieldset><legend>Satuan</legend><div class="seg unit">${radio("unit", "g", "gram", v.unit !== "kg")}${radio("unit", "kg", "kg", v.unit === "kg")}</div></fieldset></div>
 <details class="fold"${largeOpen ? " open" : ""}><summary><span class="fsum">${ICONS.ruler}Paket besar?</span> <span>Ukuran${facts.kargo ? " &amp; Kargo" : ""}</span></summary><div class="fold-body">
 <fieldset><legend>Ukuran paket, P × L × T cm (opsional)</legend><div class="dims">${dimField("lengthCm", "Panjang (cm)", v)}<span aria-hidden="true">×</span>${dimField("widthCm", "Lebar (cm)", v)}<span aria-hidden="true">×</span>${dimField("heightCm", "Tinggi (cm)", v)}</div>
@@ -415,20 +415,20 @@ ${fromLine(s.outlet, map)}
 ${formErrBox}
 <ol class="kprog" aria-label="Bagian formulir"><li><a href="#bagian-1" data-p="1"><b>1</b><span>Pengirim</span></a></li><li><a href="#bagian-2" data-p="2"><b>2</b><span>Penerima</span></a></li><li><a href="#bagian-3" data-p="3"><b>3</b><span>Paket</span></a></li></ol>
 <fieldset class="kpart" id="bagian-1"><legend>1. Pengirim</legend><div class="grid2">
-<div>${field("senderName", "Nama pengirim", { value: v.senderName, error: errors.senderName, attrs: ' autocomplete="name" required minlength="2" maxlength="80"' })}</div>
-<div>${field("senderPhone", "No. WhatsApp pengirim", { value: v.senderPhone, error: errors.senderPhone, type: "tel", attrs: ' inputmode="tel" autocomplete="tel" required maxlength="20" pattern="[0-9+\\s\\-\\(\\).]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0812-3456-7890."' })}</div></div>
-${s.outlet.dropship ? field("senderStore", "Nama toko (opsional)", { value: v.senderStore, error: errors.senderStore, hint: "Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.", attrs: ' maxlength="60"' }) : ""}</fieldset>
+<div>${field("senderName", "Nama pengirim", { value: v.senderName, error: errors.senderName, attrs: ' placeholder="Masukkan nama pengirim" autocomplete="name" required minlength="2" maxlength="80"' })}</div>
+<div>${field("senderPhone", "No. WhatsApp pengirim", { value: v.senderPhone, error: errors.senderPhone, type: "tel", attrs: ' placeholder="Contoh: 0812-3456-7890" inputmode="tel" autocomplete="tel" required maxlength="20" pattern="[0-9+\\s\\-\\(\\).]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0812-3456-7890."' })}</div></div>
+${s.outlet.dropship ? field("senderStore", "Nama toko (opsional)", { value: v.senderStore, error: errors.senderStore, hint: "Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.", attrs: ' placeholder="Masukkan nama toko" maxlength="60"' }) : ""}</fieldset>
 <fieldset class="kpart" id="bagian-2"><legend>2. Penerima</legend><div class="grid2">
-<div>${field("recipientName", "Nama penerima", { value: v.recipientName, error: errors.recipientName, attrs: ' required minlength="2" maxlength="80"' })}</div>
-<div>${field("recipientPhone", "No. HP penerima", { value: v.recipientPhone, error: errors.recipientPhone, type: "tel", attrs: ' inputmode="tel" required maxlength="20" pattern="[0-9+\\s\\-\\(\\).]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0857-1234-5678."' })}</div></div>
+<div>${field("recipientName", "Nama penerima", { value: v.recipientName, error: errors.recipientName, attrs: ' placeholder="Masukkan nama penerima" required minlength="2" maxlength="80"' })}</div>
+<div>${field("recipientPhone", "No. HP penerima", { value: v.recipientPhone, error: errors.recipientPhone, type: "tel", attrs: ' placeholder="Contoh: 0857-1234-5678" inputmode="tel" required maxlength="20" pattern="[0-9+\\s\\-\\(\\).]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0857-1234-5678."' })}</div></div>
 ${areaField("recipient", "Kecamatan penerima", v, errors.recipientAreaId)}
 <label for="recipientStreet">Alamat lengkap</label><textarea id="recipientStreet" name="recipientStreet" rows="3" required minlength="5" maxlength="200" placeholder="Nama jalan, nomor rumah, RT/RW, patokan"${errors.recipientStreet ? ' aria-invalid="true" aria-describedby="recipientStreet-err"' : ""}>${e(v.recipientStreet ?? "")}</textarea>${errors.recipientStreet ? `<p class="err" id="recipientStreet-err">${e(errors.recipientStreet)}</p>` : ""}</fieldset>
 <fieldset class="kpart" id="bagian-3"><legend>3. Paket</legend>
 <fieldset><legend>Jenis kiriman</legend><div class="seg">
 <label><input type="radio" name="cod" value="0"${v.cod !== "1" ? " checked" : ""}> Non-COD</label><label><input type="radio" name="cod" value="1"${v.cod === "1" ? " checked" : ""}> COD (bayar di tempat)</label></div></fieldset>
-<div class="grid2"><div>${field("content", "Isi paket", { value: v.content, error: errors.content, attrs: ' required minlength="3" maxlength="60"' })}</div>
-<div>${field("weight", "Perkiraan berat (gram)", { value: v.weight, error: errors.weightGram, attrs: ' inputmode="numeric" required maxlength="6" pattern="[0-9]{2,6}" data-msg-invalid="Isi berat dalam gram, contoh 1000."' })}</div></div>
-<div id="codBox">${field("codGoods", "Harga barang COD (Rp)", { value: v.codGoods, error: errors.codGoodsIdr, hint: "Isi hanya untuk kiriman COD: harga barang yang ditagih ke penerima.", attrs: ' inputmode="numeric"' })}</div></fieldset>
+<div class="grid2"><div>${field("content", "Isi paket", { value: v.content, error: errors.content, attrs: ' placeholder="Contoh: baju, sepatu" required minlength="3" maxlength="60"' })}</div>
+<div>${field("weight", "Perkiraan berat (gram)", { value: v.weight, error: errors.weightGram, attrs: ' placeholder="Contoh: 1000" inputmode="numeric" required maxlength="6" pattern="[0-9]{2,6}" data-msg-invalid="Isi berat dalam gram, contoh 1000."' })}</div></div>
+<div id="codBox">${field("codGoods", "Harga barang COD (Rp)", { value: v.codGoods, error: errors.codGoodsIdr, hint: "Isi hanya untuk kiriman COD: harga barang yang ditagih ke penerima.", attrs: ' placeholder="Contoh: 150000" inputmode="numeric"' })}</div></fieldset>
 <div class="row"><button class="btn pri" type="submit">Buat Kode QR</button></div>
 ${turnstile(s.turnstileSiteKey, alt, refused)}</form></div>`
   return html(env, page(s, body, COD_SCRIPT + KIRIM_PROGRESS_SCRIPT + LOKET_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
@@ -491,7 +491,7 @@ ${
   t.delivered
     ? unlocked
       ? `<p id="rincian" role="status" style="margin-top:16px"><strong>Diterima oleh: ${e(unlocked.recipientName)}</strong>${unlocked.note ? `<br>${e(unlocked.note)}` : ""}</p>`
-      : `<form id="rincian" method="post" action="/lacak/${e(t.inv)}/buka#rincian" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div>${turnstile(siteKey, alt, refused)}</form>`
+      : `<form id="rincian" method="post" action="/lacak/${e(t.inv)}/buka#rincian" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" placeholder="4 angka" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div>${turnstile(siteKey, alt, refused)}</form>`
     : ""
 }
 <p class="hint" style="margin-top:16px">${unlocked ? "Nama penerima hanya tampil di halaman ini setelah 4 angka terakhir No. HP-nya cocok. Nomor HP, alamat, serta nilai COD tidak pernah ditampilkan." : "Untuk keamanan, nama ditampilkan sebagai inisial dan nomor HP, alamat, serta nilai COD tidak pernah ditampilkan."} <a href="https://${e(host)}/lacak?q=${e(t.inv.toUpperCase())}">Tautan cek resi ini</a></p></div>`
@@ -509,7 +509,7 @@ const trackWa = (s: Shell, t: PublicTrack | null | undefined): Shell =>
       : s
 
 const trackPage = (q: string, result: string) =>
-  `<div class="card"><form method="get" action="/lacak" role="search"><h1>Cek resi</h1>${field("q", "Nomor INV atau resi", { value: q, hint: "Contoh: INV 8K4M2P7 atau nomor resi ekspedisi.", attrs: ' required maxlength="40" autocomplete="off"' })}<div class="row"><button class="btn pri" type="submit">Cek Resi</button></div></form>${result}</div>`
+  `<div class="card"><form class="find" method="get" action="/lacak" role="search"><h1>Cek resi</h1>${field("q", "Nomor INV atau resi", { value: q, hint: "Contoh: INV 8K4M2P7 atau nomor resi ekspedisi.", attrs: ' placeholder="Masukkan INV atau resi" required maxlength="40" autocomplete="off"' })}<div class="row"><button class="btn pri" type="submit">Cek Resi</button></div></form>${result}</div>`
 
 async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Response> {
   const s = await shell(env, c, "lacak", "Cek Resi", (at) => `Cek resi kiriman dari ${at} dengan nomor INV atau resi. Data penerima dilindungi.`, "/lacak", true)
