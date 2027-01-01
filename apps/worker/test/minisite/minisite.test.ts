@@ -4,7 +4,8 @@
 import { situsTheme } from "@gx/domain/situs"
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { MengantarError, MengantarPublicClient } from "@gx/mengantar-sdk"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { publicTrack } from "../../src/do/gerai-vault/minisite"
@@ -41,6 +42,24 @@ const OK = { "cf-turnstile-response": "ok" }
 const pricesOf = (h: string) => Object.fromEntries([...h.matchAll(/<img data-c="[a-z]+" src="\/couriers\/([a-z]+)\.svg"[^>]*><\/span><span class="rn">([^<]+)<[\s\S]*?<span class="num">Rp ([\d.]+)</g)].map((m) => [m[2]!, Number(m[3]!.replace(/\./g, ""))]))
 
 describe("mini-site", () => {
+  it("TASK-888: an area list with a kecamatan that could not be read says so and is not kept by the browser", async () => {
+    const t = await site("mswilayah")
+    const real = MengantarPublicClient.prototype.searchArea
+    const spy = vi.spyOn(MengantarPublicClient.prototype, "searchArea").mockImplementation(function (this: MengantarPublicClient, kw: string) {
+      return kw === "sukodono sidoarjo" ? Promise.reject(new MengantarError("timeout", "/address/search", null, null, "x")) : real.call(this, kw)
+    })
+    const area = () => get(`${t.base}/area?per=kecamatan&q=suko`)
+    const cut = await area()
+    spy.mockRestore()
+    expect([cut.status, cut.headers.get("cache-control")]).toEqual([200, "no-store"])
+    expect(await cut.json()).toMatchObject({ partial: true })
+    const whole = await area()
+    expect(whole.headers.get("cache-control")).toBe("public, max-age=3600")
+    const body = (await whole.json()) as { items: Array<{ label: string }> }
+    expect(body).not.toHaveProperty("partial")
+    expect(body.items.map((x) => x.label)).toContain("Sukodono, Sidoarjo, Jawa Timur")
+  })
+
   it("PRICE-01: `15.000` gram is 15 kg on both forms, `1.500` kg is 1,5 kg", async () => {
     const t = await site("msberat")
     const ask = async (weight: string, unit: string) => {

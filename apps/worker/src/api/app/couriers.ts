@@ -27,6 +27,6 @@ export function mountCouriers(r: Route): void {
   })
   r("GET", "/areas", "app_member", "none", async (c) => {
     await demoSearchLimit(c, c.req.query("q") ?? "")
-    return ok({ items: await searchPlaces(c.env, c.req.query("q") ?? "") })
+    return ok(await searchPlaces(c.env, c.req.query("q") ?? ""))
   })
 }

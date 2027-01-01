@@ -697,8 +697,9 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
     if (!lim.allowed) return Response.json({ items: [] }, { status: 429 })
     try {
       const q = url.searchParams.get("q") ?? ""
-      const items = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : await searchPlaces(env, q)
-      return Response.json({ items }, { headers: { "cache-control": "public, max-age=3600" } })
+      const { items, partial } = url.searchParams.get("per") === "kecamatan" ? await searchDistricts(env, q) : await searchPlaces(env, q)
+      // A list with a kecamatan missing must not stay in the browser for an hour.
+      return Response.json({ items, ...(partial ? { partial } : {}) }, { headers: { "cache-control": partial ? "no-store" : "public, max-age=3600" } })
     } catch (err) {
       const status = err instanceof AppError ? err.status : 502
       const message = err instanceof AppError ? err.userMessage : "Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi."
