@@ -23,28 +23,24 @@ One component, one behaviour everywhere.
 - Label = preset name + resolved dates; a custom range shows dates only.
 - `aria-label`: `Periode: 7 hari terakhir, 8 sampai 14 November 2026`.
 
-### 1.2 Open — desktop ≥ 768 px (`Popover`, aligned to the trigger's end; DEC-243 compact, ~640 px wide)
+### 1.2 Open — desktop ≥ 768 px (`Popover`, aligned to the trigger's end; one month, about 420 px wide, TASK-901)
 
 ```text
-┌──────────────────────┬─────────────────────────────────────────────────────────────────────┐
-│ PERIODE (WIB)        │  ‹  Oktober 2026                         November 2026          ›   │
-│                      │  Sen Sel Rab Kam Jum Sab Min      Sen Sel Rab Kam Jum Sab Min       │
-│   Hari ini           │                1   2   3   4                          1             │
-│   Kemarin            │   5   6   7   8   9  10  11       2   3   4   5   6   7  [8]        │
-│ ● 7 hari terakhir    │  12  13  14  15  16  17  18      [9 ][10][11][12][13][14] 15 ░      │
-│   30 hari terakhir   │  19  20  21  22  23  24  25      16░ 17░ 18░ 19░ 20░ 21░ 22░        │
-│   Bulan ini          │  26  27  28  29  30  31          23░ 24░ 25░ 26░ 27░ 28░ 29░        │
-│   Bulan lalu         │                                  30░                                │
-│   90 hari terakhir   ├─────────────────────────────────────────────────────────────────────┤
-│                      │  Dari [08/11/2026] – Sampai [14/11/2026]           [Batal][Terapkan]│
-└──────────────────────┴─────────────────────────────────────────────────────────────────────┘
-  [n] = selected range · ░ = future (disabled) · today (14 Nov) has a ring
-  DEC-243 (AdsBookCMS AdminDateRangeFilter proportions): preset column 160 px (`p-1.5`, 32 px rows, 12 px text,
-  check on the active preset); day cells ~31 px (`--cell-size: 1.95rem`, pinned so the column cannot stretch them),
-  12 px day numbers, 11 px weekday heads, 12 px between months; one footer row with 32 px date inputs and `Batal` /
-  `Terapkan` (32 px); no day-span pill (owner edit). DEC-368: preset rows, days, inputs and buttons are 36 px, the range is
-  one brand-tint band. Phones keep the bottom sheet with 44 px cells and month navigation.
+┌────────────────────┬─────────────────────────────┐
+│ Periode (WIB)      │ ‹       November 2026     › │
+│   Hari ini         │ Sen Sel Rab Kam Jum Sab Min │
+│   Kemarin          │                           1 │
+│ ● 7 hari terakhir  │  2   3   4   5   6   7  [8] │
+│   30 hari terakhir │ [9 ][10][11][12][13][14]15░ │
+│   Bulan ini        │ 16░ 17░ 18░ 19░ 20░ 21░ 22░ │
+│   Bulan lalu       │ 23░ 24░ 25░ 26░ 27░ 28░ 29░ │
+│   90 hari terakhir │ 30░                         │
+├────────────────────┴─────────────────────────────┤
+│ [08/11/2026] – [14/11/2026]           [Terapkan] │
+└──────────────────────────────────────────────────┘
 ```
+
+Opens on the month of the last day. No `Batal`: Esc or a click outside closes without a change.
 
 ### 1.3 Open — phone < 768 px (`Drawer`/bottom sheet, full width)
 
@@ -88,9 +84,9 @@ One component, one behaviour everywhere.
 ### 1.5 shadcn mapping
 
 `Popover` (desktop) / `Drawer` (phone) → left `RadioGroup`-style preset list (desktop) or `ToggleGroup` chips
-(phone) → `Calendar mode="range" numberOfMonths={2|1}` with `disabled={{ after: todayWib }}` and Indonesian
-locale → two `Input` in `Field` → footer `Button` outline `Batal` + `Button` `Terapkan`. Sizes from the desk
-contract (day cells 36 px on desktop with 14 px numbers and no days of other months, DEC-368; 44 px on phones). Phones until TASK-724 only; from
+(phone) → `Calendar mode="range" ` (one month) with `disabled={{ after: todayWib }}` and Indonesian
+locale → one row of two `Input` (names `Dari`, `Sampai`) + `Button` `Terapkan`. Sizes from the desk
+contract (day cells 32 px on desktop with 14 px numbers and no days of other months, DEC-368; 44 px on phones). Phones until TASK-724 only; from
 TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<select>` of the seven presets (each option shows its dates; a preset applies at once) plus `Tanggal tertentu…`, which unfolds two native `<input type="date">` fields in place that apply as soon as both are valid.
 
 ### 1.6 Keuangan (TASK-1225)

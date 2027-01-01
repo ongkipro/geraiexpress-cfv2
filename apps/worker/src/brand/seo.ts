@@ -144,8 +144,8 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   },
   "/pembaruan": {
     crumb: "Pembaruan",
-    titleStem: "Pembaruan Aplikasi: Fitur Baru dan Perbaikan",
-    description: "Catatan pembaruan GeraiExpress per versi: fitur baru, yang dibuat lebih baik, dan yang diperbaiki di aplikasi kasir dan situs gerai Anda.",
+    titleStem: "Pembaruan Aplikasi Agen Ekspedisi: Fitur Terbaru",
+    description: "Daftar singkat fitur baru dan perbaikan GeraiExpress per versi: kasir, cek ongkir, situs gerai, jam jemput, laporan keuangan, dan panduan.",
     og: "pembaruan",
     ogAlt: "Penjaga toko di meja loket, dengan tulisan Yang baru di GeraiExpress",
     updated: UPDATES[0]!.date,

@@ -5,24 +5,19 @@ import type { DateRange } from "react-day-picker"
 import { PRESETS, rangeLabel, resolveCustom, resolvePreset, wibDay, type Period, type Preset } from "@gx/domain/period"
 import { Button } from "../ui/button"
 import { Calendar } from "../ui/calendar"
-import { Field, FieldError, FieldLabel } from "../ui/field"
+import { FieldError } from "../ui/field"
 import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { sanitizeDateDmy } from "../../lib/input"
-import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
+import { useIsMobile } from "../../hooks/use-mobile"
 
 // `PeriodFilter` (DEC-221, visual 08 §1): WIB presets apply at once; a custom range needs `Terapkan`. Desktop =
-// popover with preset list + two-month calendar (one month on tablets, where enlarged text left no room for two). Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
+// compact popover with preset list + one-month calendar over one row of typed dates (owner 2027-01-01: two months were too big). Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
 // (each with its dates) plus `Tanggal tertentu…`, which unfolds a one-month range `Calendar` in place with `Terapkan`
 // (no second layer, no platform date input). No future days, max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
 const toDate = (day: string) => new Date(`${day}T00:00:00`)
 const toDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-// Two months show the previous and the current month (future days are disabled).
-const prevMonthStart = (day: string) => {
-  const d = toDate(day)
-  return new Date(d.getFullYear(), d.getMonth() - 1, 1)
-}
 const toInput = (day: string) => day.split("-").reverse().join("/")
 const fromInput = (s: string) => {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s.trim())
@@ -43,7 +38,6 @@ const ALL_TIME = "Semua waktu"
 
 export function PeriodFilter({ value, onChange, allTime }: { value: Period; onChange: (p: Period) => void; allTime?: AllTime }) {
   const mobile = useIsMobile()
-  const tablet = useIsTablet()
   const [open, setOpen] = useState(false)
   const preset = PRESETS.find((x) => x.id === value.preset)
   const aria = allTime?.active ? `Periode: ${ALL_TIME}` : `Periode: ${preset ? `${preset.label}, ` : ""}${rangeLabel(value, true)}`
@@ -61,7 +55,7 @@ export function PeriodFilter({ value, onChange, allTime }: { value: Period; onCh
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger()} />
       <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl p-0">
-        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} onCancel={() => setOpen(false)} months={tablet ? 1 : 2} />
+        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} />
       </PopoverContent>
     </Popover>
   )
@@ -186,7 +180,7 @@ function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onCha
   )
 }
 
-function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime; value: Period; onPick: (p: Period) => void; onCancel: () => void; months: 1 | 2 }) {
+function Body({ value, onPick, allTime }: { allTime?: AllTime; value: Period; onPick: (p: Period) => void }) {
   const [now] = useState(() => Date.now())
   const today = wibDay(now)
   const [range, setRange] = useState<DateRange | undefined>({ from: toDate(value.from), to: toDate(value.to) })
@@ -224,41 +218,31 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
     </button>
   )
   const presetList = (
-    <div className="flex w-44 shrink-0 flex-col gap-0.5 bg-slate-50 p-2">
+    <div className="flex w-42 shrink-0 flex-col gap-0.5 bg-slate-50 p-2">
       <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Periode (WIB)</p>
       {allTime ? presetRow("all", ALL_TIME, allTime.active, allTime.onPick) : null}
       {PRESETS.map((p) => presetRow(p.id, p.label, !allTime?.active && value.preset === p.id, () => choosePreset(p.id)))}
+      <p aria-live="polite" className="mt-auto px-3 pt-1 text-xs text-primary">{range?.from && !range.to ? "Pilih tanggal akhir" : null}</p>
     </div>
   )
   const field = (id: string, label: string, v: string, set: (v: string) => void) => (
-    <Field className="w-30 gap-1">
-      <FieldLabel htmlFor={id} className="text-xs text-muted-foreground">{label}</FieldLabel>
-      <Input id={id} value={v} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="tabular-nums" onChange={(e) => set(sanitizeDateDmy(e.target.value))} />
-    </Field>
-  )
-  const custom = (
-    // 36 px days (fixed: the shared Calendar stretches `w-full` cells to the column), only the days of each month, and
-    // room for six weeks, so the footer stands still while months change.
-    <div className="flex min-w-0 flex-col">
-      <Calendar mode="range" numberOfMonths={months} showOutsideDays={false} locale={idLocale} weekStartsOn={1} selected={range} onSelect={(_r, d, m) => { if (!m.disabled) pickDay(d) }} defaultMonth={months === 1 ? toDate(value.to) : prevMonthStart(value.to)} today={toDate(today)} disabled={{ after: toDate(today) }} className="min-h-[21rem] p-4 [--cell-size:2.25rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-sm [&_.rdp-month]:w-auto [&_.rdp-months]:gap-6 [&_.rdp-week]:mt-1 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
-      <div className="flex flex-wrap items-end justify-between gap-3 border-t border-slate-200/70 px-4 py-3">
-        <div className="flex items-end gap-2">
-          {field("periode-dari", "Dari", dari, (v) => typed(v, sampai))}
-          {field("periode-sampai", "Sampai", sampai, (v) => typed(dari, v))}
-          <p aria-live="polite" className="flex h-9 items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums">{range?.from && !range.to ? "Pilih tanggal akhir" : null}</p>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <Button variant="outline" onClick={onCancel}>Batal</Button>
-          <Button onClick={apply}>Terapkan</Button>
-        </div>
-      </div>
-      {error ? <div className="px-4 pb-3"><FieldError>{error}</FieldError></div> : null}
-    </div>
+    <Input id={id} aria-label={label} value={v} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="w-27 px-2 text-center tabular-nums" onChange={(e) => set(sanitizeDateDmy(e.target.value))} />
   )
   return (
-    <div className="flex">
-      {presetList}
-      {custom}
+    <div>
+      <div className="flex">
+        {presetList}
+        {/* 32 px days (fixed: the shared Calendar stretches `w-full` cells to the column), only the days of each month, and
+            room for six weeks, so the footer stands still while months change. */}
+        <Calendar mode="range" showOutsideDays={false} locale={idLocale} weekStartsOn={1} selected={range} onSelect={(_r, d, m) => { if (!m.disabled) pickDay(d) }} defaultMonth={toDate(value.to)} today={toDate(today)} disabled={{ after: toDate(today) }} className="min-h-[18.75rem] p-3 [--cell-size:2rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-sm [&_.rdp-month]:w-auto [&_.rdp-month]:gap-2 [&_.rdp-week]:mt-1 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
+      </div>
+      <div className="flex items-center gap-2 border-t border-slate-200/70 p-3">
+        {field("periode-dari", "Dari", dari, (v) => typed(v, sampai))}
+        <span aria-hidden className="text-muted-foreground">–</span>
+        {field("periode-sampai", "Sampai", sampai, (v) => typed(dari, v))}
+        <Button className="ml-auto" onClick={apply}>Terapkan</Button>
+      </div>
+      {error ? <div className="px-3 pb-3"><FieldError>{error}</FieldError></div> : null}
     </div>
   )
 }

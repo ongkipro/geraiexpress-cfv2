@@ -864,19 +864,17 @@ export function renderStatus(app: string, l: Legal | null, services: Service[], 
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
-const KIND_ORDER: Array<[UpdateKind, string, IconName]> = [["Baru", "baru", "plus"], ["Lebih baik", "baik", "up"], ["Diperbaiki", "fix", "check"]]
+const KIND_CLASS: Record<UpdateKind, string> = { Baru: "baru", "Lebih baik": "baik", Diperbaiki: "fix" }
 
-/** Version and what changed, newest first (DEC-405). */
+/** What changed, in one short list per version, newest first (DEC-405, DEC-406). */
 export function renderPembaruan(app: string): string {
   const version = (u: (typeof UPDATES)[number], i: number) => {
-    const groups = KIND_ORDER.map(([k, cls, ic]) => [k, cls, ic, u.items.filter(([kind]) => kind === k).map(([, text]) => text)] as const).filter((g) => g[3].length)
-    return `<details${i === 0 ? " open" : ""}><summary><div><h2>Versi ${u.date.replaceAll("-", ".")}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time> · ${u.items.length} catatan</p></div><span class="upd-s">${groups.map(([k, cls, ic, list]) => `<b class="k-${cls}">${icon(ic, 14)}${list.length} ${k}</b>`).join("")}</span></summary>
-<div class="upd-b">${groups.map(([k, cls, ic, list]) => `<section><h3 class="k-${cls}">${icon(ic, 16)}${k}</h3><ul>${list.map((t) => `<li>${e(t)}</li>`).join("")}</ul></section>`).join("")}</div></details>`
+    const v = u.date.replaceAll("-", ".")
+    return `<article id="v${v}" aria-labelledby="t${v}"><h2 id="t${v}">Versi ${v}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
+<div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => `<li>${href ? `<a href="${href}">${e(text)}</a>` : e(text)}</li>`).join("")}</ul></section>`).join("")}</div></article>`
   }
-  const older = UPDATES.slice(1)
-  return `${pageHead("Pembaruan aplikasi", `Versi ${VERSION}, ${longDate(UPDATES[0]!.date)}. Urut dari yang terbaru.`, ["p", "rest"], `<p class="upd-d"><a class="cta soft" href="/status">Status Layanan${icon("right", 18)}</a></p>`)}
-<section class="sec band pertama" aria-label="Versi terbaru"><div class="wrap"><div class="upd">${version(UPDATES[0]!, 0)}</div></div></section>
-${older.length ? `<section class="sec tight" aria-label="Versi sebelumnya"><div class="wrap"><div class="upd"><p class="upd-d"><strong>Versi sebelumnya</strong></p>${older.map((u, i) => version(u, i + 1)).join("\n")}</div></div></section>` : ""}
+  return `${pageHead("Pembaruan aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", ["p", "rest"])}
+<section class="sec band pertama" aria-label="Daftar versi"><div class="wrap"><div class="upd">${UPDATES.map(version).join("\n")}</div></div></section>
 ${closing(app, "/status", "Lihat Status Layanan")}`
 }
 

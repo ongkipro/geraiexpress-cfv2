@@ -913,7 +913,7 @@ export function ShellBrand({
 }) {
   if (wordmark) {
     return (
-      <div className="flex h-12 items-center gap-2.5 px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+      <div className="flex h-12 items-center gap-2.5 px-1 group-data-[collapsible=icon]:pr-0 group-data-[collapsible=icon]:pl-[calc(0.5rem+1px)]">
         <img
           src={collapsedLogoSrc ?? "/favicon.svg"}
           alt=""
@@ -929,7 +929,7 @@ export function ShellBrand({
     )
   }
   return (
-    <div className="flex h-12 items-center gap-2.5 px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+    <div className="flex h-12 items-center gap-2.5 px-1 group-data-[collapsible=icon]:pr-0 group-data-[collapsible=icon]:pl-[calc(0.5rem+1px)]">
       {/* Gerai workspace: the tenant's own 1:1 uploaded icon/logo or initial monogram (white-label, DEC-202). */}
       {logoSrc ? (
         squareLogo ? (

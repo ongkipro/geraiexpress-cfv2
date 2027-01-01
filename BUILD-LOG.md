@@ -3009,3 +3009,14 @@ the rest. Each finding was checked in the code before it was changed.
 - Icon rail after a visual hunt (TASK-897): half of two tiles did not answer a click (the hidden label lay over them), icons jumped while the
   menu closed, sat 5 px off at 125% text, waiting work had no dot, and only some tiles had the shared tooltip. All measured by the test now.
 - Hosted CI 53129792273 failed on the non-impersonation scan: `listAtRegistration` was not on the allowlist. It writes only the applicant's own tick.
+- Gerai that existed before the page get one notice in the bell (`inviteToDirectory`): the daily run sends it when a gerai has no row in
+  `gerai_directory` yet, so it comes once. It reaches real gerai at 02.00 WIB after the production release.
+- Public pages from 900 px: the title stands in the middle of the figure's height and 24 px closer to the breadcrumb.
+- TASK-900: `/pembaruan` went from 31 notes to 12 (DEC-406). Left out of the public page: Google Maps link, search title of a gerai site, Kirim
+  dari Rumah switch, WhatsApp help with context, bell for waiting balance, area names without spaces, placeholders, stamp, demo tickets, shorter
+  emails, demo receipts, hidden margin, courier price layout, fixed menu.
+- Guide marker `Langkah X dari Y`: an observer with thresholds 0 and 1 stayed silent for a step taller than the screen, so 19 of 60 scroll
+  positions showed a wrong step (hosted WebKit run 53131845208 caught one). It is read on each scrolled frame now: 0 of 60.
+- Second visual check with 60 sample gerai: kota chips are one sliding row on phones and the answer stands above them, an address takes at most
+  three lines, the mark of the rail no longer slides through the middle, `by Mengantar` starts under the logo.
+- TASK-901: the period dropdown shows one month beside the presets and one row of typed dates below; `Batal` is gone (Esc or a click outside).

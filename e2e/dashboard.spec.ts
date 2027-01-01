@@ -164,6 +164,12 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
   const wib = new Date(Date.now() + 7 * 3600_000)
   const today = `${pad(wib.getUTCDate())}/${pad(wib.getUTCMonth() + 1)}/${wib.getUTCFullYear()}`
   await page.getByRole("button", { name: /^Periode:/ }).click()
+  // Owner 2027-01-01: two months were too big. One month, and nothing cut off.
+  const pop = page.locator("[data-slot=popover-content]")
+  await expect(pop.locator(".rdp-month")).toHaveCount(1)
+  await expect.poll(async () => Math.round((await pop.boundingBox())!.width)).toBeLessThanOrEqual(440)
+  expect(await pop.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: test.info().outputPath("periode.png") })
   await page.getByLabel("Dari", { exact: true }).fill(today)
   await page.getByLabel("Sampai", { exact: true }).fill(today)
   await page.getByRole("button", { name: "Terapkan" }).click()
@@ -172,6 +178,6 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
   await page.getByLabel("Dari", { exact: true }).fill("01/01/2020")
   await page.getByRole("button", { name: "Terapkan" }).click()
   await expect(page.getByText("Maksimal 180 hari")).toBeVisible()
-  await page.getByRole("button", { name: "Batal" }).click()
+  await page.keyboard.press("Escape")
 
 })

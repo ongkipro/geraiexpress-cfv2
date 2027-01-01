@@ -90,7 +90,7 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 | `/panduan` | Lainnya & Footer | cara pakai aplikasi agen, cara cetak resi (§7) | `Panduan Aplikasi Agen Ekspedisi dan Cetak Resi - GeraiExpress` (61) |
 | `/tanya-jawab` | Tautan Konteks & Footer | syarat jadi agen ekspedisi | `Syarat Jadi Agen Ekspedisi & Tanya Jawab Mitra - GeraiExpress` (61) |
 | `/status` | Footer & Bantuan di aplikasi | status layanan saat ini (DEC-380) | `Status Layanan Aplikasi Agen Ekspedisi Hari Ini - GeraiExpress` (62) |
-| `/pembaruan` (`/log` → 301) | Footer, `/status` & Bantuan di aplikasi | versi dan catatan pembaruan (DEC-405) | `Pembaruan Aplikasi: Fitur Baru dan Perbaikan - GeraiExpress` (59) |
+| `/pembaruan` (`/log` → 301) | Footer, `/status` & Bantuan di aplikasi | daftar singkat per versi, ≤ 5 poin (DEC-405, DEC-406) | `Pembaruan Aplikasi Agen Ekspedisi: Fitur Terbaru - GeraiExpress` (63) |
 | `/hubungi-kami` | Menu Bawah & CTA Konteks | kontak daftar mitra dan bantuan | `Hubungi Kami: Daftar Mitra Agen & Bantuan Gerai - GeraiExpress` (62) |
 | `/ketentuan` | Tautan Bawah (Legal) | Ketentuan layanan perangkat lunak gerai mitra | `Ketentuan Layanan Perangkat Lunak Gerai Mitra - GeraiExpress` (60) |
 | `/privasi` | Tautan Bawah (Legal) | Kebijakan privasi & kepatuhan UU PDP No. 27 Tahun 2022 | `Kebijakan Privasi & Pelindungan Data Kiriman - GeraiExpress` (59) |

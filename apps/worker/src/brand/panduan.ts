@@ -1576,7 +1576,7 @@ ${DONE_JS}
  * Guide page script (works without JS except lightbox, sticky step counter, print button and prefetch):
  * (1) Match zoom links to active source (`-hp.webp` at <= 700 px).
  * (2) In-page `<dialog>` lightbox.
- * (3) Thin sticky `Langkah X dari Y` progress marker via `IntersectionObserver`.
+ * (3) Thin sticky `Langkah X dari Y` progress marker, read again on every scrolled frame.
  *     The bar and the `Sudah Paham` card keep their room from the first paint (`visibility`), so filling them moves nothing.
  * (4) `Cetak panduan` button (`window.print()`).
  * (5) Hover/touch/focus prefetch for adjacent guides.
@@ -1609,7 +1609,7 @@ export const PANDUAN_GUIDE_SCRIPT = `<script>
   var art=d.querySelector("article.guide"),prog=d.getElementById("gprog"),ptxt=d.getElementById("gprog-txt"),pbar=d.getElementById("gprog-bar");
   var items=[].slice.call(d.querySelectorAll("li[data-step-n]"));
   var secs=[].slice.call(d.querySelectorAll(".gpart")),pPart=d.getElementById("gprog-part"),bPrev=d.getElementById("gprog-prev"),bNext=d.getElementById("gprog-next"),at=0;
-  if(art&&prog&&ptxt&&pbar&&items.length&&"IntersectionObserver" in window){
+  if(art&&prog&&ptxt&&pbar&&items.length){
     var total=Number(art.getAttribute("data-total"))||items.length;
     function setStep(n){
       prog.hidden=false;ptxt.textContent="Langkah "+n+" dari "+total;pbar.style.width=Math.round((n/total)*100)+"%";
@@ -1622,10 +1622,9 @@ export const PANDUAN_GUIDE_SCRIPT = `<script>
     function go(n){var s=secs[n];if(!s)return;s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});setStep(Number(s.getAttribute("data-from")))}
     bPrev.addEventListener("click",function(){go(at-1)});bNext.addEventListener("click",function(){go(at+1)});
     // The current step is the last one whose top has passed the line under the sticky bar.
-    var line=228,io=new IntersectionObserver(function(){
-      var n=1;items.forEach(function(li){if(li.getBoundingClientRect().top<=line)n=Number(li.getAttribute("data-step-n"))});setStep(n);
-    },{rootMargin:"-"+line+"px 0px 0px 0px",threshold:[0,1]});
-    items.forEach(function(el){io.observe(el)});
+    var line=228,due=0;
+    function read(){due=0;var n=1;items.forEach(function(li){if(li.getBoundingClientRect().top<=line)n=Number(li.getAttribute("data-step-n"))});setStep(n)}
+    addEventListener("scroll",function(){if(!due)due=requestAnimationFrame(read)},{passive:true});
   }
 
 ${DONE_JS}

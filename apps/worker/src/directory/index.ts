@@ -31,8 +31,16 @@ export async function syncDirectory(env: Env, tenantId: string): Promise<void> {
 
 /** Daily: a save whose copy failed, a restored gerai. lazy: one object after another; fan out through a queue past a few thousand gerai. */
 export async function syncAllDirectory(env: Env): Promise<void> {
-  const rows = await env.DB.prepare("SELECT id FROM tenants WHERE status = 'active' AND id != ? ORDER BY id").bind(DEMO_TENANT_ID).all<{ id: string }>()
-  for (const t of rows.results) await syncDirectory(env, t.id).catch((err: unknown) => console.error("DIRECTORY_SYNC_FAILED", err instanceof Error ? err.name : "unknown"))
+  const rows = await env.DB.prepare("SELECT t.id, d.tenant_id IS NULL AS first FROM tenants t LEFT JOIN gerai_directory d ON d.tenant_id = t.id WHERE t.status = 'active' AND t.id != ? ORDER BY t.id").bind(DEMO_TENANT_ID).all<{ id: string; first: number }>()
+  const one = async (t: { id: string; first: number }) => {
+    // A gerai without a row was never asked: its owner hears about the page once, before the row exists.
+    if (t.first) {
+      const r = await vaultFor(env, t.id).inviteToDirectory(t.id, Date.now())
+      if (!r.ok) throw new Error("directory invitation refused")
+    }
+    await syncDirectory(env, t.id)
+  }
+  for (const t of rows.results) await one(t).catch((err: unknown) => console.error("DIRECTORY_SYNC_FAILED", err instanceof Error ? err.name : "unknown"))
 }
 
 /** SQL: a row a visitor may see. A suspended gerai leaves with its site. */

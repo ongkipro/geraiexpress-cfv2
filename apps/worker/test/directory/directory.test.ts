@@ -3,6 +3,7 @@
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { syncAllDirectory, syncDirectory } from "../../src/directory"
+import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { handleBrand } from "../../src/brand"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post } from "../dispatch/helpers"
@@ -91,6 +92,23 @@ describe("Gerai Terdekat", () => {
     await env.DB.prepare("DELETE FROM gerai_directory").run()
     await syncAllDirectory(env)
     expect(await row(t.tenantId)).toMatchObject({ listed: 1, name: "Gerai Melati" })
+  })
+
+  it("the daily run tells an owner who has not agreed about the page once, never one who has", async () => {
+    const quiet = await checkoutGerai("dekatundang")
+    const on = await checkoutGerai("dekatsudah")
+    for (const t of [quiet, on]) await post("/settings/profile", t.cookie, PROFILE)
+    await post("/settings/situs", on.cookie, { listed: true })
+    await env.DB.prepare("DELETE FROM gerai_directory").run()
+    const notices = async (id: string) => {
+      const r = await vaultFor(env, id).listNotifications(id, { userId: "u", role: "gerai_admin" }, 200)
+      return r.ok ? r.value.items.filter((n) => n.title.includes("Gerai Terdekat")).map((n) => n.link) : null
+    }
+    await syncAllDirectory(env)
+    await syncAllDirectory(env)
+    expect(await notices(quiet.tenantId)).toEqual(["/pengaturan/mini-site"])
+    expect(await notices(on.tenantId)).toEqual([])
+    expect(await row(quiet.tenantId)).toMatchObject({ listed: 0 })
   })
 
   it("registration: listed only with the tick, without anyone else doing anything", async () => {

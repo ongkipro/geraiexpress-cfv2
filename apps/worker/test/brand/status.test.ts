@@ -55,12 +55,20 @@ describe("DEC-380 public status", () => {
     const status = (await page()).h
     expect(status).toContain('<h1 id="page-title">Semua layanan normal</h1>')
     expect(status).toContain('href="/pembaruan"')
-    expect(status).not.toContain(UPDATES[0]!.items[0]![1])
+    expect(status).not.toContain('class="upd"')
     const log = (await page("/log")).r
     expect([log.status, log.headers.get("location")]).toEqual([301, "/pembaruan"])
     expect(UPDATES.map((u) => u.date)).toEqual(UPDATES.map((u) => u.date).sort().reverse())
     const { h } = await page("/pembaruan")
     expect(h).toContain(`Versi ${VERSION}`)
     for (const u of UPDATES) expect(h).toContain(`<time datetime="${u.date}">`)
+    // Short enough to read at a glance, and every point that links leads to a page (DEC-406).
+    for (const u of UPDATES) {
+      expect(u.items.length, u.date).toBeLessThanOrEqual(5)
+      for (const [, text, href] of u.items) {
+        expect(text.length, text).toBeLessThanOrEqual(70)
+        if (href) expect((await page(href)).r.status, href).toBe(200)
+      }
+    }
   })
 })

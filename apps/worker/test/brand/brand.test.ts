@@ -913,7 +913,7 @@ describe("brand /panduan user guide catalogue", () => {
     expect(daftar).toContain("<strong>Kelurahan / desa</strong>")
     expect(cod).toContain("<strong>Cairkan ke Pengirim</strong>")
     expect(kirim).toContain("function syncShots()")
-    expect(kirim).toContain("IntersectionObserver")
+    expect(kirim).toContain("requestAnimationFrame(read)")
   })
 
   it("is linked from `Lainnya`, the phone menu and the footer", async () => {

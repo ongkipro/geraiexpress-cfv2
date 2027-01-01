@@ -42,55 +42,37 @@ export async function serviceStatus(db: D1Database, now: number): Promise<Servic
 
 export type UpdateKind = "Baru" | "Lebih baik" | "Diperbaiki"
 /**
- * Newest first; one entry per release day, in words a gerai uses, only what a gerai or its customer can notice. No gerai,
- * no numbers of others, no security detail. The first date is the public version, so a release that people notice adds
- * its line here (docs/WORKFLOW.md §8).
+ * Newest first; one entry per release day. Only the few points a gerai or its customer notices most, at most five of at
+ * most 70 characters each (owner, DEC-406); the full list stays in BUILD-LOG.md. No gerai, no numbers of others, no
+ * security detail. The third part is the page that explains it. The first date is the public version
+ * (docs/WORKFLOW.md §8).
  */
-export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }> = [
+export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, string?]> }> = [
   {
     date: "2027-01-01",
     items: [
-      ["Baru", "Pengaturan Situs Gerai: warna, foto, jam buka, layanan, dan tanya jawab diatur sendiri."],
-      ["Baru", "Tautan Google Maps atau Profil Bisnis bisa dipasang di situs gerai, tidak wajib."],
-      ["Lebih baik", "Halaman depan situs gerai menampilkan alamat, Cek Ongkir, dan Cek Resi lebih jelas."],
-      ["Lebih baik", "Cek Ongkir di situs gerai cukup memilih kecamatan tujuan."],
-      ["Lebih baik", "Ketik 3 huruf, semua kecamatan yang berawalan sama langsung muncul."],
-      ["Lebih baik", "Kasir dan pengaturan hanya menampilkan ekspedisi yang melayani rute atau titik jemput Anda."],
-      ["Baru", "Beranda menampilkan daftar langkah akun Mengantar yang belum lengkap."],
-      ["Lebih baik", "Judul dan deskripsi situs gerai di Google memakai nama, kecamatan, dan kota gerai Anda."],
-      ["Lebih baik", "Kirim dari Rumah kini dinyalakan sendiri oleh pemilik di Pengaturan › Situs Gerai."],
-      ["Baru", "Hubungi Bantuan lewat WhatsApp langsung menyebut nama gerai dan INV yang bermasalah."],
-      ["Baru", "Lonceng memberi kabar saat tidak ada lagi kiriman yang menunggu saldo."],
-      ["Lebih baik", "Nama wilayah ketemu walau spasinya beda, misalnya gunungkidul."],
-      ["Baru", "Tombol Panduan di dashboard membuka panduan halaman yang sedang dibuka, lengkap dengan Chat WhatsApp."],
-      ["Baru", "Gerai bisa tampil di halaman Gerai Terdekat. Nyalakan di Pengaturan › Situs Gerai."],
-      ["Lebih baik", "Setiap kolom di situs gerai memberi contoh isian."],
-      ["Lebih baik", "Ekspedisi yang dipilih di Kasir diberi stempel Dipilih di bawah harganya."],
+      ["Baru", "Atur sendiri warna, foto, dan jam buka situs gerai.", "/panduan/situs-gerai"],
+      ["Baru", "Gerai Anda bisa tampil di Gerai Terdekat.", "/gerai-terdekat"],
+      ["Baru", "Tombol Panduan dan Chat WhatsApp di dashboard.", "/panduan"],
+      ["Lebih baik", "Cek Ongkir di situs gerai cukup pilih kecamatan."],
+      ["Lebih baik", "Kasir hanya menampilkan ekspedisi yang melayani rutenya.", "/panduan/kirim"],
     ],
   },
   {
     date: "2026-12-31",
     items: [
-      ["Baru", "Halaman status layanan dan catatan pembaruan."],
-      ["Baru", "Panduan lengkap bergambar, satu halaman untuk tiap pekerjaan."],
-      ["Baru", "Langkah mengaktifkan akun Mengantar tampil saat pertama masuk."],
-      ["Baru", "Akun demo kini berisi contoh tiket, dan datanya selalu terbaru."],
-      ["Lebih baik", "Diskon ongkir mengikuti diskon akun Mengantar gerai Anda."],
-      ["Lebih baik", "Ekspedisi yang tidak melayani titik jemput Anda kini diberi keterangan."],
-      ["Lebih baik", "Email dari kami lebih ringkas dan mudah dibaca."],
-      ["Lebih baik", "Simulasi Kasir memakai contoh resi dan struk seperti cetakan aslinya."],
-      ["Diperbaiki", "Tombol Laba pemilik kini juga menyembunyikan modal di Ringkasan Kasir."],
-      ["Diperbaiki", "Diskon SAP yang terbaca terlalu kecil."],
+      ["Baru", "Panduan bergambar untuk tiap pekerjaan.", "/panduan"],
+      ["Baru", "Langkah mengaktifkan akun Mengantar.", "/panduan/aktifkan-mengantar"],
+      ["Lebih baik", "Diskon ongkir mengikuti akun Mengantar Anda."],
+      ["Diperbaiki", "Diskon SAP kini terbaca benar."],
     ],
   },
   {
     date: "2026-12-30",
     items: [
-      ["Baru", "Pilih kecamatan, lalu kelurahan dan kode pos muncul sendiri."],
-      ["Baru", "Jam jemput utama di Pengaturan › Ekspedisi."],
-      ["Baru", "Pilihan periode dan unduh CSV di Keuangan."],
-      ["Lebih baik", "Harga ekspedisi di Cek Ongkir lebih jelas dan sejajar."],
-      ["Lebih baik", "Menu dan tombol bayar tetap terlihat saat layar digulir."],
+      ["Baru", "Kelurahan dan kode pos muncul sendiri.", "/panduan/cek-ongkir"],
+      ["Baru", "Jam jemput utama bisa diatur.", "/panduan/pickup"],
+      ["Baru", "Unduh laporan keuangan ke CSV.", "/panduan/keuangan"],
     ],
   },
 ]

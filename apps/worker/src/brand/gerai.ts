@@ -31,8 +31,8 @@ export function geraiBody(list: ListedGerai[], app: string): string {
 <div class="gtools" role="search" aria-label="Cari gerai">
 <div class="gloc-cari"><div class="gsearch">${icon("search", 22)}<label class="sr" for="gerai-cari">Cari kota, kecamatan, atau nama gerai</label><input id="gerai-cari" type="search" placeholder="Masukkan kota atau kecamatan" autocomplete="off"></div>
 <button type="button" class="cta soft" id="gerai-lokasi" hidden>${icon("pin", 20)}Pakai Lokasi Saya</button></div>
-${kota.length > 1 ? `<div class="groles" role="group" aria-label="Saring menurut kota"><button type="button" data-kota="" aria-pressed="true">Semua</button>${kota.map(([k, n]) => `<button type="button" data-kota="${e(k)}" aria-pressed="false">${e(k)}${n > 1 ? ` (${n})` : ""}</button>`).join("")}</div>` : ""}
 <p class="gcount" id="gerai-info" aria-live="polite"></p>
+${kota.length > 1 ? `<div class="groles" role="group" aria-label="Saring menurut kota"><button type="button" data-kota="" aria-pressed="true">Semua</button>${kota.map(([k, n]) => `<button type="button" data-kota="${e(k)}" aria-pressed="false">${e(k)}${n > 1 ? ` (${n})` : ""}</button>`).join("")}</div>` : ""}
 </div>
 <div><h2 id="gerai-title" class="sr">Daftar gerai</h2>
 <ul class="glocs" id="gerai-list">${list.map(card).join("\n")}</ul>

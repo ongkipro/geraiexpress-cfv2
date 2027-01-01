@@ -1184,6 +1184,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { at: Date.now(), entry: o?.street ? { ...o, street: o.street } : null } }
   }
 
+  /** One notice to an owner who has not agreed yet, only when there is an address to show (DEC-404). */
+  async inviteToDirectory(tenantId: string, now: number): Promise<VaultResult<null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const sql = this.ctx.storage.sql
+    if (!situsOf(sql).listed && sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1 AND street_address <> ''").toArray().length)
+      addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Tampilkan gerai Anda di Gerai Terdekat", body: "Orang di kota Anda bisa menemukan gerai lewat geraiexpress.com. Nyalakan Tampilkan gerai saya di Situs Gerai.", link: "/pengaturan/mini-site", dedupeKey: "gerai-terdekat" }, now)
+    return { ok: true, value: null }
+  }
+
   /** The tick at registration. An owner who has saved Situs Gerai since keeps that choice. */
   async listAtRegistration(tenantId: string, now: number): Promise<VaultResult<null>> {
     const refused = this.refusal(tenantId)
