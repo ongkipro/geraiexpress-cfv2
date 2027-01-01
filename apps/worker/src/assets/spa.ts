@@ -9,6 +9,7 @@ const BASE_HEADERS: Record<string, string> = {
   "referrer-policy": "strict-origin",
   "x-frame-options": "DENY",
   // The workspaces are never search results: the same answer as the shell's robots meta, on every file (TASK-859).
+  // Only the pages in SEARCHABLE drop it.
   "x-robots-tag": "noindex",
 }
 
@@ -27,6 +28,39 @@ const CSP: Record<SpaName, string> = {
 
 // Static files the SPA build emits; everything else is a client-side route and gets the shell.
 const STATIC_FILE = /^\/(?:assets\/[A-Za-z0-9._-]+|[A-Za-z0-9._-]+\.(?:ico|png|svg|webp|txt|webmanifest|json))$/
+
+// DEC-400: the two pages a visitor without an account opens may be found in search, in production only. Exact paths:
+// what lies under them (`/masuk/kode`, `/daftar/status`) and every owner page stay out. The client route is the same.
+const SEARCHABLE: Record<string, { title: string; description: string }> = {
+  "/masuk": {
+    title: "Masuk ke Dashboard Gerai dan Kasir Kiriman - GeraiExpress",
+    description: "Masuk ke dashboard GeraiExpress untuk membuat kiriman, mencetak resi, mengatur pickup, dan memantau COD gerai Anda dari HP atau komputer.",
+  },
+  "/daftar": {
+    title: "Daftar Gerai Ekspedisi, Satu Loket Banyak Kurir - GeraiExpress",
+    description: "Daftar gerai ekspedisi di GeraiExpress: isi nama dan alamat gerai, pilih alamat situs, lalu layani kiriman banyak kurir dari satu loket.",
+  },
+}
+
+/** The shell's head for a page that may be indexed: `noindex` out, its own title, description, canonical and share card in. */
+function searchableHead(html: string, origin: string, path: string, page: { title: string; description: string }): string {
+  const image = `${origin.replace("://app.", "://")}/og/beranda.jpg`
+  const head = [
+    `<title>${page.title}</title>`,
+    `<meta name="description" content="${page.description}" />`,
+    `<link rel="canonical" href="${origin}${path}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="GeraiExpress" />`,
+    `<meta property="og:locale" content="id_ID" />`,
+    `<meta property="og:title" content="${page.title}" />`,
+    `<meta property="og:description" content="${page.description}" />`,
+    `<meta property="og:url" content="${origin}${path}" />`,
+    `<meta property="og:image" content="${image}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+  ].join("\n    ")
+  return html.replace(/\s*<meta name="robots"[^>]*>/, "").replace(/<title>[^<]*<\/title>/, head)
+}
+
 const WIDE_COOKIE = /(?:^|;\s*)gx_wide=1(?:;|$)/
 
 function withHeaders(res: Response, cache: string, spa: SpaName, varyCookie = false): Response {
@@ -41,7 +75,7 @@ function withHeaders(res: Response, cache: string, spa: SpaName, varyCookie = fa
 
 const notFound = () => new Response("Tidak ditemukan", { status: 404, headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" } })
 
-export async function serveSpa(request: Request, assets: Fetcher, spa: SpaName): Promise<Response> {
+export async function serveSpa(request: Request, assets: Fetcher, spa: SpaName, production = false): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Metode tidak diizinkan", { status: 405, headers: { allow: "GET, HEAD" } })
   }
@@ -66,13 +100,18 @@ export async function serveSpa(request: Request, assets: Fetcher, spa: SpaName):
   // SSR wide-mode: stamp `data-shell-wide="1"` on `<html>` when the host-only `gx_wide=1` cookie is set so first paint
   // has zero layout shift from 1440 px to full width. Both GET and HEAD use the rewritten response so ETag/length match.
   const isWide = WIDE_COOKIE.test(request.headers.get("cookie") ?? "")
-  const shell = await assets.fetch(new Request(new URL(`/${spa}/index.html`, url.origin), { method: isWide ? "GET" : request.method }))
+  const page = production && spa === "app" && Object.hasOwn(SEARCHABLE, path) ? SEARCHABLE[path] : undefined
+  const rewrite = isWide || page !== undefined
+  const shell = await assets.fetch(new Request(new URL(`/${spa}/index.html`, url.origin), { method: rewrite ? "GET" : request.method }))
   if (shell.status !== 200) return new Response("Aplikasi belum dibangun", { status: 503, headers: { "cache-control": "no-store" } })
-  if (isWide) {
-    const raw = await shell.text()
-    const html = raw.includes("data-shell-wide=") ? raw : raw.replace(/<html(?=[\s>])/i, '$& data-shell-wide="1"')
+  if (rewrite) {
+    let html = await shell.text()
+    if (isWide && !html.includes("data-shell-wide=")) html = html.replace(/<html(?=[\s>])/i, '$& data-shell-wide="1"')
+    if (page) html = searchableHead(html, url.origin, path, page)
     const headers = new Headers({ "content-type": shell.headers.get("content-type") ?? "text/html; charset=utf-8" })
-    return withHeaders(new Response(request.method === "HEAD" ? null : html, { status: 200, headers }), "no-cache", spa, true)
+    const res = withHeaders(new Response(request.method === "HEAD" ? null : html, { status: 200, headers }), "no-cache", spa, true)
+    if (page) res.headers.delete("x-robots-tag")
+    return res
   }
   return withHeaders(shell, "no-cache", spa, true)
 }

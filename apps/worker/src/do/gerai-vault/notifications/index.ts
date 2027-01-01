@@ -1,5 +1,5 @@
 // The notifications of one gerai (TASK-301): add, list and mark read. `src/notifications` holds what they say and when.
-import { safeLink, type NotificationItem, type NotificationKind } from "../../../notifications"
+import { RESOLVED_PREFIX, safeLink, type NotificationItem, type NotificationKind } from "../../../notifications"
 
 export function addNotification(sql: SqlStorage, tenantId: string, n: { kind: NotificationKind; audience: "all" | "owner"; title: string; body?: string | null; link?: string | null; dedupeKey?: string }, now: number): string {
   const id = n.dedupeKey ? `d:${n.dedupeKey}`.slice(0, 120) : crypto.randomUUID()
@@ -20,12 +20,15 @@ export function addNotification(sql: SqlStorage, tenantId: string, n: { kind: No
   return id
 }
 
+/** A resolved item counts as read from the start: it must not light the badge. */
+const READ_AT = `COALESCE(r.read_at, CASE WHEN n.id LIKE '${RESOLVED_PREFIX}%' THEN n.created_at END)`
+
 /** Newest first for one user; owner-only items are excluded for cashiers at the source. */
 export function listNotifications(sql: SqlStorage, viewer: { userId: string; role: "gerai_admin" | "cashier" }, limit: number): { items: NotificationItem[]; unread: number } {
   const audience = viewer.role === "gerai_admin" ? "('all','owner')" : "('all')"
   const rows = sql
     .exec<{ id: string; kind: NotificationKind; title: string; body: string | null; link: string | null; created_at: number; read_at: number | null }>(
-      `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at FROM notifications n
+      `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, ${READ_AT} AS read_at FROM notifications n
        LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ?
        WHERE n.audience IN ${audience} ORDER BY n.created_at DESC LIMIT ?`,
       viewer.userId,
@@ -33,7 +36,7 @@ export function listNotifications(sql: SqlStorage, viewer: { userId: string; rol
     )
     .toArray()
   const unread = sql
-    .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ? WHERE n.audience IN ${audience} AND r.read_at IS NULL`, viewer.userId)
+    .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ? WHERE n.audience IN ${audience} AND ${READ_AT} IS NULL`, viewer.userId)
     .one().n
   return { items: rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, link: r.link, createdAt: r.created_at, readAt: r.read_at })), unread }
 }

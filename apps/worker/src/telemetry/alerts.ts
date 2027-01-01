@@ -1,4 +1,4 @@
-// Owner alert channel (TASK-110, OBSERVABILITY.md). Alerts go to ALERT_WEBHOOK_URL (owner's chat incoming webhook)
+// Owner alert channel (TASK-110, OBSERVABILITY.md). Alerts go to ALERT_WEBHOOK_URL (chat incoming webhook or Telegram bot)
 // when configured; without it they are `alert.fired` events only (Workers Logs). One delivery per alert key per
 // 30 min (D1 `alert_state`); a failed delivery releases the claim so the next check retries.
 import { emit, redactString } from "@gx/telemetry"
@@ -12,6 +12,24 @@ export interface Alert {
 export const ALERT_DEDUP_MS = 30 * 60_000
 export type AlertOutcome = "sent" | "logged" | "suppressed" | "failed"
 export type AlertSendEnv = Pick<Env, "DB" | "GX_ENV"> & { ALERT_WEBHOOK_URL?: string }
+
+/**
+ * Posts to the configured address; throws or answers false when it was not accepted. An incoming chat webhook takes
+ * `{text, key, severity}`. A Telegram bot (`https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>`) takes
+ * `{chat_id, text}` and answers `{ok}` (https://core.telegram.org/bots/api#making-requests). The URL is a secret: no
+ * message of this file may carry it.
+ */
+async function deliver(hook: string, text: string, alert: Alert, fetchImpl: typeof fetch): Promise<boolean> {
+  const post = (url: string, body: Record<string, string>) =>
+    fetchImpl(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
+  const url = new URL(hook)
+  if (url.hostname !== "api.telegram.org") return (await post(hook, { text, key: alert.key, severity: alert.severity })).ok
+  const bot = /^\/bot[^/]+/.exec(url.pathname)?.[0]
+  const chatId = url.searchParams.get("chat_id")
+  if (!bot || !chatId) return false
+  const res = await post(`https://api.telegram.org${bot}/sendMessage`, { chat_id: chatId, text })
+  return res.ok && (await res.json<{ ok?: boolean }>()).ok === true
+}
 
 export async function sendAlert(env: AlertSendEnv, alert: Alert, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<AlertOutcome> {
   if (!/^[a-z0-9_.-]{1,80}$/.test(alert.key)) throw new Error("alert key must be 1–80 chars of [a-z0-9_.-]")
@@ -30,13 +48,7 @@ export async function sendAlert(env: AlertSendEnv, alert: Alert, now = Date.now(
   if (!hook) return "logged"
   let delivered: boolean
   try {
-    const res = await fetchImpl(hook, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: `[GeraiExpress ${env.GX_ENV}] ${text}`, key: alert.key, severity: alert.severity }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    delivered = res.ok
+    delivered = await deliver(hook, `[GeraiExpress ${env.GX_ENV}] ${text}`, alert, fetchImpl)
   } catch {
     delivered = false
   }

@@ -1,5 +1,6 @@
-import { exports } from "cloudflare:workers"
+import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
+import { serveSpa } from "../src/assets/spa"
 
 // Requires `pnpm build` first (pnpm check builds before test:worker).
 const APP = "http://app.geraiexpress.localhost:8787"
@@ -28,6 +29,37 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
         expect(html).toContain(title)
         expect(html).toMatch(/<meta name="robots" content="noindex" ?\/?>/)
       }
+    }
+  })
+
+  it("DEC-400: only Masuk and Daftar of the gerai app may be indexed, and only in production", async () => {
+    const at = (spa: "app" | "owner", path: string, production: boolean, init?: RequestInit) =>
+      serveSpa(new Request(`https://${spa}.geraiexpress.com${path}`, init), (env as unknown as Env).ASSETS, spa, production)
+    for (const p of ["/masuk", "/daftar"]) {
+      const res = await at("app", `${p}?dari=iklan`, true)
+      const html = await res.text()
+      expect(res.headers.get("x-robots-tag"), p).toBeNull()
+      expect(html, p).not.toContain("noindex")
+      expect(html, p).toContain(`<link rel="canonical" href="https://app.geraiexpress.com${p}" />`)
+      expect(html, p).toContain('content="https://geraiexpress.com/og/beranda.jpg"')
+      expect(html.match(/<title>/g), p).toHaveLength(1)
+      const title = /<title>([^<]*)/.exec(html)![1]!
+      const text = /name="description" content="([^"]*)/.exec(html)![1]!
+      expect([title.length >= 55 && title.length <= 70, text.length >= 120 && text.length <= 155], `${p} ${title.length} ${text.length}`).toEqual([true, true])
+      expect((await at("app", p, true, { method: "HEAD" })).headers.get("x-robots-tag"), `HEAD ${p}`).toBeNull()
+      // A wide-mode browser gets both rewrites.
+      expect(await (await at("app", p, true, { headers: { cookie: "gx_wide=1" } })).text()).toMatch(/data-shell-wide="1"[\s\S]*rel="canonical"/)
+    }
+    const closed: ["app" | "owner", string, boolean][] = [
+      ...["/", "/kasir", "/kiriman", "/keuangan", "/pengaturan", "/masuk/kode", "/daftar/status", "/lupa-sandi", "/atur-sandi", "/undangan", "/constructor"].map((p): ["app", string, boolean] => ["app", p, true]),
+      ...["/", "/masuk", "/daftar"].map((p): ["owner", string, boolean] => ["owner", p, true]),
+      ["app", "/masuk", false],
+      ["app", "/daftar", false],
+    ]
+    for (const [spa, p, production] of closed) {
+      const res = await at(spa, p, production)
+      expect(res.headers.get("x-robots-tag"), `${spa} ${p}`).toBe("noindex")
+      expect(await res.text(), `${spa} ${p}`).toMatch(/<meta name="robots" content="noindex" ?\/?>/)
     }
   })
 

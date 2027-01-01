@@ -89,7 +89,7 @@ export function setDispatchStatus(sql: SqlStorage, slug: string, status: string,
   const from = (before as ShipmentRow & { dispatch_state: string }).dispatch_state
   const to = String(extra.dispatch_state ?? from)
   if (to !== from && isWaitingState(to)) raiseWaiting(sql, before.tenant_id, to, now)
-  if (to !== from && isWaitingState(from)) settleWaiting(sql, from)
+  if (to !== from && isWaitingState(from)) settleWaiting(sql, from, now)
 }
 
 /** Dispatch states that wait for a person and therefore have a bell item (visual 11 §2). */

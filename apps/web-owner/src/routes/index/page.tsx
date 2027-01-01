@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState, MetricCard, PageHeader, SectionCa
 import { formatDate } from "../../components/page"
 import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import { useApi } from "../../lib/use-api"
-import { ReloadButton, ReloadFailed } from "../../components/page"
+import { ReloadButton, ReloadFailed, ResolvedRows, type ResolvedSignal } from "../../components/page"
 import { OWNER_OPS_KEY } from "../../lib/ops-status"
 import { LinkButton } from "@shared/components/admin/link-button"
 
@@ -24,6 +24,7 @@ interface Overview {
   signals: Array<{ id: string; title: string; detail: string }>
   /** Signals nothing is known about yet: never "all healthy". */
   unknown_signals: number
+  resolved: ResolvedSignal[]
   icon: OpsIcon
 }
 
@@ -189,6 +190,7 @@ export function RingkasanPage() {
                 ))}
               </ul>
             )}
+            {data.resolved.length ? <ResolvedRows items={data.resolved.slice(0, 3)} className="border-t border-slate-100" /> : null}
           </SectionCard>
         </div>
       </div>

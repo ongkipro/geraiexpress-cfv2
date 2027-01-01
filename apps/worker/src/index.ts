@@ -12,6 +12,8 @@ import { handleBootstrapAdmin } from "./ops/bootstrap-admin"
 import { handleSeedDemo, refreshDemoIfDue } from "./ops/seed-demo"
 import { dispatchDue } from "./email/mailer"
 import { runChecks } from "./telemetry/checks"
+import { platformHealth } from "./admin/audit"
+import { recordSignals } from "./admin/audit/resolved"
 import { runDiscountVerifier } from "./pricing/rules"
 import { revokeExpiredRoutes } from "./do/gerai-vault/credentials/rotation"
 import { consumeWebhookBatch, handleMengantarWebhook, type WebhookMessage } from "./webhooks/ingest"
@@ -99,7 +101,7 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
       if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, exec)
       if (path === "/mcp") return handleOutletMcp(request, env, exec)
       if (isApiFamily(path)) return notFoundHtml()
-      return serveSpa(request, env.ASSETS, "app")
+      return serveSpa(request, env.ASSETS, "app", env.GX_ENV === "production")
     case "PLATFORM_OWNER":
       if (path === "/internal/ops/do-migrate" && request.method === "POST") return handleDoMigrate(request, env)
       if (path === "/internal/dev/last-mail" && request.method === "GET") return handleDevLastMail(request, env)
@@ -146,6 +148,9 @@ export default {
     // Custom domains (spec 11 §5, §7): status poll every 10 min; daily reaper + quota check at 02:00 WIB.
     if (controller.cron === "*/5 * * * *" && new Date(controller.scheduledTime).getUTCMinutes() % 10 === 0) ctx.waitUntil(pollHosts(env, Date.now(), probeFetch).then(() => undefined))
     if (controller.cron === "0 19 * * *") ctx.waitUntil(reapHosts(env, Date.now()).then(() => checkQuota(env, Date.now())).then(() => undefined))
+    // `Sudah beres` on the console: every 15 min, as one run costs a relay probe, a quota read and about 15 D1 queries, and
+    // trouble that comes and goes between two runs is no news for the admin.
+    if (controller.cron === "*/5 * * * *" && new Date(controller.scheduledTime).getUTCMinutes() % 15 === 0) ctx.waitUntil(recordSignals(env, Date.now(), async () => (await platformHealth(env, Date.now())).signals))
     // TASK-739: Mengantar's public base discount per service (reference for Super Admin; alerts on a change).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshBaseDiscounts(env, Date.now()).then(() => undefined))
     // DEC-271: Mengantar's verification outcome for every Partner-registered seller.

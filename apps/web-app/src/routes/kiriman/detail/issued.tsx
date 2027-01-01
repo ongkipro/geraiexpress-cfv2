@@ -26,6 +26,7 @@ import { ReleaseSection } from "./release"
 import { CodPayout, VoidPayout } from "./cod-payout"
 import { ShipmentProgress, SimulateStatus, DeliveryProofs } from "./progress"
 import { Summary, Fact } from "./summary"
+import { SupportLink } from "./support-link"
 import { type Detail, STATE_LABEL, UNSETTLED, refusedByCourier, pastCancel, kendalaBucket, METHOD_NAME, EVENT_SOURCE, fmtWib, statusTone, newKey, type Act } from "./types"
 
 export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
@@ -271,6 +272,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
                   {/* A COD order has nothing to pay: the next automatic check moves it on. */}
                   {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button className="h-auto min-h-11 py-2 whitespace-normal md:min-h-9" onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
+                  <SupportLink inv={s.slug} />
                 </div>
               )}
               <div className="divide-y rounded-lg border px-3">{counterPayment}</div>
@@ -304,6 +306,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
             <div className="flex flex-col gap-2 rounded-lg border border-danger/35 bg-danger-bg/50 p-3.5">
               <p className="flex items-center gap-2 text-sm font-semibold text-danger md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.failed}</p>
               <p className="text-base md:text-sm">{s.dispatch_error ?? "Kurir menolak kiriman ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain."}</p>
+              <SupportLink inv={s.slug} />
             </div>
           ) : (
             <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />

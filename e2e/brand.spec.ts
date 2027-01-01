@@ -408,7 +408,7 @@ test("Brand DEC-247: menu ponsel [Daftar] [Menu] buka, Escape, klik luar, fokus"
   await expect(page.locator("#mnav")).toBeHidden()
 })
 
-// DEC-247: desktop header at 1440 px is a 3-column grid with the nav centred; the current page stands on a soft pill (DEC-398).
+// DEC-247: desktop header at 1440 px is a 3-column grid with the nav centred; hover and the current page have a line that draws in (DEC-401).
 test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "one desktop project")
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -436,7 +436,13 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
   await link.hover()
   await page.waitForTimeout(350)
   expect(await link.evaluate((a) => [getComputedStyle(a).fontWeight, a.getBoundingClientRect().width])).toEqual(before)
-  expect(await link.evaluate((a) => getComputedStyle(a, "::after").transform)).not.toBe("matrix(0, 0, 0, 1, 0, 0)")
+  const line = (a: Element) => [getComputedStyle(a, "::after").transform, getComputedStyle(a, "::after").height]
+  const drawn = (v: string) => v === "none" || v === "matrix(1, 0, 0, 1, 0, 0)"
+  expect(drawn((await link.evaluate(line))[0]!)).toBe(true)
+  expect((await link.evaluate(line))[1]).toBe("2px")
+  expect(drawn((await nav.getByRole("link", { name: "Ekspedisi" }).evaluate(line))[0]!), "current page").toBe(true)
+  await page.mouse.move(300, 700)
+  await expect.poll(async () => (await link.evaluate(line))[0]).toBe("matrix(0, 0, 0, 1, 0, 0)")
   // Same header geometry on the home .
   await page.goto(`${apex}/`)
   const home = (await page.locator(".dnav").boundingBox())!

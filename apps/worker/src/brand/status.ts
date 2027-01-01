@@ -59,6 +59,9 @@ export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string]> }
       ["Baru", "Beranda menampilkan daftar langkah akun Mengantar yang belum lengkap."],
       ["Lebih baik", "Judul dan deskripsi situs gerai di Google memakai nama, kecamatan, dan kota gerai Anda."],
       ["Lebih baik", "Kirim dari Rumah kini dinyalakan sendiri oleh pemilik di Pengaturan › Situs Gerai."],
+      ["Baru", "Hubungi Bantuan lewat WhatsApp langsung menyebut nama gerai dan INV yang bermasalah."],
+      ["Baru", "Lonceng memberi kabar saat tidak ada lagi kiriman yang menunggu saldo."],
+      ["Lebih baik", "Nama wilayah ketemu walau spasinya beda, misalnya gunungkidul."],
     ],
   },
   {

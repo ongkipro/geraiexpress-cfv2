@@ -45,7 +45,8 @@ Desktop ≥ 1024 px:
   dibaca`, and `Lihat semua notifikasi ›`. On phones the bell stays in the account menu (DEC-260).
 - Bell items, the final set (`apps/worker/src/notifications/index.ts`). *Waiting* kinds keep one item per gerai: a new
   case moves it to the top and makes it unread again, and it disappears when nothing waits any more. Their copy is
-  fixed: no name, phone, INV, count or amount.
+  fixed: no name, phone, INV, count or amount. When `provider_unpaid_hold`, `reconciliation_needed` or `webhook_inactive`
+  ends after 2 minutes or more, one `system` item for the same audience says so (TASK-887). It is never unread and goes when the kind is raised again.
 
   | Kind | Audience | Raised when | Opens |
   |---|---|---|---|

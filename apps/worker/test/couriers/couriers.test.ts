@@ -1,11 +1,12 @@
 // TASK-206: courier catalog + per-outlet preferences + area search cache.
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { placeName } from "@gx/domain/geo"
-import { matchKecamatan } from "../../src/couriers/kecamatan"
-import { byDistrict, searchAreas, searchDistricts } from "../../src/couriers/areas"
+import { matchKecamatan, spaced } from "../../src/couriers/kecamatan"
+import { KECAMATAN } from "../../src/couriers/kecamatan-data"
+import { byDistrict, searchAreas, searchDistricts, searchPlaces } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
@@ -127,9 +128,9 @@ describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
     await put("bandung", [a("2", "TAMANSARI", "BANDUNG WETAN", "BANDUNG", "JAWA BARAT"), a("3", "ARJUNA", "CICENDO", "BANDUNG", "JAWA BARAT")])
     await put("kec. cicendo", [])
     await put("cicendo", [a("3", "ARJUNA", "CICENDO", "BANDUNG", "JAWA BARAT")])
-    expect((await searchDistricts(env, "Kota Bandung")).map((x) => x.id)).toEqual(["2", "3"])
-    expect((await searchDistricts(env, "kec. cicendo")).map((x) => x.id)).toEqual(["3"])
-    expect(await searchDistricts(env, "ko")).toEqual([])
+    expect((await searchDistricts(env, "Kota Bandung")).items.map((x) => x.id)).toEqual(["2", "3"])
+    expect((await searchDistricts(env, "kec. cicendo")).items.map((x) => x.id)).toEqual(["3"])
+    expect((await searchDistricts(env, "ko")).items).toEqual([])
   })
   it("three letters list the kecamatan that begin with them, also those Mengantar's 50 rows leave out (DEC-397)", async () => {
     const names = matchKecamatan("suko").map((k) => k.name)
@@ -145,7 +146,7 @@ describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
     await put("sukoharjo wonosobo", [a("w1", "SUKOHARJO", "SUKOHARJO", "WONOSOBO", "JAWA TENGAH")])
     await put("sukodono lumajang", [])
     await put("sukodono", [a("m1", "X", "SUKODONO", "KAB LUMAJANG", "JAWA TIMUR"), a("m2", "X", "SUKODONO", "SIDOARJO", "JAWA TIMUR")])
-    const labels = (await searchDistricts(env, "Suko")).map((x) => x.label)
+    const labels = (await searchDistricts(env, "Suko")).items.map((x) => x.label)
     expect(labels).toEqual(expect.arrayContaining(["Sukoharjo, Wonosobo, Jawa Tengah", "Sukodono, Sragen, Jawa Tengah", "Sukodono, Sidoarjo, Jawa Timur"]))
     expect(labels.some((l) => l.startsWith("Sukodono") && l.includes("Lumajang"))).toBe(true)
     expect(labels.at(-1)).toBe("Lhoksukon, Aceh Utara, Aceh")
@@ -156,5 +157,123 @@ describe("Cek Ongkir publik per kecamatan (DEC-391)", () => {
   })
   it("the same kecamatan name in two kabupaten stays two rows", () => {
     expect(byDistrict([a("1", "A", "SUKODONO", "SIDOARJO", "JAWA TIMUR"), a("2", "B", "SUKODONO", "SRAGEN", "JAWA TENGAH")], "sukodono")).toHaveLength(2)
+  })
+})
+
+describe("area search: joined names and reads at Mengantar (TASK-888)", () => {
+  // Answers like the live search (seen 2027-01-01): every typed word is part of the row, 50 rows at most, names written
+  // apart (`GUNUNG KIDUL`). Three kelurahan per kecamatan; ids are synthetic.
+  const ROWS = KECAMATAN.split("\n").flatMap((line, c) => {
+    const [city = "", names = ""] = line.split("|")
+    return names.split(";").flatMap((name, k) =>
+      ["SATU", "DUA", "TIGA"].map((x, i) => ({ _id: `${c}-${k}-${i}`, SUBDISTRICT_NAME: x, DISTRICT_NAME: spaced(name).toUpperCase(), CITY_NAME: spaced(city).toUpperCase(), PROVINCE_NAME: "PROVINSI", ZIP_CODE: "10000" })),
+    )
+  }).map((r) => ({ r, hay: Object.values(r).slice(1).join(" ").toLowerCase() }))
+  let asked: string[] = []
+  let refuse = (_keyword: string) => false
+  const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env
+  const cacheKeys = async () => (await env.CACHE_KV.list({ prefix: "area:v2:" })).keys.map((k) => k.name)
+  /** The answer is stored after it is given. */
+  const stored = () => vi.waitFor(async () => expect(await cacheKeys()).toEqual(expect.arrayContaining(asked.filter((k) => !refuse(k)).map((k) => `area:v2:${k}`))))
+  const labels = async (q: string) => (await searchDistricts(live, q)).items.map((x) => x.label)
+
+  beforeEach(async () => {
+    for (const k of await cacheKeys()) await env.CACHE_KV.delete(k)
+    asked = []
+    refuse = () => false
+    vi.stubGlobal("fetch", async (url: string) => {
+      const keyword = new URL(url).searchParams.get("keyword") ?? ""
+      asked.push(keyword)
+      if (refuse(keyword)) return Response.json({ success: false }, { status: 500 })
+      const parts = keyword.toLowerCase().split(" ")
+      return Response.json({ success: true, data: ROWS.filter((x) => parts.every((p) => x.hay.includes(p))).slice(0, 50).map((x) => x.r) })
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("a name matches with or without its spaces, and only where a word begins", () => {
+    for (const [a, b] of [["gunungkidul", "gunung kidul"], ["tanjungpinang", "tanjung pinang"], ["bandarlampung", "bandar lampung"], ["tanjungkarang", "tanjung karang"], ["pematangsiantar", "pematang siantar"], ["wonosari gunungkidul", "wonosari gunung kidul"]] as const) {
+      const hits = matchKecamatan(a)
+      expect(hits.length, a).toBeGreaterThan(0)
+      // Typed apart, the words may also stand the other way round (`Karang Tanjung`), at the end of the list.
+      expect(matchKecamatan(b).slice(0, hits.length), b).toEqual(hits)
+    }
+    expect(new Set(matchKecamatan("gunungkidul").map((k) => k.city))).toEqual(new Set(["Gunungkidul"]))
+    expect(matchKecamatan("tanjungpinang").map((k) => k.name)).toEqual(["Tanjung Pinang Barat", "Tanjung Pinang Kota", "Tanjung Pinang Timur", "Bukit Bestari"])
+    expect(matchKecamatan("wonosari gunung kidul")).toEqual([{ name: "Wonosari", city: "Gunungkidul" }])
+    expect(matchKecamatan("gunung kidul wonosari")).toEqual([{ name: "Wonosari", city: "Gunungkidul" }])
+    // The kota that was typed comes before `Bandar Mataram, Lampung Tengah`.
+    expect(matchKecamatan("bandar lampung").every((k) => k.city === "Bandar Lampung")).toBe(true)
+    expect(matchKecamatan("ungkidul")).toEqual([])
+    // Three letters stay inside one word: `IV Jurai` is found by `iv j`, not by chance.
+    expect(matchKecamatan("ivj")).toEqual([])
+    for (const q of ["suk", "ban", "ked", "gun", "tan", "iva"]) for (const k of matchKecamatan(q)) expect(`${k.name} ${k.city}`.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(q)), `${q}: ${k.name}`).toBe(true)
+  })
+
+  it("the public list shows the joined name too", async () => {
+    const joined = await labels("gunungkidul")
+    expect(joined).toHaveLength(18)
+    expect(joined.every((l) => l.includes("Gunung Kidul"))).toBe(true)
+    expect([...(await labels("gunung kidul"))].sort()).toEqual([...joined].sort())
+    expect(await labels("tanjungpinang")).toHaveLength(4)
+    expect((await labels("bandarlampung")).length).toBe(20)
+    expect(await labels("wonosari gunungkidul")).toEqual(["Wonosari, Gunung Kidul, Provinsi"])
+  })
+
+  it("a cold word is one cache read and one read per kecamatan; the same word again reads nothing", async () => {
+    const get = vi.spyOn(live.CACHE_KV, "get")
+    const first = await searchPlaces(live, "mar")
+    expect(first.partial).toBe(false)
+    expect(asked).toHaveLength(21)
+    expect(new Set(asked).size).toBe(21)
+    expect(get).toHaveBeenCalledTimes(1)
+    get.mockRestore()
+    await stored()
+    asked = []
+    expect(await searchPlaces(live, "mar")).toEqual(first)
+    expect(asked).toEqual([])
+  })
+
+  it("a kota Mengantar writes apart costs one read per kecamatan, not two", async () => {
+    await labels("gunungkidul")
+    // The typed word, the same word apart (the joined one finds nothing), and 18 kecamatan.
+    expect(asked).toHaveLength(20)
+    await stored()
+    asked = []
+    await labels("gunungkidul")
+    expect(asked).toEqual([])
+  })
+
+  it("a name typed in full is answered by its own read, and a longer word reuses what a shorter one read", async () => {
+    expect(await labels("sukodono")).toHaveLength(3)
+    expect(asked).toEqual(["sukodono"])
+    await stored()
+    asked = []
+    await labels("suko")
+    expect(asked.some((k) => k.startsWith("sukodono"))).toBe(false)
+    await stored()
+    const before = new Set(await cacheKeys())
+    asked = []
+    await labels("sukoh")
+    expect(asked.filter((k) => before.has(`area:v2:${k}`))).toEqual([])
+  })
+
+  it("a kecamatan that cannot be read is left out, reported, not stored, and read again next time", async () => {
+    refuse = (k) => k.startsWith("marga ")
+    const first = await searchDistricts(live, "mar")
+    expect(first.partial).toBe(true)
+    expect(first.items.map((x) => x.label)).toContain("Marabahan, Barito Kuala, Provinsi")
+    expect(first.items.map((x) => x.label)).not.toContain("Marga, Tabanan, Provinsi")
+    await stored()
+    expect((await cacheKeys()).some((k) => k.startsWith("area:v2:marga "))).toBe(false)
+    refuse = () => false
+    asked = []
+    const again = await searchDistricts(live, "mar")
+    expect(again.partial).toBe(false)
+    expect(again.items.map((x) => x.label)).toContain("Marga, Tabanan, Provinsi")
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.every((k) => k.startsWith("marga "))).toBe(true)
+    refuse = () => true
+    await expect(searchDistricts(live, "ked")).rejects.toMatchObject({ code: "AREA_SEARCH_FAILED" })
   })
 })

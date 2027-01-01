@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { BookOpenIcon, ChevronDownIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, SearchIcon, TicketIcon } from "lucide-react"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
 import { appealRuleText, WEIGHT_APPEAL_RULES, WEIGHT_APPEAL_SOURCE } from "@gx/domain/claims"
-import { api } from "../../lib/api"
 import { brandOrigin } from "../../lib/brand-origin"
+import { supportLink, useSupport } from "../../lib/support"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { Button } from "../../components/ui/button"
@@ -319,18 +319,12 @@ export function BantuanPage() {
   const w = useWorkspace()
   const owner = isOwner(w)
   const [q, setQ] = useState("")
-  const [support, setSupport] = useState<{ whatsapp: string | null; email: string } | null>(null)
+  const support = useSupport()
   const panduanBase = `${brandOrigin()}/panduan`
-  useEffect(() => {
-    api<{ whatsapp: string | null; email: string }>("/support").then(setSupport).catch(() => setSupport({ whatsapp: null, email: "bantuan@geraiexpress.com" }))
-  }, [])
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     return GUIDES.filter((g) => words.every((word) => `${g.title} ${g.steps.join(" ")}`.toLowerCase().includes(word)))
   }, [q])
-  const contact = support?.whatsapp
-    ? <AnchorButton href={`https://wa.me/${support.whatsapp}`} target="_blank" rel="noopener noreferrer"><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
-    : <AnchorButton href={`mailto:${support?.email ?? "bantuan@geraiexpress.com"}`}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
   return (
     <div className="flex w-full max-w-4xl flex-col gap-4 md:gap-5">
       <PageTitle title="Bantuan & Panduan" description="Huruf terasa kecil? Atur Ukuran Teks di menu profil." />
@@ -413,7 +407,7 @@ export function BantuanPage() {
         <div className="flex flex-wrap gap-2">
           <AnchorButton variant="outline" href={`${brandOrigin()}/status`} target="_blank" rel="noopener noreferrer">Status & Pembaruan <ExternalLinkIcon aria-hidden /></AnchorButton>
           <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
-          {contact}
+          <AnchorButton {...supportLink(support, w.tenant)}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
         </div>
       </Panel>
     </div>

@@ -2927,3 +2927,35 @@ the rest. Each finding was checked in the code before it was changed.
 - Owner looked at staging on an iPhone: the account icon crowded the header. `Masuk` is in the menu now; five hint lines went, icons came.
 - The home hit its 40,000-byte limit again (132 over). The rest of the code comments that travelled inside the page CSS and the hero script
   moved into the source, so the limit stays as it was.
+
+## 2027-01-01 — Masuk and Daftar in search (TASK-891, DEC-400)
+
+- `assets/spa.ts`: `SEARCHABLE` holds the two exact paths; production drops `noindex` there and writes title,
+  description, canonical and share card into the shell. Every other path of the app and every owner page keeps it.
+- `router.tsx`: the search title is put back to `GeraiExpress` once the visitor leaves these pages.
+- Read-only look at the live gerai sites: 12 of 13 active hosts (demo not counted) are indexable with their own title,
+  description, canonical, sitemap and `LocalBusiness`; the 13th is the platform's probe. No page links to them, so Google has to be told about each site.
+- Gotcha: a local or staging copy can never show the indexable head; the test calls `serveSpa` with `production` set.
+
+## 2027-01-01 — Resolved notices, help with context, area search (TASK-887, TASK-888)
+
+- TASK-887: `admin/audit/resolved.ts` (KV `health:resolved:v1`, every 15 minutes) feeds `Sudah beres` on Ringkasan and Kesehatan;
+  the bell leaves one `resolved:<kind>` item that never counts as unread; `lib/support.ts` fills the WhatsApp text with gerai and
+  INV, never customer data; `telemetry/alerts.ts` also speaks to a Telegram bot.
+- **Workers traces are off.** They stored the full URL of 10 % of requests' fetches for seven days, which includes the Mengantar
+  seller key in the path. Seen only by people with access to the Cloudflare account; `scripts/ci/observability.test.mjs` keeps it off.
+- TASK-888: cause of the slow first search was connections, not order: about 21 KV reads, 21 upstream reads and 21 KV writes
+  shared six connections. Now one KV read, and the writes happen after the answer. Names compare without spaces.
+- Gotcha: a worktree without the local variables file cannot run e2e that signs up accounts (`otpId` undefined, `ENOENT`).
+
+## 2027-01-01 — Line under the desktop menu (TASK-892, DEC-401)
+
+- `brand/styles.ts`: links use `::after`, `Lainnya` uses `summary::before` because its `::after` is the chevron. It enters from the left and leaves to the right.
+
+## 2027-01-01 — Guides in search (TASK-889)
+
+- Titles name the task instead of opening with `Panduan`; h2 headings; `Panduan terkait`; `Article` data with the date the page shows;
+  one share image per guide from `scripts/panduan/og.mjs`; a 672 px picture through `srcset`.
+- Lighthouse mobile on `kirim`, `situs-gerai`, `cetak`: accessibility 98 to 100, picture finding cleared, performance 100.
+- After a title change run `node scripts/panduan/og.mjs`: the image carries the title and no test sees a stale one.
+  `GUIDES_UPDATED` moves only with a real change.
