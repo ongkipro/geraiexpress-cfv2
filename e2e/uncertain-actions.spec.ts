@@ -141,13 +141,23 @@ test("Detail Kiriman: a check or a payment the courier refused shows the refusal
     await check.click()
   }
   // Read back as unpaid: the page says so itself, no green message on top.
+  await page.route("**/api/app/support", (route) => route.fulfill({ json: { ok: true, data: { whatsapp: "6281200000000", email: "bantuan@geraiexpress.com" } } }))
+  // Help stands at the trouble, with the gerai and the INV in the text and nothing about the customer.
+  const help = page.getByRole("link", { name: "Hubungi Bantuan" })
+  const helpText = async () => new URL((await help.getAttribute("href"))!).searchParams.get("text")
+  const asks = new RegExp(`^Halo GeraiExpress, saya dari Gerai Pasti \\(u[a-z0-9]+\\)\\. INV ${slug.toUpperCase()}\\. Kendala: $`)
   await open()
   await expect(pay).toBeVisible()
+  await expect(help).toHaveAttribute("href", /^https:\/\/wa\.me\/6281200000000\?text=/)
+  expect(await helpText()).toMatch(asks)
+  if (info.project.name === "phone-390") expect((await help.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: info.outputPath("held.png"), fullPage: true })
   await expect(page.locator(".text-safe[role=status]")).toHaveCount(0)
   // The payment finds out the courier refused it.
   await pay.click()
   await expect(page.getByText(refusal).first()).toBeVisible()
   await expect(pay).toHaveCount(0)
+  expect(await helpText()).toMatch(asks)
   await page.screenshot({ path: info.outputPath("refused.png"), fullPage: true })
   answer = "refused"
   await open()

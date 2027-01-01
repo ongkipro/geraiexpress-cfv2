@@ -5,7 +5,7 @@ import { insertShipment } from "../../src/do/gerai-vault/status"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { runInDurableObject } from "cloudflare:test"
 import { mockFaults, mockOrders, mockSeller, resetMock } from "../../src/mengantar/mock"
-import { raiseWaiting } from "../../src/notifications"
+import { raiseWaiting, RESOLVED_MIN_WAIT_MS, settleWaiting } from "../../src/notifications"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 import { appUser } from "../onboarding/helpers"
@@ -121,6 +121,62 @@ describe("notifications", () => {
     mockFaults.readBack = undefined
     expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(200)
     expect(await kinds(kasir)).toEqual([])
+  })
+
+  /** As if the open items had waited long enough to be seen. */
+  const waited = (t: { vault: ReturnType<typeof vaultFor> }) =>
+    runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE notifications SET created_at = created_at - ? WHERE id LIKE 'waiting:%'", RESOLVED_MIN_WAIT_MS))
+  const ids = async (cookie: string) => (await list(cookie)).items.map((x) => x.id)
+
+  it("the end of a wait leaves one quiet item for the same audience, also after a cancel, until the kind waits again", async () => {
+    resetMock()
+    const t = await checkoutGerai("notifberes")
+    const kasir = await kasirOf(t.tenantId, "kasir.beres@contoh.test")
+    mockSeller.balanceIdr = 0
+    const paid = await readyInv(t)
+    await post(`/shipments/${paid}/dispatch`, t.cookie, {})
+    await waited(t)
+    mockSeller.balanceIdr = 1_000_000
+    expect((await post(`/shipments/${paid}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    const done = await list(t.cookie)
+    expect(done).toMatchObject({ unread: 0, items: [{ id: "resolved:provider_unpaid_hold", kind: "system", title: "Tidak ada lagi kiriman yang menunggu saldo", link: "/kiriman?tab=menunggu-saldo", readAt: expect.any(Number) as number }] })
+    expect(JSON.stringify(done, (_k, v: unknown) => (typeof v === "number" ? undefined : v))).not.toMatch(new RegExp(`${paid}|Rina|Siti|08\\d|Rp`, "i"))
+    expect(await list(kasir)).toEqual({ items: [], unread: 0 })
+    // Waiting again replaces it; the next end, here a cancel, leaves one item and not two.
+    mockSeller.balanceIdr = 0
+    const cancelled = await readyInv(t)
+    await post(`/shipments/${cancelled}/dispatch`, t.cookie, {})
+    expect(await ids(t.cookie)).toEqual(["waiting:provider_unpaid_hold"])
+    expect((await list(t.cookie)).unread).toBe(1)
+    await waited(t)
+    expect((await post(`/shipments/${cancelled}/cancel`, t.cookie, { reason: "Pengirim batal" })).status).toBe(200)
+    expect(await ids(t.cookie)).toEqual(["resolved:provider_unpaid_hold"])
+    // An unknown result is counter work, so Kasir reads that it is settled.
+    mockSeller.balanceIdr = 1_000_000
+    const unsure = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await post(`/shipments/${unsure}/dispatch`, t.cookie, {})).status).toBe(503)
+    await waited(t)
+    mockFaults.order = undefined
+    mockFaults.readBack = undefined
+    expect((await post(`/shipments/${unsure}/reconcile`, t.cookie, {})).status).toBe(200)
+    expect(await ids(kasir)).toEqual(["resolved:reconciliation_needed"])
+    expect((await list(kasir)).unread).toBe(0)
+    // News, not open work: the 90-day clean-up drops it.
+    await t.vault.addNotification(t.tenantId, { kind: "system", audience: "all", title: "Baru" }, Date.now() + 91 * 24 * 3600_000)
+    expect((await list(t.cookie)).items.map((x) => x.title)).toEqual(["Baru"])
+  })
+
+  it("only a fault leaves that item: webhook yes, returns and claims no", async () => {
+    const t = await seedConnected("notifjenis")
+    await runInDurableObject(t.vault, (_i, st) => {
+      for (const kind of ["webhook_inactive", "return_waiting", "claim_waiting"] as const) {
+        raiseWaiting(st.storage.sql, t.tenantId, kind, 1)
+        settleWaiting(st.storage.sql, kind)
+      }
+    })
+    expect(await ids(t.cookie)).toEqual(["resolved:webhook_inactive"])
   })
 
   it("return taken in at the desk waits until the last handback", async () => {

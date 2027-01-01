@@ -14,6 +14,7 @@ import { cardWeightAdvisory, money, rp, type QuoteCard } from "../../kasir/quote
 import { CancelSection } from "./cancel"
 import { PartyPicker } from "./party-picker"
 import { Summary } from "./summary"
+import { SupportLink } from "./support-link"
 import { type Method, type Contact, type Detail, newKey, type Act } from "./types"
 
 export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
@@ -154,6 +155,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
           )}
           <BalanceAdvice owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} />
           {msg ? <FormAlert>{msg}</FormAlert> : null}
+          {s.dispatch_state === "failed" ? <SupportLink inv={s.slug} /> : null}
           {okMsg ? <FormAlert tone="safe">{okMsg}</FormAlert> : null}
           {busy ? <FormAlert tone="warn" role="status">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</FormAlert> : null}
           {busy ? <div><Button type="button" variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : null}

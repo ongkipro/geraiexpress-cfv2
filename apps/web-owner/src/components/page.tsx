@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation } from "@tanstack/react-router"
-import { RefreshCwIcon, RotateCwIcon } from "lucide-react"
+import { CircleCheckIcon, RefreshCwIcon, RotateCwIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { api, ApiError } from "../lib/api"
@@ -26,6 +26,24 @@ export function GeraiLink({ slug, name }: { slug: string; name: string }) {
 
 export const formatDate = (ms: number | null | undefined) =>
   ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "—"
+
+/** `resolved` of `GET /overview` and `GET /sistem/kesehatan`: signals that recovered in the last 7 days, newest first. */
+export interface ResolvedSignal { id: string; title: string; since: number; resolvedAt: number }
+export function ResolvedRows({ items, className = "" }: { items: ResolvedSignal[]; className?: string }) {
+  return (
+    <ul aria-label="Sudah beres" className={`flex flex-col divide-y divide-slate-100 ${className}`}>
+      {items.map((x) => (
+        <li key={x.id} className="flex items-start gap-2 px-4 py-2.5 text-sm md:px-5">
+          <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-safe" />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="break-words text-slate-700">{x.title} sudah beres</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{formatDate(x.resolvedAt)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 /** Beside the `Demo` badge (Direktori, Detail Gerai). */
 export const DEMO_NOTE = "Data contoh, tidak dihitung di Ringkasan."
