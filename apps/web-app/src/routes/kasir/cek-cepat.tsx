@@ -1,26 +1,22 @@
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useSearch } from "@tanstack/react-router"
 import { PageTitle } from "../../shell/states"
-import { QuotePanel } from "./quote-panel"
+import { quoteInitial, QuotePanel, quoteSearch } from "./quote-panel"
 
 // `Cek Ongkir` (PR-09, DEC-225, DEC-237, TASK-743): a standalone tariff calculator — no INV and no draft. A row's
 // `Buat Kiriman` opens `Kiriman Satuan` prefilled with this request and the chosen service.
 export function CekCepatPage() {
   const navigate = useNavigate()
+  const address = useSearch({ strict: false }) as Record<string, unknown>
   return (
     <div>
       <PageTitle title="Cek Ongkir" />
       <QuotePanel
+        initial={quoteInitial(address)}
+        // The answered request stands in the address, so a reload or Back from a shipment keeps the form.
+        onQuoted={(req, form) => void navigate({ to: "/kasir/cek-cepat", search: quoteSearch(req, form) as never, replace: true, resetScroll: false })}
         chooseLabel="Buat Kiriman"
-        onChoose={async (req, card, form) => {
-          // The same request travels to Kiriman Satuan, including packing and the counter-fee choice.
-          const search: Record<string, string> = { tujuan: req.destinationAreaId, wilayah: form.area?.label ?? "", berat: String(req.weightGram), mode: req.mode, layanan: card.serviceCode, biaya: form.serviceFee ? "1" : "0" }
-          if (form.packingName) search.packing = form.packingName
-          if (req.codGoodsIdr) search.cod = String(req.codGoodsIdr)
-          if (req.declaredValueIdr) search.nilai = String(req.declaredValueIdr)
-          if (req.dangerousGoods) search.dg = "1"
-          if (req.lengthCm && req.widthCm && req.heightCm) search.dim = `${req.lengthCm}x${req.widthCm}x${req.heightCm}`
-          await navigate({ to: "/kasir", search: search as never })
-        }}
+        // The same request travels to Kiriman Satuan, including packing and the counter-fee choice.
+        onChoose={(req, card, form) => navigate({ to: "/kasir", search: { ...quoteSearch(req, form), layanan: card.serviceCode } as never })}
       />
     </div>
   )

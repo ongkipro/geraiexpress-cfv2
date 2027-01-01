@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react"
-import { useNavigate, useSearch } from "@tanstack/react-router"
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react"
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router"
 import { AuthCard, FormAlert } from "@shared/components/auth/auth-card"
 import { TextField } from "@shared/components/auth/text-field"
 import { CheckboxField } from "@shared/components/admin/page"
@@ -7,7 +7,7 @@ import { Button } from "@shared/components/ui/button"
 import { AuthenticatorQr } from "../../components/authenticator-qr"
 import { RecoveryCodesBox } from "../../components/recovery-codes"
 import { api, ApiError } from "../../lib/api"
-import { safeReturnPath } from "../../lib/return-path"
+import { safeReturnPath } from "@shared/lib/return-path"
 
 interface Enrolment {
   secret: string
@@ -34,7 +34,13 @@ export function TotpPage() {
   const [resetTotp, setResetTotp] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A step-up starts on a page the admin may go back to; a sign-in does not, so only `kembali` in the URL is a link here.
   const backUrl = safeReturnPath(kembali, window.location.origin)
+  const signInFrom = useLocation({ select: (l) => safeReturnPath(l.state.kembali, window.location.origin) })
+  const target = backUrl ?? signInFrom
+  const signInAgain = () => void navigate({ to: "/masuk", state: { kembali: target } })
+  // An effect event: the QR is asked for once per `mode`, never again because the target changed.
+  const expired = useEffectEvent(signInAgain)
 
   useEffect(() => {
     if (mode !== "enrol") return
@@ -44,7 +50,7 @@ export function TotpPage() {
       .catch((err) => {
         if (!alive) return
         if (err instanceof ApiError && err.status === 401 && err.body.code === "UNAUTHENTICATED") {
-          window.location.assign("/masuk")
+          expired()
           return
         }
         setError(err instanceof ApiError ? err.body.message : "Pendaftaran TOTP gagal dimuat.")
@@ -54,9 +60,9 @@ export function TotpPage() {
     }
   }, [mode])
 
-  // Back to where the step-up started (same-origin console path, re-checked here), else the console home.
+  // Back to where the step-up or the sign-in started (same-origin console path, re-checked here), else the console home.
   async function proceed() {
-    if (backUrl) window.location.assign(backUrl)
+    if (target) window.location.assign(target)
     else await navigate({ to: "/" })
   }
 
@@ -68,7 +74,7 @@ export function TotpPage() {
       await fn()
     } catch (err) {
       if (err instanceof ApiError && err.status === 401 && err.body.code === "UNAUTHENTICATED") {
-        window.location.assign("/masuk")
+        signInAgain()
         return
       }
       setError(err instanceof ApiError ? err.body.message : "Terjadi kesalahan. Silakan coba lagi.")

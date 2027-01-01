@@ -10,7 +10,7 @@ import { toast } from "@shared/components/ui/sonner"
 import { ErrorState } from "@shared/components/admin/page"
 import { OwnerMasukPage } from "./routes/masuk/page"
 import { ConsoleShell } from "./shell/console-shell"
-import { safeReturnPath } from "./lib/return-path"
+import { safeReturnPath } from "@shared/lib/return-path"
 
 // Route-level code splitting (TASK-747): each console page is its own chunk, so the sign-in screen does not download
 // Recharts or the tariff editor. The router preloads a chunk on link intent; a stale chunk after a deploy reaches
@@ -50,17 +50,17 @@ function NotFound() {
   )
 }
 
-async function loadMe() {
+async function loadMe({ location }: { location: { href: string } }) {
   try {
     const me = await api<OwnerMe>("/auth/me")
     const summary = await api<{ pending: number }>("/gerai/summary").catch(() => ({ pending: 0 }))
     return { me, pending: summary.pending }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
-      const kembali = typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/"
+      const kembali = location.href
       if (err.body.code === "TOTP_REQUIRED") throw redirect({ to: "/totp", search: { mode: "required", kembali } })
       if (err.body.code === "TOTP_ENROL_REQUIRED") throw redirect({ to: "/totp", search: { mode: "enrol", kembali } })
-      throw redirect({ to: "/masuk" })
+      throw redirect({ to: "/masuk", state: kembali === "/" ? {} : { kembali } })
     }
     throw err
   }
@@ -124,18 +124,23 @@ function PageError({ error, reset }: ErrorComponentProps) {
   )
 }
 
+/** Search words in the address; the router reads typed digits as a number. */
+const searchWords = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() || undefined : undefined)
+const pageNumber = (v: unknown) => (Number.isSafeInteger(Number(v)) && Number(v) > 1 ? Number(v) : undefined)
+
 const indexRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/", component: RingkasanPage })
 const geraiRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/gerai",
-  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume"; keputusan?: "ditolak" | "semua"; halaman?: number } => ({
+  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume"; q?: string; keputusan?: "ditolak" | "semua"; halaman?: number } => ({
     tab: s.tab === "pengajuan" || s.tab === "domain" ? s.tab : "direktori",
     status: isDirStatus(s.status) ? s.status : undefined,
     sort: s.sort === "volume" ? "volume" : undefined,
+    q: searchWords(s.q),
     // `Perlu Ditinjau`: without it, only what waits for a decision.
     keputusan: s.keputusan === "ditolak" || s.keputusan === "semua" ? s.keputusan : undefined,
     // The page of `Direktori Gerai` and `Perlu Ditinjau`: in the address, so `Kembali` returns to it.
-    halaman: Number.isSafeInteger(Number(s.halaman)) && Number(s.halaman) > 1 ? Number(s.halaman) : undefined,
+    halaman: pageNumber(s.halaman),
   }),
   component: GeraiPage,
 })
@@ -154,11 +159,15 @@ const geraiDashboardRoute = createRoute({
 const tarifRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/tarif",
+  // `q`, `saring` and `halaman` belong to `Diskon per Gerai`, so `Kembali` returns to the same list.
   // `sebab` and `tampil` belong to `Permintaan`: which discounts, grouped by gerai (default) or by service.
-  validateSearch: (s: Record<string, unknown>): { tab?: "permintaan" | "kebijakan"; sebab?: ReqFilter; tampil?: "layanan" } => ({
+  validateSearch: (s: Record<string, unknown>): { tab?: "permintaan" | "kebijakan"; sebab?: ReqFilter; tampil?: "layanan"; q?: string; saring?: "perlu" | "margin" | "sesuai"; halaman?: number } => ({
     tab: s.tab === "permintaan" || s.tab === "kebijakan" ? s.tab : undefined,
     sebab: isReqFilter(s.sebab) ? s.sebab : undefined,
     tampil: s.tampil === "layanan" ? "layanan" : undefined,
+    q: searchWords(s.q),
+    saring: s.saring === "perlu" || s.saring === "margin" || s.saring === "sesuai" ? s.saring : undefined,
+    halaman: pageNumber(s.halaman),
   }),
   component: TarifPage,
 })
@@ -208,6 +217,10 @@ export const router = createRouter({
 })
 
 declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The page that asked for the sign-in. Read it through `safeReturnPath` only. */
+    kembali?: string
+  }
   interface Register {
     router: typeof router
   }

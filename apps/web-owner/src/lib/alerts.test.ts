@@ -12,6 +12,7 @@ describe("alert words and targets", () => {
   it("each kind opens the page that handles it", () => {
     const to = (base: string) => alertTarget({ base, scopes: [] })
     expect(to("public_api_auth_spike")).toMatchObject({ to: "/sistem", hash: "api-mengantar" })
+    expect(to("tenant_recovery")).toMatchObject({ to: "/gerai", search: { tab: "direktori", status: "pemulihan" } })
     expect(to("public_api_issue_volume_spike").to).toBe("/pengawasan")
     expect(to("mengantar_base_discount_changed")).toMatchObject({ to: "/tarif", search: { tab: "kebijakan" } })
     for (const k of ["partner_api_redirect", "partner_api_deactivated", "area_search_key_missing"]) expect(to(k)).toMatchObject({ to: "/sistem", search: { tab: "mengantar" } })

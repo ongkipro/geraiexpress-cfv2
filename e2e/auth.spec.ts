@@ -56,6 +56,54 @@ test.describe("TASK-105 accounts", () => {
     await expect(page.getByRole("alert")).toContainText("tidak berlaku atau sudah dipakai")
   })
 
+  // A deep link (the security e-mail opens `/akun`) and a session that ends on an open page both come back to their page.
+  // The path never shows in the sign-in address: request URLs are logged.
+  test("signing in goes back to the page that asked for it, by password and by emailed code", async ({ page, request, context }) => {
+    const email = uniqueEmail("e2e-kembali")
+    const api = context.request
+    const h = { origin: APP, "content-type": "application/json" }
+    const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+    const { code } = await lastMail(request, email, "signup_otp")
+    const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code } })).json()) as { data: { ticket: string } }).data
+    expect((await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Ani Lestari", password: "sandi-e2e-kuat-1" } })).status()).toBe(201)
+    expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `bal${Date.now().toString(36)}`, name: "Toko Kembali" } })).status()).toBe(201)
+    const password = async () => {
+      await page.getByLabel("Email").fill(email)
+      await page.getByLabel("Kata sandi").fill("sandi-e2e-kuat-1")
+      await page.getByRole("button", { name: "Masuk", exact: true }).click()
+    }
+
+    await context.clearCookies()
+    await page.goto(`${APP}/kiriman?tab=draf-qr`)
+    await expect(page).toHaveURL(`${APP}/masuk`)
+    await password()
+    await expect(page).toHaveURL(`${APP}/kiriman?tab=draf-qr`)
+
+    await context.clearCookies()
+    await page.goto(`${APP}/akun`)
+    await expect(page).toHaveURL(`${APP}/masuk`)
+    await page.getByLabel("Email").fill(email)
+    await page.getByRole("link", { name: "Masuk dengan Kode Email" }).click()
+    await page.getByRole("button", { name: "Kirim Kode" }).click()
+    await page.getByLabel("Kode masuk").fill((await lastMail(request, email, "login_code")).code!)
+    await page.getByRole("button", { name: "Masuk", exact: true }).click()
+    await expect(page).toHaveURL(`${APP}/akun`)
+
+    // The session ends while a page is open: the way in instead of a retry that cannot help, and no redirect by itself.
+    await page.route("**/api/app/contacts/recipients?*", (r) => r.fulfill({ status: 401, json: { ok: false, error: { code: "UNAUTHENTICATED", message: "Sesi Anda berakhir. Silakan masuk lagi.", field_errors: {} } } }))
+    await page.goto(`${APP}/kontak/penerima`)
+    const ended = page.getByRole("alert").filter({ hasText: "Sesi Anda berakhir. Silakan masuk lagi." })
+    await expect(ended).toBeVisible()
+    await expect(page).toHaveURL(`${APP}/kontak/penerima`)
+    await expect(ended.getByRole("button", { name: "Coba lagi" })).toHaveCount(0)
+    await context.clearCookies()
+    await page.unroute("**/api/app/contacts/recipients?*")
+    await ended.getByRole("link", { name: "Masuk" }).click()
+    await expect(page).toHaveURL(`${APP}/masuk`)
+    await password()
+    await expect(page).toHaveURL(`${APP}/kontak/penerima`)
+  })
+
   test("invitation acceptance creates a Kasir account once", async ({ page, request, context }) => {
     // Owner signs up through the API and gets a tenant by the local seed endpoint-free path: drive the UI only for the invitee.
     const ownerEmail = uniqueEmail("e2e-inviter")

@@ -15,9 +15,9 @@ import { CancelSection } from "./cancel"
 import { PartyPicker } from "./party-picker"
 import { Summary } from "./summary"
 import { SupportLink } from "./support-link"
-import { type Method, type Contact, type Detail, newKey, type Act } from "./types"
+import { type Method, type Contact, type Detail, newKey, rereadAnswer, type Act } from "./types"
 
-export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
+export function CheckoutView({ d, owner, reload, onIssue }: { d: Detail; owner: boolean; reload: () => Promise<Detail | null>; onIssue: () => void }) {
   const s = d.shipment
   const [sender, setSender] = useState<Contact | null>(d.sender)
   const [recipient, setRecipient] = useState<Contact | null>(d.recipient)
@@ -63,6 +63,7 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
         setPayKey(newKey())
       }
       await api(`/shipments/${s.slug}/dispatch`, { body: {} })
+      onIssue()
       reload()
     } catch (err) {
       if (err instanceof ApiError) {
@@ -94,6 +95,18 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
     } finally {
       setPending(false)
     }
+  }
+
+  async function reread() {
+    if (pending) return
+    setPending(true)
+    setMsg(null)
+    setOkMsg(null)
+    const now = await reload()
+    setPending(false)
+    const text = rereadAnswer(d, now)
+    if (now) setOkMsg(text)
+    else setMsg(text)
   }
 
   const primary = alreadyPaid ? "Terbitkan Resi & Cetak" : needPay ? `Tandai Lunas & Cetak · ${rp(due)}` : s.counter_payment_status === "unpaid" ? "Simpan & Cetak (belum dibayar)" : "Simpan & Cetak"
@@ -156,9 +169,9 @@ export function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; 
           <BalanceAdvice owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} />
           {msg ? <FormAlert>{msg}</FormAlert> : null}
           {s.dispatch_state === "failed" ? <SupportLink inv={s.slug} /> : null}
-          {okMsg ? <FormAlert tone="safe">{okMsg}</FormAlert> : null}
+          {okMsg ? <FormAlert tone={busy ? "info" : "safe"}>{okMsg}</FormAlert> : null}
           {busy ? <FormAlert tone="warn" role="status">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</FormAlert> : null}
-          {busy ? <div><Button type="button" variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : null}
+          {busy ? <div><Button type="button" variant="outline" onClick={reread} disabled={pending}><RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memuat…" : "Muat Ulang Status"}</Button></div> : null}
           <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
             <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
           </Button>

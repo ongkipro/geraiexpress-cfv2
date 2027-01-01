@@ -24,6 +24,7 @@ export const DIRECTORY_FILTERS = {
   verifikasi_ditolak: `${ACTIVE} AND ${UNFINISHED} = 'rejected'`,
   mengirim: `${ACTIVE} AND ${SENT("?2", "?1")}`,
   sepi: `${ACTIVE} AND ${NOT_NEW} AND NOT ${SENT("?2", "?1")} AND ${SENT("?5", "?4")}`,
+  pemulihan: "EXISTS (SELECT 1 FROM tenant_schema_versions v WHERE v.tenant_id = t.id AND v.state = 'recovery')",
   belum_mulai: `${ACTIVE} AND ${NOT_NEW} AND NOT EXISTS (SELECT 1 FROM tenant_daily_stats d WHERE d.tenant_id = t.id AND d.shipments > 0)`,
 } as const
 export type DirectoryStatus = keyof typeof DIRECTORY_FILTERS
@@ -46,6 +47,9 @@ export function pageOf(asked: string | undefined, total: number) {
 
 /** Names every parameter, whichever of them a filter uses (D1 counts the bindings). */
 export const DIRECTORY_PARAMS = "(?1 || ?2 || ?3 || ?4 || ?5 || ?6)"
+
+/** The size of `pemulihan` alone, for Kesehatan. */
+export const recoveryCount = async (db: D1Database): Promise<number> => (await db.prepare(`SELECT COUNT(*) AS n FROM ${DIRECTORY_FROM} WHERE ${directoryWhere("pemulihan")}`).first<{ n: number }>())?.n ?? 0
 
 /** Every filter's size in one read. */
 export async function directoryCounts(db: D1Database, now: number): Promise<Record<DirectoryStatus, number>> {

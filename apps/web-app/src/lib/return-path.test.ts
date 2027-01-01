@@ -19,4 +19,13 @@ describe("safeReturnPath (DEC-246 Sol R1 #3)", () => {
     // The decoded form of `kembali=%2F%09%2Fevil.example` is exactly the tab case.
     expect(safeReturnPath(decodeURIComponent("%2F%09%2Fevil.example"), O)).toBeUndefined()
   })
+  it("refuses what only turns hostile once the URL is resolved or decoded", () => {
+    for (const bad of ["/x/..//evil.example", "/.//evil.example", "/a/../..//evil.example/x", "/%2Fevil.example", "/%5Cevil.example", "/x%09y", "/%E0%A4%A", `/${"a".repeat(600)}`])
+      expect(safeReturnPath(bad, O), bad).toBeUndefined()
+  })
+  it("never goes back to a sign-in, TOTP, registration or sign-out address", () => {
+    for (const bad of ["/masuk", "/masuk/", "/masuk/kode", "/masuk?kembali=%2Fakun", "/MASUK", "/%6Dasuk", "/x/../masuk", "/totp?mode=enrol", "/daftar", "/daftar-akun", "/daftar/status", "/keluar", "/logout", "/api/app/auth/logout", "/api/owner/auth/logout"])
+      expect(safeReturnPath(bad, O), bad).toBeUndefined()
+    for (const ok of ["/", "/kiriman?tab=draf-qr", "/kiriman?q=%22a//b%22", "/gerai/pengajuan/a1", "/gerai/masuk-jaya"]) expect(safeReturnPath(ok, O)).toBe(ok)
+  })
 })

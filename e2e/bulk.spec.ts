@@ -122,6 +122,22 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await page.getByRole("button", { name: "Cari", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Resi ini bukan kiriman gerai Anda" })).toBeVisible()
   await expect(page.getByRole("link", { name: "J&T" })).toHaveAttribute("href", "https://jet.co.id/track")
+  // The search lives in the address: reload and Back keep a result; the page without a search is empty.
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Resi ini bukan kiriman gerai Anda" })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("link", { name: inv })).toBeVisible()
+  await expect(page.getByText(/^Koli/)).toHaveCount(0)
+  await page.goBack()
+  await expect(page.getByLabel("Nomor INV, resi, atau HP penerima")).toHaveValue("")
+  await expect(page.getByRole("link", { name: inv })).toHaveCount(0)
+
+  // An unknown number at the scan field is answered there, not by an empty page.
+  await page.goto(`${APP}/kasir`)
+  await page.getByPlaceholder("QR atau INV").fill("zzzzzz9")
+  await page.getByRole("button", { name: "Buka Draf", exact: true }).click()
+  await expect(page.getByText("INV ZZZZZZ9 tidak ditemukan. Periksa nomornya.")).toBeVisible()
+  await expect(page).toHaveURL(/\/kasir$/)
 })
 
 // The label preset goes with the batch; a row can be repaired, edited or removed before creating; what is left out is named.

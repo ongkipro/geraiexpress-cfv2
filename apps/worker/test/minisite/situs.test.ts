@@ -81,6 +81,7 @@ describe("booking rules", () => {
     })
     for (const p of ["081200000001", "081200000002"]) expect(await (await send(t.base, { senderPhone: p })).text()).toContain("sedang penuh")
     expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE id LIKE 'd:booking-full:%'").one().n)).toBe(1)
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT * FROM notifications WHERE id LIKE 'd:booking-full:%'").one())).toMatchObject({ link: "/kiriman?tab=draf-qr" })
   })
   it("three lapsed codes leave one at a time; a parcel that comes clears it", async () => {
     const t = await site("situslewat")

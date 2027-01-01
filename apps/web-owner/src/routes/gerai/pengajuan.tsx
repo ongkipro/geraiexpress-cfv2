@@ -39,7 +39,7 @@ export function PengajuanPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title={data.business_name}>
-        <LinkButton variant="outline" to="/gerai" search={{ tab: "pengajuan" } as never}>
+        <LinkButton variant="outline" to="/gerai" search={{ tab: "pengajuan", keputusan: "semua" } as never}>
           <ArrowLeftIcon aria-hidden /> Semua Pengajuan
         </LinkButton>
         {decided ? <StatusBadge tone={data.state === "approved" ? "safe" : "danger"}>{data.state === "approved" ? "Disetujui" : "Ditolak"}</StatusBadge> : <StatusBadge tone="warn">Menunggu ditinjau</StatusBadge>}

@@ -24,13 +24,14 @@ import { CreateTicketLauncher } from "../../tiket/shipment-section"
 import { shownStatus, suggestionFor, type SyncState, type TicketType } from "../../tiket/model"
 import { AppealPanel, appealDeadline } from "./appeal"
 import { ClaimForm, PacketPanel } from "./claim"
+import { usePageParam } from "../use-page-param"
 import { conflictText, movedText, stateText, ticketNotice, when, type Bucket } from "./row"
 
 // `Kendala & Klaim` (spec 04 §3): six sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; closable: boolean; note: string | null } }
 interface Row { slug: string; awb: string | null; courier: string; status: string; provider_status: string | null; recipient: string | null; last_scan_at: number | null; handed_over_at?: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string; handled?: boolean }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; dispatch_state?: string; needs: "paid_unissued" | "cancelled_after_handover" | null; courier_cancelled?: boolean; cod?: boolean }
-/** `ticketsState` other than `ok`: the ticket and claim states in the rows are as old as `ticketsSyncedAt`. */
+/** `rows` stops at the server's limit, `counts` does not. `ticketsState` other than `ok`: the ticket and claim states in the rows are as old as `ticketsSyncedAt`. */
 interface List { counts: Record<Bucket, number>; rows: Row[]; ticketsState?: SyncState; ticketsSyncedAt?: number | null }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
@@ -58,7 +59,7 @@ const DECISION: Record<Decision, { title: string; confirm: string; done: string;
 export function Kendala() {
   const w = useWorkspace()
   const owner = isOwner(w)
-  const search = useSearch({ strict: false }) as { tab?: string; bucket?: string; umur?: string; perlu?: string }
+  const search = useSearch({ strict: false }) as { tab?: string; bucket?: string; umur?: string; perlu?: string; page?: unknown }
   const navigate = useNavigate()
   const bucket: Bucket = BUCKETS.some((b) => b.id === search.bucket) ? (search.bucket as Bucket) : "tidak_bergerak"
   // `umur` (from Beranda): the same age bands as its count, so the list holds exactly what was counted.
@@ -66,12 +67,9 @@ export function Kendala() {
   // `perlu=ajukan` (from Beranda): only the claims that still have to be filed.
   const filing = bucket === "bisa_klaim" && search.perlu === "ajukan"
   const view = umur ? `${bucket}:${umur}` : filing ? `${bucket}:ajukan` : bucket
-  const [pageState, setPageState] = useState<{ view: string; page: number }>({ view, page: 1 })
-  const page = pageState.view === view ? pageState.page : 1
-  const setPage = (nextPage: number) => setPageState({ view, page: nextPage })
+  const [page, setPage] = usePageParam()
   const selectBucket = (next: Bucket, age: string | null = null) => {
-    setPageState({ view: age ? `${next}:${age}` : next, page: 1 })
-    const { umur: _u, perlu: _p, ...rest } = search
+    const { umur: _u, perlu: _p, page: _page, ...rest } = search
     void navigate({ to: "/kiriman", search: { ...rest, tab: "kendala", bucket: next, ...(age ? { umur: age } : {}) } as never, replace: true })
   }
   const [d, setD] = useState<List | null>(null)
@@ -130,15 +128,24 @@ export function Kendala() {
       setBusy(false)
     }
   }
+  const bucketBar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const bar = bucketBar.current
+    const active = bar?.querySelector<HTMLElement>("[aria-pressed=true]")
+    if (!bar || !active || bar.scrollWidth <= bar.clientWidth) return
+    const b = bar.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    bar.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2)
+  }, [bucket])
   const notice = ticketNotice(bucket, d)
   /** The list the rows on screen were read for: they keep its words while another one is being read. */
   const shown = (loadedView ?? view).split(":")[0] as Bucket
   return (
     <div className="mb-6 flex flex-col gap-4">
       {refreshFailed ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : <FreshLine at={loadedAt} onRefresh={load} />}
-      <div role="group" aria-label="Jenis kendala" className="flex flex-wrap gap-2">
+      <div ref={bucketBar} role="group" aria-label="Jenis kendala" className="-mx-4 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 scroll-fade-x [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
         {BUCKETS.map((b) => (
-          <FilterChip key={b.id} active={bucket === b.id} size="default" onClick={() => selectBucket(b.id)}>
+          <FilterChip key={b.id} className="shrink-0" active={bucket === b.id} size="default" onClick={() => selectBucket(b.id)}>
             {b.label}{d ? <span className={`tabular-nums ${d.counts[b.id] > 0 ? "font-semibold text-danger" : bucket === b.id ? "text-primary/80" : "text-muted-foreground"}`}>({d.counts[b.id]})</span> : null}
           </FilterChip>
         ))}
@@ -167,6 +174,8 @@ export function Kendala() {
         const paged = paginate(d.rows, page, DEFAULT_PAGE_SIZE)
         return (
           <div className="flex flex-col gap-3">
+            {/* The counts are of whole buckets: with `umur` or `perlu` the rows are a part by choice. */}
+            {loadedView === shown && d.counts[shown] > d.rows.length ? <p role="status" className="text-base text-warn md:text-sm">Menampilkan {d.rows.length.toLocaleString("id-ID")} dari {d.counts[shown].toLocaleString("id-ID")} kendala. Sisanya muncul setelah daftar ini berkurang.</p> : null}
             <ul className={`flex flex-col gap-3 ${loading ? "opacity-60 transition-opacity" : ""}`}>
               {paged.items.map((r) => <KendalaRow key={r.slug} r={r} bucket={shown} owner={owner} busy={busy} act={act} />)}
             </ul>
@@ -208,19 +217,20 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
   const state = stateText(bucket, r.dispatch_state)
   return (
     <Panel as="li" className="flex flex-col gap-2 md:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5">
-          <CourierLogo code={r.courier} name={courierLabel(r.courier)} decorative className="size-7 shrink-0 p-0.5" />
-          <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link>
-          <QuickPeek slug={r.slug} />
-        </span>
-        {/* Phones: under the first row, so the ticket button does not take a row of its own. */}
-        <span className="text-base text-muted-foreground tabular-nums max-md:order-1 max-md:basis-full md:ml-auto md:text-sm">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CourierLogo code={r.courier} name={courierLabel(r.courier)} decorative className="size-7 shrink-0 p-0.5" />
+            <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link>
+            <QuickPeek slug={r.slug} />
+          </div>
+          <span className="text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
+        </div>
         {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
         {ticket ? (
-          <LinkButton to="/tiket/$ticketId" params={{ ticketId: ticket.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(ticket).label}</LinkButton>
+          <LinkButton to="/tiket/$ticketId" params={{ ticketId: ticket.ticketId } as never} variant="outline" size="sm" className="w-fit shrink-0">Lihat Tiket · {shownStatus(ticket).label}</LinkButton>
         ) : r.awb ? (
-          <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
+          <Button variant="outline" size="sm" className="w-fit shrink-0" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
         ) : null}
       </div>
       {r.awb && !ticket ? <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier, trackingId: r.awb }} suggested={suggestion} /> : null}

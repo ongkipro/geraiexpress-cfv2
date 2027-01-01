@@ -103,7 +103,7 @@ Below the figures (DEC-407, replaces the chart row of the drawing above), from 1
 ```
 
 - Chart: stacked Non-COD and COD; `Periode lalu` is a dashed line, place by place (first day beside first day). The axis has four equal steps of whole parcels.
-- `Posisi paket`: Belum berangkat, Di jalan, Terkirim, Bermasalah, Retur. Every status falls in one place; the ring is for the eye, the counts stand beside it.
+- `Posisi paket`: Belum berangkat, Di jalan, Terkirim, Bermasalah, Retur, and Dibatalkan only when there is one. Every status falls in one place; the ring is for the eye, the counts stand beside it.
 - `Jam ramai`: resi issued per WIB hour over the whole period, the busiest hour on the yellow marker. Hidden for a one-day period, where the chart is already per hour.
 - `Tujuan teratas`: five kota. `Performa ekspedisi` and `Riwayat pengiriman` show five rows; the rest opens with one button.
 - A period without a parcel shows the chart card alone, with one message.

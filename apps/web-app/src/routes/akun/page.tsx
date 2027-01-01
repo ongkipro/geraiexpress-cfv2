@@ -222,8 +222,8 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
     setPending(true)
     setConfirmErr(null)
     try {
-      const r = await api<{ revoked: number }>("/account/sessions/revoke", { body })
-      setMsg({ tone: "safe", text: `${r.revoked} perangkat dikeluarkan.` })
+      await api("/account/sessions/revoke", { body })
+      setMsg({ tone: "safe", text: body.all ? "Semua perangkat lain sudah dikeluarkan." : "Perangkat sudah dikeluarkan." })
       setConfirmTarget(null)
       onChanged()
     } catch (err) {

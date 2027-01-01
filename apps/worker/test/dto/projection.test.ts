@@ -99,8 +99,10 @@ describe("per-role DTOs on the wire", () => {
       const raw = JSON.stringify(body)
       for (const k of ["reconciled_provider_cod_credit_idr", "reconciled_extra_adjustment_idr", "adjustment_idr", "provider_net_shipping_idr", "effective_gerai_cost_idr"]) expect(raw, `${p} ${k}`).not.toContain(`"${k}"`)
     }
-    const det = (await (await appGet(`/shipments/${s}`, k.cookie)).json()) as { data: { shipment: { cod_credit_settled: boolean } } }
+    const det = (await (await appGet(`/shipments/${s}`, k.cookie)).json()) as { data: { cashier_may_pay_cod: boolean; shipment: { cod_credit_settled: boolean } } }
     expect(det.data.shipment.cod_credit_settled).toBe(true)
+    // Off until the owner allows it: the counter offers no payout form that the server refuses.
+    expect(det.data.cashier_may_pay_cod).toBe(false)
     // The same owner response does carry the money fields (the projection is doing the work).
     expect(ownerOnlyKeysIn(await (await appGet(`/shipments/${s}`, t.cookie)).json()).length).toBeGreaterThan(0)
   })

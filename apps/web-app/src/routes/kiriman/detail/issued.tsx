@@ -27,12 +27,12 @@ import { CodPayout, VoidPayout } from "./cod-payout"
 import { ShipmentProgress, SimulateStatus, DeliveryProofs } from "./progress"
 import { Summary, Fact } from "./summary"
 import { SupportLink } from "./support-link"
-import { type Detail, STATE_LABEL, UNSETTLED, refusedByCourier, pastCancel, kendalaBucket, METHOD_NAME, EVENT_SOURCE, fmtWib, statusTone, newKey, type Act } from "./types"
+import { type Detail, STATE_LABEL, UNSETTLED, refusedByCourier, pastCancel, kendalaBucket, METHOD_NAME, EVENT_SOURCE, fmtWib, statusTone, newKey, rereadAnswer, type Act } from "./types"
 
-export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
+export function IssuedView({ d, owner, reload, openPrint = false }: { d: Detail; owner: boolean; reload: () => Promise<Detail | null>; openPrint?: boolean }) {
   const s = d.shipment
   const w = useWorkspace()
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [msg, setMsg] = useState<{ tone: "safe" | "danger" | "info"; text: string } | null>(null)
   const [pending, setPending] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -65,12 +65,22 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
       reload()
     }
   }
-  /** Reads the issue back. Only a resi is good news; any other state is explained by the panel the re-read brings. */
+  /** Reads the issue back. Only a resi is good news; another state is explained by the panel the re-read brings, the same one says so here. */
   const reconcile = () =>
     act(async () => {
       const r = await api<{ state: string }>(`/shipments/${s.slug}/reconcile`, { body: {} })
       if (r.state === "issued") setMsg({ tone: "safe", text: "Pemeriksaan selesai: resi sudah terbit." })
+      else if (r.state === s.dispatch_state) setMsg({ tone: "info", text: "Sudah diperiksa ke Mengantar, statusnya belum pasti. Coba lagi beberapa saat lagi." })
     })
+  async function reread() {
+    if (pending) return
+    setPending(true)
+    setMsg(null)
+    const now = await reload()
+    setPending(false)
+    const text = rereadAnswer(d, now)
+    if (text) setMsg({ tone: now ? "info" : "danger", text })
+  }
   async function syncNow() {
     if (syncing) return
     setSyncing(true)
@@ -253,7 +263,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   navigation, like the /kasir bar); on desktop it stays in place. */}
               {courierCancelled ? null : (
                 <StickyActionBar mode="responsive" className="block max-md:block">
-                  <PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} />
+                  <PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} defaultOpen={openPrint && !s.print_count} />
                 </StickyActionBar>
               )}
               {["buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(s.cod_fee_mode) ? <CodPayout d={d} owner={owner} reload={reload} /> : null}
@@ -271,7 +281,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
                   <p className="text-base md:text-sm">{d.cause !== "balance" ? <>{d.cause_message} Label belum bisa dicetak.</> : owner ? "Resi belum terbit. Pastikan saldo cukup, lalu tekan tombol di bawah." : "Resi belum terbit karena menunggu saldo Mengantar. Beri tahu pemilik gerai."}</p>
                   {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
                   {/* A COD order has nothing to pay: the next automatic check moves it on. */}
-                  {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button className="h-auto min-h-11 py-2 whitespace-normal md:min-h-9" onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
+                  {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reread} disabled={pending}><RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memuat…" : "Muat Ulang Status"}</Button></div> : <div><Button className="h-auto min-h-11 py-2 whitespace-normal md:min-h-9" onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
                   <SupportLink inv={s.slug} />
                 </div>
               )}
@@ -282,7 +292,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
               <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><ClockIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.cancel_in_flight}</p>
               <p className="text-base md:text-sm">Pembatalan sedang diproses di Mengantar. <strong>Jangan serahkan paket ini ke kurir dulu.</strong> Tunggu sebentar, lalu muat ulang.</p>
               <div>
-                <Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button>
+                <Button variant="outline" onClick={reread} disabled={pending}><RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memuat…" : "Muat Ulang Status"}</Button>
               </div>
             </div>
           ) : s.dispatch_state === "cancel_unknown" ? (
@@ -313,7 +323,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
           )}
           {msg ? (
             // An answer that settled nothing yet is not a success.
-            <FormAlert tone={msg.tone === "danger" ? "danger" : UNSETTLED.includes(s.dispatch_state) || refusedByCourier(s) ? "info" : "safe"}>{msg.text}</FormAlert>
+            <FormAlert tone={msg.tone !== "safe" ? msg.tone : UNSETTLED.includes(s.dispatch_state) || refusedByCourier(s) ? "info" : "safe"}>{msg.text}</FormAlert>
           ) : null}
           {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={pastCancel(s)} /> : null}
         </Panel>
@@ -405,7 +415,7 @@ export function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; re
         >
           {events.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Belum ada kabar dari ekspedisi. Klik <strong>Sinkronkan Status</strong> untuk menarik status terbaru dari Mengantar.
+              {s.dispatch_state === "cancelled" ? "Kiriman dibatalkan sebelum ada kabar dari ekspedisi." : <>Belum ada kabar dari ekspedisi.{s.dispatch_state === "issued" ? <> Klik <strong>Sinkronkan Status</strong> untuk menarik status terbaru dari Mengantar.</> : null}</>}
             </p>
           ) : (
             <ol className="flex flex-col">

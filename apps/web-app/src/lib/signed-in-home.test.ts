@@ -16,6 +16,16 @@ describe("signedInGoesHome (/masuk and /masuk/kode)", () => {
     expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toEqual(["/api/app/auth/me"])
   })
 
+  it("goes back to the page that asked for the sign-in, and only to one of ours", async () => {
+    vi.stubGlobal("window", { location: { origin: "https://app.contoh.test" } })
+    const to = async (kembali: string) => {
+      answer(200, me())
+      return ((await signedInGoesHome({ preload: false, location: { state: { kembali } } }).then(() => null, (e: unknown) => e)) as { options: { href?: string; to?: string } }).options
+    }
+    expect(await to("/kiriman?tab=draf-qr")).toMatchObject({ href: "/kiriman?tab=draf-qr", replace: true })
+    expect(await to("//evil.example")).toMatchObject({ to: "/" })
+  })
+
   it("leaves the page usable when nobody is signed in or the read fails", async () => {
     answer(401, { ok: false, error: { code: "UNAUTHENTICATED", message: "Sesi Anda berakhir. Silakan masuk lagi.", field_errors: {} } })
     await expect(signedInGoesHome({ preload: false })).resolves.toBeUndefined()

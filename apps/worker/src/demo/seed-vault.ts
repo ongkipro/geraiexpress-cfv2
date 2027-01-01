@@ -1024,7 +1024,7 @@ export async function seedDemoVault(
   }
   sql.exec(
     `INSERT INTO bulk_import_rows (batch_id, row_no, raw_json, recipient_name, recipient_phone, street, area_text, area_id, area_label, postal_code, content, weight_gram, cod_goods_idr, publish_shipping_idr, cod_fee_idr, counter_due_idr, cod_collection_total_idr, sender_cod_payable_idr, estimated_margin_idr, service_code, state, errors_json)
-     VALUES ('00000000-0000-4000-8000-000000000203', 4, '{}', 'Budi Contoh', '08xx-xxxx-9988', 'Jl. Belum Lengkap', 'Kecamatan tidak dikenal', NULL, NULL, NULL, 'Paket Skincare', 1000, 0, NULL, 0, NULL, 0, 0, NULL, 'SiCepat', 'needs_fix', '{"area":"Kecamatan tujuan belum ditemukan — pilih dari daftar."}')`,
+     VALUES ('00000000-0000-4000-8000-000000000203', 4, '{}', 'Budi Contoh', '08xx-xxxx-9988', 'Jl. Belum Lengkap', 'Kecamatan tidak dikenal', NULL, NULL, NULL, 'Paket Skincare', 1000, 0, NULL, 0, NULL, 0, 0, NULL, 'SiCepat', 'needs_fix', '["Kecamatan tujuan belum ditemukan — pilih dari daftar."]')`,
   )
 
   // 2 Active Mini-Site QR Pre-Booking Drafts (`Draf QR` on /kiriman). As from the

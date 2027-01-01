@@ -38,8 +38,15 @@ export function ScanBox({ onClaim, initial = "", autoFocus = false }: { onClaim:
       onClaim(await api<Claim>(`/minisite-drafts/${slug}/claim`, { body: {} }))
     } catch (err) {
       // Not a pre-booking: maybe an existing INV of this gerai.
-      if (err instanceof ApiError && (err.body.code === "DRAFT_NOT_FOUND" || err.body.code === "DRAFT_ALREADY_USED")) await navigate({ to: "/kiriman/$slug", params: { slug }, replace: Boolean(initial) })
-      else setMsg(err instanceof ApiError ? err.body.message : "Kode tidak bisa dibuka.")
+      if (err instanceof ApiError && (err.body.code === "DRAFT_NOT_FOUND" || err.body.code === "DRAFT_ALREADY_USED")) {
+        try {
+          // Asked first: an unknown number is answered here, beside the field, not by an empty page.
+          await api(`/shipments/${slug}`)
+          await navigate({ to: "/kiriman/$slug", params: { slug }, replace: Boolean(initial) })
+        } catch (e2) {
+          setMsg(e2 instanceof ApiError && e2.status !== 404 ? e2.body.message : `INV ${slug.toUpperCase()} tidak ditemukan. Periksa nomornya.`)
+        }
+      } else setMsg(err instanceof ApiError ? err.body.message : "Kode tidak bisa dibuka.")
     } finally {
       setPending(false)
     }

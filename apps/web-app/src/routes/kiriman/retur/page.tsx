@@ -18,11 +18,12 @@ import { courierLabel } from "../../../lib/status"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { FormAlert } from "../../../components/auth/auth-card"
-import { ChoiceGroup, EmptyState, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { ChoiceGroup, EmptyState, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { RefreshFailed } from "../../index/work-cards"
 import { shownStatus, type TicketType } from "../../tiket/model"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
+import { usePageParam } from "../use-page-param"
 import { COND_LABEL, CONDITION, CONDITION_NOTICE } from "./condition"
 import { day, isPastStorage, pickupMessage, when } from "./notice"
 
@@ -64,9 +65,9 @@ function ElsewhereBanner({ owner }: { owner: boolean }) {
 export function MejaRetur() {
   const w = useWorkspace()
   const [d, setD] = useState<Desk | null>(null)
-  const [openPage, setOpenPage] = useState(1)
-  const [incomingPage, setIncomingPage] = useState(1)
-  const [returnedPage, setReturnedPage] = useState(1)
+  const [openPage, setOpenPage] = usePageParam()
+  const [incomingPage, setIncomingPage] = usePageParam("jalan")
+  const [returnedPage, setReturnedPage] = usePageParam("selesai")
   const [error, setError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -106,14 +107,18 @@ export function MejaRetur() {
       <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
       {last ? <LastIntake r={last} /> : null}
       {msg ? <FormAlert tone="safe">{msg}</FormAlert> : null}
-      <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`}>
+      <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`} flush>
         {d.open.length === 0 ? <EmptyState icon={PackageCheckIcon} title="Tidak ada paket retur yang menunggu." /> : (
-          <div className="flex flex-col gap-3">
-            <ul className="flex flex-col gap-3">
+          <>
+            <ul className="divide-y divide-slate-100">
               {openPaged.items.map((r) => <OpenRow key={r.slug} r={r} owner={isOwner(w)} onChange={(m) => { setMsg(m); load() }} />)}
             </ul>
-            <PageNav page={openPaged.page} totalPages={openPaged.totalPages} total={openPaged.total} pageSize={openPaged.pageSize} onPageChange={setOpenPage} itemLabel="paket retur" />
-          </div>
+            {openPaged.totalPages > 1 ? (
+              <div className="border-t border-slate-100 px-4 py-3 md:px-5">
+                <PageNav page={openPaged.page} totalPages={openPaged.totalPages} total={openPaged.total} pageSize={openPaged.pageSize} onPageChange={setOpenPage} itemLabel="paket retur" />
+              </div>
+            ) : null}
+          </>
         )}
       </SectionCard>
       {d.incomingPage.total ? (
@@ -126,9 +131,8 @@ export function MejaRetur() {
                 owner={isOwner(w)}
                 onClosed={() => {
                   setMsg(`INV ${i.slug.toUpperCase()} dicatat diterima di alamat retur lain.`)
-                  // The last row of a page takes its page with it.
-                  if (d.incoming.length === 1 && incomingPage > 1) setIncomingPage(incomingPage - 1)
-                  else load()
+                  // When the last row of a page leaves, the server answers with the page before it.
+                  load()
                 }}
               />
             ))}
@@ -421,7 +425,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
     }
   }
   return (
-    <Panel as="li" className="flex flex-col gap-3 md:p-4">
+    <li className="flex flex-col gap-3 px-4 py-4 md:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5">
           <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="size-7 shrink-0 p-0.5" />
@@ -438,7 +442,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
       </div>
       <div className="flex flex-wrap items-center gap-2 max-md:[&>*]:grow max-md:[&>*]:px-1.5">
         {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
-        <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
+        <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at || share ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
         <Button variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((x) => !x)}>Ubah Kondisi</Button>
         {shareUrl ? <AnchorButton href={shareUrl} target="_blank" rel="noopener noreferrer">Buka WhatsApp</AnchorButton> : null}
         {share ? (
@@ -465,12 +469,12 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (do
         {override ? (
           <Field className="min-w-0 flex-1 max-md:basis-full"><FieldLabel htmlFor={`alasan-${r.slug}`}>Identitas yang dicek dan alasan (min. 5 karakter)</FieldLabel><Input id={`alasan-${r.slug}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
         ) : (
-          <Field className="w-24 md:w-40"><FieldLabel htmlFor={`kode-${r.slug}`}>Kode Ambil</FieldLabel><Input id={`kode-${r.slug}`} inputMode="numeric" maxLength={4} className="tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
+          <Field className="w-28 md:w-40"><FieldLabel htmlFor={`kode-${r.slug}`}>Kode Ambil</FieldLabel><Input id={`kode-${r.slug}`} inputMode="numeric" maxLength={4} className="tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
         )}
-        <Button type="submit" className="max-md:grow max-md:px-2.5" disabled={busy || (override ? reason.trim().length < 5 : code.length !== 4)}>{busy ? "Memproses…" : "Serahkan ke Pengirim"}</Button>
+        <Button type="submit" className="max-md:grow" disabled={busy || (override ? reason.trim().length < 5 : code.length !== 4)}>{busy ? "Memproses…" : "Serahkan ke Pengirim"}</Button>
         {owner ? <Button type="button" variant="outline" className="max-md:grow" disabled={busy} onClick={() => setOverride((x) => !x)}>{override ? "Pakai Kode Ambil" : "Tanpa kode (cek KTP)"}</Button> : null}
       </form>
       {fieldErr ? <FormAlert>{fieldErr}</FormAlert> : null}
-    </Panel>
+    </li>
   )
 }

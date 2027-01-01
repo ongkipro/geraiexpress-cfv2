@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { Link, useLocation } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { CircleCheckIcon, RefreshCwIcon, RotateCwIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { api, ApiError } from "../lib/api"
 import { CAUSE_TILE, discountBadge, WORK_CAUSES, type CauseCounts, type DiscountCause, type DiscountState } from "../lib/discount"
-import { StatusBadge, type StatusTone } from "@shared/components/admin/page"
+import { SignInLink, StatusBadge, type StatusTone } from "@shared/components/admin/page"
+import { SESSION_ENDED } from "@shared/lib/return-path"
 
 /**
  * A section other pages link to with `#id`. It loads after the page, so it scrolls itself into view once it and
@@ -90,6 +91,8 @@ export function CauseBadges({ sesuai, causes }: { sesuai: number; causes: CauseC
  */
 export function RecheckButton({ label, busyLabel = "Memeriksa…", path, body, onDone, variant = "outline", size = "default", done }: { label: string; busyLabel?: string; path: string; body?: Record<string, unknown>; onDone?: (data: unknown) => void; variant?: "default" | "outline" | "ghost"; size?: "default" | "sm"; done?: (data: unknown) => string | { text: string; warn: boolean } }) {
   const [pending, setPending] = useState(false)
+  const navigate = useNavigate()
+  const kembali = useLocation({ select: (l) => l.href })
   async function run() {
     if (pending) return
     setPending(true)
@@ -102,7 +105,8 @@ export function RecheckButton({ label, busyLabel = "Memeriksa…", path, body, o
       onDone?.(data)
     } catch (e) {
       if (e instanceof ApiError && e.body.code === "TOTP_RECENT_REQUIRED") return window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(window.location.pathname + window.location.search)}`)
-      toast.error(e instanceof ApiError ? e.body.message : "Pemeriksaan ulang gagal. Coba lagi.")
+      const ended = e instanceof ApiError && e.body.code === "UNAUTHENTICATED"
+      toast.error(e instanceof ApiError ? e.body.message : "Pemeriksaan ulang gagal. Coba lagi.", ended ? { action: { label: "Masuk", onClick: () => void navigate({ to: "/masuk", state: { kembali } }) } } : undefined)
     } finally {
       setPending(false)
     }
@@ -132,7 +136,7 @@ export function ReloadFailed({ error, onRetry }: { error: string | null; onRetry
   return error ? (
     <div role="alert" data-reload-failed className="sticky top-[calc(var(--shell-top)+0.5rem)] z-20 flex items-center justify-between gap-3 rounded-xl border border-warn/25 bg-warn-bg px-3.5 py-2.5 text-sm text-slate-800">
       <span className="min-w-0">Gagal memuat data terbaru. {error}</span>
-      <Button type="button" variant="outline" size="sm" onClick={onRetry}>Coba lagi</Button>
+      {error === SESSION_ENDED ? <SignInLink size="sm" /> : <Button type="button" variant="outline" size="sm" onClick={onRetry}>Coba lagi</Button>}
     </div>
   ) : null
 }

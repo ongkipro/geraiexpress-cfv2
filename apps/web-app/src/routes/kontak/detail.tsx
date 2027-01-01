@@ -9,6 +9,7 @@ import { api, ApiError } from "../../lib/api"
 import { useBackToList } from "../../lib/use-back-to-list"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
+import { usePageParam } from "../kiriman/use-page-param"
 import { ContactHistorySection } from "./detail/history"
 import { type SenderDetail, type RecipientDetail, type HistoryResp, waHref } from "./detail/types"
 import { UnarchivePanel } from "./detail/unarchive-panel"
@@ -23,7 +24,7 @@ export function PengirimDetailPage() {
   const owner = isOwner(w)
   const [sender, setSender] = useState<SenderDetail | null>(null)
   const [history, setHistory] = useState<HistoryResp | null>(null)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = usePageParam()
   const [loadedKey, setLoadedKey] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [histError, setHistError] = useState<string | null>(null)
@@ -180,7 +181,7 @@ export function PenerimaDetailPage() {
   const owner = isOwner(w)
   const [recipient, setRecipient] = useState<RecipientDetail | null>(null)
   const [history, setHistory] = useState<HistoryResp | null>(null)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = usePageParam()
   const [loadedKey, setLoadedKey] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [histError, setHistError] = useState<string | null>(null)

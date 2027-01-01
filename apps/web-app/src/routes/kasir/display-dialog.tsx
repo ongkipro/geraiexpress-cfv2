@@ -58,6 +58,10 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
   useEffect(() => {
     slug.current = tenantSlug
   }, [tenantSlug])
+  const shown = useRef({ pairId, kind: input.kind })
+  useEffect(() => {
+    shown.current = { pairId, kind: input.kind }
+  }, [pairId, input.kind])
   // One publisher per mounted counter (created before the publishing effect below runs; stopped on unmount).
   const publisher = useRef<ReturnType<typeof createPublisher<{ pairId: string; key: string }>> | null>(null)
   useEffect(() => {
@@ -88,9 +92,17 @@ export function useCustomerDisplay(tenantSlug: string, input: DisplayInput) {
       },
     })
     publisher.current = p
+    // The counter left this checkout: its total and QRIS go with it. Above every mark, so a late checkout is stale.
+    // Once only (best effort): a retry could overwrite the next checkout. `paid` ends by itself after 20 s.
+    const leave = () => {
+      if (shown.current.pairId && shown.current.kind === "checkout") void api("/customer-display/state", { body: { kind: "idle", seq: Math.max(Date.now(), serverSeq.current + 1) + 1 }, keepalive: true }).catch(() => undefined)
+    }
+    window.addEventListener("pagehide", leave)
     return () => {
+      window.removeEventListener("pagehide", leave)
       p.stop()
       publisher.current = null
+      leave()
     }
   }, [])
   useEffect(() => {

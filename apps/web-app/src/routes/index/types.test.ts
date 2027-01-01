@@ -1,6 +1,6 @@
 import { resolvePreset } from "@gx/domain/period"
 import { describe, expect, it } from "vitest"
-import { counterWork, dashboardState, ownerWork, shownPeriod, shownTime, type OwnerData, type Resp } from "./types"
+import { counterWork, dashboardState, ownerWork, parcelPlaces, peakHours, shownPeriod, shownTime, wholePct, type OwnerData, type Resp } from "./types"
 
 const actions: OwnerData["actions"] = { unpaid: 1, unpaidHold: 1, stuck: 2, stuck2to4: 1, stuck5plus: 1, failed: 1, deliveryFailed: 1, claimable: 1, variance: 1, readyForPickup: 1, ticketsReplied: 1, claimsOpen: 1 }
 const labels = (groups: ReturnType<typeof ownerWork>, title: string) => groups.find((g) => g.title === title)?.items.map((x) => x.label)
@@ -37,5 +37,21 @@ describe("Beranda refresh", () => {
     expect(shownPeriod(before, answer, true).from).toBe("2026-12-29")
     // A newly chosen period shows its own dates while it loads.
     expect(shownPeriod(before, answer, false).from).toBe("2026-12-28")
+  })
+})
+
+describe("Beranda below the figures", () => {
+  it("a cancelled resi is not on the way, and the places still add up", () => {
+    const statuses = [{ status: "in_transit", shipments: 3 }, { status: "cancelled", shipments: 2 }, { status: "delivered", shipments: 5 }]
+    const places = parcelPlaces(statuses)
+    expect(places.find((x) => x.label === "Di jalan")!.n).toBe(3)
+    expect(places.at(-1)).toMatchObject({ label: "Dibatalkan", n: 2 })
+    expect(places.reduce((a, x) => a + x.n, 0)).toBe(10)
+    expect(parcelPlaces(statuses.filter((x) => x.status !== "cancelled")).map((x) => x.label)).not.toContain("Dibatalkan")
+  })
+  it("says 100% only for all, 0% only for none, and names every busiest hour", () => {
+    expect([wholePct(0, 10), wholePct(1, 1000), wholePct(999, 1000), wholePct(10, 10)]).toEqual([0, 1, 99, 100])
+    expect(peakHours([0, 4, 1, 4])).toEqual([1, 3])
+    expect(peakHours([0, 0])).toEqual([])
   })
 })

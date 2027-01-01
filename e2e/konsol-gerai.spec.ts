@@ -292,6 +292,18 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   await page.getByRole("button", { name: "Margin kurang" }).click()
   await expect(page.getByText("2 margin kurang").filter({ visible: true })).toBeVisible()
   await expect(page.getByText("Gerai Contoh A").filter({ visible: true })).toHaveCount(0)
+  // Search and filter survive the editor and a reload.
+  await page.getByLabel("Cari gerai").fill("contoh-b")
+  await expect(page).toHaveURL(/q=contoh-b&saring=margin|saring=margin&q=contoh-b/)
+  await page.locator("main").getByRole("link", { name: /^Atur( Diskon)?$/ }).filter({ visible: true }).click()
+  await expect(page).toHaveURL(/\/tarif\/contoh-b/)
+  await page.goBack()
+  for (const again of [false, true]) {
+    if (again) await page.reload()
+    await expect(page.getByLabel("Cari gerai")).toHaveValue("contoh-b")
+    await expect(page.getByRole("button", { name: "Margin kurang" })).toHaveAttribute("aria-pressed", "true")
+    await expect(page.getByText("Gerai Contoh B").filter({ visible: true })).toBeVisible()
+  }
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("tarif-gerai.png"), fullPage: true })
 
@@ -343,6 +355,7 @@ test("Dashboard Gerai: opens from Detail Gerai, shows the gerai's figures, offer
   await page.getByRole("link", { name: "Dashboard Gerai" }).click()
   await expect(page).toHaveURL(/\/gerai\/demo\/dashboard/)
   await expect(page.getByRole("heading", { level: 1, name: "Gerai Express Demo" })).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Lokasi halaman" })).toContainText("Dashboard Gerai")
   const main = page.locator("main")
   await expect(main.getByText("Hanya lihat")).toBeVisible()
   const figures = main.getByRole("region", { name: "Ringkasan periode" })
@@ -458,11 +471,11 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   await page.screenshot({ path: info.outputPath("detail-demo.png"), fullPage: true })
 
   // A row on Ringkasan opens its own filter.
-  const statuses = { aktif: 3, tertunda: 0, dibatasi: 1, akun_sendiri_perlu: 0, verifikasi: 2, verifikasi_ditolak: 1, belum_mulai: 1, sepi: 0, mengirim: 1, dibekukan: 0 }
+  const statuses = { aktif: 3, tertunda: 0, dibatasi: 1, akun_sendiri_perlu: 0, verifikasi: 2, verifikasi_ditolak: 1, belum_mulai: 1, sepi: 0, mengirim: 1, dibekukan: 0, pemulihan: 1 }
   await page.route("**/api/owner/overview", async (r) => {
     const res = await r.fetch()
     const b = (await res.json()) as { data: { kpi: Record<string, unknown>; volume: unknown } }
-    Object.assign(b.data.kpi, { restricted: 1, kyc_rejected: 1, health: "ok" })
+    Object.assign(b.data.kpi, { restricted: 1, kyc_rejected: 1, tenants_in_recovery: 1, health: "ok" })
     Object.assign(b.data, { signals: [{ id: "peringatan", title: "Kanal Peringatan", detail: "Webhook peringatan belum dipasang." }] })
     b.data.volume = { mengirim: 1, sepi: 0, belum_mulai: 1 }
     await r.fulfill({ response: res, json: b })
@@ -485,6 +498,7 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   await expect(page.getByRole("link", { name: /Kesehatan sinkron & relay.*Perlu dicek/ })).toBeVisible()
   await page.screenshot({ path: info.outputPath("ringkasan.png"), fullPage: true })
   await expect(page.getByRole("link", { name: /1 gerai ditolak verifikasinya/ })).toBeVisible()
+  await expect(page.getByRole("link", { name: /1 gerai dalam pemulihan data/ })).toHaveAttribute("href", "/gerai?tab=direktori&status=pemulihan")
   await page.getByRole("link", { name: /1 gerai dibatasi Mengantar/ }).click()
   await expect(page).toHaveURL(/status=dibatasi/)
   await expect(page.getByRole("button", { name: /Dibatasi Mengantar/ })).toHaveAttribute("aria-pressed", "true")
@@ -513,7 +527,87 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   await expect(page).not.toHaveURL(/halaman=/)
   await expect(pages.getByText("Menampilkan 1–20 dari 45 gerai")).toBeVisible()
   expect(asked.at(-1)).toMatch(/page=1&q=contoh&status=dibatasi&sort=volume/)
+  // The words are in the address too: page 2 of the search, then Back and a reload give the same list.
+  await expect(page).toHaveURL(/q=contoh/)
+  await pages.getByRole("button", { name: "Halaman berikutnya" }).click()
+  await expect(page).toHaveURL(/halaman=2/)
+  await page.getByRole("link", { name: "Gerai Contoh A", exact: true }).filter({ visible: true }).click()
+  await expect(page).toHaveURL(/\/gerai\/contoh-a/)
+  await page.goBack()
+  for (const again of [false, true]) {
+    if (again) await page.reload()
+    await expect(page.getByLabel("Cari gerai")).toHaveValue("contoh")
+    await expect(pages.getByText("Menampilkan 21–40 dari 45 gerai")).toBeVisible()
+    expect(asked.at(-1)).toMatch(/page=2&q=contoh&status=dibatasi&sort=volume/)
+  }
+  // Another filter keeps the words; emptying the field empties the address.
+  await page.getByLabel("Cari gerai").fill("")
+  await expect(page).not.toHaveURL(/q=/)
+  await expect(page).toHaveURL(/status=dibatasi/)
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("direktori.png"), fullPage: true })
   expect(errors).toEqual([])
+})
+
+test("signed out on a deep link, and a session that ends on an open page: both come back to the page after TOTP", async ({ page, request, context }) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  const secret = await signIn(page, request)
+  const me = ((await (await page.request.get(`${OWNER}/api/owner/auth/me`)).json()) as { data: { user: { email: string } } }).data.user.email
+  await page.route("**/api/owner/gerai/applications/a1", (r) =>
+    r.fulfill({ json: { ok: true, data: { id: "a1", state: "rejected", business_name: "Gerai Contoh A", contact_whatsapp: "08xx-xxxx-0001", seller_email: "contoh-a@contoh.test", slug: "contoh-a", applicant_name: "Bu Contoh", applicant_email: "contoh-a@contoh.test", submitted_at: AT, decided_at: AT, decision_reason: "Data belum lengkap", slugReady: true, partnerTransport: "relay", outlet: { name: "Contoh", picName: "Bu Contoh", picPhone: "08xx-xxxx-0001", areaLabel: "Tebet", streetAddress: "Jl. Contoh 1", areaId: "x" } } } }),
+  )
+  await context.clearCookies()
+  await page.goto(`${OWNER}/gerai/pengajuan/a1`)
+  // The path is not in the address of the sign-in: request URLs are logged.
+  await expect(page).toHaveURL(`${OWNER}/masuk`)
+  await page.getByLabel("Email").fill(me)
+  await page.getByLabel("Kata sandi").fill("admin-e2e-kuat-3")
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await expect(page).toHaveURL(`${OWNER}/totp?mode=required`)
+  await page.getByLabel("Kode TOTP").fill(totp(secret, Date.now() + 30_000))
+  await page.getByRole("button", { name: "Verifikasi" }).click()
+  await expect(page).toHaveURL(`${OWNER}/gerai/pengajuan/a1`)
+  await expect(page.getByRole("heading", { level: 1, name: "Gerai Contoh A" })).toBeVisible()
+
+  // `Semua Pengajuan` lists the rejected one that was just open.
+  await page.getByRole("link", { name: "Semua Pengajuan" }).click()
+  await expect(page).toHaveURL(/keputusan=semua/)
+
+  // The session ends while the page is open: a check and a page both offer the way in, never a useless retry.
+  const gone = { status: 401, json: { ok: false, error: { code: "UNAUTHENTICATED", message: "Sesi Anda berakhir. Silakan masuk lagi.", field_errors: {} } } }
+  await page.goto(`${OWNER}/sistem`)
+  await page.route("**/api/owner/sistem/kesehatan/periksa", (r) => r.fulfill(gone))
+  await page.route("**/api/owner/tarif/gerai", (r) => r.fulfill(gone))
+  await page.getByRole("button", { name: "Periksa Ulang Semua Sinyal" }).click()
+  await expect(page.getByRole("button", { name: "Masuk", exact: true })).toBeVisible()
+  await page.goto(`${OWNER}/tarif?saring=perlu`)
+  const ended = page.getByRole("alert").filter({ hasText: "Sesi Anda berakhir. Silakan masuk lagi." })
+  await expect(ended).toBeVisible()
+  await expect(ended.getByRole("button", { name: "Coba lagi" })).toHaveCount(0)
+  await ended.getByRole("link", { name: "Masuk" }).click()
+  await expect(page).toHaveURL(`${OWNER}/masuk`)
+  expect(await page.evaluate(() => (window.history.state as { kembali?: string }).kembali)).toBe("/tarif?saring=perlu")
+  expect(errors).toEqual([])
+})
+
+test("Kesehatan: a gerai in recovery and a pending registration each have their own list", async ({ page, request }) => {
+  await signIn(page, request)
+  let pending = 0
+  await page.route("**/api/owner/sistem/kesehatan", async (r) => {
+    const res = await r.fetch()
+    const b = (await res.json()) as { data: { tenantsInRecovery: number; onboarding: unknown[]; signals: Array<Record<string, unknown>> } }
+    Object.assign(b.data, { tenantsInRecovery: 1, onboarding: pending ? [{ onboarding_state: "registration_pending", n: pending }] : [] })
+    Object.assign(b.data.signals.find((s) => s.id === "onboarding")!, { state: "degraded", detail: "1 gerai dalam pemulihan data" })
+    await r.fulfill({ response: res, json: b })
+  })
+  await page.goto(`${OWNER}/sistem`)
+  const card = page.getByRole("article", { name: "Onboarding & Pemulihan Gerai" })
+  await expect(card.getByRole("link")).toHaveText(["Lihat gerai dalam pemulihan"])
+  pending = 2
+  await page.reload()
+  await expect(card.getByRole("link")).toHaveText(["Lihat gerai dalam pemulihan", "Lihat pendaftaran tertunda"])
+  await card.getByRole("link", { name: "Lihat gerai dalam pemulihan" }).click()
+  await expect(page).toHaveURL(/status=pemulihan/)
+  await expect(page.getByRole("button", { name: /^Dalam pemulihan data/ })).toHaveAttribute("aria-pressed", "true")
 })

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Code2Icon, CopyIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
-import { AnchorButton } from "../../../components/admin/link-button"
+import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { DataTableShell } from "../../../components/admin/data-table"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -11,13 +11,14 @@ import { rp } from "../../kasir/quote-panel"
 import { TextField } from "../../../components/auth/text-field"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
-import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
+import { readSettingsCache, saveFailed, saveOk, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CheckboxField, CopyField, EmptyState, SectionCard } from "../../../components/admin/page"
 import { FormAlert } from "../../../components/auth/auth-card"
 
 // Pengaturan › API & MCP (spec 08 §2, visual 08 §2.3): keys table, `Buat Kunci` (the token is shown once), revoke with
 // a confirm naming the key, links to the API reference and the MCP endpoint.
 interface Key { id: string; name: string; token_prefix: string; scopes: string[]; daily_issue_cap_idr: number | null; created_at: number; last_used_at: number | null; revoked_at: number | null }
+interface NewKey { id: string; name: string; token: string }
 const SCOPE_LABEL: Record<string, string> = {
   "rates:read": "Cek tarif",
   "shipments:draft": "Buat draf INV",
@@ -50,7 +51,18 @@ const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dat
 /** Off until Super Admin turns it on (DEC-392); an old link says so instead of showing a form that is refused. */
 export function ApiMcpPage() {
   if (useWorkspace().hints.api !== true)
-    return <SettingsLayout title="API & MCP"><EmptyState title="API belum aktif" body="Hubungi tim GeraiExpress lewat menu Bantuan bila gerai Anda perlu menghubungkan toko online atau asisten AI." /></SettingsLayout>
+    return (
+      <SettingsLayout title="API & MCP">
+        <SectionCard icon={Code2Icon} title="API & MCP">
+          <EmptyState
+            icon={Code2Icon}
+            title="API belum aktif"
+            body="Hubungi tim GeraiExpress lewat menu Bantuan bila gerai Anda perlu menghubungkan toko online atau asisten AI."
+            action={<LinkButton to="/bantuan" variant="outline">Buka Bantuan</LinkButton>}
+          />
+        </SectionCard>
+      </SettingsLayout>
+    )
   return <ApiKeys />
 }
 
@@ -59,8 +71,13 @@ function ApiKeys() {
   const cacheKey = `api-keys:${w.tenant.id}`
   const [d, setD] = useState<{ items: Key[]; scopes: string[] } | null>(() => readSettingsCache<{ items: Key[]; scopes: string[] }>(cacheKey))
   const [error, setError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
-  const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
+  const [created, setCreated] = useState<NewKey | null>(null)
+  const createdCard = useRef<HTMLDivElement>(null)
+  // The card stands above the form that made it: shown once, so it must be in view.
+  useEffect(() => {
+    createdCard.current?.scrollIntoView({ block: "center" })
+    createdCard.current?.focus({ preventScroll: true })
+  }, [created])
   const [confirm, setConfirmState] = useState<string | null>(null)
   const [revokeErr, setRevokeErr] = useState<string | null>(null)
   const [revoking, setRevoking] = useState(false)
@@ -93,7 +110,8 @@ function ApiKeys() {
     setRevoking(true)
     try {
       await api(`/api-keys/${k.id}/revoke`, { body: {} })
-      setMsg({ tone: "safe", text: `Kunci ${k.name} dicabut. Integrasi yang memakainya langsung berhenti.` })
+      saveOk(`Kunci ${k.name} dicabut. Integrasi yang memakainya langsung berhenti.`)
+      setCreated((x) => (x?.id === k.id ? null : x))
       setConfirm(null)
       load()
     } catch (e) {
@@ -117,17 +135,19 @@ function ApiKeys() {
         </div>
       </SectionCard>
       {created ? (
-        <SectionCard icon={KeyRoundIcon} title={`Kunci ${created.name} dibuat`} description="Salin sekarang. Kunci ini hanya ditampilkan sekali dan tidak bisa dilihat lagi." className="border-primary/50">
-          <div className="flex flex-col gap-3">
-            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-sm break-all" aria-label="Kunci API baru">{created.token}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(created.token)?.then(() => setMsg({ tone: "safe", text: "Kunci disalin." })).catch(() => setMsg({ tone: "danger", text: "Gagal menyalin kunci. Salin manual dari kotak di atas." }))}><CopyIcon aria-hidden /> Salin Kunci</Button>
-              <Button variant="ghost" onClick={() => setCreated(null)}>Sudah Saya Simpan</Button>
+        <div ref={createdCard} tabIndex={-1} role="group" aria-label={`Kunci ${created.name} dibuat`} className="rounded-xl outline-none">
+          <SectionCard icon={KeyRoundIcon} title={`Kunci ${created.name} dibuat`} description="Salin sekarang. Kunci ini hanya ditampilkan sekali dan tidak bisa dilihat lagi." className="border-primary/50">
+            <div className="flex flex-col gap-3">
+              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-sm break-all" aria-label="Kunci API baru">{created.token}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(created.token)?.then(() => saveOk("Kunci disalin.")).catch(() => saveFailed("Gagal menyalin kunci. Salin manual dari kotaknya."))}><CopyIcon aria-hidden /> Salin Kunci</Button>
+                <Button variant="ghost" onClick={() => setCreated(null)}>Sudah Saya Simpan</Button>
+              </div>
             </div>
-          </div>
-        </SectionCard>
+          </SectionCard>
+        </div>
       ) : null}
-      <CreateKey scopes={d.scopes} onCreated={(x) => { setCreated(x); setMsg(null); load() }} />
+      <CreateKey scopes={d.scopes} onCreated={(x) => { setCreated(x); load() }} />
       <SectionCard icon={KeyRoundIcon} title="Kunci aktif" description={<span className="tabular-nums">{live.length} kunci</span>} flush>
         {live.length === 0 ? (
           <EmptyState
@@ -172,12 +192,11 @@ function ApiKeys() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Notice msg={msg} />
     </SettingsLayout>
   )
 }
 
-function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { name: string; token: string }) => void }) {
+function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: NewKey) => void }) {
   const [name, setName] = useState("")
   const [picked, setPicked] = useState<Set<string>>(new Set(["rates:read", "shipments:draft", "tracking:read"]))
   const [cap, setCap] = useState("")
@@ -191,8 +210,8 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
     setPending(true)
     setFields({})
     try {
-      const r = await api<{ token: string }>("/api-keys", { body: { name, scopes: [...picked], dailyIssueCapIdr: issue ? Number(cap.replace(/\D/g, "")) : null, password } })
-      onCreated({ name, token: r.token })
+      const r = await api<{ id: string; token: string }>("/api-keys", { body: { name, scopes: [...picked], dailyIssueCapIdr: issue ? Number(cap.replace(/\D/g, "")) : null, password } })
+      onCreated({ id: r.id, name, token: r.token })
       setName("")
       setPassword("")
     } catch (err) {

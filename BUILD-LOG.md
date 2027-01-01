@@ -3024,3 +3024,10 @@ the rest. Each finding was checked in the code before it was changed.
   copies into `routes/index/insights.tsx`. The chart lost its grey tracks (they stood only behind days with COD) and its uneven axis (0, 3, 6, 10).
   A contact keeps its area as one text, so the kota is read from that label when `city_name` is empty.
 - A period without a parcel shows the chart card alone with its one message; the other cards come with the first resi (hosted run 53136222419 still looked for the old second message).
+- TASK-903 (DEC-408): an audit by role and host; none of the defects lost money. Worth knowing later:
+  - `safeReturnPath` let `/x/..//evil.example` through, which resolves to `//evil.example`. It now judges the parsed, decoded path.
+  - The router writes a numeric string in the address with quotes (`berat=%22250%22`): pass numbers as numbers.
+  - Demo batch rows had `errors_json` as an object, so the batch page crashed; the next demo refill corrects them.
+  - `/kiriman/$slug` now opens the print sheet after `& Cetak`, as the counter does. A Kasir gets the COD payout form only when `Kasir boleh bayar COD` is on.
+  - The customer display goes back to idle when the counter leaves an unfinished checkout.
+  - Left as it is: `Batalkan Kiriman` on a paid INV is refused with `Batalkan pembayaran dulu`. The server names refusals for good first (Anteraja 5 minutes, already picked up), so a payment is never voided for a parcel that stays alive.

@@ -190,14 +190,14 @@ export function AdminBarChart<T extends Record<string, string | number>>({
       <ChartContainer config={config} className="aspect-auto w-full" style={{ height }} role="img" aria-label={caption} onClick={onChartClick}>
         <ComposedChart
           data={data}
-          margin={{ top: 8, right: 4, left: -12, bottom: 0 }}
+          margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
           // The table below carries the data; without this the hidden SVG would be an unnamed keyboard stop.
           accessibilityLayer={false}
           aria-hidden="true"
         >
           <CartesianGrid vertical={false} stroke="#e4e4e7" strokeDasharray="3 3" />
           <XAxis dataKey={xKey as string} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} tickMargin={8} minTickGap={16} tickFormatter={xLabel} tick={{ fontSize: 12, fill: "#68686f" }} />
-          <YAxis tickLine={false} axisLine={false} width={40} allowDecimals={false} domain={[0, step * 4]} ticks={[0, 1, 2, 3, 4].map((i) => i * step)} tick={{ fontSize: 12, fill: "#68686f" }} tickFormatter={(v: number) => nf.format(v)} />
+          <YAxis tickLine={false} axisLine={false} width={Math.max(28, nf.format(step * 4).length * 7 + 10)} allowDecimals={false} domain={[0, step * 4]} ticks={[0, 1, 2, 3, 4].map((i) => i * step)} tick={{ fontSize: 12, fill: "#68686f" }} tickFormatter={(v: number) => nf.format(v)} />
           <ChartTooltip cursor={{ fill: "rgba(46,71,186,0.06)" }} content={<ChartTooltipContent labelFormatter={(_, payload) => tooltipLabel(payload)} />} />
           {activeSeries.map((s) => (
             <Bar

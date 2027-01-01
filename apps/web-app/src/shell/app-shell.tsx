@@ -185,8 +185,10 @@ function crumbsOf(path: string, tab: string | undefined): Crumb[] {
   return found
 }
 
-/** `+ Buat` is primary only on Beranda, /kasir and /kiriman, outline elsewhere (visual 11 §2). */
-const primaryCta = (path: string) => path === "/" || path === "/kasir" || path === "/kiriman"
+/** `+ Buat` is primary only on Beranda, /kasir and the Kiriman list (not Pickup/Kendala/Retur stations), outline elsewhere (visual 11 §2). */
+const STATION_TABS = new Set(["pickup", "kendala", "retur"])
+const primaryCta = (path: string, tab?: string) =>
+  path === "/" || path === "/kasir" || (path === "/kiriman" && (!tab || !STATION_TABS.has(tab)))
 
 /**
  * `+ Buat` (DEC-276): every create flow, each an existing route, projected by the same server menu keys as the sidebar
@@ -386,7 +388,7 @@ export function AppShell() {
     <>
       {/* DEC-260: phones keep four header items (menu, title, search, avatar); scanning lives on /kasir and in the
           sidebar quick actions, notifications and the operational status move into the account menu. */}
-      {creates.length ? <CreateMenu entries={creates} primary={primaryCta(path)} path={path} /> : null}
+      {creates.length ? <CreateMenu entries={creates} primary={primaryCta(path, tabStr)} path={path} /> : null}
       {/* DEC-244: owner only — Kasir never renders it nor calls /status. */}
       {owner ? (
         <span className="hidden md:contents">

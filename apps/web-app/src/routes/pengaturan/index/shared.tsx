@@ -11,7 +11,7 @@ import { PageHeader, StickyActionBar } from "../../../components/admin/page"
 import { isOwner, refreshCounterStatus, useWorkspace, type Workspace } from "../../../shell/workspace"
 import { api, ApiError } from "../../../lib/api"
 import { focusFirstInvalid } from "../../../lib/focus-invalid"
-import { clearDraft, readDraft, useDraft } from "./draft"
+import { clearSentDraft, readDraft, sameForm, useDraft } from "./draft"
 
 // Tenant-scoped in-memory stale-while-revalidate cache so switching between Pengaturan sub-pages never flashes blank
 // skeletons while background revalidation keeps data fresh.
@@ -255,13 +255,14 @@ export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: strin
   })
   const [error, setError] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
+  const [refusals, setRefusals] = useState(0)
   const [pending, setPending] = useState(false)
   const gen = useRef(0)
   useDraft(draftKey, saved, form, strip)
-  // `fields` only gets entries from a rejected save, so this never moves the page while the owner types.
+  // Counts rejected saves, so neither typing nor a removed row moves the page.
   useEffect(() => {
-    if (Object.keys(fields).length) focusFirstInvalid(document.querySelector("main"))
-  }, [fields])
+    if (refusals) focusFirstInvalid(document.querySelector("main"))
+  }, [refusals])
   const load = useCallback(() => {
     const mine = ++gen.current
     api<SettingsView>("/settings")
@@ -298,28 +299,34 @@ export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: strin
   }, [])
   async function save() {
     if (!form || pending) return
+    const sent = form
     const mine = ++gen.current
     setPending(true)
     setFields({})
     try {
-      const s = await api<SettingsView>(`/settings/${endpoint}`, { body: toBody(form) })
-      // Also when the owner has already opened another page: the edits are stored, so no draft may come back.
-      clearDraft(draftKey)
+      const s = await api<SettingsView>(`/settings/${endpoint}`, { body: toBody(sent) })
+      // Also when the owner has already opened another page: the edits are stored, so no draft of them may come back.
+      clearSentDraft(draftKey, strip ? strip(sent) : sent)
       saveOk("Perubahan tersimpan.")
       if (mine !== gen.current) return
       writeSettingsCache(cacheKey, s)
       refreshCounterStatus()
       const picked = pick(s)
-      setPair({ saved: picked, form: picked })
+      // What was typed while saving stays, still unsaved.
+      setPair((prev) => ({ saved: picked, form: sameForm(prev.form, sent) ? picked : prev.form }))
     } catch (e) {
       saveFailed(e instanceof ApiError ? e.body.message : "Gagal menyimpan. Coba lagi.")
-      if (mine === gen.current && e instanceof ApiError) setFields(e.body.field_errors ?? {})
+      if (mine === gen.current && e instanceof ApiError) {
+        const refused = e.body.field_errors ?? {}
+        setFields(refused)
+        if (Object.keys(refused).length) setRefusals((n) => n + 1)
+      }
     } finally {
       if (mine === gen.current) setPending(false)
     }
   }
   const dirty = form !== null && JSON.stringify(form) !== JSON.stringify(saved)
-  return { saved, form, setForm, patchForm, error, fields, pending, dirty, load, save, cancel }
+  return { saved, form, setForm, patchForm, error, fields, setFields, pending, dirty, load, save, cancel }
 }
 
 export interface SettingsView {

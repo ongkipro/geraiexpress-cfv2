@@ -15,8 +15,16 @@ export function QuickPeek({ slug }: { slug: string }) {
   const btn = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <Button ref={btn} type="button" variant="ghost" size="icon-sm" className="hidden lg:inline-flex" aria-label={`Lihat ringkasan INV ${slug.toUpperCase()}`} onClick={() => { setMounted(true); setOpen(true) }}>
-        <PanelRightOpenIcon aria-hidden />
+      <Button
+        ref={btn}
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="hidden h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-primary lg:inline-flex"
+        aria-label={`Lihat ringkasan INV ${slug.toUpperCase()}`}
+        onClick={() => { setMounted(true); setOpen(true) }}
+      >
+        <PanelRightOpenIcon aria-hidden className="size-3.5" /> Ringkas
       </Button>
       {mounted ? (
         <Suspense fallback={null}>

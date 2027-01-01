@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router"
 import { ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ListChecksIcon, type LucideIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { LinkButton } from "../../components/admin/link-button"
-import { SectionCard, StatusBadge, TILE, TINT, type Tone, TrendBadge, type Trend } from "../../components/admin/page"
+import { SectionCard, SignInLink, StatusBadge, TILE, TINT, type Tone, TrendBadge, type Trend } from "../../components/admin/page"
 import { linkTo } from "../../components/admin/shell"
 import { readTime } from "../../components/balance-advice"
 import { Button } from "../../components/ui/button"
+import { sessionEnded } from "../../lib/api"
 import { KYC_LABEL } from "../../lib/status"
 import { type FirstShipment, GROUP_AREA, GROUP_CHIP, GROUP_DOT, GROUP_LINK, GROUP_OPEN, GROUP_TEXT, METHOD, nf, type WorkGroup, figureLink, type Shortcut, type RailItem, type MobilePrimaryItem } from "./types"
 
@@ -22,8 +23,8 @@ export function PaymentBadge({ payment, method }: { payment: string; method: str
 export function RefreshFailed({ at, retrying, onRetry }: { at: number | null; retrying: boolean; onRetry: () => void }) {
   return (
     <div role="alert" className="gx-appear flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn-bg/60 px-3.5 py-2.5 text-sm text-slate-800">
-      <span>Gagal memperbarui.{at ? ` Data terakhir ${readTime(at)}.` : ""}</span>
-      <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying} className="bg-white">{retrying ? "Memuat…" : "Coba lagi"}</Button>
+      <span>{sessionEnded() ? "Sesi berakhir." : "Gagal memperbarui."}{at ? ` Data terakhir ${readTime(at)}.` : ""}</span>
+      {sessionEnded() ? <SignInLink size="sm" /> : <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying} className="bg-white">{retrying ? "Memuat…" : "Coba lagi"}</Button>}
     </div>
   )
 }

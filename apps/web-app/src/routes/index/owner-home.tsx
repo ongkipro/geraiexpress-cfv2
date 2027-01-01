@@ -19,14 +19,14 @@ export function OwnerDashboard() {
   const navigate = useNavigate()
   const asked = periodFromParams(search, wibStartMs(useWibDay()))
   const { data, fresh, error, refreshFailed, loading, retry, retrying, loadedAt } = useDashboard(paramsOf(asked))
-  const period = shownPeriod(asked, data, fresh)
+  const chosen = shownPeriod(asked, data, fresh)
   const phone = useIsMobile()
   const w = useWorkspace()
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
     <PageHeader pinned title="Beranda" description={loading ? "Memperbarui…" : loadedAt ? `Diperbarui ${wibClock(loadedAt)} WIB` : undefined}>
       {/* No `Buat Kiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
-      <PeriodFilter value={period} onChange={setPeriod} />
+      <PeriodFilter value={chosen} onChange={setPeriod} />
     </PageHeader>
   )
   // Phones: the compact header (with the period control) is the first child in the loading and the loaded tree alike,
@@ -35,7 +35,7 @@ export function OwnerDashboard() {
     <MobileHero
       greeting={`Halo, ${w.user.name}`}
       tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
-      footer={<PeriodFilter value={period} onChange={setPeriod} />}
+      footer={<PeriodFilter value={chosen} onChange={setPeriod} />}
     />
   )
   if (error) return <div>{header}<ErrorState message={error} onRetry={retry} pending={retrying} /></div>
@@ -45,6 +45,8 @@ export function OwnerDashboard() {
   }
   const stale = refreshFailed ? <RefreshFailed at={loadedAt} retrying={retrying} onRetry={retry} /> : null
   const d = data.data
+  // While another period loads, the figures on screen keep the dates they belong to.
+  const period = data.period
   const k = d.kpi
   // Same wording as Keuangan: a sum that is not known yet is never shown as Rp0.
   const estLaba = k.estimated_margin_idr === null ? "—" : rp(k.estimated_margin_idr)

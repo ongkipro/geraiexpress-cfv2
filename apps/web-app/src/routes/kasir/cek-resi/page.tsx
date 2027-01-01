@@ -1,6 +1,6 @@
 import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { Link, useRouterState } from "@tanstack/react-router"
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import { CheckIcon, CopyIcon, ExternalLinkIcon, SearchIcon, SearchXIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
@@ -54,60 +54,45 @@ export function CekResiPage() {
   const [q, setQ] = useState(initialQ)
   const [res, setRes] = useState<Result | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
-  const [loadedInitialQ, setLoadedInitialQ] = useState<string | null>(null)
+  const [loadedQ, setLoadedQ] = useState<string | null>(null)
+  const navigate = useNavigate()
   const [copied, setCopied] = useState<string | null>(null)
   const gen = useRef(0)
   const phone = useIsMobile()
 
+  // The address owns the search: reload and Back bring the result back, the menu row opens an empty form.
   if (prevInitialQ !== initialQ) {
     setPrevInitialQ(initialQ)
     setQ(initialQ)
+    setRes(null)
+    setMsg(null)
+    setLoadedQ(null)
   }
 
-  const runSearch = useCallback(async (term: string, fromUrl = false) => {
-    const clean = term.trim()
-    if (clean.length < 4) return
+  const load = useCallback((term: string) => {
     const mine = ++gen.current
-    setPending(true)
-    setMsg(null)
-    setRes(null)
-    try {
-      const r = await api<Result>(`/track?q=${encodeURIComponent(clean)}`)
-      if (mine !== gen.current) return
-      setRes(r)
-      if (fromUrl) setLoadedInitialQ(clean)
-    } catch (err) {
-      if (mine !== gen.current) return
-      setRes(null)
-      setMsg(err instanceof ApiError ? err.body.message : "Pencarian gagal. Coba lagi.")
-      if (fromUrl) setLoadedInitialQ(clean)
-    } finally {
-      if (mine === gen.current) setPending(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (initialQ.length < 4) return
-    const mine = ++gen.current
-    api<Result>(`/track?q=${encodeURIComponent(initialQ)}`)
+    api<Result>(`/track?q=${encodeURIComponent(term)}`)
       .then((r) => {
         if (mine !== gen.current) return
         setMsg(null)
         setRes(r)
-        setLoadedInitialQ(initialQ)
+        setLoadedQ(term)
       })
       .catch((err) => {
         if (mine !== gen.current) return
         setRes(null)
         setMsg(err instanceof ApiError ? err.body.message : "Pencarian gagal. Coba lagi.")
-        setLoadedInitialQ(initialQ)
+        setLoadedQ(term)
       })
+  }, [])
+
+  useEffect(() => {
+    if (initialQ.length >= 4) load(initialQ)
     const g = gen
     return () => { g.current++ }
-  }, [initialQ])
+  }, [initialQ, load])
 
-  const busy = pending || (initialQ.length >= 4 && loadedInitialQ !== initialQ)
+  const busy = initialQ.length >= 4 && loadedQ !== initialQ
 
   function copyAwb(awb: string) {
     navigator.clipboard?.writeText(awb)?.then(
@@ -119,10 +104,15 @@ export function CekResiPage() {
     )
   }
 
-  async function search(e: FormEvent) {
+  function search(e: FormEvent) {
     e.preventDefault()
-    if (pending) return
-    await runSearch(q)
+    const term = q.trim()
+    if (busy || term.length < 4) return
+    if (term !== initialQ) return void navigate({ to: "/kasir/cek-resi", search: { q: term } as never })
+    setRes(null)
+    setMsg(null)
+    setLoadedQ(null)
+    load(term)
   }
   return (
     <div className="pb-24 md:pb-0">
@@ -171,8 +161,7 @@ export function CekResiPage() {
                   variant="outline"
                   onClick={() => {
                     setQ("")
-                    setRes(null)
-                    setMsg(null)
+                    void navigate({ to: "/kasir/cek-resi", search: {} as never })
                     document.getElementById("cari-resi")?.focus()
                   }}
                 >
@@ -213,7 +202,7 @@ export function CekResiPage() {
         ) : null}
         {!busy && res?.kind === "found" ? (
           <ol className="flex flex-col gap-4">
-            {res.items.map((it, i) => {
+            {res.items.map((it) => {
               const effective = it.dispatchState === "issued" ? it.status : it.dispatchState
               return (
                 <li key={it.slug}>
@@ -221,12 +210,9 @@ export function CekResiPage() {
                     id={`hasil-${it.slug}`}
                     title={
                       <span className="flex flex-wrap items-center gap-2">
-                        <span>
-                          {res.items.length > 1 ? `Koli ${i + 1} · ` : ""}
-                          <Link to="/kiriman/$slug" params={{ slug: it.slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">
-                            INV {it.slug.toUpperCase()}
-                          </Link>
-                        </span>
+                        <Link to="/kiriman/$slug" params={{ slug: it.slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">
+                          INV {it.slug.toUpperCase()}
+                        </Link>
                         <StatusBadge tone={shipmentColour(it.dispatchState, it.status)}>{statusLabel(effective)}</StatusBadge>
                       </span>
                     }

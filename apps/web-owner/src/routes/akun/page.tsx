@@ -501,8 +501,8 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
     if (pending) return
     setPending(true)
     try {
-      const r = await api<{ revoked: number }>("/account/sessions/revoke", { body })
-      setMsg({ tone: "safe", text: `${r.revoked} perangkat dikeluarkan.` })
+      await api("/account/sessions/revoke", { body })
+      setMsg({ tone: "safe", text: body.allOthers ? "Semua perangkat lain sudah dikeluarkan." : "Perangkat sudah dikeluarkan." })
       setTarget(null)
       onChanged()
     } catch (err) {

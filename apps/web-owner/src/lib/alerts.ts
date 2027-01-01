@@ -52,7 +52,7 @@ export const ALERTS: Record<string, { label: string; target: AlertTarget }> = {
   hostname_active: { label: "Domain sendiri aktif, tambahkan ke widget Turnstile", target: DOMAIN },
   hostname_moved: { label: "DNS domain sendiri gerai berubah", target: DOMAIN },
   hostname_purged: { label: "Domain sendiri dilepas, hapus dari widget Turnstile", target: DOMAIN },
-  tenant_recovery: { label: "Gerai dalam pemulihan data", target: SINYAL },
+  tenant_recovery: { label: "Gerai dalam pemulihan data", target: { ...DIREKTORI, search: { tab: "direktori", status: "pemulihan" } } },
   tenant_backup_failed: { label: "Cadangan data gerai gagal", target: SINYAL },
   tenant_backup_stale: { label: "Cadangan harian terlambat", target: SINYAL },
   media_copy_failed: { label: "Salinan media dan ekspor gagal", target: SINYAL },

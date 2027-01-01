@@ -1,4 +1,4 @@
-import { BookOpenIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, TicketIcon } from "lucide-react"
+import { BookOpenIcon, ClockIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, TicketIcon } from "lucide-react"
 import { brandOrigin } from "../../lib/brand-origin"
 import { supportLink, useSupport } from "../../lib/support"
 import { PageTitle } from "../../shell/states"
@@ -23,10 +23,10 @@ export function BantuanPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <AnchorButton {...supportLink(support, w.tenant)}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
+          <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
           <AnchorButton variant="outline" href={`${brandOrigin()}/status`} target="_blank" rel="noopener noreferrer">Status Layanan <ExternalLinkIcon aria-hidden /></AnchorButton>
           <AnchorButton variant="outline" href={`${brandOrigin()}/pembaruan`} target="_blank" rel="noopener noreferrer">Pembaruan <ExternalLinkIcon aria-hidden /></AnchorButton>
-          <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
-          <AnchorButton {...supportLink(support, w.tenant)}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
         </div>
       </Panel>
       <Panel className="flex flex-wrap items-center justify-between gap-3">
@@ -35,9 +35,9 @@ export function BantuanPage() {
           <h2 className="min-w-0 text-sm font-semibold md:text-base">Panduan bergambar</h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          {/* The only door to the deferred shift page (DEC-241: no menu, no command). */}
-          <LinkButton variant="ghost" to="/kasir/shift">Shift Loket</LinkButton>
           <AnchorButton variant="outline" href={`${brandOrigin()}/panduan`} target="_blank" rel="noopener noreferrer">Buka Panduan <ExternalLinkIcon aria-hidden /></AnchorButton>
+          {/* The only door to the deferred shift page (DEC-241: no menu, no command). */}
+          <LinkButton variant="outline" to="/kasir/shift"><ClockIcon aria-hidden /> Shift Loket</LinkButton>
         </div>
       </Panel>
     </div>

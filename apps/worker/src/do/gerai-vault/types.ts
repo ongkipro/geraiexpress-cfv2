@@ -150,6 +150,8 @@ export interface ShipmentDetail {
   cancel_only: boolean
   /** An unknown issue: from when the owner may settle it by hand (epoch ms; 0 = now). Null for every other INV. */
   release_opens_at: number | null
+  /** `Kasir boleh bayar COD`: without it a payout is the owner's. */
+  cashier_may_pay_cod: boolean
   /** The courier reports that return as finished, also while `status` stays `rts_in_transit` (`Meja Retur` shows the same). */
   return_finished: boolean
   /** While it waits for the courier: the booked slot, or that the gerai brings it to an agent (spec 04 §1.1). */

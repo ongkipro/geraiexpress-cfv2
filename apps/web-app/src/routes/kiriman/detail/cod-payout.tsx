@@ -59,7 +59,9 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
   const [pending, setPending] = useState(false)
   const [key, setKey] = useState(newKey)
   const remaining = payable - paid
-  const canPay = settled || owner
+  // The server refuses a Kasir unless the owner allowed it (`Kasir boleh bayar COD`), also once the money is in.
+  const mayPay = owner || d.cashier_may_pay_cod === true
+  const canPay = owner || (settled && mayPay)
   // Before the COD money is in, paying is the exception: the form stays folded until asked for.
   const [early, setEarly] = useState(false)
   const ownerEarly = remaining > 0 && !settled && owner
@@ -102,7 +104,7 @@ export function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; rel
       {remaining > 0 && refused ? <div><StatusBadge tone="warn">Retur atau hilang, periksa dulu</StatusBadge></div> : null}
       {remaining > 0 && !refused ? (
         <>
-          {!settled && !owner ? <p className="text-base md:text-sm text-muted-foreground">Dana COD belum masuk ke saldo Mengantar. Hanya pemilik gerai yang dapat mencairkan sebelum dana masuk.</p> : null}
+          {canPay ? null : <p className="text-base md:text-sm text-muted-foreground">{mayPay ? "Dana COD belum masuk ke saldo Mengantar. Hanya pemilik gerai yang dapat mencairkan sebelum dana masuk." : "Pencairan COD ke pengirim hanya oleh pemilik gerai."}</p>}
           {canPay && (settled || early) ? (
             <>
               <div className="flex flex-wrap items-end gap-2">

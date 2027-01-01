@@ -6,6 +6,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../../compon
 import { Input } from "../../../components/ui/input"
 import { Switch } from "../../../components/ui/switch"
 import { ErrorState, LoadingState } from "../../../shell/states"
+import { withoutRow } from "./refusals"
 import { SaveBar, SettingsLayout, useSettingsForm, type SettingsView } from "../index/shared"
 
 // Pengaturan › Packing & Biaya (visual 08 §2.3, DEC-225): packing catalogue (outlet-kept) and the optional
@@ -20,7 +21,10 @@ export function PackingPage() {
   if (!s.form) return <SettingsLayout title="Packing & Biaya"><LoadingState label="Memuat packing" /></SettingsLayout>
   const f = s.form
   const setItem = (i: number, p: Partial<Form["items"][number]>) => s.setForm({ ...f, items: f.items.map((x, j) => (j === i ? { ...x, ...p } : x)) })
-  const remove = (i: number) => s.setForm({ ...f, items: f.items.filter((_, j) => j !== i) })
+  const remove = (i: number) => {
+    s.setForm({ ...f, items: f.items.filter((_, j) => j !== i) })
+    s.setFields((prev) => withoutRow(prev, i))
+  }
   const add = () => s.setForm({ ...f, items: [...f.items, { id: null, name: "", priceIdr: 0, active: true }] })
   const err = (k: string) => s.fields[k]
   return (
@@ -49,7 +53,7 @@ export function PackingPage() {
                     <TableHead className="min-w-44 pl-5">Nama item</TableHead>
                     <TableHead className="w-36 text-right">Harga (Rp)</TableHead>
                     <TableHead className="w-20 text-center">Aktif</TableHead>
-                    <TableHead className="w-24 pr-5 text-right">Aksi</TableHead>
+                    <TableHead className="w-28 pr-5 text-right">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -64,7 +68,7 @@ export function PackingPage() {
                         {err(`items.${i}.priceIdr`) ? <FieldError className="mt-1 text-xs">{err(`items.${i}.priceIdr`)}</FieldError> : null}
                       </TableCell>
                       <TableCell className="text-center"><span className="inline-flex h-9 items-center"><Switch aria-label={`Aktifkan ${it.name || `item ${i + 1}`}`} checked={it.active} onCheckedChange={(v) => setItem(i, { active: v })} /></span></TableCell>
-                      <TableCell className="pr-5 text-right"><Button variant="ghost" size="icon" aria-label={`Hapus ${it.name || `item ${i + 1}`}`} onClick={() => remove(i)}><Trash2Icon aria-hidden /></Button></TableCell>
+                      <TableCell className="pr-5 text-right"><Button variant="ghost" size="sm" className="text-muted-foreground hover:text-danger" aria-label={`Hapus ${it.name || `item ${i + 1}`}`} onClick={() => remove(i)}><Trash2Icon aria-hidden /> Hapus</Button></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -86,7 +90,7 @@ export function PackingPage() {
                       {err(`items.${i}.priceIdr`) ? <FieldError>{err(`items.${i}.priceIdr`)}</FieldError> : null}
                     </Field>
                     <label className="flex h-11 items-center gap-2 text-sm md:h-9">Aktif <Switch checked={it.active} onCheckedChange={(v) => setItem(i, { active: v })} /></label>
-                    <Button variant="ghost" size="icon" aria-label={`Hapus ${it.name || `item ${i + 1}`}`} onClick={() => remove(i)}><Trash2Icon aria-hidden /></Button>
+                    <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-danger" aria-label={`Hapus ${it.name || `item ${i + 1}`}`} onClick={() => remove(i)}><Trash2Icon aria-hidden /> Hapus</Button>
                   </div>
                 </li>
               ))}

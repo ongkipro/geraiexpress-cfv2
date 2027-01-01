@@ -77,15 +77,22 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
       ) : note}
       <ul className="divide-y">
         {paged.items.map((x) => (
-          <li key={x.id} className="flex flex-col gap-2 px-4 py-3 text-base md:text-sm md:px-6">
-            <CheckboxField align="start" className="py-0" checked={chosen.has(x.id)} onCheckedChange={(on) => choose([x.id], on)}>
-              <span className="flex flex-col gap-2">
-                <span className="font-medium">{KIND_LABEL[x.kind] ?? "Selisih"}{x.shipment_slug && !x.shipment_slug.startsWith("#") ? <> · <Link to="/kiriman/$slug" params={{ slug: x.shipment_slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">INV {x.shipment_slug.toUpperCase()}</Link></> : null}</span>
-                <span className="text-muted-foreground">{x.detail}{x.expected_idr !== null || x.actual_idr !== null ? ` · perkiraan ${x.expected_idr === null ? "—" : rp(x.expected_idr)}, tercatat ${x.actual_idr === null ? "—" : rp(x.actual_idr)}` : ""} · {when(x.created_at)}</span>
-              </span>
-            </CheckboxField>
-            <div className="flex flex-col gap-2 pl-8.5 md:pl-7">
-              {closing === x.id ? (
+          <li key={x.id} className="flex flex-col gap-2 px-4 py-3 text-base md:px-6 md:text-sm">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <CheckboxField align="start" className="min-w-0 flex-1 py-0" checked={chosen.has(x.id)} onCheckedChange={(on) => choose([x.id], on)}>
+                <span className="flex flex-col gap-1">
+                  <span className="font-medium">{KIND_LABEL[x.kind] ?? "Selisih"}{x.shipment_slug && !x.shipment_slug.startsWith("#") ? <> · <Link to="/kiriman/$slug" params={{ slug: x.shipment_slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">INV {x.shipment_slug.toUpperCase()}</Link></> : null}</span>
+                  <span className="text-muted-foreground">{x.detail}{x.expected_idr !== null || x.actual_idr !== null ? ` · perkiraan ${x.expected_idr === null ? "—" : rp(x.expected_idr)}, tercatat ${x.actual_idr === null ? "—" : rp(x.actual_idr)}` : ""} · {when(x.created_at)}</span>
+                </span>
+              </CheckboxField>
+              {closing !== x.id ? (
+                <div className="pl-8.5 sm:shrink-0 sm:pl-0">
+                  <Button variant="outline" size="sm" onClick={() => { setClosing(x.id); setReason(""); setError(null) }}>Tandai Selesai</Button>
+                </div>
+              ) : null}
+            </div>
+            {closing === x.id ? (
+              <div className="flex flex-col gap-2 pl-8.5 md:pl-7">
                 <div className="flex flex-wrap items-end gap-2">
                   <Field className="min-w-0 md:flex-1">
                     <FieldLabel htmlFor={`alasan-${x.id}`}>Alasan (dicatat, min. 5 karakter)</FieldLabel>
@@ -94,11 +101,9 @@ export function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onRes
                   <Button variant="outline" disabled={pending} onClick={() => setClosing(null)}>Batal</Button>
                   <Button disabled={pending || reason.trim().length < 5} onClick={() => resolve(x.id)}>{pending ? "Menyimpan…" : "Tandai Selesai"}</Button>
                 </div>
-              ) : (
-                <div><Button variant="outline" onClick={() => { setClosing(x.id); setReason(""); setError(null) }}>Tandai Selesai</Button></div>
-              )}
-              {closing === x.id && error ? <FormAlert>{error}</FormAlert> : null}
-            </div>
+                {error ? <FormAlert>{error}</FormAlert> : null}
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

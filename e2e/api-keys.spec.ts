@@ -29,6 +29,11 @@ test("API & MCP: kunci sekali tampil, dipakai, lalu dicabut", async ({ page, con
   const tokenEl = page.getByLabel("Kunci API baru")
   await expect(tokenEl).toHaveText(/^gx_live_/)
   const token = (await tokenEl.textContent())!
+  // Shown once, above the long form that made it: it comes into view, and so does the answer to the copy.
+  await expect(tokenEl).toBeInViewport()
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.getByRole("button", { name: "Salin Kunci" }).click()
+  await expect(page.getByText("Kunci disalin.")).toBeInViewport()
   // Evidence shots only on request (GX_EVIDENCE=1), so a gate run never rewrites tracked files.
   if (process.env.GX_EVIDENCE) await page.screenshot({ path: `docs/evidence/TASK-503/api-mcp-${info.project.name}.png`, fullPage: true })
 
@@ -43,4 +48,14 @@ test("API & MCP: kunci sekali tampil, dipakai, lalu dicabut", async ({ page, con
   await page.getByRole("button", { name: "Ya, Cabut Kunci" }).click()
   await expect(page.getByText(/dicabut\. Integrasi yang memakainya langsung berhenti/)).toBeVisible()
   expect((await request.get(`${APP}/api/v1/areas?q=tebet`, { headers: { authorization: `Bearer ${token}` } })).status()).toBe(401)
+
+  // Revoked before `Sudah Saya Simpan`: a dead key is not offered for copying.
+  await page.getByLabel("Nama kunci").fill("Toko Kedua")
+  await page.getByLabel("Kata sandi GeraiExpress Anda").fill("api-e2e-kuat-1")
+  await page.getByRole("button", { name: "Buat Kunci" }).click()
+  await expect(tokenEl).toBeInViewport()
+  await page.getByRole("button", { name: "Cabut", exact: true }).click()
+  await page.getByRole("button", { name: "Ya, Cabut Kunci" }).click()
+  await expect(page.getByText(/^Kunci Toko Kedua dicabut\./)).toBeInViewport()
+  await expect(tokenEl).toHaveCount(0)
 })

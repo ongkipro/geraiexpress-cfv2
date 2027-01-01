@@ -24,8 +24,7 @@ export function registerOverview(app: Hono<any>): void {
     const [kpi, trend, alerts, health, gerai] = await Promise.all([
       ctx.env.DB.prepare(
         `SELECT (SELECT COUNT(*) FROM shipment_index WHERE created_at >= ?1 AND tenant_id != ?2) AS shipments_today,
-                (SELECT COUNT(*) FROM tenant_applications WHERE state = 'submitted') AS pending_applications,
-                (SELECT COUNT(*) FROM tenant_schema_versions WHERE state = 'recovery') AS tenants_in_recovery`,
+                (SELECT COUNT(*) FROM tenant_applications WHERE state = 'submitted') AS pending_applications`,
       )
         .bind(today, DEMO_TENANT_ID)
         .first<Record<string, number>>(),
@@ -41,7 +40,7 @@ export function registerOverview(app: Hono<any>): void {
     const series = Array.from({ length: 14 }, (_, i) => ({ day: from + i * DAY, shipments: byDay.get(from + i * DAY) ?? 0 }))
     return ok({
       // Each figure opens the list it counts: the Direktori filters, Tarif › Permintaan and Pengawasan.
-      kpi: { ...kpi, active_tenants: gerai.aktif, onboarding_stuck: gerai.tertunda, restricted: gerai.dibatasi, kyc_rejected: gerai.verifikasi_ditolak, discount_mismatch: health.discountWork, email_failed_7d: health.emailLost, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
+      kpi: { ...kpi, tenants_in_recovery: gerai.pemulihan, active_tenants: gerai.aktif, onboarding_stuck: gerai.tertunda, restricted: gerai.dibatasi, kyc_rejected: gerai.verifikasi_ditolak, discount_mismatch: health.discountWork, email_failed_7d: health.emailLost, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
       series,
       volume: { mengirim: gerai.mengirim, sepi: gerai.sepi, belum_mulai: gerai.belum_mulai },
       alerts,

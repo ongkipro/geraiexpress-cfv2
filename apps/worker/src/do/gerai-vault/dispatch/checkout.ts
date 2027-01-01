@@ -116,6 +116,7 @@ export async function shipmentDetail(host: VaultHost, tenantId: string, slug: st
       pickup: bookedPickup(sql, slug),
       cancel_only: cancelOnly(s0),
       release_opens_at: releaseOpensAt(sql, slug),
+      cashier_may_pay_cod: sql.exec<{ v: number }>("SELECT cashier_may_pay_sender_cod AS v FROM tenant_settings LIMIT 1").toArray()[0]?.v === 1,
       events: shownEvents(sql, slug, 50),
     },
   }

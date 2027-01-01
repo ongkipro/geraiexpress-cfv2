@@ -60,6 +60,40 @@ export interface QuoteRequest {
 }
 /** Prefill for the quote form (QR pre-booking, `Buat Kiriman dari Tarif Ini`). */
 export interface QuoteInitial { area: Area; gram: number; codGoodsIdr: number; mode?: Mode; declaredValueIdr?: number; dangerousGoods?: boolean; dims?: { l: number; w: number; h: number } | null; packingName?: string; serviceFee?: boolean }
+/** What the form holds beside the request itself. */
+export interface QuoteExtras { area: Area | null; packingName: string; serviceFee: boolean }
+
+/** The quote form as address parameters (`Buat Kiriman` handoff, reload and Back on `Cek Ongkir`). */
+export function quoteSearch(req: QuoteRequest, form: QuoteExtras): Record<string, string | number> {
+  // Numbers stay numbers: the router writes a numeric string as `"250"`, quotes included.
+  const search: Record<string, string | number> = { tujuan: req.destinationAreaId, wilayah: form.area?.label ?? "", berat: req.weightGram, mode: req.mode, biaya: form.serviceFee ? 1 : 0 }
+  if (form.packingName) search.packing = form.packingName
+  if (req.codGoodsIdr) search.cod = req.codGoodsIdr
+  if (req.declaredValueIdr) search.nilai = req.declaredValueIdr
+  if (req.dangerousGoods) search.dg = 1
+  if (req.lengthCm && req.widthCm && req.heightCm) search.dim = `${req.lengthCm}x${req.widthCm}x${req.heightCm}`
+  return search
+}
+
+/** The way back: nothing without a destination. */
+export function quoteInitial(search: Record<string, unknown>): QuoteInitial | undefined {
+  const q = (k: string) => (search[k] === undefined ? undefined : String(search[k]))
+  const id = q("tujuan")
+  if (!id) return undefined
+  const d = (q("dim") ?? "").split("x").map(Number)
+  return {
+    area: { id, label: q("wilayah") ?? "", postalCode: null },
+    gram: Number(q("berat")) || 1000,
+    codGoodsIdr: Number(q("cod")) || 0,
+    mode: (q("mode") as Mode | undefined) ?? "none",
+    declaredValueIdr: Number(q("nilai")) || 0,
+    dangerousGoods: q("dg") === "1",
+    // A malformed link (`?dim=10x20`) carries no dimensions rather than NaN ones.
+    dims: d.length === 3 && d.every((n) => Number.isFinite(n) && n > 0) ? { l: d[0]!, w: d[1]!, h: d[2]! } : null,
+    packingName: q("packing") ?? "",
+    serviceFee: q("biaya") !== "0",
+  }
+}
 export interface QuoteResponse { cards: QuoteCard[]; balance?: BalanceInfo | null; medals: { termurah: string | null; tercepat: string | null; cairTerbesar: string | null } }
 export type Kind = "non_cod" | "cod_goods" | "cod_shipping"
 

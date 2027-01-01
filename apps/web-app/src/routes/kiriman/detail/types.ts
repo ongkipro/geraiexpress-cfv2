@@ -36,6 +36,8 @@ export interface Detail {
   return_elsewhere?: boolean
   /** Only for the owner of an INV whose issue is unknown: from when it may be settled by hand (epoch ms, 0 = now). */
   release_opens_at?: number | null
+  /** `Kasir boleh bayar COD` (owner setting). */
+  cashier_may_pay_cod?: boolean
   /** The courier reports the return as finished, also while the status still reads as under way. */
   return_finished?: boolean
   /** While it waits for the courier: the booked slot, or brought to an agent. */
@@ -77,6 +79,14 @@ export const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
 /** Runs one action and re-reads the shipment after it, whatever the outcome: a failed action may still have moved it. */
 export type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
+
+/** The answer to `Muat Ulang Status` when nothing on the page moved; null when the page itself shows what changed. */
+export const rereadAnswer = (before: Detail, now: Detail | null): string | null =>
+  !now
+    ? "Status belum bisa dimuat ulang. Coba lagi."
+    : now.shipment.dispatch_state === before.shipment.dispatch_state && now.shipment.provider_status === before.shipment.provider_status && now.cause === before.cause
+      ? "Status belum berubah."
+      : null
 
 /** The hour an action opens, as the server words it for the same instant: rounded up to the minute, never a minute early. */
 export const opensClock = (ms: number) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(Math.ceil(ms / 60_000) * 60_000)

@@ -128,16 +128,18 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
 
   const header = (
     <PageHeader title="Tiket" description="Pertanyaan dan klaim ke Mengantar & kurir.">
-      <span role="status" className="text-xs text-muted-foreground tabular-nums max-md:order-last max-md:w-full">
-        {waitText ?? (data ? agoLabel(data.syncedAt, now) : "")}
-      </span>
-      <Button variant="outline" onClick={() => void refresh()} disabled={syncing} className="max-md:flex-1">
-        <RefreshCwIcon aria-hidden data-icon="inline-start" className={syncing ? "animate-spin" : undefined} /> {syncing ? "Memperbarui…" : "Perbarui"}
-      </Button>
-      <Button onClick={onCreate} className="max-md:flex-1">
+      <Button onClick={onCreate} className="max-md:w-full">
         <PlusIcon aria-hidden data-icon="inline-start" /> Buat Tiket
       </Button>
     </PageHeader>
+  )
+  const fresh = (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+      <span role="status">{waitText ?? (data ? agoLabel(data.syncedAt, now) : "")}</span>
+      <Button type="button" variant="ghost" size="sm" className="-my-1 h-11 px-2 text-xs text-primary hover:text-primary md:h-8" onClick={() => void refresh()} disabled={syncing}>
+        <RefreshCwIcon aria-hidden className={cn("size-3.5", syncing && "animate-spin")} /> {syncing ? "Memperbarui…" : "Perbarui"}
+      </Button>
+    </div>
   )
 
   // From 1024 px the tabs wrap, so every status stays visible. Below it they can be wider than the screen (large counts,
@@ -214,6 +216,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
     return (
       <div className="flex flex-col gap-4">
         {header}
+        {fresh}
         {callouts}
         {queue}
       </div>
@@ -223,6 +226,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   return (
     <>
       {header}
+      {fresh}
       {callouts}
       <div className={cn("grid min-h-0 flex-1 gap-4", emptyAll ? "grid-cols-1" : "lg:grid-cols-[minmax(min(400px,calc(100%-22rem)),42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)]")}>
         {queue}

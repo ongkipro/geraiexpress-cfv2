@@ -32,6 +32,9 @@ test("Masking: Label & Privasi → Dropship Toko di kasir → lihat pengirim asl
   await page.getByLabel("Isi paket", { exact: true }).fill("Pakaian")
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Tandai Lunas & Cetak · Rp/ }).click()
+  // The print sheet opens by itself after `& Cetak` (DEC-408): close it to read the page.
+  await expect(page.getByRole("dialog", { name: "Pratinjau & Atur Cetak" })).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(page.getByRole("button", { name: "Salin Resi" })).toBeVisible()
   // The WhatsApp proof of a dropship INV has no number, no true sender and no gerai address.
   const proof = decodeURIComponent((await page.getByRole("link", { name: "Kirim Bukti via WA" }).getAttribute("href"))!)

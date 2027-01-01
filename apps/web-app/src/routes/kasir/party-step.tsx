@@ -185,7 +185,7 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
     saved(item)
   }
   return (
-    <Panel className="flex min-w-0 flex-col gap-3 transition-colors focus-within:border-primary/50" aria-labelledby={`pihak-${kind}`}>
+    <Panel className="flex min-w-0 flex-col gap-3 transition-colors focus-within:border-primary/50 md:p-4" aria-labelledby={`pihak-${kind}`}>
       <StepTitle
         n={n}
         done={!!value}
@@ -193,7 +193,7 @@ export function PartyStep({ kind, value, onPick, onChosen, onUpdate, error, dest
         title={label}
         action={
           // A secondary action (TASK-729): one filled primary per screen, the commit button.
-          <Button ref={triggerRef} type="button" variant="ghost" size="sm" disabled={locked} onClick={() => setSheet(true, "")} aria-label={`${label} baru`} className="-mr-1 px-2 font-semibold whitespace-nowrap text-primary hover:bg-transparent hover:text-primary active:bg-transparent">
+          <Button ref={triggerRef} type="button" variant="ghost" size="sm" disabled={locked} onClick={() => setSheet(true, "")} aria-label={`${label} baru`} className="-mr-1.5 px-1.5 font-semibold whitespace-nowrap text-primary hover:bg-transparent hover:text-primary active:bg-transparent">
             <span className={cn("inline-flex items-center gap-1", !value && !adding && "gx-stabilo gx-stabilo-thin")}><UserPlusIcon aria-hidden /> {label} Baru</span>
           </Button>
         }

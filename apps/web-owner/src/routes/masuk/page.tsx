@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react"
-import { useNavigate } from "@tanstack/react-router"
+import { useLocation, useNavigate } from "@tanstack/react-router"
 import { AuthCard, FormAlert } from "@shared/components/auth/auth-card"
 import { TextField } from "@shared/components/auth/text-field"
 import { useFocusInvalid } from "@shared/lib/focus-invalid"
+import { safeReturnPath } from "@shared/lib/return-path"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "@shared/lib/turnstile"
 import { Button } from "@shared/components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -11,6 +12,8 @@ const loadOwnerAuthConfig = () => api<{ turnstileSiteKey: string | null }>("/aut
 
 export function OwnerMasukPage() {
   const navigate = useNavigate()
+  // The page that asked for the sign-in: the TOTP step goes back to it.
+  const kembali = useLocation({ select: (l) => safeReturnPath(l.state.kembali, window.location.origin) })
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
@@ -41,7 +44,7 @@ export function OwnerMasukPage() {
     setLocked(false)
     try {
       const r = await api<{ totp: "required" | "enrol" }>("/auth/login", { body: { email: email.trim(), password, turnstileToken: ts.token } })
-      await navigate({ to: "/totp", search: { mode: r.totp } })
+      await navigate({ to: "/totp", search: { mode: r.totp }, state: { kembali } })
     } catch (err) {
       ts.reset()
       const ae = err instanceof ApiError ? err : null

@@ -11,6 +11,7 @@ export const DIR_FILTERS = {
   sepi: "Sepi 7 hari",
   mengirim: "Mengirim 7 hari",
   dibekukan: "Dibekukan",
+  pemulihan: "Dalam pemulihan data",
 } as const
 export type DirStatus = keyof typeof DIR_FILTERS
 export const isDirStatus = (v: unknown): v is DirStatus => typeof v === "string" && Object.hasOwn(DIR_FILTERS, v)

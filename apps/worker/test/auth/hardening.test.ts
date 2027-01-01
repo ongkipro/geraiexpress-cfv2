@@ -12,6 +12,7 @@ import { checkTurnstile, verifyTurnstile } from "../../src/auth/turnstile"
 import { decryptString } from "../../src/crypto/aead"
 import { emailHash } from "../../src/email/outbox"
 import type { AppError } from "../../src/http/envelope"
+import { SESSION_ENDED } from "../../../web-app/src/lib/return-path"
 import { APP, appUser, OWNER } from "../onboarding/helpers"
 
 const MIN = 60_000
@@ -759,5 +760,15 @@ describe("R4 review, finding 2: a code counts only for the authenticator it was 
     const r = await ownerApi().fetch(new Request(`${OWNER}/api/owner/account/totp/rotate-confirm`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie: a.cookie }, body: JSON.stringify({ rotateTicket: start.rotateTicket, code: await hotp(start.secret, stepAt(Date.now())) }) }), e)
     expect(r.status).toBe(400)
     expect(await adminRow(a.id)).toMatchObject({ status: "disabled", secret: before })
+  })
+})
+
+describe("a request without a session", () => {
+  it("answers on both hosts with the words the screens turn into a `Masuk` link", async () => {
+    for (const url of [`${APP}/api/app/workspace`, `${OWNER}/api/owner/overview`]) {
+      const res = await exports.default.fetch(url)
+      expect(res.status, url).toBe(401)
+      expect(((await res.json()) as { error: unknown }).error, url).toMatchObject({ code: "UNAUTHENTICATED", message: SESSION_ENDED })
+    }
   })
 })

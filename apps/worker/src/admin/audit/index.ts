@@ -16,6 +16,7 @@ import { DEMO_TENANT_ID } from "../../demo/constants"
 import { discountCounts } from "../../pricing/rules/causes"
 import { BACKUP_LAST_OK, BACKUP_MAX_AGE_MS, runChecks } from "../../telemetry/checks"
 import { ALERT_DEDUP_MS, sendAlert } from "../../telemetry/alerts"
+import { recoveryCount } from "../gerai/directory"
 import { recentAlerts } from "./alerts"
 import { auditDetail, auditNames } from "./detail"
 import { emailLookup, emailSignal, emailSummary, releaseEmail } from "./email"
@@ -63,12 +64,12 @@ type SignalState = "healthy" | "attention" | "degraded" | "unknown"
  */
 export async function platformHealth(env: Env, now: number) {
   const cfg = await loadMengantarConfig(env)
-  const [relay, quota, onboarding, email, recovery, rotations, discounts, queues, hostQuota, financeLag, mediaCopy, mail, backup] = await Promise.all([
+  const [relay, quota, onboarding, email, recoveryN, rotations, discounts, queues, hostQuota, financeLag, mediaCopy, mail, backup] = await Promise.all([
     relayHealth({ PARTNER_RELAY_URL: cfg.relayUrl, PARTNER_TRANSPORT: cfg.transport, GX_ENV: env.GX_ENV }),
     quotaFor(env).usage(now).catch(() => null),
     env.DB.prepare("SELECT onboarding_state, COUNT(*) AS n FROM tenant_onboarding WHERE tenant_id != ? GROUP BY onboarding_state").bind(DEMO_TENANT_ID).all<{ onboarding_state: string; n: number }>(),
     env.DB.prepare("SELECT state, COUNT(*) AS n FROM email_outbox WHERE created_at >= ? GROUP BY state").bind(now - 7 * 24 * 3600_000).all<{ state: string; n: number }>(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_schema_versions WHERE state = 'recovery'").first<{ n: number }>(),
+    recoveryCount(env.DB),
     env.DB.prepare("SELECT tenant_id, action, at FROM audit_logs WHERE action IN ('seller_key.rotate','seller_key.resolve') ORDER BY at DESC LIMIT 10").all(),
     discountCounts(env.DB),
     env.DB.prepare("SELECT status, COUNT(*) AS n FROM shipment_index WHERE status IN ('reconciliation_needed','provider_unpaid_hold','issuing_in_flight') AND tenant_id != ? GROUP BY status").bind(DEMO_TENANT_ID).all<{ status: string; n: number }>(),
@@ -84,7 +85,6 @@ export async function platformHealth(env: Env, now: number) {
   const unclear = q.reconciliation_needed ?? 0
   const unpaid = q.provider_unpaid_hold ?? 0
   const stuck = unclear + unpaid
-  const recoveryN = recovery?.n ?? 0
   const quotaPct = hostQuota && hostQuota.allocated > 0 ? Math.round((hostQuota.used * 100) / hostQuota.allocated) : null
   const secretMissing = cfg.partnerSecretSource === "placeholder"
   const signals: Array<{ id: string; title: string; state: SignalState; detail: string; lastAt: number | null }> = [

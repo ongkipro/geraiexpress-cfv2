@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures"
 import { APP, lastMail, PORT, stubWorkspace, uniqueEmail, sideways } from "./helpers"
-import type { Page } from "@playwright/test"
+import type { Page, Route } from "@playwright/test"
 
 // DEC-265 (TASK-737): the movement filter is the shadcn Select on every width (inside the Filter panel that unfolds in place on < 768 px).
 async function stuck3(page: Page) {
@@ -186,11 +186,11 @@ test("Kiriman: tab Belum Dibayar, Tandai Lunas, cari", async ({ page, context, r
 
 // TASK-1225: what the INV page says after handover, after a return, and when the courier cancelled the INV.
 const DETAIL = "aaaaaa2"
-async function openDetail(page: Page, role: "gerai_admin" | "cashier", over: { shipment?: Record<string, unknown>; quote?: Record<string, unknown>; receipts?: unknown[]; return_intake?: unknown } = {}) {
+async function openDetail(page: Page, role: "gerai_admin" | "cashier", over: { shipment?: Record<string, unknown>; quote?: Record<string, unknown>; receipts?: unknown[]; return_intake?: unknown; cashier_may_pay_cod?: boolean } = {}) {
   await stubWorkspace(page, role)
   const shipment = { slug: DETAIL, status: "ready_for_pickup", dispatch_state: "issued", custody_stage: "none", pickup_batch_id: null, counter_payment_status: "paid", counter_payment_method: "cash", counter_due_idr: 15500, awb_number: "RESI-CONTOH", courier_code: "JT", cod_fee_mode: "none", publish_shipping_idr: 12500, packing_addon_idr: 3000, promo_discount_idr: 0, cod_collection_total_idr: 0, sender_cod_payable_idr: 0, dispatch_error: null, content_declaration_text: "Pakaian", prohibited_ack_at: 1, mask_preset: "standar_gerai", mask_snapshot_json: null, print_count: 0, created_at: Date.UTC(2026, 11, 20, 3), ...over.shipment }
   const quote = { service_code: "JT", billable_weight_gram: 1000, provider_weight_kg_text: "1", expires_at: 1, cod_fee_idr: 0, ...over.quote }
-  const data = { shipment, quote, sender: null, recipient: null, receipts: over.receipts ?? [], return_intake: over.return_intake ?? null, events: [], serverNow: Date.now() }
+  const data = { shipment, quote, sender: null, recipient: null, receipts: over.receipts ?? [], return_intake: over.return_intake ?? null, cashier_may_pay_cod: over.cashier_may_pay_cod ?? false, events: [], serverNow: Date.now() }
   await page.route(`**/api/app/shipments/${DETAIL}`, (r) => r.fulfill({ json: { ok: true, data } }))
   await page.goto(`${APP}/kiriman/${DETAIL}`)
   await expect(page.locator("main").getByText(String(shipment.awb_number ?? `INV ${DETAIL.toUpperCase()}`)).first()).toBeVisible()
@@ -321,6 +321,13 @@ test("Detail Kiriman: COD yang hilang atau retur tidak menawarkan pencairan", as
   await expect(page.getByText("Hak COD pengirim Rp 500.000 · sudah dibayar Rp 50.000 · sisa Rp 450.000")).toBeVisible()
   await expect(page.getByText("Retur atau hilang, periksa dulu", { exact: true })).toBeVisible()
   await expect(page.getByLabel("Nominal pencairan")).toHaveCount(0)
+  // A Kasir gets the form only when the owner allowed it, also once the COD money is in.
+  const delivered = { ...cod, status: "delivered", provider_status: "delivered", cod_credit_settled: true }
+  await openDetail(page, "cashier", { shipment: delivered })
+  await expect(page.getByText("Pencairan COD ke pengirim hanya oleh pemilik gerai.")).toBeVisible()
+  await expect(page.getByLabel("Nominal pencairan")).toHaveCount(0)
+  await openDetail(page, "cashier", { shipment: delivered, cashier_may_pay_cod: true })
+  await expect(page.getByLabel("Nominal pencairan")).toBeVisible()
 })
 
 test("Detail Kiriman: Tandai Lunas terkunci selama disimpan dan tertutup bila ekspedisi membatalkan INV", async ({ page }) => {
@@ -347,6 +354,73 @@ test("Detail Kiriman: Tandai Lunas terkunci selama disimpan dan tertutup bila ek
   answer()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Tandai Lunas", exact: true })).toHaveCount(0)
+})
+
+// DEC-362: the page and the answer of the action stay when the read after it fails.
+test("Detail Kiriman: gagal memperbarui setelah Tandai Lunas tidak menghapus halaman dan hasilnya", async ({ page }) => {
+  await openDetail(page, "gerai_admin", { shipment: { counter_payment_status: "unpaid" } })
+  const main = page.getByRole("main")
+  const url = `**/api/app/shipments/${DETAIL}`
+  const down = (r: Route) => r.fulfill({ status: 500, json: { ok: false, error: { code: "INTERNAL", message: "Server sedang sibuk.", field_errors: {} } } })
+  await page.route(`${url}/payment`, (r) => r.fulfill({ json: { ok: true, data: {} } }))
+  await page.route(url, down)
+  await page.getByRole("button", { name: "Tandai Lunas", exact: true }).click()
+  await page.getByRole("button", { name: "Simpan Lunas" }).click()
+  const notice = main.getByRole("alert").filter({ hasText: "Gagal memperbarui. Data terakhir" })
+  await expect(notice).toBeVisible()
+  await expect(main.getByText(`INV ${DETAIL.toUpperCase()} ditandai lunas (QRIS).`)).toBeVisible()
+  await expect(main.getByText("RESI-CONTOH").first()).toBeVisible()
+  await page.unroute(url, down)
+  await notice.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(main.getByText("RESI-CONTOH").first()).toBeVisible()
+})
+
+test("Detail Kiriman: pemeriksaan yang tidak mengubah apa pun tetap dijawab", async ({ page }) => {
+  const main = page.getByRole("main")
+  await openDetail(page, "gerai_admin", { shipment: { dispatch_state: "reconciliation_needed", status: "draft", awb_number: null } })
+  await page.route(`**/api/app/shipments/${DETAIL}/reconcile`, (r) => r.fulfill({ json: { ok: true, data: { state: "reconciliation_needed", awb: null } } }))
+  await main.getByRole("button", { name: "Periksa Status ke Mengantar" }).click()
+  await expect(main.getByText("Sudah diperiksa ke Mengantar, statusnya belum pasti. Coba lagi beberapa saat lagi.")).toBeVisible()
+  // Every state with `Muat Ulang Status`: being cancelled, a COD without a resi yet, and being issued (the checkout view).
+  for (const shipment of [
+    { dispatch_state: "cancel_in_flight", awb_number: null },
+    { dispatch_state: "provider_unpaid_hold", status: "provider_unpaid_hold", awb_number: null, cod_fee_mode: "buyer_bears_fee", counter_payment_status: "not_required" },
+    { dispatch_state: "issuing_in_flight", status: "draft", awb_number: null },
+  ]) {
+    await openDetail(page, "gerai_admin", { shipment })
+    await main.getByRole("button", { name: "Muat Ulang Status" }).click()
+    await expect(main.getByText("Status belum berubah.")).toBeVisible()
+  }
+})
+
+// The page of a list is in the URL: Back from a row, and a reload, show the same page.
+test("Riwayat Massal dan Riwayat Surat Jalan: halaman 2 tetap setelah Back dan muat ulang", async ({ page }) => {
+  await stubWorkspace(page, "gerai_admin")
+  const items = Array.from({ length: 25 }, (_, i) => ({ id: `b-${i}`, state: "done", created_at: Date.UTC(2026, 11, 20, 3), row_count: i + 1, ready_count: 0, failed_count: 0, mask_preset: "standar_gerai", sender_name: `Toko ${i + 1}`, total_due_idr: 10_000, paid_count: 1, unpaid_count: 0 }))
+  await page.route("**/api/app/bulk", (r) => r.fulfill({ json: { ok: true, data: { items, total: items.length } } }))
+  await page.route("**/api/app/pickup", (r) => r.fulfill({ json: { ok: true, data: { groups: [] } } }))
+  await page.route("**/api/app/pickup/history?*", (r) => {
+    const n = Number(new URL(r.request().url()).searchParams.get("page"))
+    return r.fulfill({ json: { ok: true, data: { batches: [{ id: `h-${n}`, courier_code: "JT", status: "handed_over", driver_name: `Kurir ${n}`, handed_over_at: Date.UTC(2026, 11, 20, 3), created_at: Date.UTC(2026, 11, 20, 2), scanned_count: 2 }], page: n, pageSize: 20, total: 40, totalPages: 2 } } })
+  })
+  const main = page.getByRole("main")
+  for (const [path, second, open] of [
+    ["/kiriman/massal", "Toko 21", /20 Des/],
+    ["/kiriman?tab=pickup", "Kurir: Kurir 2", "Surat Jalan J&T Express"],
+  ] as const) {
+    await page.goto(`${APP}${path}`)
+    await main.getByRole("button", { name: "Halaman 2", exact: true }).click()
+    const row = main.getByText(second).filter({ visible: true })
+    await expect(row).toBeVisible()
+    await expect(page).toHaveURL(/[?&]page=2/)
+    await main.getByRole("link", { name: open }).filter({ visible: true }).first().click()
+    await expect(row).toHaveCount(0)
+    await page.goBack()
+    await expect(row).toBeVisible()
+    await page.reload()
+    await expect(row).toBeVisible()
+  }
 })
 
 // PRD-02: a pre-booking made on the mini-site is visible to the gerai before its QR is scanned.
@@ -412,8 +486,7 @@ test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", asyn
 
   // Stale links: a code that is gone (or belongs to another gerai) and one whose time is up.
   await page.goto(`${APP}/kasir?qr=zzzzzz9`)
-  await expect(page).toHaveURL(/\/kiriman\/zzzzzz9$/)
-  await expect(page.getByRole("main")).toContainText(/tidak ditemukan/i)
+  await expect(page.getByText("INV ZZZZZZ9 tidak ditemukan. Periksa nomornya.")).toBeVisible()
   await page.route("**/minisite-drafts/*/claim", (r) => r.fulfill({ status: 410, json: { ok: false, error: { code: "DRAFT_EXPIRED", message: "Kode QR sudah lewat 48 jam. Minta pelanggan mengisi ulang.", field_errors: {} } } }))
   await page.goto(`${APP}/kasir?qr=${slug}`)
   await expect(page.getByRole("alert").filter({ hasText: "Kode QR sudah lewat 48 jam" })).toBeVisible()
@@ -490,4 +563,29 @@ test("Kiriman: Tandai Spam di Draf QR membuka konfirmasi dan memanggil endpoint 
   await dialog.getByRole("button", { name: "Ya, Tandai Spam" }).click()
   await expect.poll(() => spammed).toBe(true)
   await expect(page.getByText(/INV QRSPAM1 ditandai spam/)).toBeVisible()
+})
+
+test("Detail Kiriman: terbit dengan `& Cetak` langsung membuka lembar cetak; INV batal tidak menyuruh sinkron", async ({ page }) => {
+  const contact = { id: "c-1", true_name: "Ibu Contoh", name: "Budi Contoh", true_phone: "081200000000", phone: "081200000001", subdistrict_name: "Tebet Barat", mengantar_area_id: "a".repeat(24), street_address: "Jl. Contoh 1" }
+  const draft = { dispatch_state: "draft", status: "draft", awb_number: null, counter_payment_status: "paid" }
+  await openDetail(page, "gerai_admin", { shipment: draft, quote: { expires_at: Date.now() + 3_600_000 } })
+  let issued = false
+  await page.route(`**/api/app/shipments/${DETAIL}`, async (r) => {
+    const base = { slug: DETAIL, custody_stage: "none", pickup_batch_id: null, counter_due_idr: 15500, courier_code: "JT", cod_fee_mode: "none", publish_shipping_idr: 12500, packing_addon_idr: 3000, promo_discount_idr: 0, cod_collection_total_idr: 0, sender_cod_payable_idr: 0, dispatch_error: null, content_declaration_text: "Pakaian", prohibited_ack_at: 1, mask_preset: "standar_gerai", mask_snapshot_json: null, print_count: 0, created_at: Date.UTC(2026, 11, 20, 3) }
+    const shipment = issued ? { ...base, dispatch_state: "issued", status: "ready_for_pickup", awb_number: "RESI-CONTOH", counter_payment_status: "paid", counter_payment_method: "qris" } : { ...base, ...draft }
+    await r.fulfill({ json: { ok: true, data: { shipment, quote: { service_code: "JT", billable_weight_gram: 1000, provider_weight_kg_text: "1", expires_at: Date.now() + 3_600_000, cod_fee_idr: 0 }, sender: contact, recipient: contact, receipts: [], return_intake: null, events: [], serverNow: Date.now() } } })
+  })
+  await page.route(`**/api/app/shipments/${DETAIL}/parties`, (r) => r.fulfill({ json: { ok: true, data: {} } }))
+  await page.route(`**/api/app/shipments/${DETAIL}/dispatch`, (r) => ((issued = true), r.fulfill({ json: { ok: true, data: { state: "issued", awb: "RESI-CONTOH" } } })))
+  await page.reload()
+  await page.getByRole("button", { name: /^Terbitkan (Resi )?& Cetak/ }).last().click()
+  await expect(page.getByRole("dialog", { name: "Pratinjau & Atur Cetak" })).toBeVisible()
+  // Opened again later, the page stays a page.
+  await page.reload()
+  await expect(page.getByRole("main").getByText("RESI-CONTOH").first()).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+
+  await openDetail(page, "gerai_admin", { shipment: { dispatch_state: "cancelled", status: "cancelled", awb_number: null } })
+  await expect(page.getByText("Kiriman dibatalkan sebelum ada kabar dari ekspedisi.")).toBeVisible()
+  await expect(page.getByText("Sinkronkan Status")).toHaveCount(0)
 })

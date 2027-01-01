@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router"
 import { AuthCard, FormAlert, looksLikeEmail } from "../../../components/auth/auth-card"
 import { TextField } from "../../../components/auth/text-field"
 import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
 import { useFocusInvalid } from "../../../lib/focus-invalid"
+import { safeReturnPath } from "../../../lib/return-path"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "../../../lib/turnstile"
 
 // The email shows `1234 5678`: a pasted space is dropped, so the field itself has no `maxLength` that would cut it.
@@ -42,6 +43,8 @@ function keepWaiting(w: Waiting | null) {
  */
 export function MasukKodePage() {
   const navigate = useNavigate()
+  // The page that asked for the sign-in. Loaded anew, so nothing read in the ended session stays in memory.
+  const kembali = useLocation({ select: (l) => safeReturnPath(l.state.kembali, window.location.origin) })
   // Typed on `/masuk` or `/lupa-sandi`: it travels in the history entry, never in the URL.
   const typed = useRouterState({ select: (s) => s.location.state.loginEmail })
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
@@ -129,7 +132,8 @@ export function MasukKodePage() {
     return run(async () => {
       await api("/auth/login/code/verify", { body: { codeId, code } })
       keepWaiting(null)
-      await navigate({ to: "/" })
+      if (kembali) window.location.assign(kembali)
+      else await navigate({ to: "/" })
     })
   }
 
@@ -142,7 +146,7 @@ export function MasukKodePage() {
       refused={Boolean(error)}
       title="Masuk dengan Kode Email"
       description={codeId === null ? "Tanpa kata sandi: kami kirim kode 8 angka ke email Anda." : <span className="[overflow-wrap:anywhere]">Masukkan kode untuk {email.trim()}. Berlaku 10 menit.</span>}
-      corner={<Link to="/masuk">Masuk dengan kata sandi</Link>}
+      corner={<Link to="/masuk" state={{ kembali }}>Masuk dengan kata sandi</Link>}
     >
       <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}

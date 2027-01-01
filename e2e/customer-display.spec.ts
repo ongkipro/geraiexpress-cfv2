@@ -132,6 +132,17 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   await expect(screen.getByText("Rincian pembayaran")).toBeVisible()
   await expect(screen.locator("[data-total]")).toHaveText("Rp 12.500")
 
+  // The counter leaves the unfinished checkout: its total and QRIS leave the customer's screen too.
+  // By the side menu on a desktop, by another address on a phone (the commit bar covers the bottom navigation there).
+  if ((page.viewportSize()?.width ?? 0) >= 1024) await page.getByRole("link", { name: "Beranda", exact: true }).first().click()
+  else await page.goto(`${APP}/`)
+  await expect(screen.getByText("Rincian pembayaran")).toHaveCount(0, { timeout: 15_000 })
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
+  await pickTebet(page, page.getByLabel("Kecamatan tujuan"))
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await expect(screen.locator("[data-total]")).toHaveText("Rp 12.500", { timeout: 15_000 })
+
   // SEC-A02: a display opened by an older link (code in the query) stays paired, and its address is cleaned.
   const kode = new URLSearchParams(new URL(nextUrl).hash.slice(1)).get("kode")!
   expect(sentAddresses.length).toBeGreaterThan(4)

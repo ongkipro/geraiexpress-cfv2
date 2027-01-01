@@ -5,13 +5,12 @@ import { useState, type ReactNode } from "react"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { Panel } from "../../components/admin/page"
 import { FormAlert } from "../../components/auth/auth-card"
-import type { Area } from "../../components/area-picker"
 import { Button } from "../../components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { ErrorState, LoadingState } from "../../shell/states"
 import { StepTitle } from "./package-fields"
 import { PickedStamp } from "./picked-stamp"
-import { type QuoteCard, type QuoteRequest, rp, pickupNote, courierRule, serviceOf, cardWeightAdvisory, type QuoteForm } from "./quote-model"
+import { type QuoteCard, type QuoteExtras, type QuoteRequest, rp, pickupNote, courierRule, serviceOf, cardWeightAdvisory, type QuoteForm } from "./quote-model"
 
 const COLS = "@3xl:grid-cols-[minmax(0,10.5rem)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,7.5rem)_5.5rem]"
 const COLS_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,7.25rem)_minmax(0,8.25rem)_5.25rem]"
@@ -37,7 +36,7 @@ export function CourierResults({
   f: QuoteForm
   n: number
   select?: { selected: string | null; onSelect: (req: QuoteRequest, card: QuoteCard) => void }
-  onChoose?: (req: QuoteRequest, card: QuoteCard, form: { area: Area | null; packingName: string; serviceFee: boolean }) => Promise<void> | void
+  onChoose?: (req: QuoteRequest, card: QuoteCard, form: QuoteExtras) => Promise<void> | void
   chooseLabel?: string
   footer?: ReactNode
 }) {

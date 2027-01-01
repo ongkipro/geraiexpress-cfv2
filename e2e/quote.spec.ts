@@ -171,6 +171,11 @@ test("Cek Ongkir: Lion Minipack for a 250 g parcel", async ({ page, context, req
   await expect(lion).toContainText("Maks. 0,3 kg, lebih berat dibatalkan Lion")
   await expect(list.locator("#kurir-JT")).not.toContainText("Minipack")
   await page.screenshot({ path: test.info().outputPath("minipack.png"), fullPage: true })
+  // The answered request stands in the address: a reload keeps the destination, the weight and the rates.
+  await expect(page).toHaveURL(/berat=250/)
+  await page.reload()
+  await expect(page.getByLabel("Berat paket")).toHaveValue("250")
+  await expect(lion).toContainText("Rp 8.000")
 })
 
 // TASK-766: SPX does not pick up at this gerai's area (the mock answers so for Baleharjo, Sragen). It is not sold, the

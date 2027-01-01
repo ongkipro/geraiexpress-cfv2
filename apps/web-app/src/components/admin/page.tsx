@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Link } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
+import { SESSION_ENDED } from "../../lib/return-path"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert"
 import { Badge } from "../ui/badge"
 import { Button } from "../ui/button"
@@ -10,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "../ui/radio-group"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty"
 import { Skeleton } from "../ui/skeleton"
+import { LinkButton } from "./link-button"
 import { linkTo, NavLink } from "./shell"
 import { TOKOH, type Who } from "./tokoh"
 import { Switch } from "../ui/switch"
@@ -272,12 +274,22 @@ export function LoadingState({ label = "Memuat…", rows = 3 }: { label?: string
   )
 }
 
+/** The way back in after `SESSION_ENDED`. A link, never a redirect: what was typed stays until the operator leaves. */
+export function SignInLink({ size, className }: { size?: "sm"; className?: string }) {
+  const kembali = useLocation({ select: (l) => l.href })
+  return <LinkButton to="/masuk" state={{ kembali }} size={size} className={className}>Masuk</LinkButton>
+}
+
 export function ErrorState({ message, onRetry, pending }: { message: string; onRetry?: () => void; pending?: boolean }) {
   return (
     <Alert variant="destructive">
       <AlertCircleIcon aria-hidden />
       <AlertTitle>{message}</AlertTitle>
-      {onRetry ? (
+      {message === SESSION_ENDED ? (
+        <AlertDescription>
+          <SignInLink className="mt-2" />
+        </AlertDescription>
+      ) : onRetry ? (
         <AlertDescription>
           <Button variant="outline" onClick={onRetry} disabled={pending} className="mt-2">
             {pending ? "Memuat…" : "Coba lagi"}
@@ -539,8 +551,8 @@ export function TabStrip({
     nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
   }, [activeId])
   return (
-    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] md:mx-0 md:px-0", className)}>
-      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-200/70 p-1 md:w-fit md:max-w-full md:flex-wrap">
+    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 scroll-fade-x [scrollbar-width:none] lg:mx-0 lg:px-0", className)}>
+      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-200/70 p-1 lg:w-fit lg:max-w-full lg:flex-wrap">
         {items.map((t) => {
           const active = t.id === activeId
           const itemClass = cn(

@@ -350,19 +350,19 @@ export function PaketMassalPage() {
           ) : (
             <ol className="@container flex flex-col divide-y border-y">
               {rows.map((r, i) => (
-                <li key={r.id} className="grid gap-3 py-4 @[30rem]:grid-cols-2 @[44rem]:grid-cols-6">
-                  <div className="flex items-center justify-between gap-2 @[30rem]:col-span-2 @[44rem]:col-span-6">
+                <li key={r.id} className="grid gap-3 py-4 @[30rem]:grid-cols-2 @[44rem]:grid-cols-12">
+                  <div className="flex items-center justify-between gap-2 @[30rem]:col-span-2 @[44rem]:col-span-12">
                     <p className="text-base md:text-sm font-medium">Baris {i + 1}</p>
                     <Button variant="ghost" aria-label={`Hapus baris ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><Trash2Icon aria-hidden /> Hapus</Button>
                   </div>
-                  <Field className="@[44rem]:col-span-3"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
-                  <Field className="@[44rem]:col-span-3"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
-                  <div className="@[30rem]:col-span-2 @[44rem]:col-span-6"><AreaPicker label="Kecamatan tujuan" value={r.area} onChange={(a) => set(i, "area", a)} /></div>
-                  <Field className="@[30rem]:col-span-2"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
-                  <Field><FieldLabel htmlFor={`i${r.id}`}>Isi paket</FieldLabel><Input id={`i${r.id}`} value={r.content} placeholder="Pakaian" maxLength={60} onChange={(e) => set(i, "content", e.target.value)} /></Field>
-                  <Field><FieldLabel htmlFor={`b${r.id}`}>Berat (gram)</FieldLabel><Input id={`b${r.id}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={r.weightGram} onChange={(e) => set(i, "weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
-                  <Field><FieldLabel htmlFor={`c${r.id}`}>COD (Rp)</FieldLabel><Input id={`c${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={noCod} placeholder={noCod ? "Non-COD" : "0"} value={noCod ? "" : r.codIdr} onChange={(e) => set(i, "codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
-                  <Field><FieldLabel htmlFor={`v${r.id}`}>Nilai barang (Rp)</FieldLabel><Input id={`v${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={isCod(r)} value={isCod(r) ? "" : r.declaredIdr} onChange={(e) => set(i, "declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>
+                  <Field className="@[44rem]:col-span-6"><FieldLabel htmlFor={`n${r.id}`}>Nama penerima</FieldLabel><Input id={`n${r.id}`} maxLength={80} value={r.name} onChange={(e) => set(i, "name", e.target.value)} /></Field>
+                  <Field className="@[44rem]:col-span-6"><FieldLabel htmlFor={`p${r.id}`}>No HP</FieldLabel><Input id={`p${r.id}`} type="tel" inputMode="tel" maxLength={20} value={r.phone} onChange={(e) => set(i, "phone", sanitizePhone(e.target.value))} /></Field>
+                  <div className="@[30rem]:col-span-2 @[44rem]:col-span-12"><AreaPicker label="Kecamatan tujuan" value={r.area} onChange={(a) => set(i, "area", a)} /></div>
+                  <Field className="@[30rem]:col-span-2 @[44rem]:col-span-12"><FieldLabel htmlFor={`a${r.id}`}>Alamat</FieldLabel><Input id={`a${r.id}`} maxLength={200} value={r.street} onChange={(e) => set(i, "street", e.target.value)} /></Field>
+                  <Field className="@[44rem]:col-span-3"><FieldLabel htmlFor={`i${r.id}`}>Isi paket</FieldLabel><Input id={`i${r.id}`} value={r.content} placeholder="Pakaian" maxLength={60} onChange={(e) => set(i, "content", e.target.value)} /></Field>
+                  <Field className="@[44rem]:col-span-3"><FieldLabel htmlFor={`b${r.id}`}>Berat (gram)</FieldLabel><Input id={`b${r.id}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={r.weightGram} onChange={(e) => set(i, "weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
+                  <Field className="@[44rem]:col-span-3"><FieldLabel htmlFor={`c${r.id}`}>COD (Rp)</FieldLabel><Input id={`c${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={noCod} placeholder={noCod ? "Non-COD" : "0"} value={noCod ? "" : r.codIdr} onChange={(e) => set(i, "codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
+                  <Field className="@[44rem]:col-span-3"><FieldLabel htmlFor={`v${r.id}`}>Nilai barang (Rp)</FieldLabel><Input id={`v${r.id}`} inputMode="numeric" maxLength={9} className="tabular-nums" disabled={isCod(r)} value={isCod(r) ? "" : r.declaredIdr} onChange={(e) => set(i, "declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>
                 </li>
               ))}
             </ol>
@@ -378,10 +378,10 @@ export function PaketMassalPage() {
 
         {msg ? <FormAlert>{msg}</FormAlert> : null}
         {/* Phones: the single primary stays in reach under a long list of rows (DEC-260 §1.5; the bottom nav is off here). */}
-        <StickyActionBar mode="responsive">
-          <Button size="lg" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>
+        <StickyActionBar mode="responsive" className="flex-wrap">
+          <Button size="lg" className="max-md:flex-1" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>
           <Link to="/kiriman/massal" className="inline-flex h-11 items-center px-2 text-base md:text-sm text-primary underline-offset-4 hover:underline">Riwayat Massal</Link>
-          {!sender ? <span className="text-xs text-muted-foreground">Pilih pengirim dulu.</span> : !serviceOk ? <span className="text-xs text-muted-foreground">Pilih ekspedisi pada kategori yang aktif.</span> : null}
+          {!sender ? <span className="text-xs text-muted-foreground max-md:order-first max-md:w-full">Pilih pengirim dulu.</span> : !serviceOk ? <span className="text-xs text-muted-foreground max-md:order-first max-md:w-full">Pilih ekspedisi pada kategori yang aktif.</span> : null}
         </StickyActionBar>
       </div>
     </div>

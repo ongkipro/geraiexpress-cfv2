@@ -42,7 +42,8 @@ const SIGNAL_LINK: Record<string, { to: string; search?: Record<string, string>;
   partner: { to: "/sistem", search: { tab: "mengantar" }, label: "Buka Integrasi Mengantar" },
   antrean: { to: "/pengawasan", label: "Lihat antrean per gerai" },
   diskon: { to: "/tarif", search: { tab: "permintaan" }, label: "Buka Permintaan ke Mengantar" },
-  onboarding: { to: "/gerai", search: { tab: "direktori", status: "tertunda" }, label: "Buka Direktori Gerai" },
+  onboarding: { to: "/gerai", search: { tab: "direktori", status: "tertunda" }, label: "Lihat pendaftaran tertunda" },
+  pemulihan: { to: "/gerai", search: { tab: "direktori", status: "pemulihan" }, label: "Lihat gerai dalam pemulihan" },
   email: { to: "/sistem", hash: "email", label: "Lihat Email 7 hari" },
   domain: { to: "/gerai", search: { tab: "domain" }, label: "Buka Domain Mitra" },
 }
@@ -72,6 +73,7 @@ export function Health() {
   const ready = !alerts.loading && !calls.loading && !mails.loading
   const verdict = VERDICT[healthLook(h.overall.tone, h.signals.map((s) => s.state))]
   const sortedSignals = [...h.signals].sort((a, b) => SIG[a.state].rank - SIG[b.state].rank)
+  const stuck = h.onboarding.some((o) => o.n > 0 && (o.onboarding_state === "registration_pending" || o.onboarding_state === "registration_unknown"))
   const work = sortedSignals.filter((s) => s.state === "degraded" || s.state === "attention")
   const calm = sortedSignals.filter((s) => s.state === "unknown" || s.state === "healthy")
   return (
@@ -110,7 +112,9 @@ export function Health() {
                     <StatusBadge tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusBadge>
                   </div>
                   <p className="text-sm text-slate-700">{x.detail}</p>
-                  <SignalLink id={x.id} />
+                  {/* One card, two causes: each link opens its own list, and only when that list has something. */}
+                  {x.id === "onboarding" && h.tenantsInRecovery > 0 ? <SignalLink id="pemulihan" /> : null}
+                  {x.id !== "onboarding" || stuck ? <SignalLink id={x.id} /> : null}
                   {x.lastAt ? <p className="mt-auto text-xs text-muted-foreground tabular-nums">Terakhir {formatDate(x.lastAt)}</p> : null}
                 </article>
               ))}

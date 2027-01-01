@@ -58,6 +58,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
 
 const DETAIL: Array<[RegExp, Crumb[]]> = [
   [/^\/gerai\/pengajuan\//, [{ label: "Gerai", to: "/gerai" }, { label: "Perlu Ditinjau", to: "/gerai?tab=pengajuan" }, { label: "Detail Pengajuan" }]],
+  [/^\/gerai\/[^/]+\/dashboard$/, [{ label: "Gerai", to: "/gerai" }, { label: "Dashboard Gerai" }]],
   [/^\/gerai\/[^/]+$/, [{ label: "Gerai", to: "/gerai" }, { label: "Direktori Gerai", to: "/gerai?tab=direktori" }, { label: "Detail Gerai" }]],
   [/^\/tarif\/[^/]+$/, [{ label: "Diskon Ongkir", to: "/tarif" }, { label: "Diskon per Gerai", to: "/tarif" }, { label: "Atur Diskon" }]],
 ]

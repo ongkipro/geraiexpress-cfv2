@@ -1,7 +1,7 @@
 import { MAX_SPAN_DAYS, paramsOf, periodFromParams, rangeLabel, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { COD_MODE_LABEL as MODE, PAYMENT_METHOD_LABEL as METHOD } from "@gx/domain/status"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, LayersIcon, PrinterIcon, RotateCcwIcon, SearchIcon, SearchXIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
+import { DownloadIcon, EllipsisIcon, LayersIcon, PanelRightOpenIcon, PrinterIcon, RotateCcwIcon, SearchIcon, SearchXIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { CourierFilter } from "../../../components/admin/courier-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
@@ -258,8 +258,8 @@ export function KirimanPage() {
         {phone ? (
           // DEC-260 (TASK-725): the bulk actions sit under one `⋯` on phones instead of two rows of buttons.
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Aksi lain" />}>
-              <EllipsisIcon aria-hidden />
+            <DropdownMenuTrigger render={<Button variant="outline" className="shrink-0" />}>
+              <EllipsisIcon aria-hidden data-icon="inline-start" /> Aksi lain
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuItem render={<Link to="/kasir/multi" />}><LayersIcon aria-hidden /> Paket Massal</DropdownMenuItem>
@@ -269,7 +269,7 @@ export function KirimanPage() {
           </DropdownMenu>
         ) : (
           <>
-            <LinkButton variant="outline" to="/kasir/multi">Paket Massal</LinkButton>
+            <LinkButton variant="outline" to="/kasir/multi"><LayersIcon aria-hidden data-icon="inline-start" /> Paket Massal</LinkButton>
             <LinkButton variant="outline" to="/kiriman/cetak-massal"><PrinterIcon aria-hidden data-icon="inline-start" /> Cetak Resi Massal</LinkButton>
             {canExport ? <AnchorButton variant="outline" href={exportHref}><DownloadIcon aria-hidden data-icon="inline-start" /> Ekspor CSV</AnchorButton> : null}
           </>
@@ -284,7 +284,7 @@ export function KirimanPage() {
             id: t.id,
             label: t.label,
             to: "/kiriman",
-            search: { ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined, ...(t.id === "draf-qr" ? { kurir: undefined, cetak: undefined, macet: undefined, terbit: undefined } : {}) },
+            search: { ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, jalan: undefined, selesai: undefined, lihat: undefined, ...(t.id === "draf-qr" ? { kurir: undefined, cetak: undefined, macet: undefined, terbit: undefined } : {}) },
             badge: count !== undefined && count !== null ? { count, tone: countTone(t.id, count, t.id === tab) } : null,
           }
         })}
@@ -402,38 +402,34 @@ export function KirimanPage() {
                 <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
               </div>
               {parcels ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
-                    <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
-                      <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "font-medium text-warn" : ""}`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {STUCK.map((o) => (
-                            <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
-                      <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-                        {(["semua", "belum", "sudah"] as const).map((c) => (
-                          <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+                <div className="flex flex-wrap items-center gap-2">
+                  <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
+                  <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
+                    <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-48 ${macet ? "font-medium text-warn" : ""}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {STUCK.map((o) => (
+                          <SelectItem key={o.value || "semua"} value={o.value}>{o.label}</SelectItem>
                         ))}
-                      </ToggleGroup>
-                    </div>
-                    {hasSecondary ? (
-                      <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-                        <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
-                      </Button>
-                    ) : null}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span aria-hidden className="text-sm text-muted-foreground">Cetak:</span>
+                    <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+                      {(["semua", "belum", "sudah"] as const).map((c) => (
+                        <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
                   </div>
-                </>
+                  {hasSecondary ? (
+                    <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={resetFilters}>
+                      <RotateCcwIcon aria-hidden data-icon="inline-start" /> Reset filter
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           </>
@@ -497,7 +493,7 @@ export function KirimanPage() {
             }
             columns={[
               { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-9 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
-              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="block max-w-36 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* Below 56rem of card the next two columns are hidden, so courier and AWB stay here, with the sender and recipient. */}<span className="block max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden"><span className="block">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</span>{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="block max-w-52 text-xs whitespace-normal text-muted-foreground @[56rem]:hidden"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* Below 56rem of card the next two columns are hidden, so courier and AWB stay here, with the sender and recipient. */}<span className="block max-w-52 text-xs whitespace-normal text-muted-foreground tabular-nums @[56rem]:hidden"><span className="block">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</span>{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>{r.print_count ? <span className="block text-xs text-muted-foreground tabular-nums">{r.print_count}× cetak</span> : null}</> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => isBooking(r) ? "—" : <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.is_issued && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
@@ -513,19 +509,19 @@ export function KirimanPage() {
                 </span>
               ) },
               { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-lg:pr-5", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
+              // As narrow as an icon: at 1280 px a wider column makes the table scroll sideways and its head stops sticking.
               // By the screen, as the side panel it opens; pinned to the card's right edge, so it stays in view when the table is wider than the card.
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white pl-2 lg:table-cell [thead_&]:bg-slate-50 [tr:hover_td&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", className: "sticky right-0 hidden bg-white px-0 pr-3 lg:table-cell [thead_&]:bg-slate-50 [tr:hover_td&]:bg-row-hover", cell: (r) => isBooking(r) ? null : (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
                 <Button
                   variant={lihat === r.slug ? "secondary" : "ghost"}
-                  size="icon-sm"
+                  size="sm"
                   data-peek={r.slug}
                   aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`}
-                  title="Lihat ringkasan"
                   onClick={() => openPeek(r.slug)}
-                  className={lihat === r.slug ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70" : "text-slate-600 hover:text-primary"}
+                  className={lihat === r.slug ? "flex-col gap-0.5 bg-brand-tint px-0.5 text-xs md:h-10 md:text-xs text-primary hover:bg-brand-tint-strong/70" : "flex-col gap-0.5 px-0.5 text-xs md:h-10 md:text-xs text-slate-600 hover:text-primary"}
                 >
-                  <ArrowUpRightIcon aria-hidden />
+                  <PanelRightOpenIcon aria-hidden className="size-3.5" /> Ringkas
                 </Button>
               ) },
             ]}

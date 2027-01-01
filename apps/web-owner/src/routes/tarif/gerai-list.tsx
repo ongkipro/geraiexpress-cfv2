@@ -5,11 +5,13 @@ import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "@shared/components/admin/p
 import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { CheckIcon, ClockIcon, PercentIcon, SearchIcon, StoreIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { CauseBadges, ReloadFailed } from "../../components/page"
 import { CAUSE_TILE, type CauseCounts } from "../../lib/discount"
 import { geraiHost } from "../../lib/gerai-host"
 import { useApi } from "../../lib/use-api"
+import { useSearchWords } from "../../lib/use-search-words"
 import { type GeraiFilter, type GeraiRow, FILTER_TABS } from "./types"
 
 function MarginBadges({ g }: { g: GeraiRow }) {
@@ -24,15 +26,16 @@ function MarginBadges({ g }: { g: GeraiRow }) {
 
 export function GeraiList() {
   const { data, error, loading, reload } = useApi<{ items: GeraiRow[]; counts: CauseCounts; work: number }>("/tarif/gerai")
-  const [q, setQ] = useState("")
-  const [filter, setFilter] = useState<GeraiFilter>("semua")
-  const pageKey = `${q.trim()}|${filter}`
-  const [pageState, setPageState] = useState({ key: pageKey, page: 1 })
-  const page = pageState.key === pageKey ? pageState.page : 1
+  // In the address, so Back from `Atur Diskon` and a reload return to the same list.
+  const { q, saring, halaman: page = 1 } = useSearch({ strict: false }) as { q?: string; saring?: Exclude<GeraiFilter, "semua">; halaman?: number }
+  const filter: GeraiFilter = saring ?? "semua"
+  const navigate = useNavigate()
+  // Other words or another filter, another list: it starts at its first page.
+  const [text, setText] = useSearchWords(q, (words) => void navigate({ to: "/tarif", search: { q: words, saring }, replace: true }))
 
   const items = useMemo(() => data?.items ?? [], [data])
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = text.trim().toLowerCase()
     return items.filter((g) => {
       if (filter === "perlu" && g.perlu === 0) return false
       if (filter === "margin" && g.margin_kurang === 0) return false
@@ -40,9 +43,9 @@ export function GeraiList() {
       if (!needle) return true
       return g.name.toLowerCase().includes(needle) || g.slug.toLowerCase().includes(needle)
     })
-  }, [items, q, filter])
+  }, [items, text, filter])
   const paged = paginate(filtered, page, DEFAULT_PAGE_SIZE)
-  const hasFilter = Boolean(q.trim() || filter !== "semua")
+  const hasFilter = Boolean(text.trim() || filter !== "semua")
 
   if (loading) return <LoadingState />
   if (!data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
@@ -110,13 +113,13 @@ export function GeraiList() {
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
           <div className="relative w-full lg:max-w-xs">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau alamat gerai…" className="pl-9" aria-label="Cari gerai" />
+            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Cari nama atau alamat gerai…" className="pl-9" aria-label="Cari gerai" />
           </div>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status diskon">
             {FILTER_TABS.map((f) => {
               const on = filter === f.id
               return (
-                <FilterChip key={f.id} active={on} onClick={() => setFilter(f.id)}>
+                <FilterChip key={f.id} active={on} onClick={() => void navigate({ to: "/tarif", search: { q, saring: f.id === "semua" ? undefined : f.id } })}>
                   {f.label}
                 </FilterChip>
               )
@@ -129,12 +132,12 @@ export function GeraiList() {
           columns={cols}
           rows={paged.items}
           rowKey={(g) => g.id}
-          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={(p) => setPageState({ key: pageKey, page: p })} itemLabel="gerai" /> : undefined}
+          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={(p) => void navigate({ to: "/tarif", search: { q, saring, halaman: p } })} itemLabel="gerai" /> : undefined}
           empty={
             <EmptyState
               title={items.length === 0 ? "Belum ada gerai" : "Tidak ada gerai cocok"}
               body={items.length === 0 ? "Diskon dibuat otomatis saat gerai mendaftar." : "Ubah kata kunci atau filter status di atas."}
-              action={hasFilter ? <Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setFilter("semua") }}>Hapus Filter</Button> : undefined}
+              action={hasFilter ? <Button type="button" variant="outline" size="sm" onClick={() => { setText(""); void navigate({ to: "/tarif", search: {} }) }}>Hapus Filter</Button> : undefined}
             />
           }
           mobile={(g) => (

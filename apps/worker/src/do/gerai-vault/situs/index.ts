@@ -93,7 +93,7 @@ export function book(host: VaultHost, tenantId: string, v: Parsed, phoneHash: st
       return no(`Terlalu banyak kode dari jaringan ini. ${COUNTER}`)
     if (!known && sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts WHERE known = 0 AND claimed_at IS NULL AND expires_at > ?", now).one().n >= BOOKING_LIMITS.newNumbersPerGerai) {
       // One notice a day: the owner may switch bookings off or mark the numbers.
-      addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Kode Kirim dari Rumah sedang penuh", body: `${BOOKING_LIMITS.newNumbersPerGerai} kode dari nomor baru belum dibawa ke gerai. Periksa Draf QR dan tandai yang spam.`, link: "/kiriman", dedupeKey: `booking-full:${Math.floor(now / DAY)}` }, now)
+      addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Kode Kirim dari Rumah sedang penuh", body: `${BOOKING_LIMITS.newNumbersPerGerai} kode dari nomor baru belum dibawa ke gerai. Periksa Draf QR dan tandai yang spam.`, link: "/kiriman?tab=draf-qr", dedupeKey: `booking-full:${Math.floor(now / DAY)}` }, now)
       return no(`Kirim dari Rumah sedang penuh. ${COUNTER}`)
     }
     const d = insertDraft(sql, tenantId, allocateSlug(host.storage, "minisite_qr", now), v, ipHash, now)

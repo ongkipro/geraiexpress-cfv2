@@ -37,6 +37,24 @@ async function gerai(id: string, o: { status?: string; state?: string; kyc?: str
 const drop = (like: string) => env.DB.batch(["tenant_daily_stats", "tenant_onboarding", "shipment_index"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE tenant_id LIKE ?`).bind(like)).concat(env.DB.prepare("DELETE FROM tenants WHERE id LIKE ?").bind(like)))
 
 describe("Direktori: Mengantar state", () => {
+  it("a gerai in recovery is in the list its figure opens, on Ringkasan, Kesehatan and Direktori alike; the demo one in none", async () => {
+    const admin = await adminSession()
+    await gerai("pulih-satu")
+    await gerai("pulih-beku", { status: "suspended" })
+    await gerai("pulih-sehat")
+    await env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, contact_whatsapp, status, owner_user_id, approved_at, created_at, updated_at) VALUES (?1, 'pulih-demo', 'demo', '', 'active', ?2, 1, 1, 1)").bind(DEMO_TENANT_ID, owner).run()
+    const state = (id: string, s: string) => env.DB.prepare("INSERT INTO tenant_schema_versions (tenant_id, schema_version, state, updated_at) VALUES (?1, 1, ?2, 1) ON CONFLICT (tenant_id) DO UPDATE SET state = ?2").bind(id, s)
+    await env.DB.batch([state("pulih-satu", "recovery"), state("pulih-beku", "recovery"), state("pulih-sehat", "ok"), state(DEMO_TENANT_ID, "recovery")])
+    expect((await slugs(admin, "status=pemulihan")).sort()).toEqual(["pulih-beku", "pulih-satu"])
+    expect((await data<{ statuses: Record<string, number> }>("/gerai/summary", admin)).statuses.pemulihan).toBe(2)
+    expect((await data<{ kpi: Record<string, number> }>("/overview", admin)).kpi.tenants_in_recovery).toBe(2)
+    const health = await data<{ tenantsInRecovery: number; signals: Array<{ id: string; detail: string }> }>("/sistem/kesehatan", admin)
+    expect(health.tenantsInRecovery).toBe(2)
+    expect(health.signals.find((s) => s.id === "onboarding")!.detail).toContain("2 gerai dalam pemulihan data")
+    await env.DB.prepare("DELETE FROM tenant_schema_versions WHERE tenant_id LIKE 'pulih-%' OR tenant_id = ?").bind(DEMO_TENANT_ID).run()
+    await env.DB.prepare("DELETE FROM tenants WHERE slug = 'pulih-demo'").run()
+    await drop("pulih-%")
+  })
   it("each filter lists exactly what its figure counts; NULL is not `unverified`, an own account is not read", async () => {
     const admin = await adminSession()
     await gerai("dir-batas", { state: "provider_restricted", kyc: "verified" })

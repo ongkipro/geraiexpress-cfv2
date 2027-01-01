@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
+import { SignInLink } from "@shared/components/admin/page"
+import { SESSION_ENDED } from "@shared/lib/return-path"
 import { useFocusInvalid } from "@shared/lib/focus-invalid"
 import { api, ApiError } from "../lib/api"
 import { stepUp, takeDraft, type Values } from "../lib/step-up"
@@ -141,6 +143,7 @@ export function ReasonAction(props: {
             <FieldLabel htmlFor={id}>Alasan (min. 5 karakter, dicatat di log audit)</FieldLabel>
             <Textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} aria-invalid={error ? true : undefined} />
             {error ? <FieldError>{error}</FieldError> : null}
+            {error === SESSION_ENDED ? <SignInLink size="sm" className="self-start" /> : null}
           </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => { setOpen(false); setError(null); setValueError(null); setRestored(false) }} disabled={pending}>

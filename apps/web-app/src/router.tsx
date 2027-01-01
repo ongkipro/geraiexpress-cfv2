@@ -147,14 +147,14 @@ const workspaceRoute = createRoute({
   // Keep workspace projection fresh across menu transitions without refiring GET /workspace on every hover/click.
   staleTime: 60_000,
   gcTime: 5 * 60_000,
-  loader: async () => {
+  loader: async ({ location }) => {
     try {
       const w = await api<Workspace>("/workspace")
       lastWorkspace = w
       return w
     } catch (err) {
       lastWorkspace = null
-      if (err instanceof ApiError && err.status === 401) throw redirect({ to: "/masuk" })
+      if (err instanceof ApiError && err.status === 401) throw redirect({ to: "/masuk", state: location.href === "/" ? {} : { kembali: location.href } })
       if (err instanceof ApiError && err.status === 403 && err.body.code === "NO_MEMBERSHIP") throw redirect({ to: "/daftar/status" })
       throw err
     }
@@ -374,6 +374,8 @@ declare module "@tanstack/react-router" {
   /** The email typed on `/masuk` or `/lupa-sandi`, carried to `/masuk/kode` without showing it in the URL. */
   interface HistoryState {
     loginEmail?: string
+    /** The page that asked for the sign-in. Read it through `safeReturnPath` only. */
+    kembali?: string
   }
   interface Register {
     router: typeof router

@@ -18,6 +18,7 @@ import { PageNav } from "../../../components/admin/pagination"
 import { courierLabel } from "../../../lib/status"
 import { pickupTime } from "../../../lib/utils"
 import { RefreshFailed } from "../../index/work-cards"
+import { usePageParam } from "../use-page-param"
 import { cutoffText, hasAgent, missedHelp, slotText } from "./slot"
 
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
@@ -78,7 +79,7 @@ export function PickupQueue() {
   const navigate = useNavigate()
   const [groups, setGroups] = useState<Group[] | null>(null)
   const [history, setHistory] = useState<History | null>(null)
-  const [histPage, setHistPage] = useState(1)
+  const [histPage, setHistPage] = usePageParam()
   const [error, setError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
   const [starting, setStarting] = useState<string | null>(null)
@@ -339,7 +340,8 @@ function Manifest({ batch }: { batch: string }) {
       setUnscanning(null)
     }
   }
-  if (error) return <div><PageTitle title="Surat Jalan" /><ErrorState message={error} onRetry={load} /></div>
+  // A failed re-read keeps the sheet: the handover form below may be half filled, with a signature.
+  if (error && !b) return <div><PageTitle title="Surat Jalan" /><ErrorState message={error} onRetry={load} /></div>
   if (!b) return <div><PageTitle title="Surat Jalan" /><LoadingState label="Memuat Surat Jalan" /></div>
   const name = courierLabel(b.courier_code)
   const open = b.status === "open"
@@ -352,6 +354,7 @@ function Manifest({ batch }: { batch: string }) {
         {!open ? <HandoverProof b={b} /> : null}
         {!open ? <AnchorButton href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener">Cetak Surat Jalan</AnchorButton> : null}
       </PageTitle>
+      {error ? <div className="mb-4"><RefreshFailed at={null} retrying={false} onRetry={load} /></div> : null}
       {open ? (
         <Panel as="form" onSubmit={scan} className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end md:p-4">
           <Field className="min-w-0 flex-1">

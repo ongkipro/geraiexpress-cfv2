@@ -61,7 +61,7 @@ infra/partner-relay/*
 | `apps/web-app/src/*` | 12 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 19 |
-| `apps/web-app/src/routes/kiriman/*` | 12 |
+| `apps/web-app/src/routes/kiriman/*` | 13 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
 | `apps/web-app/src/components/*` | 10 |
 | `apps/web-app/src/print/*` | 3 |
@@ -320,6 +320,8 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 - [apps/web-app/src/routes/kiriman](apps/web-app/src/routes/kiriman): shipment hub; `pickup`, `kendala` and `retur` are tabs of the list page.
 - [apps/web-app/src/routes/kiriman/index](apps/web-app/src/routes/kiriman/index): `Daftar Kiriman`: tabs with counts, search, filters, bulk bar, and the `Tandai Lunas` row action.
+- [use-page-param.ts](apps/web-app/src/routes/kiriman/use-page-param.ts): the page number of a list in the address, so Back and reload show the same page.
+- [return-path.ts](apps/web-app/src/lib/return-path.ts): `safeReturnPath`, the one rule for the page a sign-in goes back to, on both consoles; `SESSION_ENDED`.
 - [apps/web-app/src/routes/kiriman/detail.tsx](apps/web-app/src/routes/kiriman/detail.tsx): `Detail Kiriman`: parties, payment and `Tandai Lunas`, status timeline, print, WhatsApp proof, COD payout, cancel; re-reads the INV after every action, and an unresolved outcome is never shown as success.
 - [apps/web-app/src/routes/kiriman/detail](apps/web-app/src/routes/kiriman/detail): its sections: `checkout.tsx` before the resi, `issued.tsx` after it, `progress.tsx`, `cod-payout.tsx`, `cancel.tsx`, `party-picker.tsx`, `support-link.tsx` (WhatsApp help with the INV), `release.tsx` (the owner's two dialogs for an unknown issue), `summary.tsx`, `steps.ts` (when each step was reached).
 - [apps/web-app/src/routes/kiriman/peek.tsx](apps/web-app/src/routes/kiriman/peek.tsx), [apps/web-app/src/routes/kiriman/quick-peek.tsx](apps/web-app/src/routes/kiriman/quick-peek.tsx): read-only side panel for one INV (≥ 1024 px, DEC-276) from the list, Kendala and Meja Retur.

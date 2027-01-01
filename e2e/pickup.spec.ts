@@ -169,9 +169,15 @@ test("Pickup: jadwal, batas jemput, Surat Jalan belum selesai, riwayat per halam
 
   // Handed over on another device, or here with the answer lost: pressing again shows the closed sheet with its courier.
   await page.route("**/api/app/pickup/b-spx/handover", (r) => r.fulfill(refused("BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")))
-  await page.route("**/api/app/pickup/b-spx", (r) => r.fulfill({ json: { ok: true, data: { batch: { ...batch, status: "handed_over", driver_name: "Budi Kurir", handed_over_at: slot } } } }))
   const hand = page.getByRole("button", { name: "Serahkan ke Kurir" })
+  // The re-read fails first: the sheet and what was filled in stay, with a way to try again.
+  await page.route("**/api/app/pickup/b-spx", (r) => r.abort("failed"))
   await hand.click()
+  const stale = page.getByRole("alert").filter({ hasText: "Gagal memperbarui." })
+  await expect(stale).toBeVisible()
+  await expect(hand).toBeVisible()
+  await page.route("**/api/app/pickup/b-spx", (r) => r.fulfill({ json: { ok: true, data: { batch: { ...batch, status: "handed_over", driver_name: "Budi Kurir", handed_over_at: slot } } } }))
+  await stale.getByRole("button", { name: "Coba lagi" }).click()
   await expect(page.getByText(/^Diserahkan ke kurir · 2 paket · Kurir: Budi Kurir/)).toBeVisible()
   await expect(page.getByRole("link", { name: "Cetak Surat Jalan" })).toBeVisible()
   await expect(hand).toHaveCount(0)

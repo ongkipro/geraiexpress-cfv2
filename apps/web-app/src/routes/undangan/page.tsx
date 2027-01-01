@@ -84,7 +84,8 @@ function Undangan({ token }: { token: string }) {
     <AuthCard
       title="Gabung sebagai Kasir"
       description={<>{inv.inviterName} mengundang Anda ke <strong className="font-semibold text-slate-950">{inv.outletName}</strong>.</>}
-      corner={<Link to="/masuk">Sudah punya akun? Masuk</Link>}
+      // With an account this very form signs in and accepts; `/masuk` would leave the invitation behind.
+      corner={inv.accountExists ? undefined : <Link to="/masuk">Sudah punya akun? Masuk</Link>}
     >
       <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert>{error}</FormAlert> : null}

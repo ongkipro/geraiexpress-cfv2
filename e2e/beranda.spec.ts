@@ -118,6 +118,7 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await expect(places).toHaveCount(5)
   const counts = await places.evaluateAll((li) => li.map((x) => Number(x.lastElementChild!.textContent)))
   expect(counts.reduce((a, n) => a + n, 0)).toBe(1)
+  await expect(page.getByRole("region", { name: "Riwayat pengiriman" }).getByRole("link", { name: "Semua" })).toHaveAttribute("href", "/kiriman?terbit=1&periode=7d")
   await expect(page.getByRole("region", { name: "Jam ramai" })).toContainText(/Paling ramai\s*\d\d\.00–\d\d\.00/)
   const before = page.getByRole("button", { name: /^Periode lalu/ })
   await expect(page.locator("figure .recharts-line")).toHaveCount(1)
@@ -325,10 +326,12 @@ test("Beranda: gagal memperbarui tidak menghapus data; tanggal ikut data yang di
   test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
   await signupOwner(context.request, request)
   await seedUnpaid(context.request)
-  let mode: "ok" | "fail" | "yesterday" = "yesterday"
+  let mode: "ok" | "fail" | "yesterday" | "slow" = "yesterday"
+  let release = () => {}
   const day = (n: number) => new Date(Date.now() + 7 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10)
   await page.route("**/api/app/dashboard*", async (route) => {
     if (mode === "fail") return route.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "Data gerai sedang diperbarui." } } })
+    if (mode === "slow") await new Promise<void>((done) => (release = done))
     const response = await route.fetch()
     const json = await response.json()
     if (mode === "yesterday") Object.assign(json.data.period, { from: day(1), to: day(1) })
@@ -356,13 +359,26 @@ test("Beranda: gagal memperbarui tidak menghapus data; tanggal ikut data yang di
   await expect(notice).toHaveCount(0)
   await expect(field).toHaveAttribute("aria-label", label(day(0)))
 
+  // While another period loads, the figures keep the dates they belong to: here one day, so one bar an hour.
+  const pick = async (name: RegExp) => {
+    await field.click()
+    if (isPhone(info)) await page.getByRole("option", { name }).click()
+    else await page.getByRole("button", { name }).first().click()
+  }
+  const main = page.getByRole("main")
+  mode = "slow"
+  await pick(/^30 hari terakhir/)
+  await expect(field).toHaveAttribute("aria-label", /30 hari terakhir/)
+  await expect(main.getByText("Per jam", { exact: true })).toBeVisible()
+  await expect(main.getByText("Per hari", { exact: true })).toHaveCount(0)
+  release()
+  await expect(main.getByText("Per hari", { exact: true })).toBeVisible()
+
   // Another period that cannot be read shows its error, without the time of the figures it took the place of.
   const time = page.getByRole("main").getByText(/Diperbarui \d{2}\.\d{2}/)
   await expect(time.first()).toBeVisible()
   mode = "fail"
-  await field.click()
-  if (isPhone(info)) await page.getByRole("option", { name: /^7 hari terakhir/ }).click()
-  else await page.getByRole("button", { name: /^7 hari terakhir/ }).first().click()
+  await pick(/^7 hari terakhir/)
   await expect(page.getByText("Data gerai sedang diperbarui.")).toBeVisible()
   await expect(time).toHaveCount(0)
 })

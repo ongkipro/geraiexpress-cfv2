@@ -440,3 +440,35 @@ test("Beranda: klaim belum diajukan, gagal diantar dan lunas tanpa resi membuka 
   await expect(page.getByText("Sudah dibayar, resi belum terbit").filter({ visible: true })).toHaveCount(1)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kiriman-lunas-${info.project.name}.png`, fullPage: true })
 })
+
+// The list stops at 200 rows while its chip counts all, and its page is in the URL.
+test("Kendala: daftar yang terpotong menyebut totalnya, halaman tetap setelah Back", async ({ page }) => {
+  await stubWorkspace(page, "gerai_admin")
+  const slugOf = (i: number) => `aaa${String(i).padStart(4, "0")}`
+  const rows = Array.from({ length: 200 }, (_, i) => ({ slug: slugOf(i), awb: `RESI-${i}`, courier: "JT", status: "in_transit", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, reported_lost: false, claim_kind: null, claim_options: [], claim: null, tickets: [], courier_note: null, hold: null, needs: null, adjustment_idr: null, actual_weight_gram: 1000, billable_weight_gram: 1000, weight_appeal: null, conflict_note: null }))
+  await page.route("**/api/app/exceptions?*", (r) => {
+    const q = new URL(r.request().url()).searchParams
+    const mine = q.get("umur") ? rows.slice(0, 30) : q.get("bucket") === "tidak_bergerak" ? rows : rows.slice(0, 3)
+    return r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 260, gagal_antar: 3, selisih_berat: 0, bisa_klaim: 0, bertentangan: 0, perlu_tindakan: 0 }, rows: mine } } })
+  })
+  const main = page.getByRole("main")
+  const cut = main.getByText(/^Menampilkan 200 dari 260 kendala\./)
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=tidak_bergerak`)
+  await expect(cut).toBeVisible()
+  await main.getByRole("button", { name: "Halaman 2", exact: true }).click()
+  const row = main.getByRole("link", { name: `INV ${slugOf(20).toUpperCase()}` })
+  await expect(row).toBeVisible()
+  await row.click()
+  await expect(page).toHaveURL(new RegExp(`/kiriman/${slugOf(20)}$`))
+  await page.goBack()
+  await expect(row).toBeVisible()
+  // Another list starts at its first page, and a complete one has no note.
+  await main.getByRole("button", { name: /^Gagal Antar/ }).click()
+  await expect(page).not.toHaveURL(/page=/)
+  await expect(main.getByRole("link", { name: `INV ${slugOf(0).toUpperCase()}` })).toBeVisible()
+  await expect(main.getByText(/^Menampilkan 200 dari/)).toHaveCount(0)
+  // An age link is a part by choice, not a cut list.
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=tidak_bergerak&umur=5%2B`)
+  await expect(main.getByRole("link", { name: `INV ${slugOf(0).toUpperCase()}` })).toBeVisible()
+  await expect(main.getByText(/Sisanya muncul setelah daftar ini berkurang/)).toHaveCount(0)
+})

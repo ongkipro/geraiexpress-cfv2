@@ -109,6 +109,8 @@ Same frame, different content:
 - Header: `⌘K` palette that searches console menus only (cross-tenant INV / AWB search lives in `Pengawasan`); right side: environment badge (≥ 1280 px), `TOTP aktif` badge without a countdown (≥ 1536 px), platform status icon,
   account menu. **No `+ Buat Kiriman`** — Super Admin never creates shipments (`DEC-209`).
 - A sensitive action with a stale TOTP redirects to `/totp?mode=required&kembali=<page>`; on return a reason dialog or a gerai discount edit opens again with what was typed and says it has not run (never auto-submitted), other forms show a `belum tersimpan` toast; there is no persistent banner (`Konfirmasi ulang TOTP untuk melanjutkan` is only the API error message).
+- Signing in returns to the page that asked for it (DEC-408): the path travels in the history entry (`state.kembali`), is read only through `safeReturnPath`, and survives password, emailed code and TOTP. An ended session shows its message with `Masuk`, without `Coba lagi`.
+- Search words, filters and page numbers of a list stand in the address (`q`, `page`; Meja Retur `page`, `jalan`, `selesai`; console `q`, `halaman`, `saring`), so Back and reload show the same list.
 - When a reload fails, Ringkasan, Detail Gerai, Detail Pengajuan, Tarif, Akun and the Sistem tabs Integrasi, Admin and Profil keep the data they have, under one line with the reason and `Coba lagi`.
 - Phone: monitoring layout; `Pengajuan` decisions (DEC-244) and discount edits (DEC-290) work on every viewport with the same TOTP, reason and band checks.
 

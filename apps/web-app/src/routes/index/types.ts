@@ -67,7 +67,7 @@ export function dashboardState(qs: string, answerQs: string | null, failed: { qs
 /** The time of the data on screen: none beside an error, which stands in its place. */
 export const shownTime = (state: { error: string | null }, at: number | null) => (state.error === null ? at : null)
 
-/** The dates the figures belong to: the server resolves `Hari ini` when it reads, also after midnight. */
+/** The dates on the period control: the asked ones while they load, then the server's (it resolves `Hari ini` when it reads, also after midnight). Figures always carry the period of their own answer. */
 export const shownPeriod = (asked: Period, answer: Resp | null, fresh: boolean): Period => (fresh && answer ? answer.period : asked)
 
 export function useDashboard(params: Record<string, string>) {
@@ -115,16 +115,24 @@ export function useDashboard(params: Record<string, string>) {
 
 export const statusTone = (s: string): StatusTone => statusColour(s)
 
-/** Where parcels are, in the order of their way. Every status falls in exactly one place, so the counts add up to all. */
+/** A share in whole percent; 100% only when it is all of them, 0% only when it is none. */
+export const wholePct = (part: number, all: number) => (part === 0 || part === all ? (part ? 100 : 0) : Math.min(99, Math.max(1, Math.round((part / all) * 100))))
+
+/** Every hour that shares the highest count (several at a tie). */
+export const peakHours = (hours: number[]) => hours.flatMap((n, h) => (n > 0 && n === Math.max(...hours) ? [h] : []))
+
+/** Where parcels are, in the order of their way. Every status falls in exactly one place, so the counts add up to all. `Dibatalkan` shows only when a resi was cancelled. */
 export function parcelPlaces(statuses: OwnerData["statuses"]): Array<{ label: string; tone: StatusTone; n: number }> {
   const of = (s: string): StatusTone => (s === "ready_for_pickup" ? "warn" : statusColour(s))
-  const sum = (tone: StatusTone, or?: StatusTone) => statuses.reduce((a, x) => a + ([tone, or].includes(of(x.status)) ? x.shipments : 0), 0)
+  const sum = (tone: StatusTone) => statuses.reduce((a, x) => a + (of(x.status) === tone ? x.shipments : 0), 0)
+  const cancelled = sum("muted")
   return [
     { label: "Belum berangkat", tone: "warn", n: sum("warn") },
-    { label: "Di jalan", tone: "primary", n: sum("primary", "muted") },
+    { label: "Di jalan", tone: "primary", n: sum("primary") },
     { label: "Terkirim", tone: "safe", n: sum("safe") },
     { label: "Bermasalah", tone: "danger", n: sum("danger") },
     { label: "Retur", tone: "violet", n: sum("violet") },
+    ...(cancelled ? [{ label: "Dibatalkan", tone: "muted" as const, n: cancelled }] : []),
   ]
 }
 

@@ -6,6 +6,7 @@ import { LinkButton } from "../../../components/admin/link-button"
 import { api, ApiError } from "../../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
+import { usePageParam } from "../use-page-param"
 import { BATCH_STATE, MASKED_SENDER, rowsSummary, when, type Batch } from "./shared"
 import { SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
@@ -17,7 +18,7 @@ const TONE: Record<string, StatusTone> = { draft: "warn", done: "safe", partiall
 
 export function RiwayatMassalPage() {
   const [data, setData] = useState<{ items: Item[]; total: number } | null>(null)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = usePageParam()
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(() => {
     api<{ items: Item[]; total: number }>("/bulk")

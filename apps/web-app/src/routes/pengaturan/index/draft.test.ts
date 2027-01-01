@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { clearDraft, readDraft, stripNpwp, syncDraft } from "./draft"
+import { clearDraft, clearSentDraft, readDraft, stripNpwp, syncDraft } from "./draft"
 
 describe("settings drafts", () => {
   it("keeps a changed form per gerai and form, and drops it once it matches the saved copy", () => {
@@ -15,6 +15,14 @@ describe("settings drafts", () => {
     syncDraft("k", { a: 1 }, { a: 2 })
     clearDraft("k")
     expect(readDraft("k")).toBeNull()
+  })
+
+  it("keeps what was typed while the save ran", () => {
+    syncDraft("s", { a: 1 }, { a: 3 })
+    clearSentDraft("s", { a: 2 })
+    expect(readDraft("s")).toEqual({ a: 3 })
+    clearSentDraft("s", { a: 3 })
+    expect(readDraft("s")).toBeNull()
   })
 
   it("never keeps a typed NPWP: other edits stay, an NPWP-only edit leaves no draft", () => {

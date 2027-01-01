@@ -94,7 +94,7 @@ export function StatusPage() {
       </section>
 
       {faults.length ? (
-        <SectionCard icon={TriangleAlertIcon} title="Perlu Ditangani" flush>
+        <SectionCard icon={TriangleAlertIcon} tone="danger" title="Perlu Ditangani" flush>
           <ul className="divide-y divide-slate-100">
             {faults.map((f) => (
               <li key={f.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
@@ -142,7 +142,7 @@ export function StatusPage() {
               <p className="text-sm break-words text-slate-700">{x.detail}</p>
               {x.lastAt || x.actionTo ? <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 {x.lastAt ? <span className="text-xs text-muted-foreground">Terakhir: {when(x.lastAt)}</span> : null}
-                {x.actionTo && x.actionLabel ? <Link {...(linkTo(x.actionTo) as { to: string })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8">{x.actionLabel}</Link> : null}
+                {x.actionTo && x.actionLabel ? <Link {...(linkTo(x.actionTo) as { to: string })} className="ml-auto inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8">{x.actionLabel}</Link> : null}
               </div> : null}
             </article>
           ))}

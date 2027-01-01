@@ -277,4 +277,10 @@ test("Meja Retur: lewat batas simpan, gagal kirim kode di barisnya, dan gagal me
   await expect(item("bbbbbb3")).toBeVisible()
   await expect(stale).toHaveCount(0)
   await expect(scan).toHaveValue("RESI-9")
+
+  // The page is in the URL: Back from the INV shows it again.
+  await item("bbbbbb3").getByRole("link", { name: "INV BBBBBB3" }).click()
+  await expect(page).toHaveURL(/\/kiriman\/bbbbbb3$/)
+  await page.goBack()
+  await expect(item("bbbbbb3")).toBeVisible()
 })

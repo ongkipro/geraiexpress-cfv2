@@ -13,6 +13,14 @@ export function syncDraft<T>(key: string, saved: T | null, form: T | null): void
   else drafts.delete(key)
 }
 
+/** `a` and `b` hold the same values. */
+export const sameForm = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** After a save: the sent edits are stored, newer ones (typed while it ran, or on a later visit) stay a draft. */
+export const clearSentDraft = (key: string, sent: unknown): void => {
+  if (sameForm(readDraft(key), sent)) clearDraft(key)
+}
+
 /** `strip` blanks values that must not outlive the page (NPWP); it is a stable module-level function. */
 export function useDraft<T>(key: string, saved: T | null, form: T | null, strip?: (f: T) => T) {
   useEffect(() => {

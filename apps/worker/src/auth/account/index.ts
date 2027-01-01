@@ -134,14 +134,15 @@ export interface SessionItem {
 
 const inContexts = (contexts: HostContextName[]) => `host_context IN (${contexts.map((c) => `'${c === "owner" ? "owner" : "app"}'`).join(",")})`
 
-/** Live sessions of the user on the given hosts (app only by default; the Super Admin `/akun` lists owner + app).
+/** Live sessions of the user on the given hosts (app only by default; the Super Admin `/akun` lists owner + app),
+ *  this device first. lazy: 100 is the page's ceiling; more needs paging.
  *  `id` is a short public handle, never the stored hash. */
 export async function listSessions(env: AuthEnv, userId: string, currentHash: string, now: number, contexts: HostContextName[] = ["app"]): Promise<SessionItem[]> {
   const rows = await env.DB.prepare(
     `SELECT token_hash, host_context, user_agent, created_at, last_seen_at FROM sessions
-     WHERE user_id = ? AND ${inContexts(contexts)} AND revoked_at IS NULL AND expires_at > ? AND absolute_expires_at > ? ORDER BY last_seen_at DESC LIMIT 20`,
+     WHERE user_id = ? AND ${inContexts(contexts)} AND revoked_at IS NULL AND expires_at > ? AND absolute_expires_at > ? ORDER BY token_hash = ? DESC, last_seen_at DESC LIMIT 100`,
   )
-    .bind(userId, now, now)
+    .bind(userId, now, now, currentHash)
     .all<{ token_hash: string; host_context: HostContextName; user_agent: string | null; created_at: number; last_seen_at: number }>()
   return Promise.all(
     rows.results.map(async (r) => ({ id: await handleOf(env, r.token_hash), host: r.host_context, device: describeDevice(r.user_agent), createdAt: r.created_at, lastSeenAt: r.last_seen_at, current: r.token_hash === currentHash })),

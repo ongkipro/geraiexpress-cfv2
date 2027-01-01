@@ -80,7 +80,7 @@ export function RingkasanPage() {
     ...alertRows.filter((r) => r.tone === "warn"),
     ...signalRows,
     k.stuck_shipments ? { key: "stuck", tone: "warn", label: `${nf.format(k.stuck_shipments)} kiriman tertahan lintas gerai`, to: "/pengawasan", action: "Buka Pengawasan" } : null,
-    k.tenants_in_recovery ? { key: "recovery", tone: "danger", label: `${nf.format(k.tenants_in_recovery)} gerai dalam pemulihan data`, to: "/sistem", action: "Buka Sistem" } : null,
+    k.tenants_in_recovery ? { key: "recovery", tone: "danger", label: `${nf.format(k.tenants_in_recovery)} gerai dalam pemulihan data`, to: "/gerai", search: { tab: "direktori", status: "pemulihan" }, action: "Buka Direktori" } : null,
     k.restricted ? { key: "restricted", tone: "danger", label: `${nf.format(k.restricted)} gerai dibatasi Mengantar`, to: "/gerai", search: { tab: "direktori", status: "dibatasi" }, action: "Buka Direktori" } : null,
     k.kyc_rejected ? { key: "kyc", tone: "warn", label: `${nf.format(k.kyc_rejected)} gerai ditolak verifikasinya`, to: "/gerai", search: { tab: "direktori", status: "verifikasi_ditolak" }, action: "Buka Direktori" } : null,
     k.onboarding_stuck ? { key: "onboarding", tone: "warn", label: `${nf.format(k.onboarding_stuck)} pendaftaran Mengantar tertunda`, to: "/gerai", search: { tab: "direktori", status: "tertunda" }, action: "Buka Direktori" } : null,

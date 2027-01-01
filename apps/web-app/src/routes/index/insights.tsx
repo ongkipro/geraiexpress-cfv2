@@ -1,4 +1,4 @@
-import { previousOf, rangeLabel, type Period } from "@gx/domain/period"
+import { paramsOf, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { Link } from "@tanstack/react-router"
 import { ArrowRightIcon, ChartColumnIcon, ClockIcon, GaugeIcon, HistoryIcon, MapPinIcon, PackageIcon, PackageSearchIcon, PieChartIcon, TrophyIcon, type LucideIcon } from "lucide-react"
 import { useState } from "react"
@@ -11,7 +11,7 @@ import { Button } from "../../components/ui/button"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { courierLabel, statusLabel } from "../../lib/status"
 import { rp } from "../kasir/quote-model"
-import { bucketLabel, CHANNEL, nf, parcelPlaces, statusTone, type OwnerData } from "./types"
+import { bucketLabel, CHANNEL, nf, parcelPlaces, peakHours, statusTone, wholePct, type OwnerData } from "./types"
 import { ChartCard, PaymentBadge } from "./work-cards"
 
 /** Rows shown before `Lihat semua`. */
@@ -116,7 +116,7 @@ export function Insights({ data: d, period, senders, links }: { data: Omit<Owner
         icon={HistoryIcon}
         title="Riwayat pengiriman"
         inlineAction
-        action={links ? <LinkButton variant="outline" size="sm" to="/kiriman">Semua <ArrowRightIcon aria-hidden data-icon="inline-end" /></LinkButton> : undefined}
+        action={links ? <LinkButton variant="outline" size="sm" to="/kiriman" search={{ terbit: 1, ...paramsOf(period) } as never}>Semua <ArrowRightIcon aria-hidden data-icon="inline-end" /></LinkButton> : undefined}
         flush
         className="md:col-span-2 xl:col-span-3"
       >
@@ -192,7 +192,7 @@ function Places({ statuses, total, wide }: { statuses: OwnerData["statuses"]; to
               return <circle key={x.label} cx="18" cy="18" r="15.915" fill="none" strokeWidth="4" pathLength={100} className={RING[x.tone]} strokeDasharray={`${Math.max(0.8, (x.n / total) * 100 - gap)} 100`} strokeDashoffset={-(before / total) * 100} />
             })}
           </svg>
-          <span className="text-center leading-tight"><strong className="block text-2xl font-bold tracking-[-0.02em] text-slate-950 tabular-nums">{Math.round((delivered / total) * 100)}%</strong><span className="text-xs text-muted-foreground">terkirim</span></span>
+          <span className="text-center leading-tight"><strong className="block text-2xl font-bold tracking-[-0.02em] text-slate-950 tabular-nums">{wholePct(delivered, total)}%</strong><span className="text-xs text-muted-foreground">terkirim</span></span>
         </span>
         <ul className="flex min-w-44 flex-1 flex-col gap-2.5 text-sm">
           {places.map((x) => (
@@ -212,7 +212,7 @@ const clock = (h: number) => `${String(h % 24).padStart(2, "0")}.00`
 /** When resi are issued: who stands at the desk, and when the courier should come. */
 function BusyHours({ hours }: { hours: number[] }) {
   const max = Math.max(...hours)
-  const peak = hours.indexOf(max)
+  const peaks = peakHours(hours)
   const used = hours.flatMap((n, h) => (n ? [h] : []))
   const from = Math.min(8, used[0]!)
   const to = Math.max(20, used.at(-1)!)
@@ -220,14 +220,17 @@ function BusyHours({ hours }: { hours: number[] }) {
   return (
     <SectionCard id="jam" icon={ClockIcon} title="Jam ramai" className={FILL}>
       <div className="flex min-h-44 flex-col gap-4">
-        <p className="text-sm">Paling ramai <strong className="gx-stabilo ml-1.5 inline-block font-semibold text-slate-950 tabular-nums">{clock(peak)}–{clock(peak + 1)}</strong></p>
+        <p className="text-sm">
+          {/* With more than two equal hours nothing stands out: the bars say it. */}
+          {peaks.length > 2 ? "Merata, belum ada jam yang menonjol" : <>Paling ramai <strong className="gx-stabilo ml-1.5 inline-block font-semibold text-slate-950 tabular-nums">{peaks.map((h) => `${clock(h)}–${clock(h + 1)}`).join(" & ")}</strong></>}
+        </p>
         <div role="img" aria-label={`Kiriman per jam: ${used.map((h) => `${clock(h)} ${nf.format(hours[h]!)}`).join(", ")}`} className="flex min-h-28 flex-1 items-stretch gap-1">
           {shown.map((n, i) => {
             const h = from + i
             return (
               <span key={h} title={`${clock(h)} · ${nf.format(n)} paket`} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
                 <span className="flex w-full flex-1 items-end">
-                  <span className={`w-full rounded-t-sm ${h === peak ? "bg-primary" : n ? "bg-primary/35" : "bg-slate-200"}`} style={{ height: n ? `${Math.max(6, (n / max) * 100)}%` : "2px" }} />
+                  <span className={`w-full rounded-t-sm ${n === max ? "bg-primary" : n ? "bg-primary/35" : "bg-slate-200"}`} style={{ height: n ? `${Math.max(6, (n / max) * 100)}%` : "2px" }} />
                 </span>
                 <span className="h-4 text-xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums">{i % 3 === 0 ? String(h).padStart(2, "0") : ""}</span>
               </span>

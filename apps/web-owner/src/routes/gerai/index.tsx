@@ -13,6 +13,7 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { dayText, dirChips, volumeText, type DirStatus } from "../../lib/directory"
 import { sellerLine, type SellerState } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
+import { useSearchWords } from "../../lib/use-search-words"
 
 type Decision = "ditolak" | "semua"
 type Tab = "pengajuan" | "direktori" | "domain"
@@ -25,7 +26,7 @@ interface GeraiItem extends SellerState { id: string; slug: string; name: string
 interface Summary { pending: number; active: number; suspended: number; onboarding: number; statuses: Record<DirStatus, number> }
 
 export function GeraiPage() {
-  const { tab, status, sort, keputusan, halaman } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision; halaman?: number }
+  const { tab, status, sort, q, keputusan, halaman } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; q?: string; keputusan?: Decision; halaman?: number }
   const navigate = useNavigate()
   const router = useRouter()
   const current: Tab = tab ?? "direktori"
@@ -67,7 +68,7 @@ export function GeraiPage() {
           </TabsList>
         </div>
       </Tabs>
-      {current === "pengajuan" ? <Applications refreshTick={refreshTick} decision={keputusan} page={halaman} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} page={halaman} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
+      {current === "pengajuan" ? <Applications refreshTick={refreshTick} decision={keputusan} page={halaman} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} q={q} page={halaman} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
     </div>
   )
 }
@@ -173,40 +174,31 @@ function Marks({ g }: { g: GeraiItem }) {
 
 const VOLUME_NOTE = "Paket yang sudah terbit resi; diperbarui dalam beberapa menit."
 
-function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTick: number; status?: DirStatus; sort?: "volume"; page?: number; counts?: Record<DirStatus, number> }) {
+function Directory({ refreshTick, status, sort, q, page = 1, counts }: { refreshTick: number; status?: DirStatus; sort?: "volume"; q?: string; page?: number; counts?: Record<DirStatus, number> }) {
   const navigate = useNavigate()
   const [now] = useState(() => Date.now())
-  const [q, setQ] = useState("")
-  const [debouncedQ, setDebouncedQ] = useState("")
-  useEffect(() => {
-    if (q.trim() === debouncedQ) return
-    const t = setTimeout(() => {
-      setDebouncedQ(q.trim())
-      // Other words, another list: it starts at its first page.
-      void navigate({ to: "/gerai", search: { tab: "direktori", status, sort }, replace: true })
-    }, 250)
-    return () => clearTimeout(t)
-  }, [q, debouncedQ, navigate, status, sort])
-  const { data, error, loading, refreshing, reload } = useApi<Paged<GeraiItem>>(`/gerai?page=${page}&q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
+  // Other words, another list: it starts at its first page.
+  const [text, setText] = useSearchWords(q, (words) => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort, q: words }, replace: true }))
+  const { data, error, loading, refreshing, reload } = useApi<Paged<GeraiItem>>(`/gerai?page=${page}&q=${encodeURIComponent(q ?? "")}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
-  const hasFilter = Boolean(debouncedQ || status)
+  const hasFilter = Boolean(q || status)
   return (
     <SectionCard icon={StoreIcon} title="Semua gerai" flush>
       <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
         <div className="relative w-full lg:max-w-xs">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Cari gerai" placeholder="Cari nama atau alamat gerai…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Cari gerai" placeholder="Cari nama atau alamat gerai…" className="pl-9" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status gerai">
           {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => {
             const on = status === id
             return (
-              <FilterChip key={label} active={on} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
+              <FilterChip key={label} active={on} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort, q } })}>
                 {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
               </FilterChip>
             )
           })}
-          <FilterChip active={sort === "volume"} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
+          <FilterChip active={sort === "volume"} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume", q } })}>
             <ArrowDownWideNarrowIcon aria-hidden /> Paket terbanyak
           </FilterChip>
         </div>
@@ -225,7 +217,7 @@ function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTic
             footer={
               data?.items.length ? (
                 <div className="flex w-full flex-col gap-3">
-                  <PageNav page={data.page} totalPages={data.totalPages} total={data.total} pageSize={data.pageSize} loading={refreshing} onPageChange={(p) => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort, halaman: p } })} itemLabel="gerai" />
+                  <PageNav page={data.page} totalPages={data.totalPages} total={data.total} pageSize={data.pageSize} loading={refreshing} onPageChange={(p) => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort, q, halaman: p } })} itemLabel="gerai" />
                   <span>{VOLUME_NOTE}</span>
                 </div>
               ) : undefined
@@ -236,7 +228,7 @@ function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTic
                 body={hasFilter ? "Ubah kata kunci atau filter status." : "Gerai yang sudah mendaftar akan tampil di sini."}
                 action={
                   hasFilter ? (
-                    <Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setDebouncedQ(""); void navigate({ to: "/gerai", search: { tab: "direktori" } }) }}>
+                    <Button type="button" variant="outline" size="sm" onClick={() => { setText(""); void navigate({ to: "/gerai", search: { tab: "direktori" } }) }}>
                       Hapus Filter
                     </Button>
                   ) : undefined

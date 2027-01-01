@@ -20,7 +20,7 @@ import { CustomerDisplayButton, useCustomerDisplay, type DisplayInput } from "./
 import { IssuedPanel, KasirProgress } from "./issued-panel"
 import { PartyStep, RecentInv } from "./party-step"
 import { PickupChip } from "./pickup-chip"
-import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, type QuoteCard, type QuoteInitial, type QuoteRequest } from "./quote-panel"
+import { CourierResults, PackageFields, StepTitle, quoteInitial, rp, useQuoteForm, type QuoteCard, type QuoteRequest } from "./quote-panel"
 import { ScanBox } from "./scan-box"
 import { SummaryPanel } from "./summary-panel"
 import { type Claim, type Method, type Recipient, type Cause, type Issued, type Cash, newKey, amountsOf, cashOf, contentReady, paymentUnknown, issueUnknown, mayBeIssued, NO_BOOKING } from "./types"
@@ -101,20 +101,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   const search = prefill ?? address
   // `Buat Kiriman dari Tarif Ini` (Cek Ongkir Cepat) prefills the form and preselects the service (once).
   const q = (k: string) => (search[k] === undefined ? undefined : String(search[k]))
-  const fromQuick: QuoteInitial | undefined = q("tujuan")
-    ? {
-        area: { id: q("tujuan")!, label: q("wilayah") ?? "", postalCode: null },
-        gram: Number(q("berat")) || 1000,
-        codGoodsIdr: Number(q("cod")) || 0,
-        mode: (q("mode") as Mode | undefined) ?? "none",
-        declaredValueIdr: Number(q("nilai")) || 0,
-        dangerousGoods: q("dg") === "1",
-        // A malformed link (`?dim=10x20`) carries no dimensions rather than NaN ones.
-        dims: ((d) => (d.length === 3 && d.every((n) => Number.isFinite(n) && n > 0) ? { l: d[0]!, w: d[1]!, h: d[2]! } : null))((q("dim") ?? "").split("x").map(Number)),
-        packingName: q("packing") ?? "",
-        serviceFee: q("biaya") !== "0",
-      }
-    : undefined
+  const fromQuick = quoteInitial(search)
   const preselect = useRef<string | undefined>(!claim ? q("layanan") : undefined)
   const [sel, setSel] = useState<{ req: QuoteRequest; card: QuoteCard } | null>(null)
   const [sender, setSender] = useState<Contact | null>(null)
@@ -465,7 +452,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         <div className="@container flex min-w-0 flex-col gap-4">
           {/* Side by side only from 768 px AND when this column is ≥ 32 rem (TASK-730): at 768 px beside the sidebar
               the cards stack, and below 768 px the in-card contact form always has the full width. */}
-          <div className="grid items-start gap-4 md:@lg:grid-cols-2">
+          <div className="grid gap-4 md:@lg:grid-cols-2">
             <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onChosen={() => focusNext("senders")} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending} autoFocus={!bar && !claim && !fromQuick && !q("pengirim") && !q("penerima") && q("scan") !== "1"}>
               {/* The label preset belongs to the sender (masking needs a verified WhatsApp): shown once one is chosen. */}
               {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} prefer={claim && sender.id === claim.senderId && sender.display_brand_name ? "dropship_toko" : undefined} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}

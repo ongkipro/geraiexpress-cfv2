@@ -184,3 +184,26 @@ test("Kontak: gagal memperbarui tidak menghapus daftar, pencarian yang gagal tid
   await expect(row).toBeVisible()
   await expect(time).toBeVisible()
 })
+
+test("Kontak: halaman riwayat tetap setelah Back, dan tautan kembali tetap ke daftar asal", async ({ page }) => {
+  await stubWorkspace(page, "gerai_admin")
+  const sender = { id: "s-contoh", sender_kind: "walk_in", true_name: "Ibu Contoh Satu", true_phone: "08xx-xxxx-0001", wa_verified_at: null, true_street: null, true_area_id: null, true_area_label: null, display_brand_name: null, display_brand_phone: null, hide_gerai_branding: 0, is_archived: 0, shipments_count: 21 }
+  await page.route("**/api/app/contacts/senders?*", (r) => r.fulfill({ json: { ok: true, data: { items: [sender], counts: { all: 1, reseller_dropship: 0, walk_in: 1 }, total: 1, page: 1, pageSize: 20, totalPages: 1 } } }))
+  await page.route("**/api/app/contacts/senders/s-contoh", (r) => r.fulfill({ json: { ok: true, data: { item: sender } } }))
+  await page.route("**/api/app/contacts/senders/s-contoh/shipments?*", (r) => {
+    const n = Number(new URL(r.request().url()).searchParams.get("page"))
+    const item = { slug: `aaaaaa${n + 1}`, created_at: Date.UTC(2026, 11, 20, 3), courier_code: "JT", awb_number: `RESI-${n}`, status: "in_transit", dispatch_state: "issued", counter_due_idr: 15_500, counter_payment_status: "paid", counter_payment_method: "qris", counterparty_id: null, counterparty_name: "Rina Kartika", counterparty_area: null, latest_event_text: null, latest_event_category: null, latest_event_status: null, latest_event_at: null }
+    return r.fulfill({ json: { ok: true, data: { items: [item], summary: { total: 21, in_progress: 21, delivered: 0, rts: 0, cancelled: 0, lost: 0, failed: 0, total_due_idr: 0, last_shipment_at: null }, total: 21, page: n, pageSize: 20, totalPages: 2 } } })
+  })
+  const main = page.getByRole("main")
+  await page.goto(`${APP}/kontak/pengirim?q=contoh`)
+  await main.getByRole("link", { name: "Ibu Contoh Satu" }).click()
+  await main.getByRole("button", { name: "Halaman 2", exact: true }).click()
+  const row = main.getByRole("link", { name: "INV AAAAAA3" }).filter({ visible: true })
+  await row.click()
+  await expect(page).toHaveURL(/\/kiriman\/aaaaaa3$/)
+  await page.goBack()
+  await expect(row).toBeVisible()
+  await main.getByRole("link", { name: "Kembali ke Data Pengirim" }).click()
+  await expect(page).toHaveURL(/\/kontak\/pengirim\?q=contoh$/)
+})

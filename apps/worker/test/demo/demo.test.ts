@@ -167,6 +167,9 @@ describe("Demo Account", () => {
     const bulkHist = ((await (await get("/bulk")).json()) as { data: { items: Array<{ id: string }> } }).data
     expect(bulkHist.items.length).toBe(3)
     expect((await get(`/bulk/${bulkHist.items[0]!.id}`)).status).toBe(200)
+    // The row still to be fixed carries its reasons as the list the batch page reads.
+    const promo = ((await (await get("/bulk/00000000-0000-4000-8000-000000000203")).json()) as { data: { rows: Array<{ state: string; errors: unknown }> } }).data
+    expect(promo.rows.filter((r) => r.state === "needs_fix").map((r) => r.errors)).toEqual([["Kecamatan tujuan belum ditemukan — pilih dari daftar."]])
 
     const finance = ((await (await get("/finance")).json()) as { data: { discrepancies: unknown[] } }).data
     const total = async (kind: string) => ((await (await get(`/finance/rows?kind=${kind}&periode=90d`)).json()) as { data: { total: number } }).data.total

@@ -730,3 +730,54 @@ test("Situs Gerai: susunan bagian, contoh langsung, warna, jam, kalender, FAQ, 4
 
   expect(await sideways(page), info.project.name).toBeLessThanOrEqual(0)
 })
+
+test("Pengaturan: yang diubah selama penyimpanan berjalan tidak hilang (Profil, Label & Privasi)", async ({ page }) => {
+  await stubWorkspace(page, "gerai_admin")
+  const settings = { profile: { name: "Gerai Contoh", whatsapp: "08xx-xxxx-0001", openingHours: "Senin 08.00", areaId: "a1", areaLabel: "Dago, Coblong, Kota Bandung", street: "Jl. Contoh No. 12", postalCode: "40135", logoMediaId: null, latitude: null, longitude: null }, business: {}, receipt: {}, packing: { items: [], serviceFeeEnabled: false, serviceFeeIdr: null }, cashierMayPay: false }
+  const masking = { platformEnabled: true, offered: true, presetsEnabled: [], defaultPreset: "standar_gerai", maskRecipientOnCod: false, dropshipperSync: false, dropshipperState: null, dailyQuota: null }
+  let answer = () => {}
+  const held = () => new Promise<void>((r) => (answer = r))
+  await page.route("**/api/app/settings", (r) => r.fulfill({ json: { ok: true, data: settings } }))
+  await page.route("**/api/app/settings/profile", async (r) => {
+    await held()
+    Object.assign(settings.profile, { openingHours: (r.request().postDataJSON() as { openingHours: string }).openingHours })
+    return r.fulfill({ json: { ok: true, data: settings } })
+  })
+  await page.route("**/api/app/settings/masking", async (r) => {
+    if (r.request().method() === "POST") {
+      await held()
+      Object.assign(masking, r.request().postDataJSON())
+    }
+    return r.fulfill({ json: { ok: true, data: masking } })
+  })
+  const save = page.getByRole("button", { name: "Simpan", exact: true })
+  const saving = page.getByRole("button", { name: "Menyimpan…" })
+
+  await page.goto(`${APP}/pengaturan/profil`)
+  const hours = page.getByLabel("Jam buka")
+  await hours.fill("Selasa 09.00")
+  await save.click()
+  await expect(saving).toBeVisible()
+  await hours.fill("Selasa 09.00-17.00")
+  answer()
+  await expect(save).toBeEnabled()
+  await expect(hours).toHaveValue("Selasa 09.00-17.00")
+  await save.click()
+  await expect(saving).toBeVisible()
+  answer()
+  // Nothing typed meanwhile: saved, and the save bar goes.
+  await expect(page.getByText("Belum disimpan")).toHaveCount(0)
+  await expect(hours).toHaveValue("Selasa 09.00-17.00")
+
+  await page.goto(`${APP}/pengaturan/label-privasi`)
+  const cod = page.getByRole("switch", { name: "Samarkan HP penerima untuk kiriman COD" })
+  const dropship = page.getByRole("switch", { name: /^Kirim nama toko reseller ke Mengantar/ })
+  await cod.click()
+  await save.click()
+  await expect(saving).toBeVisible()
+  await dropship.click()
+  answer()
+  await expect(save).toBeEnabled()
+  await expect(cod).toBeChecked()
+  await expect(dropship).toBeChecked()
+})

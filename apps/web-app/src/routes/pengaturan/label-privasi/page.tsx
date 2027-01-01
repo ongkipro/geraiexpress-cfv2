@@ -7,7 +7,7 @@ import { api, ApiError } from "../../../lib/api"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { CalloutAlert, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
-import { clearDraft, readDraft, useDraft } from "../index/draft"
+import { clearSentDraft, readDraft, sameForm, useDraft } from "../index/draft"
 import { readSettingsCache, SaveBar, saveFailed, saveOk, SettingsLayout, writeSettingsCache } from "../index/shared"
 
 // Pengaturan › Label & Privasi (DEC-231, visual 08 §2.3): masking on/off, offered presets, default preset, mask
@@ -59,15 +59,17 @@ export function LabelPrivasiPage() {
   }
   async function save() {
     if (pending) return
+    const sent = form!
     const mine = ++gen.current
     setPending(true)
     try {
-      const s = await api<Settings>("/settings/masking", { body: { offered: form!.offered, presetsEnabled: form!.presetsEnabled, defaultPreset: form!.defaultPreset, maskRecipientOnCod: form!.maskRecipientOnCod, dropshipperSync: form!.dropshipperSync } })
-      clearDraft(cacheKey)
+      const s = await api<Settings>("/settings/masking", { body: { offered: sent.offered, presetsEnabled: sent.presetsEnabled, defaultPreset: sent.defaultPreset, maskRecipientOnCod: sent.maskRecipientOnCod, dropshipperSync: sent.dropshipperSync } })
+      clearSentDraft(cacheKey, sent)
       saveOk("Pengaturan label tersimpan.")
       if (mine !== gen.current) return
       writeSettingsCache(cacheKey, s)
-      setPair({ saved: s, form: s })
+      // What was changed while saving stays, still unsaved.
+      setPair((prev) => ({ saved: s, form: !prev.form || sameForm(prev.form, sent) ? s : { ...prev.form, dropshipperState: s.dropshipperState } }))
     } catch (err) {
       saveFailed(err instanceof ApiError ? err.body.message : "Gagal menyimpan. Coba lagi.")
     } finally {
@@ -84,7 +86,7 @@ export function LabelPrivasiPage() {
       saveOk("Akan dicoba lagi pada kiriman reseller berikutnya.")
       if (mine !== gen.current) return
       writeSettingsCache(cacheKey, s)
-      setPair((prev) => ({ saved: s, form: prev.form && dirty ? { ...prev.form, dropshipperState: s.dropshipperState } : s }))
+      setPair((prev) => ({ saved: s, form: prev.form && !sameForm(prev.form, prev.saved) ? { ...prev.form, dropshipperState: s.dropshipperState } : s }))
     } catch (err) {
       saveFailed(err instanceof ApiError ? err.body.message : "Gagal menyimpan. Coba lagi.")
     } finally {

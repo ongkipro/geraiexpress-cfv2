@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from "react"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { AuthCard, brandHome, FormAlert, looksLikeEmail } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button, buttonVariants } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
 import { useFocusInvalid } from "../../lib/focus-invalid"
+import { safeReturnPath } from "../../lib/return-path"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "../../lib/turnstile"
 
 export function MasukPage() {
   const navigate = useNavigate()
+  // The page that asked for the sign-in. Loaded anew, so nothing read in the ended session stays in memory.
+  const kembali = useLocation({ select: (l) => safeReturnPath(l.state.kembali, window.location.origin) })
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
@@ -39,7 +42,8 @@ export function MasukPage() {
     setFieldErrors({})
     try {
       await api("/auth/login", { body: { email: email.trim(), password, turnstileToken: ts.token } })
-      await navigate({ to: "/" })
+      if (kembali) window.location.assign(kembali)
+      else await navigate({ to: "/" })
     } catch (err) {
       ts.reset()
       const ae = err instanceof ApiError ? err : null
@@ -84,7 +88,7 @@ export function MasukPage() {
         </TurnstileAction>
         <SecurityStatus ts={ts} />
         <div aria-hidden className="flex items-center gap-3 text-xs text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">atau</div>
-        <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={`${buttonVariants({ variant: "outline", size: "lg" })} max-sm:rounded-xl md:h-10`}>
+        <Link to="/masuk/kode" state={{ loginEmail: email.trim(), kembali }} className={`${buttonVariants({ variant: "outline", size: "lg" })} max-sm:rounded-xl md:h-10`}>
           Masuk dengan Kode Email
         </Link>
       </form>

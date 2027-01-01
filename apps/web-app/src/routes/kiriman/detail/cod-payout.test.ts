@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest"
 import { CodPayout } from "./cod-payout"
 import type { Detail } from "./types"
 
-const block = (status: string, over: Record<string, unknown> = {}, owner = true) =>
-  renderToStaticMarkup(createElement(CodPayout, { d: { shipment: { slug: "aaaaaa2", status, sender_cod_payable_idr: 500_000, sender_cod_paid_idr: 0, cod_credit_settled: false, ...over } } as unknown as Detail, owner, reload: () => {} }))
+const block = (status: string, over: Record<string, unknown> = {}, owner = true, cashier_may_pay_cod = false) =>
+  renderToStaticMarkup(createElement(CodPayout, { d: { cashier_may_pay_cod, shipment: { slug: "aaaaaa2", status, sender_cod_payable_idr: 500_000, sender_cod_paid_idr: 0, cod_credit_settled: false, ...over } } as unknown as Detail, owner, reload: () => {} }))
 const text = (html: string) => html.replace(/<[^>]+>/g, "")
 
 describe("COD payout on Detail Kiriman", () => {
@@ -20,6 +20,13 @@ describe("COD payout on Detail Kiriman", () => {
   })
   it("a parcel on its way or delivered keeps the payout", () => {
     expect(text(block("in_transit"))).toContain("Sisa hak COD Rp 500.000 · dana COD belum masuk ke saldo MengantarBayar Lebih Dulu")
-    expect(block("delivered", { cod_credit_settled: true }, false)).toContain("Cairkan ke Pengirim")
+    expect(block("delivered", { cod_credit_settled: true })).toContain("Cairkan ke Pengirim")
+  })
+  it("a Kasir gets the form only when the owner allowed it and the COD is in, as the server rules", () => {
+    const refused = block("delivered", { cod_credit_settled: true }, false)
+    expect(refused).not.toContain("<input")
+    expect(text(refused)).toContain("Pencairan COD ke pengirim hanya oleh pemilik gerai.")
+    expect(block("delivered", { cod_credit_settled: true }, false, true)).toContain("Cairkan ke Pengirim")
+    expect(block("in_transit", {}, false, true)).not.toContain("<input")
   })
 })
