@@ -10,8 +10,8 @@ Primary-Worker: `2fe40653-ba6e-47d3-90da-b15ba538f7a3`
 ## Handoff
 
 - **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-834).
-- **Checkpoint 2027-01-02:** everything up to TASK-919 is in production. **To check:** the map of `geraimitra.com`
-  after the daily run of 2027-01-03 02:00 WIB (14 gerai expected, one notice per owner). TASK-881 (ad tracking) is its own release. **Waits for a release:** TASK-920 (guide pictures), TASK-921 (social icons), TASK-922 (`/mitra`, list of partner gerai), TASK-923 (the release fills that list), TASK-924 (new people on the public pages), TASK-925 (gerai logos, DEC-418), TASK-926 (sitemaps). Open: the new label on thermal paper.
+- **Checkpoint 2027-01-02:** everything up to TASK-919 is in production. **To check after the next
+  release:** the map of `geraimitra.com` and `/mitra` (14 gerai expected, filled by the release itself, one notice per owner). TASK-881 (ad tracking) is its own release. **Waits for a release:** TASK-920 (guide pictures), TASK-921 (social icons), TASK-922 (`/mitra`, list of partner gerai), TASK-923 (the release fills that list), TASK-924 (new people on the public pages), TASK-925 (gerai logos, DEC-418), TASK-926 (sitemaps), TASK-927 (people that move, emails with a person, new footer and words, DEC-419). The owner expects to change the emails again: start at `apps/worker/src/email/templates.ts`. Open: the new label on thermal paper.
 - **Watch next:** the daily discount check: SAP reads 20 % or 30 % on all gerai but one, which is checked again on 2027-01-02 13.00 WIB; the first new gerai that registers (DEC-375: under a minute, about 7 after one retry), and the owner's
   small real order (balance before and after, then cancelled).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`

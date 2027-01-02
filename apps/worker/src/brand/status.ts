@@ -49,6 +49,15 @@ export type UpdateKind = "Baru" | "Lebih Baik" | "Diperbaiki"
  */
 export const UPDATES: Array<{ date: string; items: Array<[UpdateKind, string, string?]> }> = [
   {
+    date: "2027-01-02",
+    items: [
+      ["Baru", "Label resi baru, alamat penerima lebih mudah dibaca.", "/panduan/cetak"],
+      ["Baru", "Daftar gerai mitra per kota.", "/mitra"],
+      ["Baru", "Gerai tanpa logo otomatis memakai logo bawaan."],
+      ["Lebih Baik", "Email kode dan undangan lebih singkat dan jelas."],
+    ],
+  },
+  {
     date: "2027-01-01",
     items: [
       ["Baru", "Atur sendiri warna, foto, dan jam buka situs gerai.", "/panduan/situs-gerai"],
