@@ -197,8 +197,8 @@ describe("Indonesian templates (snapshot)", () => {
         "Berlaku 10 menit",
         "25 Des 2026, 10.05 WIB",
         "Chrome di Windows",
-        "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress atau Mengantar. Kami tidak pernah meminta kode lewat telepon atau WhatsApp.",
-        "Jika bukan Anda yang meminta, abaikan email ini. Akun Anda tetap aman selama kode tidak dibagikan.",
+        "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress atau Mengantar. Kami tidak pernah memintanya.",
+        "Bukan Anda yang meminta? Abaikan email ini.",
       ]) expect(part).toContain(line)
     }
   })
@@ -207,7 +207,11 @@ describe("Indonesian templates (snapshot)", () => {
     expect(r.subject).toBe("Pengajuan X belum dapat disetujui")
     expect(r.text).toContain("Alasan: Foto titik jemput belum jelas")
     expect(r.text).toContain("PT Contoh Sejahtera")
-    expect(r.text).not.toContain("Bantuan:")
+    expect(r.text).not.toContain("Email:")
+    for (const part of [r.text, r.html]) for (const u of ["https://geraiexpress.com/hubungi-kami", "https://geraiexpress.com/panduan"]) expect(part).toContain(u)
+    const own = renderTemplate("application_status", { outletName: "Gerai Contoh", decision: "approved", link: "https://app.geraiexpress.com/masuk" }, legal)
+    expect(own.subject).toBe("Gerai Contoh sudah aktif")
+    expect(own.html).not.toMatch(/gerai gerai/i)
   })
   it("refuses links outside geraiexpress hosts and escapes HTML", () => {
     expect(() => renderTemplate("password_reset", { link: "https://evil.example/x" }, legal)).toThrow()

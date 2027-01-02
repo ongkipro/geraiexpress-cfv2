@@ -56,6 +56,7 @@ function assertLink(link: string): string {
 }
 
 const GUIDE_URL = "https://geraiexpress.com/panduan"
+const CONTACT_URL = "https://geraiexpress.com/hubungi-kami"
 // The transparent wordmark stands on the colour band. PNG, exported from the SVG by scripts/brand/sync-logo.mjs: Gmail and
 // Outlook do not draw SVG. Clients that report dark mode swap to the white letters; Outlook never sees the second picture.
 const LOGO_STYLE = "width:172px;height:28px;border:0;outline:none;font-size:18px;line-height:28px;font-weight:700"
@@ -87,7 +88,10 @@ function legalLines(f: LegalFooter, why: string): string[] {
 }
 
 const textFooter = (f: LegalFooter, why: string) =>
-  `\n\n—\n${[...legalLines(f, why), ...(f.supportEmail ? [`Bantuan: ${f.supportEmail}`] : []), `Panduan: ${assertLink(GUIDE_URL)}`].join("\n")}`
+  `\n\n—\nButuh bantuan?\n${[`Hubungi Kami: ${assertLink(CONTACT_URL)}`, `Panduan: ${assertLink(GUIDE_URL)}`, ...(f.supportEmail ? [`Email: ${f.supportEmail}`] : [])].join("\n")}\n\n${legalLines(f, why).join("\n")}`
+
+/** "Gerai Berkah", and not "Gerai Gerai Berkah" for a name that already says it. */
+const gerai = (name: string, word = "Gerai") => (/^gerai\b/i.test(name) ? name : `${word} ${name}`)
 
 const siteAddress = (slug: string) => (slug.includes(".") ? slug : `${slug}.geraimitra.com`)
 
@@ -103,7 +107,7 @@ const EMAIL_STYLE =
   ".em-wrap{padding:12px 10px!important}" +
   ".em-head{padding-left:18px!important;padding-right:18px!important}" +
   ".em-body{padding:20px 18px 20px!important}" +
-  ".em-foot{padding:16px 8px 8px!important}" +
+  ".em-foot{padding:20px 18px 12px!important}" +
   ".em-h1{font-size:22px!important;line-height:29px!important}" +
   ".em-btn{width:100%!important}" +
   ".em-btn a{display:block!important;text-align:center!important}" +
@@ -164,7 +168,7 @@ const reasonBox = (reason: string) =>
 const steps = (items: string[], last = false) =>
   `<p class="em-ink" style="margin:4px 0 12px;font-size:16px;line-height:24px;font-weight:700;color:#0F172A">Langkah berikutnya</p><table ${WIDE} style="margin:0 0 ${last ? 0 : 18}px">${items.map((item, i) => {
     const pb = i === items.length - 1 ? 0 : 12
-    return `<tr><td valign="top" style="width:2.4em;padding:0 10px ${pb}px 0"><div class="em-step-num" style="width:2em;height:2em;line-height:2em;min-width:26px;min-height:26px;text-align:center;border-radius:999px;background-color:#E8F0FE;color:#012676;font-size:13px;font-weight:700">${i + 1}</div></td><td valign="top" class="em-ink" style="padding:1px 0 ${pb}px 0;font-size:16px;line-height:24px;color:#0F172A">${esc(item)}</td></tr>`
+    return `<tr><td valign="top" style="width:2em;padding:0 6px ${pb}px 0"><div class="em-step-num" style="width:2em;height:2em;line-height:2em;min-width:26px;min-height:26px;text-align:center;border-radius:999px;background-color:#E8F0FE;color:#012676;font-size:13px;font-weight:700">${i + 1}</div></td><td valign="top" class="em-ink" style="padding:1px 0 ${pb}px 0;font-size:16px;line-height:24px;color:#0F172A">${esc(item)}</td></tr>`
   }).join("")}</table>`
 
 const stepsText = (items: string[]) => `\n\nLangkah berikutnya:\n${items.map((item, i) => `${i + 1}. ${item}`).join("\n")}`
@@ -205,37 +209,40 @@ interface Layout {
 
 function layout(l: Layout): string {
   const t = TONES[l.tone]
-  const gerai = l.gerai
-    ? `<p class="em-muted" style="margin:6px 0 0;font-size:15px;line-height:22px;color:#334155;word-break:normal;overflow-wrap:anywhere"><strong class="em-ink" style="font-weight:700;color:#0F172A">${esc(l.gerai.name)}</strong>${l.gerai.address ? ` · ${esc(l.gerai.address)}` : ""}</p>`
+  const geraiLine = l.gerai
+    ? `<p class="em-muted" style="margin:6px 0 0;font-size:15px;line-height:22px;color:#334155;word-break:normal;overflow-wrap:anywhere"><strong class="em-ink" style="font-weight:700;color:#0F172A">${esc(l.gerai.name)}</strong>${l.gerai.address ? `<br>${esc(l.gerai.address)}` : ""}</p>`
     : ""
   const tagHtml = l.tag
     ? `<p class="em-tag-${l.tone}" style="margin:0;font-size:13px;line-height:18px;font-weight:700;color:${t.tag}">${esc(l.tag)}</p>`
     : ""
-  const titleBlock = `${tagHtml}<h1 class="em-h1" style="margin:${l.tag ? 4 : 0}px 0 0;font-size:24px;line-height:31px;font-weight:700;letter-spacing:-.015em;color:#0F172A">${esc(l.title)}</h1>${gerai}`
+  const titleBlock = `${tagHtml}<h1 class="em-h1" style="margin:${l.tag ? 4 : 0}px 0 0;font-size:24px;line-height:31px;font-weight:700;letter-spacing:-.015em;color:#0F172A">${esc(l.title)}</h1>${geraiLine}`
   const headerMain = l.illustration
     ? `<table ${WIDE}><tr><td valign="middle" style="padding:0 0 20px">${titleBlock}</td><td class="em-ill-cell" width="${l.illustration.width + 12}" valign="bottom" align="right" style="width:${l.illustration.width + 12}px;padding-left:12px"><img class="em-ill" src="${l.illustration.url}" width="${l.illustration.width}" height="${l.illustration.height}" alt="" style="display:block;border:0;outline:none;max-width:${l.illustration.width}px;height:auto"></td></tr></table>`
     : titleBlock
   const h = l.illustration ? 12 : 16
-  const help = `Butuh bantuan? ${l.legal.supportEmail ? `Tulis ke ${esc(l.legal.supportEmail)} atau baca` : "Baca"} <a class="em-link" href="${esc(assertLink(GUIDE_URL))}" style="color:#0B4FE3">Panduan GeraiExpress</a>.`
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(l.title)}</title><style>${EMAIL_STYLE}</style></head><body bgcolor="#F1F5FB" style="margin:0;padding:0;background-color:#F1F5FB"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F1F5FB">${esc(l.preheader)}</div><table class="em-bg" ${WIDE} bgcolor="#F1F5FB" style="background-color:#F1F5FB"><tr><td class="em-wrap" align="center" style="padding:28px 16px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table class="em-card" ${WIDE} bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border-radius:16px;overflow:hidden"><tr><td class="em-head em-head-${l.tone}" bgcolor="${t.bg}" style="background-color:${t.bg};padding:20px 28px ${l.illustration ? 0 : 20}px;text-align:left;${FONT}">${LOGO}<div style="height:${h}px;line-height:${h}px;font-size:${h}px">&nbsp;</div>${headerMain}</td></tr><tr><td class="em-body em-ink" style="padding:24px 28px 24px;text-align:left;${FONT};font-size:16px;line-height:25px;color:#0F172A">${l.body}</td></tr></table><table ${WIDE} style="max-width:520px"><tr><td class="em-foot" style="padding:18px 8px 4px;text-align:left;${FONT};font-size:13px;line-height:20px;color:#475569">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
+// Help first, as two links a thumb can hit; the reason and the legal name stand apart below. No "reply to this mail": a
+  // reply quotes the code.
+  const link = (href: string, label: string) => `<a class="em-link" href="${esc(assertLink(href))}" style="display:inline-block;padding:10px 20px 10px 0;font-size:15px;line-height:24px;font-weight:700;color:#0B4FE3;text-decoration:none">${label}</a>`
+  const foot = `<p class="em-ink" style="margin:0;font-size:15px;line-height:22px;font-weight:700;color:#0F172A">Butuh bantuan?</p><div>${link(CONTACT_URL, "Hubungi Kami")}${link(GUIDE_URL, "Baca Panduan")}</div>${l.legal.supportEmail ? `<p style="margin:0;font-size:14px;line-height:22px">${esc(l.legal.supportEmail)}</p>` : ""}<p style="margin:16px 0 0;font-size:13px;line-height:20px">${legalLines(l.legal, l.why).map(esc).join("<br>")}</p>`
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(l.title)}</title><style>${EMAIL_STYLE}</style></head><body bgcolor="#F1F5FB" style="margin:0;padding:0;background-color:#F1F5FB"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F1F5FB">${esc(l.preheader)}</div><table class="em-bg" ${WIDE} bgcolor="#F1F5FB" style="background-color:#F1F5FB"><tr><td class="em-wrap" align="center" style="padding:28px 16px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table class="em-card" ${WIDE} bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border-radius:16px;overflow:hidden"><tr><td class="em-head em-head-${l.tone}" bgcolor="${t.bg}" style="background-color:${t.bg};padding:20px 28px ${l.illustration ? 0 : 20}px;text-align:left;${FONT}">${LOGO}<div style="height:${h}px;line-height:${h}px;font-size:${h}px">&nbsp;</div>${headerMain}</td></tr><tr><td class="em-body em-ink" style="padding:24px 28px 24px;text-align:left;${FONT};font-size:16px;line-height:25px;color:#0F172A">${l.body}</td></tr></table><table ${WIDE} style="max-width:520px"><tr><td class="em-foot" style="padding:24px 28px 8px;text-align:left;${FONT};font-size:13px;line-height:20px;color:#475569">${foot}</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
 }
 
 export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T], legal: LegalFooter): Rendered {
   switch (id) {
     case "signup_otp": {
       const { code: otp } = vars as TemplateVars["signup_otp"]
-      const why = "Anda menerima email ini karena alamat ini dipakai untuk mendaftar gerai di GeraiExpress."
+      const why = "Dikirim karena alamat ini dipakai mendaftar."
       const secret = "Jangan bagikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress."
-      const ignore = "Jika Anda tidak mendaftar, abaikan email ini."
+      const ignore = "Tidak merasa mendaftar? Abaikan email ini."
       return {
         subject: `Kode verifikasi GeraiExpress: ${otp}`,
-        text: `Masukkan kode ini untuk verifikasi pendaftaran: ${otp}\n\nBerlaku 10 menit · sekali pakai. ${secret}\n${ignore}${textFooter(legal, why)}`,
+        text: `Masukkan kode ini di halaman pendaftaran: ${otp}\n\nBerlaku 10 menit · sekali pakai. ${secret}\n${ignore}${textFooter(legal, why)}`,
         html: layout({
           preheader: `Berlaku 10 menit. ${secret}`,
           tone: "blue",
-          title: "Kode verifikasi Anda",
+          title: "Kode Verifikasi Anda",
           illustration: PERSON.daftar,
-          body: `${p("Masukkan kode ini untuk verifikasi pendaftaran:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
+          body: `${p("Masukkan kode ini di halaman pendaftaran:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
           legal,
           why,
         }),
@@ -244,9 +251,9 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     case "login_code": {
       const { code: raw, when, device } = vars as TemplateVars["login_code"]
       const otp = `${raw.slice(0, 4)} ${raw.slice(4)}`
-      const why = "Anda menerima email ini karena ada permintaan masuk ke akun GeraiExpress dengan alamat ini."
-      const secret = "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress atau Mengantar. Kami tidak pernah meminta kode lewat telepon atau WhatsApp."
-      const ignore = "Jika bukan Anda yang meminta, abaikan email ini. Akun Anda tetap aman selama kode tidak dibagikan."
+      const why = "Dikirim karena ada yang meminta masuk dengan alamat ini."
+      const secret = "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress atau Mengantar. Kami tidak pernah memintanya."
+      const ignore = "Bukan Anda yang meminta? Abaikan email ini."
       return {
         // Unlike the sign-up code this one opens an account by itself: never on a lock screen or in a subject log.
         subject: "Kode masuk GeraiExpress",
@@ -255,9 +262,9 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
         html: layout({
           preheader: `Berlaku 10 menit. ${secret}`,
           tone: "blue",
-          title: "Kode masuk Anda",
+          title: "Kode Masuk Anda",
           illustration: PERSON.kasir,
-          body: `${p("Pakai kode ini untuk masuk ke akun GeraiExpress Anda:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${facts([["Waktu", when], ["Perangkat", device]])}${p(secret)}${muted(ignore, 0)}`,
+          body: `${p("Masukkan kode ini di halaman Masuk:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${facts([["Waktu", when], ["Perangkat", device]])}${p(secret)}${muted(ignore, 0)}`,
           legal,
           why,
         }),
@@ -265,16 +272,16 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     }
     case "mengantar_key_otp": {
       const { code: otp, outletName } = vars as TemplateVars["mengantar_key_otp"]
-      const why = `Anda menerima email ini karena ada permintaan mengganti API key Mengantar gerai ${outletName} di GeraiExpress.`
+      const why = "Dikirim karena ada yang meminta ganti API key Mengantar."
       const secret = "Jangan bagikan kode ini kepada siapa pun."
       const ignore = "Bukan Anda yang meminta? Abaikan email ini dan segera ganti kata sandi akun Anda."
       return {
         subject: `Kode ganti API key Mengantar: ${otp}`,
-        text: `Masukkan kode ini untuk mengganti API key Mengantar gerai ${outletName}: ${otp}\n\nBerlaku 10 menit · sekali pakai. ${secret} ${ignore}${textFooter(legal, why)}`,
+        text: `Masukkan kode ini untuk mengganti API key Mengantar ${gerai(outletName, "gerai")}: ${otp}\n\nBerlaku 10 menit · sekali pakai. ${secret} ${ignore}${textFooter(legal, why)}`,
         html: layout({
           preheader: `Berlaku 10 menit. ${ignore}`,
           tone: "blue",
-          title: "Kode ganti API key Mengantar",
+          title: "Kode Ganti API Key Mengantar",
           illustration: PERSON.bantuan,
           gerai: { name: outletName },
           body: `${p("Masukkan kode ini untuk mengganti API key Mengantar:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
@@ -285,16 +292,16 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     }
     case "email_change_otp": {
       const { code: otp } = vars as TemplateVars["email_change_otp"]
-      const why = "Anda menerima email ini karena ada permintaan mengganti email akun GeraiExpress ke alamat ini."
+      const why = "Dikirim karena ada yang meminta alamat ini menjadi email akun."
       const secret = "Jangan bagikan kode ini kepada siapa pun."
-      const ignore = "Jika bukan Anda yang meminta, abaikan email ini."
+      const ignore = "Bukan Anda yang meminta? Abaikan email ini."
       return {
         subject: `Kode ganti email GeraiExpress: ${otp}`,
         text: `Masukkan kode ini untuk mengganti email akun Anda: ${otp}\n\nBerlaku 10 menit · sekali pakai. ${secret} ${ignore}${textFooter(legal, why)}`,
         html: layout({
           preheader: `Berlaku 10 menit. ${ignore}`,
           tone: "blue",
-          title: "Kode ganti email",
+          title: "Kode Ganti Email",
           illustration: PERSON.bantuan,
           body: `${p("Masukkan kode ini untuk mengganti email akun Anda:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
           legal,
@@ -304,18 +311,18 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     }
     case "password_reset": {
       const { link } = vars as TemplateVars["password_reset"]
-      const why = "Anda menerima email ini karena ada permintaan atur ulang kata sandi untuk akun GeraiExpress Anda."
-      const validity = "Berlaku 30 menit dan sekali pakai. Setelah kata sandi diganti, perangkat lain otomatis keluar."
-      const ignore = "Jika bukan Anda yang meminta, abaikan email ini; kata sandi Anda tidak berubah."
+      const why = "Dikirim karena ada yang meminta kata sandi baru untuk akun Anda."
+      const validity = "Berlaku 30 menit · sekali pakai. Setelah diganti, perangkat lain otomatis keluar."
+      const ignore = "Bukan Anda yang meminta? Abaikan email ini. Kata sandi Anda tidak berubah."
       return {
         subject: "Atur ulang kata sandi GeraiExpress",
         text: `Buka tautan ini untuk membuat kata sandi baru:\n${assertLink(link)}\n\n${validity}\n${ignore}${textFooter(legal, why)}`,
         html: layout({
           preheader: validity,
           tone: "blue",
-          title: "Atur ulang kata sandi",
+          title: "Atur Ulang Kata Sandi",
           illustration: PERSON.bantuan,
-          body: `${p(`Tekan tombol di bawah untuk membuat ${mark("kata sandi baru")}.`)}${button(link, "Buat Kata Sandi Baru")}${p(validity)}${muted(ignore, 0)}`,
+          body: `${p(`Tekan tombol ini untuk membuat ${mark("kata sandi baru")}.`)}${button(link, "Buat Kata Sandi Baru")}${p(validity)}${muted(ignore, 0)}`,
           legal,
           why,
         }),
@@ -323,20 +330,20 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     }
     case "kasir_invite": {
       const { link, outletName, inviterName } = vars as TemplateVars["kasir_invite"]
-      const why = "Anda menerima email ini karena pemilik gerai mengundang alamat ini sebagai kasir."
-      const validity = "Undangan berlaku 7 hari dan sekali pakai."
+      const why = "Dikirim karena pemilik gerai mengundang alamat ini."
+      const validity = "Berlaku 7 hari · sekali pakai."
       // Checked against /panduan "Mengundang kasir" and the /undangan page (it lands on Beranda).
-      const next = ["Tekan Buat Akun Kasir, lalu isi data Anda.", "Anda langsung masuk ke Beranda gerai.", "Layani pelanggan dari menu Buat Kiriman."]
+      const next = ["Tekan Buat Akun Kasir, lalu isi data Anda.", "Anda langsung masuk ke Beranda.", "Layani pelanggan di Buat Kiriman."]
       return {
         subject: `Undangan menjadi kasir di ${outletName}`,
         text: `${inviterName} mengundang Anda menjadi kasir di ${outletName}.\n\nBuat akun melalui tautan ini:\n${assertLink(link)}\n\n${validity}${stepsText(next)}${textFooter(legal, why)}`,
         html: layout({
           preheader: `${inviterName} mengundang Anda menjadi kasir di ${outletName}.`,
           tone: "blue",
-          title: "Undangan menjadi kasir",
+          title: "Undangan Menjadi Kasir",
           gerai: { name: outletName },
           illustration: PERSON.kasir,
-          body: `${p(`${esc(inviterName)} mengundang Anda bergabung sebagai ${mark("kasir")}.`)}${button(link, "Buat Akun Kasir")}${steps(next)}${muted(validity, 0)}`,
+          body: `${p(`${esc(inviterName)} mengundang Anda sebagai ${mark("kasir")}.`)}${button(link, "Buat Akun Kasir")}${steps(next)}${muted(validity, 0)}`,
           legal,
           why,
         }),
@@ -344,30 +351,30 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     }
     case "application_status": {
       const { outletName, decision, reason, link, slug } = vars as TemplateVars["application_status"]
-      const why = "Anda menerima email ini karena mengajukan pendaftaran gerai di GeraiExpress."
+      const why = "Dikirim karena Anda mendaftarkan gerai."
       if (decision === "approved") {
         // Checked against /panduan "Menyiapkan gerai setelah aktif" and "Mengenal layar utama".
         const next = [
-          "Buka Pengaturan › Mengantar untuk cek status koneksi dan isi saldo di Mengantar.",
-          "Atur format label di Pengaturan › Printer & Struk, lalu tekan Cetak Uji Contoh.",
-          "Buat kiriman pertama di menu Buat Kiriman.",
+          "Cek koneksi di Pengaturan › Mengantar, lalu isi saldo di Mengantar.",
+          "Atur label di Pengaturan › Printer & Struk, lalu Cetak Uji Contoh.",
+          "Buat kiriman pertama di Buat Kiriman.",
         ]
         return {
-          subject: `Gerai ${outletName} sudah aktif`,
-          text: `Gerai ${outletName} sudah aktif dan akun Anda sudah bisa dipakai. Status koneksi Mengantar dapat dilihat di Pengaturan › Mengantar.\n\nMasuk ke Beranda gerai:\n${assertLink(link)}${stepsText(next)}${textFooter(legal, why)}`,
+          subject: `${gerai(outletName)} sudah aktif`,
+          text: `${gerai(outletName)} sudah aktif dan akun Anda sudah bisa dipakai.\n\nMasuk ke Beranda gerai:\n${assertLink(link)}${stepsText(next)}${textFooter(legal, why)}`,
           html: layout({
-            preheader: `Gerai ${outletName} sudah aktif dan akun Anda sudah bisa dipakai.`,
+            preheader: `${gerai(outletName)} sudah aktif dan akun Anda sudah bisa dipakai.`,
             tone: "green",
-            title: "Gerai Anda sudah aktif",
+            title: "Gerai Anda Sudah Aktif",
             gerai: { name: outletName, address: slug ? siteAddress(slug) : null },
             illustration: PERSON.aktif,
-            body: `${p(`Akun Anda ${mark("sudah bisa dipakai")}. Tinggal siapkan tiga hal di bawah ini.`)}${button(link, "Masuk ke Beranda")}${steps(next, true)}`,
+            body: `${p(`Akun Anda ${mark("sudah bisa dipakai")}.`)}${button(link, "Masuk ke Beranda")}${steps(next, true)}`,
             legal,
             why,
           }),
         }
       }
-      const sorry = `Pengajuan gerai ${outletName} belum dapat kami setujui.`
+      const sorry = `Pengajuan ${gerai(outletName, "gerai")} belum dapat kami setujui.`
       return {
         subject: `Pengajuan ${outletName} belum dapat disetujui`,
         text: `${sorry}${reason ? `\n\nAlasan: ${reason}` : ""}\n\nPerbaiki data yang diminta, lalu ajukan kembali:\n${assertLink(link)}${textFooter(legal, why)}`,
@@ -375,7 +382,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: sorry,
           tone: "amber",
           tag: "Perlu diperbaiki",
-          title: "Pengajuan belum dapat disetujui",
+          title: "Pengajuan Belum Dapat Disetujui",
           illustration: PERSON.bantuan,
           gerai: { name: outletName },
           body: `${reason ? reasonBox(reason) : ""}${p(reason ? "Perbaiki data yang diminta, lalu ajukan kembali." : "Perbaiki data pengajuan Anda, lalu ajukan kembali.")}${button(link, "Perbaiki Pengajuan", { last: true })}`,
@@ -386,7 +393,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     }
     case "security_alert": {
       const { when, device, link } = vars as TemplateVars["security_alert"]
-      const why = "Anda menerima email ini untuk menjaga keamanan akun GeraiExpress Anda."
+      const why = "Dikirim untuk menjaga keamanan akun Anda."
       return {
         subject: "Ada yang masuk ke akun GeraiExpress Anda",
         text: `Akun Anda baru saja dipakai masuk pada ${when} dari ${device}.\n\nJika itu Anda, abaikan email ini. Jika bukan, segera ganti kata sandi dan keluarkan perangkat lain:\n${assertLink(link)}${textFooter(legal, why)}`,
@@ -394,8 +401,8 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: `Akun Anda baru saja dipakai masuk pada ${when} dari ${device}.`,
           tone: "red",
           tag: "Peringatan keamanan",
-          title: "Ada yang masuk ke akun Anda",
-          body: `${p("Akun Anda baru saja dipakai masuk:")}${facts([["Waktu", when], ["Perangkat", device]])}${p("Jika itu Anda, abaikan email ini. Jika bukan, segera ganti kata sandi dan keluarkan perangkat lain.")}${button(link, "Amankan Akun", { danger: true, last: true })}`,
+          title: "Ada yang Masuk ke Akun Anda",
+          body: `${p("Akun Anda baru saja dipakai masuk:")}${facts([["Waktu", when], ["Perangkat", device]])}${p("Jika itu Anda, abaikan email ini.", 8)}${p(`Jika bukan, ${mark("segera ganti kata sandi")} dan keluarkan perangkat lain.`)}${button(link, "Amankan Akun", { danger: true, last: true })}`,
           legal,
           why,
         }),
@@ -404,17 +411,17 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
     case "application_submitted": {
       const { outletName, slug, link } = vars as TemplateVars["application_submitted"]
       const domain = siteAddress(slug)
-      const why = "Anda menerima email ini karena mengajukan pendaftaran gerai di GeraiExpress."
+      const why = "Dikirim karena Anda mendaftarkan gerai."
       return {
-        subject: `Pengajuan gerai ${outletName} sedang kami periksa`,
-        text: `Pengajuan gerai ${outletName} (${domain}) sudah kami terima dan sedang diperiksa tim GeraiExpress.\n\nPantau status pendaftaran Anda di sini:\n${assertLink(link)}${textFooter(legal, why)}`,
+        subject: `Pengajuan ${gerai(outletName, "gerai")} sedang kami periksa`,
+        text: `Pengajuan ${gerai(outletName, "gerai")} (${domain}) sudah kami terima dan sedang diperiksa. Hasilnya kami kirim ke email ini.\n\nPantau status pendaftaran Anda di sini:\n${assertLink(link)}${textFooter(legal, why)}`,
         html: layout({
-          preheader: `Pengajuan gerai ${outletName} sudah kami terima dan sedang diperiksa.`,
+          preheader: `Pengajuan ${gerai(outletName, "gerai")} sudah kami terima dan sedang diperiksa.`,
           tone: "amber",
-          title: "Pengajuan sedang diperiksa",
+          title: "Pengajuan Sedang Diperiksa",
           gerai: { name: outletName, address: domain },
           illustration: PERSON.periksa,
-          body: `${p(`Data Anda sudah kami terima dan ${mark("sedang ditinjau")} tim GeraiExpress.`)}${button(link, "Pantau Status Pendaftaran", { last: true })}`,
+          body: `${p(`Data Anda sudah kami terima dan ${mark("sedang ditinjau")}. Hasilnya kami kirim ke email ini.`)}${button(link, "Pantau Status Pendaftaran", { last: true })}`,
           legal,
           why,
         }),
@@ -424,7 +431,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
       const { outletName, slug, areaLabel, link, active } = vars as TemplateVars["admin_new_application"]
       const domain = siteAddress(slug)
       const why = "Notifikasi otomatis konsol Super Admin GeraiExpress."
-      const title = active ? "Gerai baru aktif" : "Pengajuan gerai baru"
+      const title = active ? "Gerai Baru Aktif" : "Pengajuan Gerai Baru"
       const leadText = active
         ? "Gerai baru mendaftar dan langsung aktif. Verifikasi seller diproses Mengantar."
         : "Ada pengajuan gerai baru yang menunggu tinjauan."
@@ -433,7 +440,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
         : "Pengajuan baru menunggu tinjauan Anda."
       const action = active ? "Buka Detail Gerai" : "Tinjau Pengajuan"
       return {
-        subject: `${title}: ${outletName}`,
+        subject: `${active ? "Gerai baru aktif" : "Pengajuan gerai baru"}: ${outletName}`,
         text: `${leadText}\n- Nama gerai: ${outletName}\n- Alamat: ${domain}\n- Titik jemput: ${areaLabel}\n\n${action} di konsol Super Admin:\n${assertLink(link)}${textFooter(legal, why)}`,
         html: layout({
           preheader: `${leadText} ${outletName}`,
