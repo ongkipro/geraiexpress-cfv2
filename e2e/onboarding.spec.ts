@@ -148,8 +148,8 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.getByLabel("Alamat situs gerai").fill(slug)
   await page.getByLabel("WhatsApp gerai").fill("081234560000")
   await page.getByLabel("Email untuk akun Mengantar").fill(email)
-  // DEC-404: the tick survives the reload below and puts the gerai on the public page by itself.
-  await page.getByRole("checkbox", { name: /Gerai Terdekat/ }).check()
+  // DEC-416: ticked from the start, and the gerai comes on the map by itself.
+  await expect(page.getByRole("checkbox", { name: /peta geraimitra\.com/ })).toBeChecked()
   await page.getByRole("button", { name: "Lanjut" }).click()
   // Signed out: the area search answers before any account exists.
   // TASK-741: Kecamatan, then the kelurahan of it (with its kode pos).

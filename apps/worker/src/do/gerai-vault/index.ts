@@ -1175,30 +1175,29 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return markSpam(this.host, tenantId, slug, phone ? await this.host.phoneKey(phone) : "", actorId, Date.now())
   }
 
-  /** What `/gerai-terdekat` may show of this gerai, null when its owner has not agreed (DEC-404). `at` orders two answers. Read only. */
-  async directoryEntry(tenantId: string): Promise<VaultResult<{ at: number; entry: DirectoryEntry | null }>> {
+  /** What the map of `geraimitra.com` may show of this gerai, null when its owner switched it off (DEC-416). `at` orders two answers; `chosen`: the owner decided. Read only. */
+  async directoryEntry(tenantId: string): Promise<VaultResult<{ at: number; entry: DirectoryEntry | null; chosen: boolean }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    const o = situsOf(sql).listed ? sql.exec<{ name: string; street: string | null; area: string | null; latitude: number | null; longitude: number | null }>("SELECT name, street_address AS street, subdistrict_name AS area, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0] : undefined
-    return { ok: true, value: { at: Date.now(), entry: o?.street ? { ...o, street: o.street } : null } }
+    const { listed, listedByOwner } = situsOf(sql)
+    const o = listed ? sql.exec<{ name: string; street: string | null; area: string | null; latitude: number | null; longitude: number | null }>("SELECT name, street_address AS street, subdistrict_name AS area, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0] : undefined
+    return { ok: true, value: { at: Date.now(), entry: o?.street ? { ...o, street: o.street } : null, chosen: listedByOwner } }
   }
 
-  /** One notice to an owner who has not agreed yet, only when there is an address to show (DEC-404). */
-  async inviteToDirectory(tenantId: string, now: number): Promise<VaultResult<null>> {
+  /** Tells the owner, once, that the gerai is on the map and where to switch it off (DEC-416). */
+  async announceListing(tenantId: string, now: number): Promise<VaultResult<null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    if (!situsOf(sql).listed && sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1 AND street_address <> ''").toArray().length)
-      addNotification(sql, tenantId, { kind: "system", audience: "owner", title: "Tampilkan gerai Anda di Gerai Terdekat", body: "Orang di kota Anda bisa menemukan gerai lewat geraimitra.com. Nyalakan Tampilkan gerai saya di Situs Gerai.", link: "/pengaturan/mini-site", dedupeKey: "gerai-terdekat" }, now)
+    addNotification(this.ctx.storage.sql, tenantId, { kind: "system", audience: "owner", title: "Gerai Anda tampil di peta geraimitra.com", body: "Pelanggan bisa menemukan nama, alamat, dan situs gerai Anda. Tidak ingin tampil? Matikan Tampilkan gerai saya di Situs Gerai.", link: "/pengaturan/mini-site", dedupeKey: "gerai-di-peta" }, now)
     return { ok: true, value: null }
   }
 
-  /** The tick at registration. An owner who has saved Situs Gerai since keeps that choice. */
-  async listAtRegistration(tenantId: string, now: number): Promise<VaultResult<null>> {
+  /** The tick at registration, on or off. An owner who has saved Situs Gerai since keeps that choice. */
+  async listAtRegistration(tenantId: string, listed: boolean, now: number): Promise<VaultResult<null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    this.ctx.storage.sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?1, '{\"listed\":true}', ?2) ON CONFLICT(id) DO NOTHING", tenantId, now)
+    this.ctx.storage.sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?1, ?2, ?3) ON CONFLICT(id) DO NOTHING", tenantId, JSON.stringify({ listed, listedByOwner: true }), now)
     return { ok: true, value: null }
   }
 

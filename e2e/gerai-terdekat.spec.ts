@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures"
 import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
 
-// TASK-896 / TASK-911 (DEC-404): the owner agrees in Situs Gerai, geraimitra.com shows the gerai on the Indonesia map;
+// TASK-896 / TASK-911 (DEC-416): every connected gerai is on the Indonesia map of geraimitra.com until its owner switches it off in Situs Gerai;
 // /gerai-terdekat permanently redirects there; interactive map camera, cluster expansion, keyboard navigation,
 // zoom controls, touch scroll safety, search, island filter, pagination, and nearest-by-tap all work.
 test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, cari, zoom, keyboard, dan lokasi terdekat", async ({ page, context, request, browserName }, info) => {
@@ -21,9 +21,9 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
     ["Dago Paket", "Jl. Ir. H. Juanda No. 95", "5fc62f5df8f44b34aa4c0d8c", "Dago, Coblong, Kota Bandung", -6.8848, 107.6136],
   ] as const
   for (const [i, [name, street, areaId, areaLabel, latitude, longitude]] of GERAI.entries()) {
-    await call("/dev/seed-tenant", { slug: `dk${i}${run}`, name, connect: true })
+    await call("/dev/seed-tenant", { slug: `dk${i}${run}`, name, connect: true, onboarded: true })
     await call("/settings/profile", { name: `${name} ${run}`, whatsapp: "081200000000", street, areaId, areaLabel, latitude, longitude })
-    if (i < GERAI.length - 1) await call("/settings/situs", { listed: true })
+    if (i === GERAI.length - 1) await call("/settings/situs", { listed: false })
   }
 
   await page.goto(`${APP}/pengaturan/mini-site`)

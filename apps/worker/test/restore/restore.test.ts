@@ -509,15 +509,15 @@ describe("repair and release", () => {
     await rows(t.tenantId, "UPDATE customer_display_sessions SET revoked_at = 5 RETURNING id")
     // Marked as spam after the restore point, on a number the older copy already knows.
     await rows(t.tenantId, "UPDATE booking_numbers SET blocked_until = 9000000000000, blocked_by = 'u1' RETURNING id")
-    await rows(t.tenantId, `UPDATE situs_settings SET config_json = '{"listed":false}' RETURNING id`)
+    await rows(t.tenantId, `UPDATE situs_settings SET config_json = '{"listed":false,"listedByOwner":true}' RETURNING id`)
     await rows(t.tenantId, "INSERT INTO inv_slugs (slug, purpose, created_at) VALUES ('abcdefg', 'minisite_qr', 1) RETURNING slug")
     await rows(t.tenantId, "INSERT INTO minisite_drafts (slug, tenant_id, cod, sender_name, sender_phone, recipient_name, recipient_phone, recipient_area_id, recipient_street, content, weight_gram, ip_hash, created_at, expires_at) VALUES ('abcdefg', ?, 0, 'A', '08', 'B', '08', 'x', 'Jl', 'Baju', 1000, 'h', 1, ?) RETURNING slug", t.tenantId, Date.now() + 3600_000)
     await holdAndRestore(admin, t, "plhqr", at)
     expect(await restoreCall(admin, "plhqr", "repair")).toMatchObject({ data: { state: "repaired" } })
     expect(await rows(t.tenantId, "SELECT slug FROM minisite_drafts")).toEqual([{ slug: "abcdefg" }])
     expect(await rows(t.tenantId, "SELECT blocked_until FROM booking_numbers")).toEqual([{ blocked_until: 9000000000000 }])
-    // DEC-404: the content comes back, the withdrawn consent does not.
-    expect(await rows(t.tenantId, "SELECT config_json AS j FROM situs_settings")).toEqual([{ j: '{"listed":false,"tagline":"Dekat pasar"}' }])
+    // DEC-416: the content comes back, a gerai taken off the map does not.
+    expect(await rows(t.tenantId, "SELECT config_json AS j FROM situs_settings")).toEqual([{ j: '{"listed":false,"tagline":"Dekat pasar","listedByOwner":true}' }])
     expect(await rows(t.tenantId, "SELECT id FROM customer_display_sessions WHERE revoked_at IS NULL")).toEqual([])
   })
 

@@ -172,7 +172,7 @@ export function DaftarPage() {
         if (a.seller_email) setSellerEmail((cur) => cur || a.seller_email!)
         const o = a.outlet
         if (o) {
-          if (o.listed) setListed((cur) => cur ?? true)
+          if (o.listed === false) setListed((cur) => cur ?? false)
           if (o.picName) setPicName((cur) => cur || o.picName!)
           if (o.picPhone) {
             setPicPhone((cur) => cur || o.picPhone!)
@@ -227,7 +227,7 @@ export function DaftarPage() {
           contactWhatsapp: whatsapp,
           sellerEmail,
           consentMengantar: consent,
-          showInDirectory: listed === true,
+          showInDirectory: listed !== false,
           outlet: { name: businessName, picName, picPhone, areaId: area?.id ?? "", areaLabel: area?.label ?? "", areaQuery: area?.q, streetAddress: street, postalCode: postalCode || area?.postalCode || null, latitude: null, longitude: null },
         },
       })
@@ -367,8 +367,8 @@ export function DaftarPage() {
           </div>
           <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} required />
           <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" autoComplete="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Email aktif Anda: satu-satunya jalan ke saldo dan COD." required />
-          <CheckboxField id={listedId} align="start" className="py-0.5" checked={listed === true} onCheckedChange={setListed}>
-            <span className="block text-[13px] leading-[1.35]">Tampilkan nama & alamat gerai di Gerai Terdekat (opsional).</span>
+          <CheckboxField id={listedId} align="start" className="py-0.5" checked={listed !== false} onCheckedChange={setListed}>
+            <span className="block text-[13px] leading-[1.35]">Tampilkan nama & alamat gerai di peta geraimitra.com (bisa dimatikan).</span>
           </CheckboxField>
           <Button type="submit" size="lg">
             Lanjut ke Titik Jemput

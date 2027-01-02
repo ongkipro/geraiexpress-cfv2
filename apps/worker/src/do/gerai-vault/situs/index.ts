@@ -44,8 +44,11 @@ export function situsView(sql: SqlStorage, tenantId: string, now: number): Situs
 export function writeSitus(host: VaultHost, tenantId: string, actorId: string, body: Record<string, unknown>, now: number): { ok: true } | Refused {
   const { sql } = host.storage
   const r = parseSitus(body)
-  // A form that does not name the consent never changes it (DEC-404).
-  if (r.ok && typeof body.listed !== "boolean") r.value.listed = situsOf(sql).listed
+  // Only a form that names the map switch moves it, and only that makes it the owner's own choice (DEC-416).
+  if (r.ok) {
+    const { listed, listedByOwner } = situsOf(sql)
+    Object.assign(r.value, typeof body.listed === "boolean" ? { listed: body.listed, listedByOwner: true } : { listed, listedByOwner })
+  }
   const fields = r.ok ? {} : r.errors
   if (r.ok && situsPhotos(sql, tenantId, r.value).length !== r.value.photos.length) fields.photos = "Foto tidak ditemukan. Unggah ulang."
   if (!r.ok || Object.keys(fields).length) return { ok: false, error: { status: 422, code: "INVALID_SETTINGS", message: Object.values(fields)[0]!, fields } }

@@ -1,4 +1,5 @@
-// `geraiexpress.com/gerai-terdekat` (TASK-896, DEC-404): gerai that asked to be listed, by kota. D1 holds a copy of what
+// The map of `geraimitra.com` (TASK-896, TASK-919, DEC-416): every active gerai with a connected Mengantar account and a
+// complete address, unless its owner switched it off. D1 holds a copy of what
 // their own public site already shows; the gerai's object stays the source (ADR-0006), read again after every save that
 // can change it and once a day for all.
 import { areaName, district } from "@gx/domain/geo"
@@ -9,6 +10,10 @@ import { platformHostOf } from "../host/lookup"
 /** What the object answers: null = not listed. */
 export type DirectoryEntry = { name: string; street: string; area: string | null; latitude: number | null; longitude: number | null }
 export type ListedGerai = { name: string; street: string; district: string; city: string; latitude: number | null; longitude: number | null; url: string }
+
+/** SQL on `tenants t`: approved, not the demo, its Mengantar account connected and neither refused nor switched off there. */
+const ELIGIBLE = `t.status = 'active' AND t.id != '${DEMO_TENANT_ID}' AND EXISTS (SELECT 1 FROM tenant_onboarding o WHERE o.tenant_id = t.id
+  AND o.onboarding_state IN ('connected', 'byok_connected') AND COALESCE(o.seller_kyc_status, '') != 'rejected' AND COALESCE(o.seller_active, 1) = 1)`
 
 /** An address without a kecamatan and a kota cannot be placed on the page, so it is not listed. */
 function place(e: DirectoryEntry | null) {
@@ -27,24 +32,17 @@ export async function syncDirectory(env: Env, tenantId: string): Promise<void> {
   )
     .bind(tenantId, p ? 1 : 0, p?.name ?? null, p?.street ?? null, p?.kecamatan ?? null, p?.kota ?? null, p?.latitude ?? null, p?.longitude ?? null, r.value.at)
     .run()
+  if (p && !r.value.chosen && (await env.DB.prepare(`SELECT 1 FROM tenants t WHERE t.id = ? AND ${ELIGIBLE}`).bind(tenantId).first())) await vaultFor(env, tenantId).announceListing(tenantId, Date.now())
 }
 
 /** Daily: a save whose copy failed, a restored gerai. lazy: one object after another; fan out through a queue past a few thousand gerai. */
 export async function syncAllDirectory(env: Env): Promise<void> {
-  const rows = await env.DB.prepare("SELECT t.id, d.tenant_id IS NULL AS first FROM tenants t LEFT JOIN gerai_directory d ON d.tenant_id = t.id WHERE t.status = 'active' AND t.id != ? ORDER BY t.id").bind(DEMO_TENANT_ID).all<{ id: string; first: number }>()
-  const one = async (t: { id: string; first: number }) => {
-    // A gerai without a row was never asked: its owner hears about the page once, before the row exists.
-    if (t.first) {
-      const r = await vaultFor(env, t.id).inviteToDirectory(t.id, Date.now())
-      if (!r.ok) throw new Error("directory invitation refused")
-    }
-    await syncDirectory(env, t.id)
-  }
-  for (const t of rows.results) await one(t).catch((err: unknown) => console.error("DIRECTORY_SYNC_FAILED", err instanceof Error ? err.name : "unknown"))
+  const rows = await env.DB.prepare("SELECT id FROM tenants WHERE status = 'active' AND id != ? ORDER BY id").bind(DEMO_TENANT_ID).all<{ id: string }>()
+  for (const t of rows.results) await syncDirectory(env, t.id).catch((err: unknown) => console.error("DIRECTORY_SYNC_FAILED", err instanceof Error ? err.name : "unknown"))
 }
 
 /** SQL: a row a visitor may see. A suspended gerai leaves with its site. */
-const SHOWN = `gerai_directory d JOIN tenants t ON t.id = d.tenant_id WHERE d.listed = 1 AND t.status = 'active' AND t.id != '${DEMO_TENANT_ID}'`
+const SHOWN = `gerai_directory d JOIN tenants t ON t.id = d.tenant_id WHERE d.listed = 1 AND ${ELIGIBLE}`
 /** Links to the page exist only while it has something to show. */
 export const ANY_LISTED_SQL = `EXISTS (SELECT 1 FROM ${SHOWN})`
 

@@ -1,14 +1,15 @@
-// TASK-896 / TASK-911 (DEC-404): `geraimitra.com` shows only gerai whose owner agreed on a simplified Natural Earth
+// TASK-896 / TASK-911 (DEC-416): `geraimitra.com` shows every connected gerai whose owner did not switch it off, on a simplified Natural Earth
 // map of Indonesia, follows every change by itself, is neither linked nor indexed while empty, and `geraiexpress.com/gerai-terdekat`
 // redirects permanently (301) to it.
 import { env, exports } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { syncAllDirectory, syncDirectory } from "../../src/directory"
 import { handleDirectory } from "../../src/directory/page"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { handleBrand } from "../../src/brand"
 import { resetMock } from "../../src/mengantar/mock"
-import { checkoutGerai, post } from "../dispatch/helpers"
+import { checkoutGerai as connectedGerai, post } from "../dispatch/helpers"
 import { appPost, application, appUser } from "../onboarding/helpers"
 
 const BRAND_HOST = "geraiexpress.localhost"
@@ -18,6 +19,12 @@ const liveDir = (path = "/", host = DIR_HOST, gxEnv = "production", headers: Rec
   handleDirectory(new Request(`http://${host}${path}`, { headers }), { ...env, GX_ENV: gxEnv } as unknown as Env, host)
 const page = async () => (await liveDir("/")).text()
 const row = (id: string) => env.DB.prepare("SELECT listed, name, street, district, city, latitude FROM gerai_directory WHERE tenant_id = ?").bind(id).first()
+/** A connected gerai as the control plane records it. */
+async function checkoutGerai(slug: string) {
+  const t = await connectedGerai(slug)
+  await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?1, 1) ON CONFLICT(tenant_id) DO UPDATE SET onboarding_state = 'connected'").bind(t.tenantId).run()
+  return t
+}
 const PROFILE = { name: "Gerai Melati", whatsapp: "081234567890", street: "Jl. Melati No. 2", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat, Tebet, Jakarta Selatan", latitude: -6.2383, longitude: 106.8467 }
 
 beforeEach(async () => {
@@ -64,10 +71,7 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
   it("the switch decides; SEO metadata, strict CSP, zero cookies, sitemap, brand links, rename and opt-out follow", async () => {
     const t = await checkoutGerai("dekatsatu")
     expect((await post("/settings/profile", t.cookie, PROFILE)).status).toBe(200)
-    expect(await row(t.tenantId)).toMatchObject({ listed: 0, name: null, street: null })
-    expect(await page()).not.toContain("Gerai Melati")
-
-    expect((await post("/settings/situs", t.cookie, { listed: true })).status).toBe(200)
+    // Nobody switched anything on: an address is enough (DEC-416).
     expect(await row(t.tenantId)).toMatchObject({ listed: 1, name: "Gerai Melati", district: "Tebet", city: "Jakarta Selatan" })
     const r = await liveDir("/", DIR_HOST, "production", { cookie: "dev_ge_app=whatever" })
     expect([r.status, r.headers.get("x-robots-tag"), r.headers.get("set-cookie")]).toEqual([200, null, null])
@@ -125,6 +129,20 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(await row(t.tenantId)).toEqual({ listed: 0, name: null, street: null, district: null, city: null, latitude: null })
   })
 
+  it("only a gerai with a working Mengantar account shows; a stored `false` that nobody chose does not hide it", async () => {
+    const t = await checkoutGerai("dekatakun")
+    await runInDurableObject(vaultFor(env, t.tenantId), (_i, s) => { s.storage.sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?, '{\"listed\":false,\"tagline\":\"Lama\"}', 1)", t.tenantId) })
+    await post("/settings/profile", t.cookie, PROFILE)
+    expect(await page()).toContain("Gerai Melati")
+    const set = (sql: string) => env.DB.prepare(`UPDATE tenant_onboarding SET ${sql} WHERE tenant_id = ?`).bind(t.tenantId).run()
+    for (const [off, on] of [["onboarding_state = 'registration_pending'", "onboarding_state = 'byok_connected'"], ["seller_kyc_status = 'rejected'", "seller_kyc_status = 'unverified'"], ["seller_active = 0", "seller_active = 1"]] as const) {
+      await set(off)
+      expect(await page(), off).not.toContain("Gerai Melati")
+      await set(on)
+      expect(await page(), on).toContain("Gerai Melati")
+    }
+  })
+
   it("stays well under 40,000 B gzip with 15 listed gerai across Indonesia", async () => {
     const sample = [
       ["Medan", "Medan Petisah", "Kota Medan", 3.5952, 98.6722],
@@ -147,6 +165,7 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     await env.DB.batch(
       sample.flatMap(([k, kec, kota, lat, lng], i) => [
         env.DB.prepare("INSERT OR REPLACE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)").bind(`sz-${i}`, `sz${i}gerai`, `Gerai ${k}`, now, now),
+        env.DB.prepare("INSERT OR REPLACE INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?1, 1)").bind(`sz-${i}`),
         env.DB.prepare("INSERT OR REPLACE INTO gerai_directory (tenant_id, listed, name, street, district, city, latitude, longitude, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)").bind(`sz-${i}`, `Gerai ${k}`, `Jl. Raya ${k} No. ${i + 1}`, kec, kota, lat, lng, now),
       ]),
     )
@@ -157,10 +176,11 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(html.match(/<li id="g-\d+"/g)?.length).toBe(15)
     expect(html).toContain('class="mpin cluster"')
     await env.DB.prepare("DELETE FROM gerai_directory WHERE tenant_id LIKE 'sz-%'").run()
+    await env.DB.prepare("DELETE FROM tenant_onboarding WHERE tenant_id LIKE 'sz-%'").run()
     await env.DB.prepare("DELETE FROM tenants WHERE id LIKE 'sz-%'").run()
   })
 
-  it("a form that does not name the consent never changes it; a copy that fails is said, not hidden", async () => {
+  it("a form that does not name the switch never moves it; a copy that fails is said, not hidden", async () => {
     const t = await checkoutGerai("dekatenam")
     await post("/settings/profile", t.cookie, PROFILE)
     await post("/settings/situs", t.cookie, { listed: true })
@@ -186,25 +206,28 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(await row(t.tenantId)).toMatchObject({ listed: 1, name: "Gerai Melati" })
   })
 
-  it("the daily run tells an owner who has not agreed about the page once, never one who has", async () => {
+  it("an owner who chose nothing is told once that the gerai is on the map; one who chose is not", async () => {
     const quiet = await checkoutGerai("dekatundang")
     const on = await checkoutGerai("dekatsudah")
     for (const t of [quiet, on]) await post("/settings/profile", t.cookie, PROFILE)
+    const off = await checkoutGerai("dekatmati")
     await post("/settings/situs", on.cookie, { listed: true })
+    await post("/settings/situs", off.cookie, { listed: false })
+    await post("/settings/profile", off.cookie, PROFILE)
     await env.DB.prepare("DELETE FROM gerai_directory").run()
     const notices = async (id: string) => {
       const r = await vaultFor(env, id).listNotifications(id, { userId: "u", role: "gerai_admin" }, 200)
-      return r.ok ? r.value.items.filter((n) => n.title.includes("Gerai Terdekat")).map((n) => n.link) : null
+      return r.ok ? r.value.items.filter((n) => n.title.includes("geraimitra.com")).map((n) => n.link) : null
     }
     await syncAllDirectory(env)
     await syncAllDirectory(env)
     expect(await notices(quiet.tenantId)).toEqual(["/pengaturan/mini-site"])
-    expect(await notices(on.tenantId)).toEqual([])
-    expect(await row(quiet.tenantId)).toMatchObject({ listed: 0 })
+    expect(await notices(off.tenantId)).toEqual([])
+    expect([await row(quiet.tenantId), await row(off.tenantId)]).toMatchObject([{ listed: 1 }, { listed: 0, name: null }])
   })
 
-  it("registration: listed only with the tick, without anyone else doing anything", async () => {
-    for (const [slug, tick] of [["dekattiga", true], ["dekatempat", undefined], ["dekatlima", "ya"]] as const) {
+  it("registration: on the map by itself, unless the tick was taken away", async () => {
+    for (const [slug, tick] of [["dekattiga", true], ["dekatempat", undefined], ["dekatlima", false]] as const) {
       const u = await appUser(`${slug}@contoh.test`)
       const r = await appPost("/onboarding/application", u.cookie, { ...application(slug, `${slug}@contoh.test`), showInDirectory: tick })
       expect(r.status, slug).toBe(201)
@@ -212,7 +235,8 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     const h = await page()
     expect(h).toMatch(/https:\/\/dekattiga\./)
     expect(h).toContain("Kota Bandung")
-    expect(h).not.toMatch(/https:\/\/dekat(empat|lima)\./)
+    expect(h).toMatch(/https:\/\/dekatempat\./)
+    expect(h).not.toMatch(/https:\/\/dekatlima\./)
   })
 
   it("the demo gerai never appears", async () => {

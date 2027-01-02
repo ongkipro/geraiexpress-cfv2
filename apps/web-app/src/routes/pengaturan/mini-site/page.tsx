@@ -79,7 +79,7 @@ export function MiniSitePage() {
   const adopt = useCallback((next: Situs) => {
     const was = base.current
     base.current = next
-    // The consent for Gerai Terdekat follows the server unless it was switched here: an old form never turns it back on.
+    // The switch for the map follows the server unless it was switched here: an old form never turns it back on.
     setForm((prev) => (prev === null || JSON.stringify(prev) === JSON.stringify(was) ? next : was && prev.listed === was.listed && prev.listed !== next.listed ? { ...prev, listed: next.listed } : prev))
   }, [])
 

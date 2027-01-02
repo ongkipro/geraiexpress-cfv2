@@ -143,7 +143,7 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
       postalCode,
       latitude: pin.latitude,
       longitude: pin.longitude,
-      listed: input.showInDirectory === true,
+      listed: input.showInDirectory !== false,
     },
   }
 }
@@ -430,15 +430,14 @@ export async function approveApplication(env: Env, input: { applicationId: strin
   const o = JSON.parse(a.outlet_json) as OutletInput
   const outlet = await vaultFor(env, a.tenant_id).upsertDefaultOutlet(a.tenant_id, { name: o.name, whatsapp: a.contact_whatsapp, picName: o.picName, picPhone: o.picPhone, areaId: o.areaId, areaLabel: o.areaLabel, street: o.streetAddress, postalCode: o.postalCode ?? null, latitude: o.latitude ?? null, longitude: o.longitude ?? null }, input.now)
   if (!outlet.ok) throw new AppError(500, "TENANT_NOT_READY", "Titik jemput gerai gagal disimpan. Coba lagi dari halaman gerai.")
-  await listIfAsked(env, a.tenant_id, o, input.now)
+  await recordListing(env, a.tenant_id, o, input.now)
   const provisioning = await provisionSeller(env, { tenantId: a.tenant_id, name: a.business_name, email: a.seller_email, contactWhatsapp: a.contact_whatsapp, outlet: o, now: input.now })
   return { tenantId: a.tenant_id, slug: a.slug, provisioning }
 }
 
 /** Never stops an activation: the owner finds the same switch in Situs Gerai. */
-async function listIfAsked(env: Env, tenantId: string, outlet: OutletInput, now: number): Promise<void> {
-  if (!outlet.listed) return
-  await vaultFor(env, tenantId).listAtRegistration(tenantId, now).then(() => syncDirectory(env, tenantId)).catch(() => console.error("DIRECTORY_SYNC_FAILED"))
+async function recordListing(env: Env, tenantId: string, outlet: OutletInput, now: number): Promise<void> {
+  await vaultFor(env, tenantId).listAtRegistration(tenantId, outlet.listed !== false, now).then(() => syncDirectory(env, tenantId)).catch(() => console.error("DIRECTORY_SYNC_FAILED"))
 }
 
 const appOrigin = (ownerOrigin: string) => ownerOrigin.replace("://owner-staging.", "://app-staging.").replace("://owner.", "://app.")
@@ -575,7 +574,7 @@ async function doProvision(env: Env, input: SellerInput): Promise<{ state: Onboa
     await vault.upsertDefaultOutlet(input.tenantId, { name: input.outlet.name, whatsapp: input.contactWhatsapp ?? null, picName: input.outlet.picName, picPhone: input.outlet.picPhone, areaId: input.outlet.areaId, areaLabel: input.outlet.areaLabel, street: input.outlet.streetAddress, postalCode: input.outlet.postalCode ?? null, latitude: input.outlet.latitude ?? null, longitude: input.outlet.longitude ?? null }, input.now)
   }
   // Also on a retry: the tick is written once, and an owner who has saved Situs Gerai since keeps that choice.
-  await listIfAsked(env, input.tenantId, input.outlet, input.now)
+  await recordListing(env, input.tenantId, input.outlet, input.now)
   const environment = providerEnv(env)
   const record = async (state: OnboardingState, extra: { sellerId?: string | null; apiKey?: string | null } = {}, code: string | null = null) => {
     const r = await vault.recordOnboarding(input.tenantId, { environment, state, externalUserId: input.tenantId, ...extra })

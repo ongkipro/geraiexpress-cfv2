@@ -89,13 +89,15 @@ export interface Situs {
   showCouriers: boolean
   /** `Kirim dari Rumah` accepts new bookings. Off until the owner switches it on: strangers can fill it in (DEC-389). */
   booking: boolean
-  /** The owner agreed to be shown on `geraiexpress.com/gerai-terdekat` (DEC-404). Never assumed. */
+  /** Shown on the map of `geraimitra.com`: on until the owner switches it off (DEC-416). */
   listed: boolean
+  /** The owner moved that switch, here or at registration. Without it a stored `listed` is only the old default. */
+  listedByOwner: boolean
 }
 
 export const DEFAULT_SITUS: Situs = {
   color: "biru", tagline: null, about: null, notice: null, zone: "WIB", hours: null, closedDates: [], cutoff: null, landmark: null, services: null, photos: [], faq: null,
-  instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: false, listed: false,
+  instagram: null, tiktok: null, mapsLink: null, showPacking: false, showCouriers: true, booking: false, listed: true, listedByOwner: false,
 }
 
 /** What the gerai's own data says it can do, read when the page is made: active couriers, active packing items, its QRIS picture. */
@@ -274,7 +276,8 @@ export function parseSitus(b: Record<string, unknown>): { ok: true; value: Situs
   v.showPacking = b.showPacking === true
   v.showCouriers = b.showCouriers !== false
   v.booking = b.booking === true
-  v.listed = b.listed === true
+  v.listedByOwner = b.listedByOwner === true
+  v.listed = !v.listedByOwner || b.listed === true
   return Object.keys(e).length ? { ok: false, errors: e } : { ok: true, value: v }
 }
 

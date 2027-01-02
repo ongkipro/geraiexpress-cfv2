@@ -717,14 +717,14 @@ export function SosialSection({ situs, fields, patch }: SectionProps) {
   )
 }
 
-/** The owner's consent to be shown on the public page of GeraiExpress (DEC-404); off until switched on. */
+/** The gerai on the public map of GeraiExpress (DEC-416); on until switched off. */
 export function DirectorySection({ situs, patch }: Pick<SectionProps, "situs" | "patch">) {
   return (
-    <SectionCard icon={MapPinnedIcon} title="Gerai Terdekat" description="Halaman GeraiExpress tempat orang mencari gerai di kotanya.">
+    <SectionCard icon={MapPinnedIcon} title="Gerai Terdekat" description="Peta di geraimitra.com tempat pelanggan mencari gerai.">
       <ToggleRow
         id="situs-listed"
         title="Tampilkan gerai saya"
-        description="Yang tampil: nama gerai, alamat, dan tautan ke situs Anda."
+        description="Yang tampil: nama gerai, alamat, dan tautan ke situs Anda. Nomor WhatsApp tidak ditampilkan."
         checked={situs.listed}
         onCheckedChange={(v) => patch({ listed: v })}
       />

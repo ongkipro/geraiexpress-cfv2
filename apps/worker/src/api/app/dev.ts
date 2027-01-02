@@ -29,6 +29,8 @@ export function mountDev(r: Route): void {
     if (b.pro === true) await c.env.DB.prepare("UPDATE tenants SET custom_domain_enabled = 1 WHERE id = ?").bind(id).run()
     if (b.api === true) await c.env.DB.prepare("UPDATE tenants SET api_enabled = 1 WHERE id = ?").bind(id).run()
     if (b.connect === true) {
+      // The control plane's own record of the account, which the public map reads.
+      if (b.onboarded === true) await c.env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?1, ?2) ON CONFLICT DO NOTHING").bind(id, t).run()
       // Local only: a connected seller on the offline Mengantar mock, a pickup outlet and 20 % rules.
       const reg = await (await resolvePartnerClient(c.env)).register({ name: slug, email: `${slug}@seller.localhost`, phone: "081200000000", externalUserId: id })
       if (reg.kind === "ok" && reg.data.apiKey) await vault.recordOnboarding(id, { environment: "sandbox", state: "connected", sellerId: reg.data.sellerId, externalUserId: id, apiKey: reg.data.apiKey })

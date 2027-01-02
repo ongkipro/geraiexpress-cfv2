@@ -260,8 +260,12 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   missing("booking_numbers", "phone_hash")
   for (const r of snap("booking_numbers"))
     if (r.blocked_until !== null) sql.exec("UPDATE booking_numbers SET blocked_until = ?1, blocked_by = ?2 WHERE phone_hash = ?3 AND COALESCE(blocked_until, 0) < ?1", Number(r.blocked_until), r.blocked_by as string | null, String(r.phone_hash))
-  // `Tampilkan gerai saya` switched off since stays off: a restore never brings a consent back (DEC-404).
-  for (const r of snap("situs_settings")) if (!readSitus(text(r.config_json)).listed) sql.exec("UPDATE situs_settings SET config_json = json_set(config_json, '$.listed', json('false')) WHERE id = 1")
+  // `Tampilkan gerai saya` switched off since stays off: a restore never puts a gerai back on the map (DEC-416). The
+  // restored copy may have no row yet, and no row means shown.
+  for (const r of snap("situs_settings"))
+    if (!readSitus(text(r.config_json)).listed)
+      sql.exec(`INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?1, '{"listed":false,"listedByOwner":true}', ?2)
+        ON CONFLICT(id) DO UPDATE SET config_json = json_set(config_json, '$.listed', json('false'), '$.listedByOwner', json('true'))`, String(r.tenant_id), now)
   missing("webhook_inbox", "event_key", (r) => r.state === "received")
   // A customer display closed after the restore point must not open again; the counter opens a new one.
   sql.exec("UPDATE customer_display_sessions SET revoked_at = ? WHERE revoked_at IS NULL", now)

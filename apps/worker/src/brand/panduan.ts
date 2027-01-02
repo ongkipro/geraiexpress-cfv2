@@ -1166,7 +1166,7 @@ export const GUIDES: Guide[] = [
         title: "Atur Isi Situs",
         steps: [
           s(`Pemilik membuka ${b("Pengaturan › Situs Gerai")}, lalu mengisi yang perlu saja: ${b("Warna Situs")}, ${b("Profil & Foto")}, ${b("Jam & Lokasi")}, ${b("Layanan")}, dan ${b("Info & Tanya Jawab")}.`),
-          s(`Nyalakan ${b("Tampilkan gerai saya")} supaya gerai muncul di halaman Gerai Terdekat GeraiExpress. Boleh dimatikan kapan saja.`),
+          s(`Gerai Anda otomatis muncul di peta geraimitra.com. Tidak ingin tampil? Matikan ${b("Tampilkan gerai saya")}.`),
           s(`Lihat contohnya, lalu tekan ${b("Simpan")}. Layanan dan tanya jawab umum sudah terisi otomatis.`),
         ],
         shot: shot("situs-1-atur", "Kartu Warna Situs dan Profil & Foto di Pengaturan Situs Gerai: pilihan warna, kalimat singkat, dan foto gerai", "Perubahan langsung terlihat pada contoh sebelum disimpan."),
