@@ -308,7 +308,7 @@ ${marks([["monitor", "Aplikasi kasir"], ["globe", "Situs toko sendiri"], ["users
 
 ${gerai.length ? `<section class="sec mitra" aria-labelledby="mitra-home"><div class="wrap">
 <h2 id="mitra-home">Gerai Mitra Kami</h2>
-${mitraList([...new Map(gerai.toReversed().map((g) => [g.city, g])).values()].toReversed().slice(0, 6))}
+${mitraList([...new Map(gerai.toReversed().map((g) => [g.city, g])).values()].toReversed().slice(0, 3))}
 <p class="more"><a href="/mitra">Lihat semua ${gerai.length} gerai mitra ${icon("right", 20)}</a></p>
 </div></section>
 
@@ -934,9 +934,9 @@ ${closing(app, "/tanya-jawab", "Baca Tanya Jawab", ["hitung", "baru"])}`
 }
 
 export function renderTanyaJawab(app: string): string {
-  const ic: IconName[] = ["store", "print", "cash", "back"]
-  const index = `<nav class="faq-index" aria-label="Kelompok pertanyaan">${FAQ_GROUPS.map(([id, title], i) => `<a href="#${id}">${icon(ic[i]!, 26)}<span>${title}</span></a>`).join("")}</nav>`
-  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Daftar Rp 0, cukup HP atau laptop dan printer label.", "tanya", index)}
+  const tile: [IconName, string][] = [["store", "Pendaftaran"], ["print", "Alat &amp; Cetak"], ["cash", "Saldo &amp; COD"], ["back", "Harian &amp; Retur"]]
+  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Daftar Rp 0, cukup HP atau laptop dan printer label.", "tanya")}
+<nav class="wrap faq-index" aria-label="Kelompok pertanyaan">${FAQ_GROUPS.map(([id, , items], i) => `<a href="#${id}">${icon(tile[i]![0], 26)}<span><b>${tile[i]![1]}</b><small>${items.length} pertanyaan</small></span></a>`).join("")}</nav>
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
 </div></section>

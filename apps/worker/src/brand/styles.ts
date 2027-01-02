@@ -256,9 +256,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.9375rem;text-align:left
 .faq details[open] summary::after{transform:rotate(45deg);color:var(--action)}
 .faq summary:hover{color:var(--action)}.faq summary:active{color:var(--action-h)}
 .faq .ans{padding:0 0 20px;color:var(--body);font-size:1rem;margin:0;max-width:72ch}
-.faq-index{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:4px}
-.faq-index a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:var(--tile);color:var(--ink);font-size:.9375rem;font-weight:600;text-decoration:none;transition:background-color .15s,color .15s}
-.faq-index a:hover{background:var(--tint);color:var(--action)}.faq-index a:active{background:#DBEAFE;color:var(--action-h)}
+.faq-index{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px;margin-bottom:16px}@media(min-width:760px){.faq-index{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.faq-index a{display:flex;align-items:center;gap:12px;min-height:72px;padding:12px 16px;border-radius:16px;background:var(--tint);color:var(--ink);text-decoration:none;line-height:1.3;transition:background-color .15s}.faq-index .ic{width:26px;height:26px;color:var(--action)}.faq-index b{display:block;font-size:1rem;font-weight:700}.faq-index small{display:block;margin-top:2px;font-size:.875rem;color:var(--body)}@media(max-width:999px){.faq-index a{flex-direction:column;align-items:flex-start;gap:8px}}
+.faq-index a:hover{background:#DBEAFE}.faq-index a:hover b{color:var(--action)}.faq-index a:active{background:#CFE0FD}
 .fgroups{display:grid;gap:56px}@media(min-width:900px){.fgroups{gap:72px}}
 .fgroup{display:grid;gap:16px;align-items:start;scroll-margin-top:calc(var(--hdr-h) + 24px)}
 .fgroup h2{font-size:clamp(1.3rem,1.1rem + .8vw,1.6rem);margin:0;max-width:22ch}

@@ -189,12 +189,13 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
       env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?1, 1)").bind(id),
       env.DB.prepare("INSERT INTO gerai_directory (tenant_id, listed, name, street, district, city, updated_at) VALUES (?1, 1, ?1, 'Jl. Contoh 1', 'Contoh', ?2, 1)").bind(id, city),
     ])
-    for (const [id, c] of [["urut-a", "Kota Surabaya"], ["urut-b", "Kota Surabaya"], ["urut-c", "Blora"], ["urut-d", "Sidoarjo"]] as const) await add(id, c)
+    for (const [id, c] of [["urut-a", "Kota Surabaya"], ["urut-e", "Blora"], ["urut-c", "Blora"], ["urut-d", "Sidoarjo"]] as const) await add(id, c)
     const order = [...(await (await liveBrand("/mitra")).text()).matchAll(/<h2 id="kota-\d+">([^<]+) <span>/g)].map((m) => m[1]!).filter((c) => c !== city)
     expect(order).toEqual(["Blora", "Sidoarjo", "Kota Surabaya"])
     const front = await (await liveBrand("/")).text()
-    expect(front).toContain("urut-a")
-    expect(front).not.toContain("urut-b")
+    expect(front).toContain("urut-c")
+    expect(front).not.toContain("urut-e")
+    expect(front.slice(front.indexOf('class="mitra-l"'), front.indexOf("Lihat semua 5 gerai mitra")).match(/<li>/g)).toHaveLength(3)
     expect(h).not.toContain("mpin")
     expect(h.slice(h.indexOf('class="mitra-l"'), h.indexOf('class="closing"'))).not.toMatch(/08\d\d|wa\.me|tel:/)
     expect(await (await liveBrand("/sitemap.xml")).text()).toContain("/mitra</loc>")

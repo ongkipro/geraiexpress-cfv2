@@ -452,11 +452,11 @@ describe("brand site DEC-247", () => {
   it("/tanya-jawab: open hairline <details> rows, no boxed cards", async () => {
     const h = await html("/tanya-jawab")
     expect(h.slice(h.indexOf("<main"), h.indexOf("</main>")).match(/<details[ >]/g)?.length).toBe(19)
-    // DEC-247B: four 4fr/8fr groups, each reachable from a pill in the page head.
+    // DEC-247B: four 4fr/8fr groups, each reachable from a tile above them.
     const ids = [...h.matchAll(/<section class="fgroup" id="([a-z-]+)"/g)].map((m) => m[1])
     expect(ids).toEqual(["pendaftaran-lokasi", "perangkat-cetak", "saldo-cod-keuangan", "operasional-retur"])
-    const head = h.slice(h.indexOf('<section class="phead"'), h.indexOf("</section>", h.indexOf('<section class="phead"')))
-    expect([...head.matchAll(/<a href="#([a-z-]+)">/g)].map((m) => m[1])).toEqual(ids)
+    const nav = h.slice(h.indexOf('<nav class="wrap faq-index"'), h.indexOf("</nav>", h.indexOf('<nav class="wrap faq-index"')))
+    expect([...nav.matchAll(/<a href="#([a-z-]+)">/g)].map((m) => m[1])).toEqual(ids)
     expect(h).not.toContain('class="card"')
   })
 

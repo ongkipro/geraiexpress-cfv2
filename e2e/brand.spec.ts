@@ -808,6 +808,11 @@ test("Brand DEC-247B: dropdown custom simulasi kasir (klik, keyboard, Escape, sa
 test("Brand DEC-247B: halaman dalam (indeks FAQ, footer 2 kolom, tanpa geser)", async ({ page }, info) => {
   const apex = APP.replace("app.", "")
   await page.goto(`${apex}/tanya-jawab`)
+  // Four equal tiles with a one-line name, below the heading and not squeezed beside the person.
+  const tiles = await page.locator(".faq-index a").evaluateAll((els) => els.map((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.querySelector("b")!.getBoundingClientRect().height)]))
+  expect(tiles).toHaveLength(4)
+  expect(new Set(tiles.map(String)).size).toBe(1)
+  expect(tiles[0]![1]).toBeLessThan(24)
   await page.locator('.faq-index a[href="#perangkat-cetak"]').click()
   await expect(page.locator("#perangkat-cetak-title")).toBeInViewport()
 
@@ -868,7 +873,9 @@ test("Brand DEC-249: beranda ramping, logo ekspedisi 1/2 baris rapi", async ({ p
   if (info.project.name === "desktop-1280") {
     await page.setViewportSize({ width: 1440, height: 900 })
     // DEC-342: <= 4,400 px at 1440.
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4400)
+    // The partner gerai are there only while some are listed (an earlier run may have left them): three, one row.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - (document.querySelector(".sec.mitra")?.getBoundingClientRect().height ?? 0))).toBeLessThanOrEqual(4400)
+    expect(await page.evaluate(() => document.querySelector(".sec.mitra")?.getBoundingClientRect().height ?? 0)).toBeLessThanOrEqual(400)
   }
   await expect(page.locator(".street a")).toHaveCount(6)
   await expect(page.locator(".mq-pause")).toHaveCount(0)
@@ -913,7 +920,8 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, toko 2 kolom, satu CTA 
   }
   await page.goto(`${apex}/`)
   // DEC-342: about two thirds of the height it had (8,000 px at 390).
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(5_600)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - (document.querySelector(".sec.mitra")?.getBoundingClientRect().height ?? 0))).toBeLessThanOrEqual(5_600)
+  expect(await page.evaluate(() => document.querySelector(".sec.mitra")?.getBoundingClientRect().height ?? 0)).toBeLessThanOrEqual(700)
   const lefts = await page.locator(".street li").evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().left)))])
   expect(lefts).toHaveLength(2)
   await page.goto(`${apex}/simulasi-kasir`)
