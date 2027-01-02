@@ -1,7 +1,7 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
-import { icon, type IconName, whatsappMark } from "./icons"
+import { icon, type IconName, socialMark, whatsappMark } from "./icons"
 import { BRAND_CSS, pageCss } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
 import { STREET_CSS } from "./street"
@@ -25,6 +25,14 @@ export function contactOf(l: Legal | null) {
   const digits = (l?.support_whatsapp || "6282136093430").replace(/\D/g, "").replace(/^(62|0)/, "")
   return { intl: `62${digits}`, phone: `+62 ${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`, email: l?.support_email || "bantuan@geraiexpress.com" }
 }
+
+/** Our own accounts, one username everywhere (TASK-921): footer icons and `sameAs`. */
+export const SOCIAL_LINKS = [
+  ["instagram", "Instagram", "https://www.instagram.com/geraiexpress.id/"],
+  ["facebook", "Facebook", "https://www.facebook.com/geraiexpress.id"],
+  ["threads", "Threads", "https://www.threads.com/@geraiexpress.id"],
+  ["tiktok", "TikTok", "https://www.tiktok.com/@geraiexpress.id"],
+] as const
 
 export interface BrandPageMeta {
   /** Short breadcrumb & navigation name. */
@@ -343,6 +351,7 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
     },
     ...(legal?.legal_name ? { legalName: legal.legal_name } : {}),
     email: contact.email,
+    sameAs: SOCIAL_LINKS.map(([, , url]) => url),
     contactPoint: { "@type": "ContactPoint", contactType: "customer support", telephone: `+${contact.intl}`, email: contact.email, areaServed: "ID", availableLanguage: "id" },
   }
 
@@ -504,7 +513,8 @@ ${breadcrumbHtml}
 <div class="fgrid">
 <div class="fbrand"><a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(40)}<span class="brand-by">by Mengantar</span></a>
 <p class="fbrand-p">Aplikasi agen multi ekspedisi untuk toko, sembilan ekspedisi dari satu meja.</p>
-<ul class="fcontact" aria-label="Kontak"><li><a href="tel:+${contact.intl}">${icon("call", 18)}<span>${e(contact.phone)}</span></a></li><li><a href="https://wa.me/${contact.intl}" rel="noopener">${whatsappMark(18)}<span>WhatsApp</span></a></li><li><a href="mailto:${e(contact.email)}">${icon("mail", 18)}<span>${e(contact.email)}</span></a></li></ul></div>
+<ul class="fcontact" aria-label="Kontak"><li><a href="tel:+${contact.intl}">${icon("call", 18)}<span>${e(contact.phone)}</span></a></li><li><a href="https://wa.me/${contact.intl}" rel="noopener">${whatsappMark(18)}<span>WhatsApp</span></a></li><li><a href="mailto:${e(contact.email)}">${icon("mail", 18)}<span>${e(contact.email)}</span></a></li></ul>
+<ul class="fsoc" aria-label="Media sosial">${SOCIAL_LINKS.map(([k, t, url]) => `<li><a href="${url}" target="_blank" rel="noopener" aria-label="${t} GeraiExpress" title="${t}">${socialMark(k, 22)}</a></li>`).join("")}</ul></div>
 <nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h2 id="ft-produk">Aplikasi</h2><ul>
 ${PRIMARY_NAV.map(([h, t]) => `<li><a href="${h}">${e(t)}</a></li>`).join("\n")}
 </ul></nav>

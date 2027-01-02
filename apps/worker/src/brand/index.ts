@@ -60,7 +60,7 @@ const BRAND_ASSETS = new Set([
 
 /** One renderer per page of `BRAND_PAGES`, except `/cek-ongkir`, which reads the request (`ongkir.ts`). */
 const PAGES: Record<string, (app: string, legal: Legal | null, services: Service[], directoryOrigin: string) => { body: string; script?: string }> = {
-  "/": (app) => ({ body: renderHome(app), script: HOME_SCRIPT }),
+  "/": (app, l, _s, dir) => ({ body: renderHome(app, !!l?.any_listed, dir), script: HOME_SCRIPT }),
   "/fitur": (app) => ({ body: renderFitur(app) }),
   "/ekspedisi": (app) => ({ body: renderEkspedisi(app), script: EKSPEDISI_SCRIPT }),
   "/cara-kerja": (app) => ({ body: renderCaraKerja(app) }),
@@ -188,7 +188,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
-      "content-security-policy": await brandCsp(html, appOrigin),
+      "content-security-policy": await brandCsp(html, appOrigin, directoryOrigin),
       ...(noindex ? { "x-robots-tag": "noindex" } : {}),
     },
   })
@@ -212,7 +212,7 @@ async function sha256(src: string): Promise<string> {
 }
 
 /** `appOrigin`: the name typed on the first screen is submitted to the registration form of the app. */
-export async function brandCsp(html: string, appOrigin: string): Promise<string> {
+export async function brandCsp(html: string, appOrigin: string, directoryOrigin = ""): Promise<string> {
   const hashes = await Promise.all([...html.matchAll(INLINE_SCRIPT)].map((m) => sha256(m[1]!)))
   return [
     "default-src 'self'",
@@ -223,6 +223,6 @@ export async function brandCsp(html: string, appOrigin: string): Promise<string>
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    `form-action 'self' ${appOrigin}`,
+    `form-action 'self' ${appOrigin} ${directoryOrigin}`.trim(),
   ].join("; ")
 }

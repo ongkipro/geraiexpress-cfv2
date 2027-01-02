@@ -152,6 +152,19 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(h).not.toContain("GeoCoordinates")
   })
 
+  it("TASK-921: the brand home searches the map, only while a gerai is listed", async () => {
+    expect(await (await liveBrand("/")).text()).not.toContain("Gerai Mitra Kami")
+    const t = await checkoutGerai("dekatcari")
+    await post("/settings/profile", t.cookie, PROFILE)
+    const r = await liveBrand("/")
+    const h = await r.text()
+    const action = /<form class="mitra-f" action="([^"]+)\/" method="get" role="search">/.exec(h)![1]!
+    expect(new URL(action).hostname).toBe(DIR_HOST)
+    expect(r.headers.get("content-security-policy")).toMatch(new RegExp(`form-action 'self' \\S+ ${action}(;|$)`))
+    expect(h).toMatch(/<input type="search" name="cari"/)
+    expect(await page()).toContain('get("cari")')
+  })
+
   it("only a gerai with a working Mengantar account shows; a stored `false` that nobody chose does not hide it", async () => {
     const t = await checkoutGerai("dekatakun")
     await runInDurableObject(vaultFor(env, t.tenantId), (_i, s) => { s.storage.sql.exec("INSERT INTO situs_settings (id, tenant_id, config_json, updated_at) VALUES (1, ?, '{\"listed\":false,\"tagline\":\"Lama\"}', 1)", t.tenantId) })

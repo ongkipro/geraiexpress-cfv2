@@ -237,7 +237,7 @@ const HOME_STEPS: FlowStep[] = [
 ]
 
 /** Home (DEC-342): six pictures that answer, about a third of the words it had. The full wording lives on the inner pages. */
-export function renderHome(app: string): string {
+export function renderHome(app: string, anyListed: boolean, directoryOrigin: string): string {
   return `${renderHero(app)}
 
 <section class="sec est" id="ringkasan" aria-labelledby="coba-title"><div class="wrap est-grid" data-look>
@@ -291,7 +291,13 @@ ${marks([["monitor", "Aplikasi kasir"], ["globe", "Situs toko sendiri"], ["users
 <div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a><a class="cta ghost" href="/biaya-dan-paket">Lihat biaya</a></div>
 </div></section>
 
-<section class="sec faq-home" aria-labelledby="faq-title"><div class="wrap">
+${anyListed ? `<section class="sec mitra" aria-labelledby="mitra-home"><div class="wrap">
+<h2 id="mitra-home">Gerai Mitra Kami</h2>
+<form class="mitra-f" action="${e(directoryOrigin)}/" method="get" role="search"><label class="mitra-in">${icon("search", 20)}<span class="sr">Cari gerai mitra</span><input type="search" name="cari" maxlength="60" placeholder="Kecamatan atau nama gerai" autocomplete="off"></label><button class="cta" type="submit">Cari Gerai</button></form>
+<p class="more"><a href="${e(directoryOrigin)}/">Lihat peta gerai ${icon("right", 20)}</a></p>
+</div></section>
+
+` : ""}<section class="sec faq-home" aria-labelledby="faq-title"><div class="wrap">
 <h2 id="faq-title">Masih Ragu?</h2>
 ${faqList(HOME_FAQ, false)}
 <p class="more"><a href="/tanya-jawab">Semua pertanyaan ${icon("right", 20)}</a></p>

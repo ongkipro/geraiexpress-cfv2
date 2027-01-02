@@ -312,6 +312,11 @@ footer.ftr{background:#0a1a52;color:#c9d4f5;font-size:.9375rem;padding-bottom:28
 @media(min-width:820px){.fgrid{grid-template-columns:1.9fr 1fr 1fr 1fr}.fbrand{grid-column:auto}}
 .ftr .brand{--wm-a:#fff;--wm-b:#fff}.ftr .brand .wm{height:38px}.ftr .brand-by{color:#c9d4f5;font-size:.875rem;margin-top:3px}
 .fcontact{list-style:none;margin:12px 0 0;padding:0;display:grid;justify-items:start}.fcontact a{display:flex;align-items:center;gap:10px;min-height:44px;color:#fff;text-decoration:none;overflow-wrap:anywhere}.fcontact a:hover span{text-decoration:underline}.fcontact svg{flex:none}
+.fsoc{list-style:none;margin:8px 0 0 -11px;padding:0;display:flex;gap:4px}.fsoc a{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:#fff;transition:background-color .15s}.fsoc a:hover{background:rgba(255,255,255,.14)}.fsoc a:active{background:rgba(255,255,255,.22)}
+.mitra .wrap{display:grid;gap:16px}.mitra h2,.mitra .more{margin:0}.mitra-f{display:grid;gap:12px}
+label.mitra-in{margin:0;font-weight:400;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 16px;border:1px solid #7A8699;border-radius:12px;background:#fff;color:var(--slate)}.mitra-in:focus-within{border-color:var(--action);box-shadow:0 0 0 3px rgba(11,79,227,.18)}.mitra-in svg{flex:none}
+.mitra-in input{flex:1;min-width:0;min-height:50px;padding:0;border:0;outline:0;background:none;font:inherit;font-size:1rem;color:var(--ink)}.mitra-in input::placeholder{color:var(--slate);opacity:1}.mitra-in input::-webkit-search-cancel-button{display:none}
+@media(min-width:640px){.mitra-f{grid-template-columns:minmax(0,1fr) auto}}@media(min-width:900px){.mitra .wrap{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:4px 40px;align-items:center}.mitra-f{grid-column:2;grid-row:1/3}}
 .fcol h2{font-size:1rem;font-weight:700;letter-spacing:0;color:#fff;margin:0 0 6px}
 .fcol ul{list-style:none;margin:0;padding:0;display:grid;align-content:start}@media(max-width:819px){.fcol-w{grid-column:1/-1}.fcol-w ul{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}}
 .ftr nav a{color:#c9d4f5;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;line-height:1.4}.ftr nav a:hover{color:#fff;text-decoration:underline}.ftr nav a:active{color:#9fd8ff}
