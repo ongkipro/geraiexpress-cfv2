@@ -1,5 +1,5 @@
 // People of the emails (TASK-927): busts of `/tokoh/<name>.svg` as small @2x palette PNGs in `/email/`, because Gmail and
-// Outlook do not draw SVG. Run `node scripts/brand/email-tokoh.mjs` after a drawing changes.
+// Outlook do not draw SVG; and the social marks of the footer. Run `node scripts/brand/email-tokoh.mjs` after a drawing changes.
 import { readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
@@ -23,5 +23,14 @@ for (const name of ["baru", "kasir", "bantuan", "warung", "panduan"]) {
   const out = await sharp(bust).resize({ height: H * 2 }).png({ palette: true, colours: 96, effort: 10, compressionLevel: 9 }).toBuffer({ resolveWithObject: true })
   writeFileSync(join(ROOT, `apps/web-app/public/email/tokoh-${name}.png`), out.data)
   console.log(name, `${out.info.width / 2}x${out.info.height / 2}`, `${out.data.length} B`)
+}
+// The social marks of the footer, from the same paths as the site (`brand/icons.ts`). One grey that reads on the light and on
+// the dark page: 4.3:1 and 3.7:1.
+const icons = readFileSync(join(ROOT, "apps/worker/src/brand/icons.ts"), "utf8")
+for (const name of ["instagram", "facebook", "threads"]) {
+  const d = new RegExp(`^  ${name}: "([^"]+)"`, "m").exec(icons)[1]
+  const out = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="-1 -1 26 26"><path fill="#64748B" d="${d}"/></svg>`)).png({ palette: true, colours: 32, effort: 10, compressionLevel: 9 }).toBuffer()
+  writeFileSync(join(ROOT, `apps/web-app/public/email/sosmed-${name}.png`), out)
+  console.log(name, `${out.length} B`)
 }
 await browser.close()

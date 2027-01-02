@@ -28,6 +28,7 @@ export function contactOf(l: Legal | null) {
 }
 
 /** Our own accounts, one username everywhere (TASK-921): footer icons and `sameAs`. */
+// Also the footer of every email; a new account needs its mark drawn by scripts/brand/email-tokoh.mjs.
 export const SOCIAL_LINKS = [
   ["instagram", "Instagram", "https://www.instagram.com/geraiexpress.id/"],
   ["facebook", "Facebook", "https://www.facebook.com/geraiexpress.id"],

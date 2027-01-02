@@ -241,7 +241,7 @@ describe("Indonesian templates (snapshot)", () => {
       expect(new TextEncoder().encode(r.html).byteLength, id).toBeLessThan(30 * 1024)
       expect(r.html, id).not.toMatch(/<script|<form|@font-face|width="1"[^>]*height="1"/i)
       for (const m of r.html.matchAll(/(?:src|href)="([^"]+)"/g)) {
-        expect(m[1], `${id} url ${m[1]}`).toMatch(/^(https:\/\/([a-z0-9-]+\.)*geraiexpress\.com\/|mailto:bantuan@geraiexpress\.com$)/)
+        expect(m[1], `${id} url ${m[1]}`).toMatch(/^(https:\/\/([a-z0-9-]+\.)*geraiexpress\.com\/|mailto:bantuan@geraiexpress\.com$|https:\/\/www\.(instagram|facebook|threads)\.com\/@?geraiexpress\.id\/?$)/)
       }
     }
   })

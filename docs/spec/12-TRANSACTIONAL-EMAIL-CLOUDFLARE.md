@@ -66,7 +66,7 @@ No receipts, shipment updates or promotions by email (receipts go to WhatsApp li
 
 - Indonesian subject, honest and short, e.g. `Kode verifikasi GeraiExpress: 482915` (code also in the body).
 - Plain-text part always present; HTML is simple (no images required, no URL shorteners, links only to
-  `geraiexpress.com` hosts).
+  `geraiexpress.com` hosts, plus the official social accounts in the footer).
 - Footer: `Butuh bantuan?` with two links (`/hubungi-kami`, `/panduan`), the support address and legal name from
   `platform_legal_profile` (DEC-218; without one, `bantuan@geraiexpress.com`), and one short line saying why the user received it. Never "reply to this email": a
   reply quotes the code.

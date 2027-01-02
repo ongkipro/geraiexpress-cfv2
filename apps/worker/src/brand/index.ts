@@ -31,7 +31,7 @@ import { ANY_LISTED_SQL, listedDay, listedGerai, listedLogo, type ListedGerai } 
 import { directoryOriginOf } from "../host/lookup"
 import { GUIDE_BY_ID, GUIDES_PUBLISHED, guideShot, guideUpdated, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
 import { ONGKIR_PATH, ONGKIR_SCRIPT, renderOngkir } from "./ongkir"
-import { BRAND_PAGES, MITRA, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
+import { BRAND_PAGES, MITRA, OG_TYPES, renderShell, SOCIAL_LINKS, type BrandPageMeta, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 import { serviceStatus, type Service } from "./status"
 
@@ -51,6 +51,7 @@ const BRAND_ASSETS = new Set([
   "/email/undangan-kasir.png",
   "/email/pengajuan.png",
   ...["baru", "kasir", "bantuan", "warung", "panduan"].map((n) => `/email/tokoh-${n}.png`),
+  ...SOCIAL_LINKS.map(([k]) => `/email/sosmed-${k}.png`),
   // The preview of links shared before DEC-367.
   "/og-geraiexpress.png",
   ...["beranda", "masuk", "daftar", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? []), ...ORDERED_GUIDES.map((g) => `panduan-${g.id}`)].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),
