@@ -1031,6 +1031,12 @@ test("Brand /panduan: indeks ringan, redirect hash lama, halaman panduan, lightb
   expect(await shown()).toEqual(["Langkah 3 dari 13"])
   await page.getByRole("button", { name: "Bagian sebelumnya" }).click()
   await expect(page.locator("#gprog-txt")).toHaveText("Langkah 1 dari 13")
+  // The page still glides up to step 1: a tap during that can miss the button (seen once on iPhone WebKit).
+  await page.evaluate(() => new Promise<void>((done) => {
+    let y = scrollY, still = 0
+    const look = () => { still = scrollY === y ? still + 1 : 0; y = scrollY; if (still > 15) done(); else requestAnimationFrame(look) }
+    look()
+  }))
   await page.getByRole("button", { name: "Sudah Paham" }).click()
   await expect(page.locator("#gdone-t")).toContainText("1 dari 32 panduan")
   await page.goto(`${apex}/panduan`)
