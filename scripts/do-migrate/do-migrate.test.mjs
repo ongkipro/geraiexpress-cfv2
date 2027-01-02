@@ -109,4 +109,13 @@ describe("do:migrate stale-isolate retry & version parsing", () => {
     })
     expect(optedOut).toMatchObject({ ok: true, targetVersion: null, alreadyCurrent: 4, retries: 0 })
   })
+
+  it("TASK-923: asks the last batch again until the partner list is filled, counts it once, and never fails over it", async () => {
+    const run = (responses, listRetryDelaysMs) =>
+      runDoMigrate({ origin: "https://owner.example.test", token: "tok", batch: 25, dryRun: false, expectVersion: 26, listRetryDelaysMs, sleep: async () => {}, fetchImpl: async () => responses.shift() })
+    const old = () => okRes({ targetVersion: 26, migrated: 0, alreadyCurrent: 4, report: [], nextCursor: null, failed: null })
+    const fresh = okRes({ targetVersion: 26, migrated: 0, alreadyCurrent: 4, report: [], nextCursor: null, failed: null, listed: 3 })
+    expect(await run([old(), fresh], [1, 1])).toMatchObject({ ok: true, alreadyCurrent: 4, listed: 3 })
+    expect(await run([old(), old(), old()], [1, 1])).toMatchObject({ ok: true, alreadyCurrent: 4, listed: null })
+  })
 })

@@ -71,6 +71,7 @@ const result = await runDoMigrate({
   batch,
   dryRun: values["dry-run"],
   expectVersion,
+  listRetryDelaysMs: [5000, 10000, 20000],
   onLog: (line) => {
     if (!values.json) console.log(line)
   },
@@ -99,6 +100,6 @@ if (values.json) {
   const retryNote = result.retries > 0 ? `, retries ${result.retries}` : ""
   const verNote = values["dry-run"] ? ` [live v${result.targetVersion ?? "?"}, local v${localVersion ?? "?"}]` : ""
   console.log(
-    `do:migrate: ${values["dry-run"] ? "DRY RUN " : ""}PASS (${values.env}) — migrated ${result.migrated}, already current ${result.alreadyCurrent}${retryNote}${verNote}`,
+    `do:migrate: ${values["dry-run"] ? "DRY RUN " : ""}PASS (${values.env}) — migrated ${result.migrated}, already current ${result.alreadyCurrent}${values["dry-run"] ? "" : `, partner gerai listed ${result.listed ?? "unknown (daily run fills it)"}`}${retryNote}${verNote}`,
   )
 }

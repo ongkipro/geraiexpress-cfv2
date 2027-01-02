@@ -4,6 +4,7 @@
 // `pnpm do:migrate --env <env>`. A dry run never writes anything (neither D1 nor object storage).
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import { timingSafeEqualStr } from "../crypto"
+import { listedGerai, syncAllDirectory } from "../directory"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { hostCache } from "../host/lookup"
 import { fail, ok } from "../http/envelope"
@@ -114,7 +115,11 @@ export async function handleDoMigrate(request: Request, env: Env): Promise<Respo
     migrated++
     report.push(`${id}: v${state.version} → v${reached}`)
   }
-  return ok({ targetVersion: TENANT_SCHEMA_VERSION, migrated, alreadyCurrent, report, nextCursor, failed: null })
+  // Last batch of a release: the public list and map are filled now, not at the daily run (TASK-923). One gerai that fails
+  // is logged and left to that run; it never fails the release.
+  if (dryRun || nextCursor) return ok({ targetVersion: TENANT_SCHEMA_VERSION, migrated, alreadyCurrent, report, nextCursor, failed: null })
+  await syncAllDirectory(env)
+  return ok({ targetVersion: TENANT_SCHEMA_VERSION, migrated, alreadyCurrent, report, nextCursor, failed: null, listed: (await listedGerai(env)).length })
 }
 
 /**

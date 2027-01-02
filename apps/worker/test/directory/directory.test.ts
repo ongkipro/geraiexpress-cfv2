@@ -152,6 +152,18 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(h).not.toContain("GeoCoordinates")
   })
 
+  it("TASK-923: a release fills the list at its last batch; a dry run does not", async () => {
+    const t = await checkoutGerai("dekatrilis")
+    await post("/settings/profile", t.cookie, PROFILE)
+    await env.DB.prepare("DELETE FROM gerai_directory").run()
+    const release = async (body: object) =>
+      (await exports.default.fetch("http://owner.geraiexpress.localhost:8787/internal/ops/do-migrate", { method: "POST", headers: { authorization: "Bearer test-ops-token", "content-type": "application/json" }, body: JSON.stringify({ batch: 100, ...body }) })).json<{ data: { listed?: number } }>()
+    expect((await release({ dryRun: true })).data.listed).toBeUndefined()
+    expect(await row(t.tenantId)).toBeNull()
+    expect((await release({})).data.listed).toBeGreaterThanOrEqual(1)
+    expect(await row(t.tenantId)).toMatchObject({ listed: 1 })
+  })
+
   it("TASK-922: /mitra lists the gerai by kota without a map or a phone number; empty it is neither linked nor indexed", async () => {
     const empty = await liveBrand("/mitra")
     expect([empty.status, empty.headers.get("x-robots-tag")]).toEqual([200, "noindex"])

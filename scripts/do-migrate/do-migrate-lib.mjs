@@ -3,7 +3,7 @@
 // older Worker isolate).
 import { readFileSync } from "node:fs"
 
-export const DEFAULT_RETRY_DELAYS_MS = [2000, 3000, 4000, 5000, 6000, 8000]
+export const DEFAULT_RETRY_DELAYS_MS = [2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000]
 
 /** Parses `TENANT_MIGRATIONS = [ ... ]` from `packages/db/src/tenant.ts` (ignoring comments) and returns sequential count N. */
 export function parseTenantSchemaVersion(source) {
@@ -61,6 +61,7 @@ export async function runDoMigrate({
   expectVersion = null,
   fetchImpl = fetch,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+  listRetryDelaysMs = [],
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   onLog = () => {},
 }) {
@@ -70,6 +71,8 @@ export async function runDoMigrate({
   let pending = 0
   let targetVersion = null
   let retries = 0
+  let listed
+  let listWaits = 0
   const report = []
 
   for (;;) {
@@ -123,6 +126,14 @@ export async function runDoMigrate({
 
     const d = body.data
     if (Number.isSafeInteger(d.targetVersion)) targetVersion = d.targetVersion
+    // An isolate of the version before this one answers the last batch without filling the partner list: ask the batch
+    // again, but never fail over it (the daily run fills the list as well).
+    if (!dryRun && expectVersion && !d.failed && !d.nextCursor && d.listed === undefined && listWaits < listRetryDelaysMs.length) {
+      const waitMs = listRetryDelaysMs[listWaits++]
+      onLog(`  waiting ${Math.round(waitMs / 1000)}s for new Worker isolate (partner list not filled yet)...`)
+      await sleep(waitMs)
+      continue
+    }
     migrated += d.migrated
     alreadyCurrent += d.alreadyCurrent
     if (dryRun) pending += d.report.length
@@ -142,9 +153,12 @@ export async function runDoMigrate({
         report,
       }
     }
-    if (!d.nextCursor) break
+    if (!d.nextCursor) {
+      listed = d.listed ?? null
+      break
+    }
     cursor = d.nextCursor
   }
 
-  return { ok: true, targetVersion, migrated, alreadyCurrent, pending, retries, report }
+  return { ok: true, targetVersion, migrated, alreadyCurrent, pending, retries, report, listed }
 }
