@@ -8,6 +8,7 @@ import { AppError } from "../http/envelope"
 import { isPlaceholderSecret, publicClient } from "../mengantar/factory"
 import { storedAreas, syncAreas } from "./area-store"
 import { allKecamatan, matchKecamatan, MAX_KECAMATAN, sameCity, sameKecamatan, spaced, tight, type Kecamatan } from "./kecamatan"
+import { spellingOf } from "./kecamatan-spelling"
 
 export interface AreaItem {
   id: string
@@ -76,8 +77,8 @@ export async function searchPlaces(env: Env, q: string, kecamatanOnly = false): 
   const listed = matchKecamatan(bare)
   const known = await stored(env, bare, listed, kecamatanOnly)
   if (known) return { items: known, partial: false, whole: true }
-  // At most 3 + 2 × MAX_KECAMATAN keys; one KV read takes 100.
-  const keys = [...new Set([kw, bare, apart, ...listed.flatMap((k) => [fullName(k), normaliseKeyword(k.name)])])].filter((x) => x.length >= 3)
+  // At most 3 + 3 × MAX_KECAMATAN keys and a few more; one KV read takes 100.
+  const keys = [...new Set([kw, bare, apart, ...listed.flatMap((k) => [fullName(k), normaliseKeyword(k.name), ...(spellingOf(k)?.ask ?? [])])])].filter((x) => x.length >= 3)
   const cached = await env.CACHE_KV.get<AreaItem[]>(keys.map(areaKey), "json")
   const fresh = new Map<string, AreaItem[]>()
   const reads = new Map<string, Promise<AreaItem[]>>()
@@ -94,6 +95,11 @@ export async function searchPlaces(env: Env, q: string, kecamatanOnly = false): 
   /** Keywords Mengantar has no rows for because it spells the kota differently: as lasting as any other answer. */
   const otherSpelling = new Set<string>()
   const kelurahanOf = async (k: Kecamatan): Promise<AreaItem[]> => {
+    const theirs = spellingOf(k)
+    if (theirs) {
+      const rows = (await Promise.all(theirs.ask.map(read))).flat().filter((a) => sameKecamatan(theirs, a.district) && sameCity(theirs, a.city))
+      if (rows.length) return rows
+    }
     const name = normaliseKeyword(k.name), full = fullName(k)
     const byName = async () => (await read(name)).filter((a) => sameKecamatan(k, a.district) && sameCity(k, a.city))
     // The name alone is already there (typed in full, or cached): an answer that was not cut off holds all its kelurahan.
@@ -123,6 +129,14 @@ const fullName = (k: Kecamatan) => normaliseKeyword(`${spaced(k.name)} ${spaced(
 /** Every five minutes: a few more kecamatan of Mengantar into our own copy. */
 export const refreshAreas = (env: Env, now: number) =>
   syncAreas(env.DB, allKecamatan(), async (k) => {
+    const theirs = spellingOf(k)
+    if (theirs) {
+      const answers = await Promise.all(theirs.ask.map((w) => fetchAreas(env, w)))
+      const items = answers.flat().filter((a) => sameKecamatan(theirs, a.district) && sameCity(theirs, a.city))
+      // Found through the names of kelurahan: there may be others, so never counted as whole.
+      const named = theirs.ask.every((w) => tight(w).startsWith(tight(theirs.name)))
+      if (items.length) return { items: [...new Map(items.map((a) => [a.id, a])).values()], cut: !named || !answers.every(complete) }
+    }
     const full = await fetchAreas(env, fullName(k)), both = full.filter((a) => sameKecamatan(k, a.district))
     const here = both.filter((a) => sameCity(k, a.city))
     if (here.length) return { items: here, cut: !complete(full) }

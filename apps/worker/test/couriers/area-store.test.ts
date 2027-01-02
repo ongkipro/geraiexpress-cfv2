@@ -2,6 +2,7 @@ import { env } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { kecKey, PER_RUN, REFRESH_MS, storedAreas, syncAreas, type Reading } from "../../src/couriers/area-store"
 import { refreshAreas, searchAreas, searchDistricts, searchPlaces, type AreaItem } from "../../src/couriers/areas"
+import { spellingOf } from "../../src/couriers/kecamatan-spelling"
 import { allKecamatan, type Kecamatan } from "../../src/couriers/kecamatan"
 
 // TASK-907 (DEC-412): our own copy of Mengantar's areas. Every id is synthetic.
@@ -123,6 +124,39 @@ describe("our own copy of the areas", () => {
     vi.stubGlobal("fetch", async () => { throw new Error("not asked") })
     for (const q of ["pondokgede", "Pondok Gede"]) expect((await searchDistricts(live, q)).items).toEqual([{ id: "p1", label: "Pondok Gede, Bekasi, Jawa Barat" }])
     expect(await storedAreas(db, "pondokgede", [K("Pondokgede", "Bekasi")], false)).toHaveLength(1)
+  })
+
+  it("every line of the spelling table belongs to one official kecamatan and asks something Mengantar can search", () => {
+    const found = allKecamatan().flatMap((k) => spellingOf(k) ?? [])
+    expect(found).toHaveLength(161)
+    for (const s of found) {
+      expect(s.ask.length).toBeGreaterThan(0)
+      for (const w of s.ask) expect(w, s.name).toMatch(/^[a-z0-9][a-z0-9'./ -]{2,}$/)
+    }
+  })
+
+  it("a kecamatan written differently is read under Mengantar's spelling and found under both", async () => {
+    const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env
+    const row = (id: string, district: string, city = "PALEMBANG") => ({ _id: id, SUBDISTRICT_NAME: "JATI", DISTRICT_NAME: district, CITY_NAME: city, PROVINCE_NAME: "SUMATERA SELATAN", ZIP_CODE: "30100" })
+    vi.stubGlobal("fetch", async (url: string) => {
+      const kw = new URL(url).searchParams.get("keyword")!
+      return Response.json({ success: true, data: kw === "ilir barat i palembang" ? [row("i1", "ILIR BARAT I"), row("i2", "ILIR BARAT II"), row("i3", "ILIR BARAT I", "LAIN")] : [] })
+    })
+    await db.prepare("INSERT OR IGNORE INTO area_sync (kec, read_at, whole) SELECT value, ?1, 1 FROM json_each(?2)").bind(NOW, JSON.stringify(allKecamatan().map(kecKey).filter((k) => k !== "ilirbaratsatu|palembang"))).run()
+    expect(await refreshAreas(live, NOW)).toMatchObject({ read: 1, failed: 0, left: 0 })
+    vi.stubGlobal("fetch", async () => { throw new Error("not asked") })
+    for (const q of ["ilir barat satu", "Ilir Barat I"]) expect((await searchDistricts(live, q)).items, q).toEqual([{ id: "i1", label: "Ilir Barat I, Palembang, Sumatera Selatan" }])
+    // Whole, so the counter reads it from the copy too.
+    expect(ids((await storedAreas(db, "ilir barat satu", [K("Ilir Barat Satu", "Palembang")], false))!)).toEqual(["i1"])
+  })
+
+  it("one found only through a kelurahan serves the public prices, never the counter", async () => {
+    const live = { ...env, MENGANTAR_PUBLIC_ORIGIN: "https://mengantar.test", MENGANTAR_PUBLIC_READ_KEY: "synthetic-key" } as unknown as Env
+    vi.stubGlobal("fetch", async (url: string) => Response.json({ success: true, data: new URL(url).searchParams.get("keyword") === "lamno" ? [{ _id: "j1", SUBDISTRICT_NAME: "LAMNO", DISTRICT_NAME: "JAYA", CITY_NAME: "ACEH JAYA", PROVINCE_NAME: "ACEH", ZIP_CODE: "23657" }] : [] }))
+    await db.prepare("INSERT OR IGNORE INTO area_sync (kec, read_at, whole) SELECT value, ?1, 1 FROM json_each(?2)").bind(NOW, JSON.stringify(allKecamatan().map(kecKey).filter((k) => k !== "jaya|acehjaya"))).run()
+    await refreshAreas(live, NOW)
+    expect(await storedAreas(db, "jaya aceh jaya", [K("Jaya", "Aceh Jaya")], true)).toHaveLength(1)
+    expect(await storedAreas(db, "jaya aceh jaya", [K("Jaya", "Aceh Jaya")], false)).toBeNull()
   })
 
   it("the search fields never ask Mengantar for what the copy knows", async () => {

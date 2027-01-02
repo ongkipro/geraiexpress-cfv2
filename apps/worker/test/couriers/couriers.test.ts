@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { placeName } from "@gx/domain/geo"
 import { matchKecamatan, spaced } from "../../src/couriers/kecamatan"
+import { spellingOf } from "../../src/couriers/kecamatan-spelling"
 import { KECAMATAN } from "../../src/couriers/kecamatan-data"
 import { byDistrict, searchAreas, searchDistricts, searchPlaces } from "../../src/couriers/areas"
 import { mergeCouriers, pickupOptions, type CatalogService } from "../../src/couriers/catalog"
@@ -207,7 +208,7 @@ describe("area search: joined names and reads at Mengantar (TASK-888)", () => {
     expect(matchKecamatan("ungkidul")).toEqual([])
     // Three letters stay inside one word: `IV Jurai` is found by `iv j`, not by chance.
     expect(matchKecamatan("ivj")).toEqual([])
-    for (const q of ["suk", "ban", "ked", "gun", "tan", "iva"]) for (const k of matchKecamatan(q)) expect(`${k.name} ${k.city}`.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(q)), `${q}: ${k.name}`).toBe(true)
+    for (const q of ["suk", "ban", "ked", "gun", "tan", "iva"]) for (const k of matchKecamatan(q)) expect(`${k.name} ${k.city} ${spellingOf(k)?.name ?? ""} ${spellingOf(k)?.city ?? ""}`.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(q)), `${q}: ${k.name}`).toBe(true)
   })
 
   it("the public list shows the joined name too", async () => {
