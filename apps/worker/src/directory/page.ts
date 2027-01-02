@@ -71,8 +71,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 .brand{--wm-a:#012676;--wm-b:#0B4FE3;display:inline-grid;gap:1px;align-content:center;text-decoration:none;min-height:44px;flex-shrink:0;margin-right:auto}
 .brand .wm{display:block;height:21px;width:auto}@media(min-width:768px){.brand .wm{height:25px}}
 .brand-by{font-size:.75rem;font-weight:600;color:var(--slate);line-height:1.1}
-.hdr-lk{display:inline-flex;color:var(--navy);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 12px;align-items:center;border-radius:999px;transition:background-color var(--dur-fast),color var(--dur-fast)}
-.hdr-lk:hover{background:rgba(255,255,255,.78);color:var(--action)}
+.hdr-lk{display:inline-flex;color:var(--navy);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 12px;align-items:center;border-radius:8px;position:relative}
+.hdr-lk::after{content:"";position:absolute;left:12px;right:12px;bottom:7px;height:2px;border-radius:999px;background:var(--action);transform:scaleX(0);transform-origin:100% 50%;transition:transform .32s cubic-bezier(.22,1,.36,1)}
+.hdr-lk:hover::after{transform:none;transform-origin:0 50%}
 .stage{display:grid;gap:12px;padding-top:4px}
 .stage>*{min-width:0}
 .stage-head{display:grid;gap:4px}
