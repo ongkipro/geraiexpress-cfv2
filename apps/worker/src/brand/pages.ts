@@ -7,6 +7,7 @@ import { UPDATES, VERSION, type Service, type ServiceState, type UpdateKind } fr
 import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
 import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
+import type { ListedGerai } from "../directory"
 import { escapeHtml as e } from "../http/pages"
 import { guideLinks, LAST4_NOTE, longDate, renderPanduanGuide, renderPanduanIndex, type Guide } from "./panduan"
 import { contactOf, type Legal } from "./seo"
@@ -236,8 +237,22 @@ const HOME_STEPS: FlowStep[] = [
   { icon: "cash", name: "Cocokkan kas", say: "Malamnya, uang di laci dicocokkan per resi.", poses: "p:count", things: ["laci-kas", "uang"] },
 ]
 
+/** One gerai: its own site, its kecamatan and kota, its street. No phone number (owner, DEC-416). */
+const mitraList = (gerai: ListedGerai[], kota = true) => `<ul class="mitra-l">${gerai.map((g) => `<li><h3><a href="${e(g.url)}">${e(g.name)}</a></h3><p>${e(g.district)}${kota ? `, ${e(g.city)}` : ""}</p><address>${e(g.street)}</address></li>`).join("")}</ul>`
+
+/** `/mitra` (TASK-922): every listed gerai by kota, as plain links; the map with search is `geraimitra.com`. lazy: one page, split by province past a few hundred gerai. */
+export function renderMitra(app: string, gerai: ListedGerai[], directoryOrigin: string): string {
+  const kota = [...new Set(gerai.map((g) => g.city))].map((name) => [name, gerai.filter((g) => g.city === name)] as const)
+  return `${pageHead("Daftar Gerai Mitra", gerai.length ? `${gerai.length} gerai kirim paket di ${kota.length} kota dan kabupaten.` : "Belum ada gerai yang tampil di daftar ini.")}
+${kota.length ? `<section class="sec band pertama mitra" aria-label="Gerai mitra per kota"><div class="wrap">
+<div class="mitra-k">${kota.map(([name, list], i) => `<section aria-labelledby="kota-${i}"><h2 id="kota-${i}">${e(name)}</h2>${mitraList(list, false)}</section>`).join("\n")}</div>
+<p class="more"><a href="${e(directoryOrigin)}/">Cari gerai terdekat di peta ${icon("right", 20)}</a></p>
+</div></section>` : ""}
+${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
+}
+
 /** Home (DEC-342): six pictures that answer, about a third of the words it had. The full wording lives on the inner pages. */
-export function renderHome(app: string, anyListed: boolean, directoryOrigin: string): string {
+export function renderHome(app: string, gerai: ListedGerai[]): string {
   return `${renderHero(app)}
 
 <section class="sec est" id="ringkasan" aria-labelledby="coba-title"><div class="wrap est-grid" data-look>
@@ -291,10 +306,10 @@ ${marks([["monitor", "Aplikasi kasir"], ["globe", "Situs toko sendiri"], ["users
 <div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a><a class="cta ghost" href="/biaya-dan-paket">Lihat biaya</a></div>
 </div></section>
 
-${anyListed ? `<section class="sec mitra" aria-labelledby="mitra-home"><div class="wrap">
+${gerai.length ? `<section class="sec mitra" aria-labelledby="mitra-home"><div class="wrap">
 <h2 id="mitra-home">Gerai Mitra Kami</h2>
-<form class="mitra-f" action="${e(directoryOrigin)}/" method="get" role="search"><label class="mitra-in">${icon("search", 20)}<span class="sr">Cari gerai mitra</span><input type="search" name="cari" maxlength="60" placeholder="Kecamatan atau nama gerai" autocomplete="off"></label><button class="cta" type="submit">Cari Gerai</button></form>
-<p class="more"><a href="${e(directoryOrigin)}/">Lihat peta gerai ${icon("right", 20)}</a></p>
+${mitraList(gerai.slice(0, 6))}
+<p class="more"><a href="/mitra">Lihat semua gerai mitra ${icon("right", 20)}</a></p>
 </div></section>
 
 ` : ""}<section class="sec faq-home" aria-labelledby="faq-title"><div class="wrap">

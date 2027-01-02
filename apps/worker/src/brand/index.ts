@@ -16,6 +16,7 @@ import {
   renderPanduan,
   renderPanduanDetail,
   renderKetentuan,
+  renderMitra,
   renderPrivasi,
   renderSimulasi,
   renderPembaruan,
@@ -26,11 +27,11 @@ import {
   SIM_SCRIPT,
 } from "./pages"
 import { publicAreaSearch } from "../couriers/area-route"
-import { ANY_LISTED_SQL } from "../directory"
+import { ANY_LISTED_SQL, listedGerai, type ListedGerai } from "../directory"
 import { directoryOriginOf } from "../host/lookup"
 import { GUIDE_BY_ID, GUIDES_PUBLISHED, guideShot, guideUpdated, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
 import { ONGKIR_PATH, ONGKIR_SCRIPT, renderOngkir } from "./ongkir"
-import { BRAND_PAGES, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
+import { BRAND_PAGES, MITRA, OG_TYPES, renderShell, type BrandPageMeta, type Legal } from "./seo"
 import { STAGE_ASSETS } from "./stage"
 import { serviceStatus, type Service } from "./status"
 
@@ -59,8 +60,8 @@ const BRAND_ASSETS = new Set([
 ])
 
 /** One renderer per page of `BRAND_PAGES`, except `/cek-ongkir`, which reads the request (`ongkir.ts`). */
-const PAGES: Record<string, (app: string, legal: Legal | null, services: Service[], directoryOrigin: string) => { body: string; script?: string }> = {
-  "/": (app, l, _s, dir) => ({ body: renderHome(app, !!l?.any_listed, dir), script: HOME_SCRIPT }),
+const PAGES: Record<string, (app: string, legal: Legal | null, services: Service[], directoryOrigin: string, gerai: ListedGerai[]) => { body: string; script?: string }> = {
+  "/": (app, _l, _s, _dir, gerai) => ({ body: renderHome(app, gerai), script: HOME_SCRIPT }),
   "/fitur": (app) => ({ body: renderFitur(app) }),
   "/ekspedisi": (app) => ({ body: renderEkspedisi(app), script: EKSPEDISI_SCRIPT }),
   "/cara-kerja": (app) => ({ body: renderCaraKerja(app) }),
@@ -69,6 +70,7 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
   "/jenis-usaha": (app) => ({ body: renderJenisUsaha(app) }),
   "/panduan": (app) => ({ body: renderPanduan(app), script: PANDUAN_INDEX_SCRIPT }),
   "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),
+  [MITRA]: (app, _l, _s, dir, gerai) => ({ body: renderMitra(app, gerai, dir) }),
   "/status": (app, l, services) => ({ body: renderStatus(app, l, services, Date.now()) }),
   "/pembaruan": (app, l, _s, dir) => ({ body: renderPembaruan(app, !!l?.any_listed, dir) }),
   "/tentang-kami": (app, l) => ({ body: renderTentang(l, app) }),
@@ -78,7 +80,7 @@ const PAGES: Record<string, (app: string, legal: Legal | null, services: Service
 }
 
 /** Short address people type → the page (DEC-405). */
-const MOVED: Record<string, string> = { "/log": "/pembaruan" }
+const MOVED: Record<string, string> = { "/log": "/pembaruan", "/gerai-mitra": MITRA, "/mitra-gerai": MITRA }
 const GERAI_PATH = "/gerai-terdekat"
 
 export async function handleBrand(request: Request, env: Env, host: string): Promise<Response> {
@@ -128,7 +130,9 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
 
   if (path === "/sitemap.xml") {
     const safeHost = e(host)
+    const listed = await env.DB.prepare(`SELECT ${ANY_LISTED_SQL} AS n`).first<{ n: number }>()
     const brandUrls = Object.entries(BRAND_PAGES)
+      .filter(([p]) => p !== MITRA || listed?.n)
       .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
       .join("")
     const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>${guideUpdated(g)}</lastmod></url>`).join("")
@@ -161,13 +165,15 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
   const [legal, services] = await Promise.all([isStatus ? profile.catch(() => null) : profile, isStatus ? serviceStatus(env.DB, Date.now()) : []])
   const ongkir = path === ONGKIR_PATH ? await renderOngkir(env, request, appOrigin, !!legal?.any_listed, directoryOrigin) : null
   // A result is one of endless addresses of the same page, and it ages: never indexed, never kept.
-  const noindex = copy || !!ongkir?.asked
+  const gerai = legal?.any_listed && (path === "/" || path === MITRA) ? await listedGerai(env) : []
+  // An empty list is no page to find (DEC-404).
+  const noindex = copy || !!ongkir?.asked || (path === MITRA && !gerai.length)
 
   const { body, script } = ongkir
     ? { body: ongkir.body, script: ONGKIR_SCRIPT }
     : guide
     ? { body: renderPanduanDetail(guide, appOrigin, host), script: PANDUAN_GUIDE_SCRIPT }
-    : PAGES[path]!(appOrigin, legal, services, directoryOrigin)
+    : PAGES[path]!(appOrigin, legal, services, directoryOrigin, gerai)
   const html = renderShell({
     path,
     meta,
@@ -178,6 +184,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
     body,
     script,
     noindex,
+    gerai,
   })
 
   return new Response(html, {
@@ -188,7 +195,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
-      "content-security-policy": await brandCsp(html, appOrigin, directoryOrigin),
+      "content-security-policy": await brandCsp(html, appOrigin),
       ...(noindex ? { "x-robots-tag": "noindex" } : {}),
     },
   })
@@ -212,7 +219,7 @@ async function sha256(src: string): Promise<string> {
 }
 
 /** `appOrigin`: the name typed on the first screen is submitted to the registration form of the app. */
-export async function brandCsp(html: string, appOrigin: string, directoryOrigin = ""): Promise<string> {
+export async function brandCsp(html: string, appOrigin: string): Promise<string> {
   const hashes = await Promise.all([...html.matchAll(INLINE_SCRIPT)].map((m) => sha256(m[1]!)))
   return [
     "default-src 'self'",
@@ -223,6 +230,6 @@ export async function brandCsp(html: string, appOrigin: string, directoryOrigin 
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    `form-action 'self' ${appOrigin} ${directoryOrigin}`.trim(),
+    `form-action 'self' ${appOrigin}`,
   ].join("; ")
 }

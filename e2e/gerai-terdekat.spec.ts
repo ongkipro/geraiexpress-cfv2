@@ -204,14 +204,14 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
   // A page for the customers of our gerai: no sign-up button (owner 2027-01-02).
   await expect(page.locator('a[href*="daftar"]')).toHaveCount(0)
 
-  // Brand site links to geraimitra in its nav once a gerai is listed.
+  // The menu of the brand site opens the plain list once a gerai is listed; the list links to the map (TASK-922).
   if (isPhone(info)) {
     await page.goto(`${apex}/`)
     await page.evaluate(() => scrollTo(0, 0))
     await page.getByRole("button", { name: /menu/i }).first().click()
-    const lnk = page.getByRole("link", { name: "Gerai Terdekat" }).filter({ visible: true }).first()
-    await expect(lnk).toBeVisible()
-    await expect(lnk).toHaveAttribute("href", `${mitra}/`)
+    await page.getByRole("link", { name: "Gerai Mitra", exact: true }).filter({ visible: true }).first().click()
+    await expect(page.getByRole("heading", { level: 1, name: "Daftar Gerai Mitra" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Cari gerai terdekat di peta" })).toHaveAttribute("href", `${mitra}/`)
   }
   expect(externalReqs).toEqual([])
   expect(errors).toEqual([])

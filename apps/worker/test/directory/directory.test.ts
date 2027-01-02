@@ -152,17 +152,30 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(h).not.toContain("GeoCoordinates")
   })
 
-  it("TASK-921: the brand home searches the map, only while a gerai is listed", async () => {
-    expect(await (await liveBrand("/")).text()).not.toContain("Gerai Mitra Kami")
-    const t = await checkoutGerai("dekatcari")
+  it("TASK-922: /mitra lists the gerai by kota without a map or a phone number; empty it is neither linked nor indexed", async () => {
+    const empty = await liveBrand("/mitra")
+    expect([empty.status, empty.headers.get("x-robots-tag")]).toEqual([200, "noindex"])
+    expect(await (await liveBrand("/sitemap.xml")).text()).not.toContain("/mitra<")
+    for (const p of ["/", "/fitur"]) expect(await (await liveBrand(p)).text(), p).not.toContain('"/mitra"')
+
+    const t = await checkoutGerai("dekatdaftar")
     await post("/settings/profile", t.cookie, PROFILE)
-    const r = await liveBrand("/")
+    const r = await liveBrand("/mitra")
     const h = await r.text()
-    const action = /<form class="mitra-f" action="([^"]+)\/" method="get" role="search">/.exec(h)![1]!
-    expect(new URL(action).hostname).toBe(DIR_HOST)
-    expect(r.headers.get("content-security-policy")).toMatch(new RegExp(`form-action 'self' \\S+ ${action}(;|$)`))
-    expect(h).toMatch(/<input type="search" name="cari"/)
-    expect(await page()).toContain('get("cari")')
+    expect(r.headers.get("x-robots-tag")).toBeNull()
+    expect(h).toContain('<meta name="robots" content="max-image-preview:large">')
+    const name = /<ul class="mitra-l"><li><h3><a href="(https?:[^"]+)">([^<]+)<\/a><\/h3><p>([^<,]+)<\/p>/.exec(h)!
+    expect(name[1]).toContain("dekatdaftar.")
+    const { city } = (await row(t.tenantId)) as { city: string }
+    expect(h).toContain(`<h2 id="kota-0">${city}</h2>`)
+    expect(h).toContain('"@type":"ItemList"')
+    expect(h).not.toContain("mpin")
+    expect(h.slice(h.indexOf('class="mitra-l"'), h.indexOf('class="closing"'))).not.toMatch(/08\d\d|wa\.me|tel:/)
+    expect(await (await liveBrand("/sitemap.xml")).text()).toContain("/mitra</loc>")
+    const home = await (await liveBrand("/")).text()
+    expect(home).toContain("Gerai Mitra Kami")
+    expect(home.match(/href="\/mitra"/g)!.length).toBeGreaterThanOrEqual(3)
+    expect((await liveBrand("/gerai-mitra")).headers.get("location")).toBe("/mitra")
   })
 
   it("only a gerai with a working Mengantar account shows; a stored `false` that nobody chose does not hide it", async () => {

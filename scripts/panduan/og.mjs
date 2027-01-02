@@ -32,6 +32,7 @@ const pages = [
   { id: "status", title: "Status Layanan [Hari Ini]" },
   { id: "pembaruan", title: "[Yang Baru] di GeraiExpress" },
   { id: "tanya-jawab", title: "[Tanya Jawab] Agen Ekspedisi" },
+  { id: "mitra", scene: "tentang-kami", title: "Daftar [Gerai Mitra] GeraiExpress" },
   { id: "tentang-kami", title: "Tentang [GeraiExpress]" },
   { id: "hubungi-kami", title: "[Hubungi] Tim GeraiExpress" },
   { id: "ketentuan", title: "[Ketentuan] Layanan" },

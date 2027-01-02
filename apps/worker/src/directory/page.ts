@@ -785,9 +785,6 @@ setTimeout(function(){
   requestAnimationFrame(function(){
     ul.dataset.ready="1";
     apply(false,false);
-    // ?cari= : the search box on the brand home opens the map with its answer (TASK-921).
-    var asked=(new URLSearchParams(location.search).get("cari")||"").trim().slice(0,60);
-    if(asked&&inp){inp.value=asked;inp.dispatchEvent(new Event("input"))}
   });
   function km(a,b){var R=Math.PI/180,x=Math.sin((b[0]-a[0])*R/2),y=Math.sin((b[1]-a[1])*R/2);return 12742*Math.asin(Math.sqrt(x*x+Math.cos(a[0]*R)*Math.cos(b[0]*R)*y*y))}
     if(nearBtn){

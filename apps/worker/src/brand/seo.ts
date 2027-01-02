@@ -1,6 +1,7 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { UPDATES } from "./status"
 import { escapeHtml as e } from "../http/pages"
+import type { ListedGerai } from "../directory"
 import { icon, type IconName, socialMark, whatsappMark } from "./icons"
 import { BRAND_CSS, pageCss } from "./styles"
 import { STAGE_CSS, STAGE_SCRIPT } from "./stage"
@@ -16,7 +17,7 @@ export type Legal = {
   support_whatsapp: string | null
   privacy_contact_email: string | null
   pse_registration_number: string | null
-  /** 1 when `/gerai-terdekat` has a gerai to show: only then is it linked (DEC-404). */
+  /** 1 when a gerai is listed: only then are `/mitra` and the map linked (DEC-404). */
   any_listed?: number
 }
 
@@ -64,6 +65,9 @@ export const OG_TYPES = ["webp", "jpg"] as const
 /** Google asks for a time zone on every date in structured data. */
 const wib = (day: string) => `${day}T00:00:00+07:00`
 const ogPath = (meta: BrandPageMeta, type: (typeof OG_TYPES)[number] = "webp") => `/og/${meta.og ?? "beranda"}.${type}`
+
+/** Linked and listed in the sitemap only while a gerai is listed (DEC-404). */
+export const MITRA = "/mitra"
 
 export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/": {
@@ -146,6 +150,13 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     ogAlt: "Kurir naik motor membawa paket, dengan tulisan Cek Ongkir dan Tarif Pengiriman serta logo ekspedisi",
     updated: "2027-01-01",
   },
+  [MITRA]: {
+    crumb: "Gerai Mitra",
+    titleStem: "Daftar Gerai Mitra, Agen Kirim Paket per Kota",
+    description: "Daftar gerai mitra GeraiExpress per kota, lengkap dengan alamatnya. Kirim paket lewat JNE, J&T, SiCepat, dan ekspedisi lain dari satu loket.",
+    og: "mitra",
+    ogAlt: "Mobil kurir di depan loket paket di jalan pertokoan, dengan tulisan Daftar Gerai Mitra GeraiExpress",
+  },
   "/status": {
     crumb: "Status Layanan",
     titleStem: "Status Layanan Aplikasi Agen Ekspedisi Hari Ini",
@@ -195,9 +206,8 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   },
 }
 
-const GERAI = "/gerai-terdekat"
 /** The menu of this answer: an empty list is not linked. */
-const moreNav = (l: Legal | null) => MORE_NAV.filter(([h]) => h !== GERAI || l?.any_listed)
+const moreNav = (l: Legal | null) => MORE_NAV.filter(([h]) => h !== MITRA || l?.any_listed)
 
 export const PRIMARY_NAV: Array<[string, string]> = [
   ["/fitur", "Fitur"],
@@ -218,7 +228,7 @@ const MORE_GROUPS: Array<Array<[string, string, IconName]>> = [
   [
     ["/tentang-kami", "Tentang Kami", "users"],
     ["/hubungi-kami", "Hubungi Kami", "call"],
-    ["/gerai-terdekat", "Gerai Terdekat", "pin"],
+    ["/mitra", "Gerai Mitra", "pin"],
   ],
 ]
 export const MORE_NAV: Array<[string, string]> = MORE_GROUPS.flat().map(([h, t]) => [h, t])
@@ -331,7 +341,7 @@ export function fitTitle(stem: string, brand: string): string {
   return full
 }
 
-function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null): string {
+function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: string, legal: Legal | null, gerai: ListedGerai[]): string {
   const origin = `https://${host}`
   const canonical = `${origin}${path === "/" ? "/" : path}`
   const contact = contactOf(legal)
@@ -408,7 +418,12 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       isPartOf: { "@id": `${origin}/#website` },
       publisher: { "@id": `${origin}/#organization` },
       ...(meta.updated ? { dateModified: wib(meta.updated) } : {}),
-    }, {
+    }, ...(path === MITRA && gerai.length ? [{
+      "@type": "ItemList",
+      "@id": `${canonical}#daftar`,
+      numberOfItems: gerai.length,
+      itemListElement: gerai.map((g, i) => ({ "@type": "ListItem", position: i + 1, name: g.name, url: g.url })),
+    }] : []), {
       "@type": "BreadcrumbList",
       itemListElement: meta.parent
         ? [
@@ -435,6 +450,7 @@ export function renderShell(o: {
   body: string
   script?: string
   noindex?: boolean
+  gerai?: ListedGerai[]
 }): string {
   const l = o.legal
   const brand = l?.brand_name || "GeraiExpress"
@@ -457,7 +473,6 @@ export function renderShell(o: {
         ? `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li><a href="${e(o.meta.parent.path)}">${e(o.meta.parent.crumb)}</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
         : `<nav class="wrap crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Beranda</a></li><li aria-hidden="true">/</li><li aria-current="page">${e(o.meta.crumb)}</li></ol></nav>`
   const navCur = (h: string) => (o.path === h || (h === "/panduan" && o.path.startsWith("/panduan/")) ? ' aria-current="page"' : "")
-  const navHref = (h: string) => (h === GERAI ? `${o.directoryOrigin}/` : h)
 
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 ${o.path === "/" ? '<meta name="theme-color" content="#c5ddff">' : ""}<script>document.documentElement.className="js"</script>${o.path === "/" ? HERO_WHOLE : ""}
@@ -486,13 +501,13 @@ ${OG_TYPES.map((type) => `<meta property="og:image" content="${e(origin + ogPath
 <meta name="twitter:image:alt" content="${e(o.meta.ogAlt)}">${o.meta.article ? `
 <meta property="article:published_time" content="${wib(o.meta.article.published)}">
 <meta property="article:modified_time" content="${wib(o.meta.article.modified)}">` : ""}
-<script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
+<script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l, o.gerai ?? [])}</script>
 <style>${BRAND_CSS}${o.path === "/" ? STREET_CSS : ""}${STAGE_CSS}${pageCss(o.path)}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
 ${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"${o.path === "/" ? ' data-top data-sky="pagi"' : ""}><div class="wrap top">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
-<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div class="dm-p"><svg class="dm-tip" width="32" height="10" viewBox="0 0 32 10" aria-hidden="true"><path d="M0 10C9 10 12 1 16 1s7 9 16 9Z" fill="#fff"/></svg>${MORE_GROUPS.map((g) => `<div class="dm-g">${g.filter(([h]) => h !== GERAI || l?.any_listed).map(([h, t, i]) => `<div class="dm-r"><span class="r-i">${icon(i, 18)}</span><a href="${e(navHref(h))}"${navCur(h)}>${e(t)}</a></div>`).join("")}</div>`).join("")}</div></details></nav>
+<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div class="dm-p"><svg class="dm-tip" width="32" height="10" viewBox="0 0 32 10" aria-hidden="true"><path d="M0 10C9 10 12 1 16 1s7 9 16 9Z" fill="#fff"/></svg>${MORE_GROUPS.map((g) => `<div class="dm-g">${g.filter(([h]) => h !== MITRA || l?.any_listed).map(([h, t, i]) => `<div class="dm-r"><span class="r-i">${icon(i, 18)}</span><a href="${h}"${navCur(h)}>${e(t)}</a></div>`).join("")}</div>`).join("")}</div></details></nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
@@ -503,7 +518,7 @@ ${WORDMARK_SYMBOL}
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
 <ul>${MENU_ROWS.map(([h, t, i]) => `<li><a href="${h}"${navCur(h)}><span class="r-i">${icon(i)}</span>${e(t)}</a></li>`).join("")}</ul>
-<div class="mnav-more">${moreNav(l).filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${e(navHref(h))}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
+<div class="mnav-more">${moreNav(l).filter(([h]) => h !== "/panduan").map(([h, t]) => `<a href="${h}"${navCur(h)}>${e(t)}</a>`).join("")}</div>
 <div class="mnav-foot"><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">${icon("user")}Masuk</a><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></div>
 </nav>
 ${breadcrumbHtml}
@@ -522,7 +537,8 @@ ${PRIMARY_NAV.map(([h, t]) => `<li><a href="${h}">${e(t)}</a></li>`).join("\n")}
 <li><a href="/cara-kerja">Cara Kerja</a></li>
 <li><a href="/jenis-usaha">Jenis Usaha</a></li>
 <li><a href="/tentang-kami">Tentang Kami</a></li>
-<li><a href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></li>
+${l?.any_listed ? `<li><a href="${MITRA}">Gerai Mitra</a></li>
+` : ""}<li><a href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></li>
 <li><a href="${e(o.appOrigin)}/masuk">Masuk</a></li>
 </ul></nav>
 <nav class="fcol fcol-w" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
