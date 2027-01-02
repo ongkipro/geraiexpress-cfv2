@@ -1,26 +1,27 @@
-Release-ID: REL-2027-01-01-bantuan-wilayah
-Base: 69b048a6
-Head: fb015cef
+Release-ID: REL-2027-01-02-resi-peta
+Base: fb015cef
+Head: 33dfb817
 Environment: production
-Declared-Risk: R2
-Staging-Worker: 909398d0-97ee-4e28-9bfa-0db5fcbb1934
-Production-Worker: 7b1a876c-7922-4faf-a97c-0f32a61cbcc2
-Rollback-Ref: aa7b35f0-adea-4a6f-a861-d9ba45d2050c (`69b048a6`, same tenant schema 30 and control migration)
-Rollback-Command: wrangler rollback aa7b35f0-adea-4a6f-a861-d9ba45d2050c --env production
-Backup-Proof: not taken: no migration, code only
-Status: DEPLOYED (2027-01-01 WIB, run finished 2027-01-01T10:28:35Z)
+Declared-Risk: R3
+Staging-Worker: 340d4fcf-186a-47ba-8302-48dc9c4a9fcf
+Production-Worker: bb8f5d67-2072-42e0-bbd4-e5fbf876939e
+Rollback-Ref: none: tenant schema 31, roll-forward only
+Rollback-Command: none: fix with a new release (DEC-254)
+Backup-Proof: no separate copy taken for this release
+Status: DEPLOYED (2027-01-02 WIB, run finished 2027-01-02T05:16Z, attempt 2)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-TASK-884 and TASK-886 (floating brand header, phone menu), TASK-885 and TASK-887 (console signals, `Sudah beres`, WhatsApp help,
-Workers traces off), TASK-888 (area search), TASK-891 (Masuk and Daftar indexable) and TASK-892 (line under the desktop menu).
-The owner said "rilis" and the GitHub `production` environment was approved.
+TASK-879, TASK-889 and TASK-893 to TASK-914: one release for everything since `fb015cef` (new label, map on `geraimitra.com`, `/cek-ongkir`,
+own area copy, load work of TASK-912). The owner asked for production once staging passed and approved the GitHub `production` environment twice.
 
-- Released by `deploy-production.yml`, run 53124248211: `verify`, then `deploy`; no migration, 15 of 15 tenant objects already current,
-  probes 6/6. Read after the release: `/masuk` and `/daftar` have their own title and canonical and no noindex; `/kasir`, `/lupa-sandi`
-  and `owner.` say noindex; a source map address answers 404.
-- On staging before it: `gunungkidul` 1.2 s cold and 0.35 s warm, `purwo` 2.4 s cold and 0.37 s warm.
-- **Known gap:** `gedangsari` and `saptosari` typed as one word find nothing; fixed in the next release.
-- **Independent review:** none for this release (R2).
-- **Not tried:** a signed-in gerai or console on production, a real Telegram alert, a real iPhone on production.
+- Released by `deploy-production.yml`, run 53213928182. Attempt 1 applied control `0035` to `0038` and deployed the Worker, then
+  `do:migrate` gave up after 6 retries (28 s) on a stale isolate; no gerai was in `recovery`. Attempt 2, same commit: 16 of 16 tenant
+  objects on schema 31, probes 6/6.
+- Read after the release: public pages 200, `/gerai-terdekat` and `www`/HTTP of `geraimitra.com` lead to the map, no console error and
+  no overflow at 390 and 1280 on `/fitur`, `/simulasi-kasir` and the map; `/cek-ongkir` shows live prices.
+- The map lists no gerai until an owner agrees (DEC-404). The area copy fills in about ten hours.
+- **Known gap:** 316 kecamatan have no rows in the area copy; 161 of them answered by TASK-915, next release.
+- **Independent review:** `docs/review/` for TASK-903, TASK-906, TASK-907 and TASK-912.
+- **Not tried:** the new label on thermal paper with a real scanner, a signed-in gerai or console on production.
