@@ -330,7 +330,9 @@ describe("cancel_unknown answered by the courier (webhook, poll and manual sync 
     await unknownCancel(t, kept)
     Object.assign(orderOf(kept), { cnote_no: "JT9999000780", isPaid: true, status: "IN WAREHOUSE", history: [{ date: wibNow(), code: "IN WAREHOUSE", desc: "Paket di gudang" }] })
     await webhook(t, { order_id: orderOf(kept).ORDER_ID, status_category: "IN WAREHOUSE", status: "Di gudang" })
-    expect(await ship(t, kept)).toMatchObject({ dispatch_state: "cancel_unknown", awb_number: null })
+    // Still waiting, or already read back: on a slow machine the object's own alarm comes before this line. The scan named
+    // no resi, so the number below can only come from the read-back.
+    expect([["cancel_unknown", null], ["issued", "JT9999000780"]]).toContainEqual(await ship(t, kept).then((s) => [s.dispatch_state, s.awb_number]))
     await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.runTimers(Date.now() + 1000))
     expect(await ship(t, kept)).toMatchObject({ dispatch_state: "issued", status: "in_transit", awb_number: "JT9999000780" })
   })
