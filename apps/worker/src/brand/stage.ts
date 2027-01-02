@@ -28,7 +28,7 @@ const FOLD = `<script>document.currentScript.parentNode.classList.add("flow-on")
 export const tokoh = (c: Tokoh, pose: string = TOKOH[c], cls = "", first = false) =>
   `<div class="tk tk-${c}${cls ? ` ${cls}` : ""}" data-tk="${c}" data-pose="${pose}" aria-hidden="true"><img src="/tokoh/${c}.svg" alt="" width="360" height="390"${first ? "" : ' loading="lazy"'} decoding="async"></div>`
 export const sosok = (s: Sosok, first = false) =>
-  `<div class="tk" aria-hidden="true"><img src="/tokoh/${s}.svg" alt="" width="360" height="390"${first ? "" : ' loading="lazy"'} decoding="async"></div>`
+  `<div class="tk" data-sk="${s}" aria-hidden="true"><img src="/tokoh/${s}.svg" alt="" width="360" height="390"${first ? "" : ' loading="lazy"'} decoding="async"></div>`
 /** `alt` only where the picture is content; beside words that say the same it stays empty. */
 export const benda = (b: Benda, cls = "", alt = "") => `<img class="bd${cls ? ` ${cls}` : ""}" src="/benda/${b}.svg" alt="${e(alt)}" width="160" height="160" loading="lazy" decoding="async">`
 

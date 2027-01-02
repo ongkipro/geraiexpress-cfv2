@@ -1177,3 +1177,22 @@ test("Brand DEC-398: header lepas jadi kartu melayang saat halaman digulir", asy
     await expect.poll(card, path).toEqual({ on: "0", top: 0 })
   }
 })
+
+// TASK-927: the people of the page heads are drawn inline once in view, make one gesture, and repeat it on a touch.
+test("Brand TASK-927: tokoh kepala halaman bergerak sekali, lagi saat disentuh, diam bila gerak dikurangi", async ({ page }) => {
+  const apex = APP.replace("app.", "")
+  await page.goto(`${apex}/hubungi-kami`)
+  const who = page.locator(".ph-tk [data-sk]")
+  await expect(who.locator("svg")).toBeVisible()
+  await expect(who.locator("img")).toHaveCount(0)
+  await expect(who.locator("[data-iris]")).toHaveCount(1)
+  const running = () => who.evaluate((el) => el.getAnimations({ subtree: true }).length)
+  await expect.poll(running).toBeGreaterThan(0)
+  await expect.poll(running, { timeout: 6_000 }).toBe(0)
+  await who.dispatchEvent("pointerdown", { bubbles: true })
+  expect(await running()).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.reload()
+  await expect(who.locator("img")).toBeVisible()
+  await expect(who.locator("svg")).toHaveCount(0)
+})

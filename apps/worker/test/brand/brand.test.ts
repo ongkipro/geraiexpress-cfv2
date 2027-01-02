@@ -171,14 +171,14 @@ describe("brand site", () => {
     for (const p of ["/", "/simulasi-kasir"]) expect(await (await get(p)).text(), p).not.toMatch(/fetch\(|XMLHttpRequest|\/api\//)
     // The shared script reads its own drawings and nothing else.
     const js = await (await get("/tokoh.js")).text()
-    expect([...js.matchAll(/get\("([^"]+)"/g)].map((m) => m[1])).toEqual(["/tokoh/", "/tokoh/poses.json"])
+    expect([...js.matchAll(/get\("([^"]+)"/g)].map((m) => m[1])).toEqual(["/tokoh/", "/tokoh/poses.json", "/tokoh/"])
     const home = await (await get("/")).text()
     const gz = await new Response(new Blob([home]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
     expect(gz.byteLength).toBeLessThan(40_000)
   })
 
   it("TASK-865 email spot illustrations: served from BRAND_ASSETS as PNG under 25 KB with cache and no cookie", async () => {
-    for (const p of ["/email/logo.png", "/email/logo-gelap.png", "/email/gerai-aktif.png", "/email/undangan-kasir.png", "/email/pengajuan.png"]) {
+    for (const p of ["/email/logo.png", "/email/logo-gelap.png", "/email/gerai-aktif.png", "/email/undangan-kasir.png", "/email/pengajuan.png", ...["baru", "kasir", "bantuan", "warung", "panduan"].map((n) => `/email/tokoh-${n}.png`)]) {
       const r = await exports.default.fetch(`${APEX}${p}`, { headers: { cookie: "dev_ge_app=whatever" } })
       expect(r.status, p).toBe(200)
       expect(r.headers.get("content-type"), p).toContain("image/png")
@@ -378,7 +378,7 @@ describe("brand site DEC-247", () => {
       const c = h.slice(h.indexOf('<section class="closing"'), h.indexOf("</section>", h.indexOf('<section class="closing"')))
       expect(c, p).toMatch(/<h2 id="tutup-title">Buka Loket di Toko Anda<\/h2>\n<p>Gerai aktif begitu email terverifikasi\.<\/p>\n<div class="row"><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="cta ghost" href="\/[a-z-]+">[^<]+<\/a><\/div>/)
       // TASK-924: three different people per page, at the head and at the close; no person stands twice on one page.
-      const people = (x: string) => [...x.matchAll(/<div class="tk" aria-hidden="true"><img src="\/tokoh\/([a-z-]+)\.svg"/g)].map((m) => m[1]!)
+      const people = (x: string) => [...x.matchAll(/<div class="tk" data-sk="[a-z-]+" aria-hidden="true"><img src="\/tokoh\/([a-z-]+)\.svg"/g)].map((m) => m[1]!)
       expect(people(c), p).toHaveLength(2)
       expect(new Set(people(h)).size, p).toBe(people(h).length)
       pairs.add(people(c).join("+"))

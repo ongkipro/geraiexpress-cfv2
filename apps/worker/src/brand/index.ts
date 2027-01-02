@@ -44,12 +44,13 @@ const BRAND_ASSETS = new Set([
   "/logo-192.png",
   // The wordmark on a white pill: only mails sent before TASK-865 still ask for it.
   "/logo-email.png",
-  // Spot illustrations for transactional emails (TASK-865, rendered @2x PNG < 25 KB).
+  // Pictures of the transactional emails (@2x PNG < 25 KB). The three spots are only in mails sent before TASK-927.
   "/email/logo.png",
   "/email/logo-gelap.png",
   "/email/gerai-aktif.png",
   "/email/undangan-kasir.png",
   "/email/pengajuan.png",
+  ...["baru", "kasir", "bantuan", "warung", "panduan"].map((n) => `/email/tokoh-${n}.png`),
   // The preview of links shared before DEC-367.
   "/og-geraiexpress.png",
   ...["beranda", "masuk", "daftar", ...Object.values(BRAND_PAGES).flatMap((p) => p.og ?? []), ...ORDERED_GUIDES.map((g) => `panduan-${g.id}`)].flatMap((n) => OG_TYPES.map((t) => `/og/${n}.${t}`)),

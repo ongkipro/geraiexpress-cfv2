@@ -1,8 +1,8 @@
 // Ten transactional templates in Bahasa Indonesia (spec 12 §1, §4). Plain text always; one shared HTML layout
 // (`layout`): a soft blue-grey backdrop with one rounded 520 px white column, the transparent wordmark on
 // a tinted header band (blue for codes/links/invites, green for active gerai, amber for
-// review/revision, red only for security alerts), thin yellow marker highlight for the single key point, optional small
-// @2x spot PNGs served from BRAND_ASSETS (alt="" so blocked images leave no broken box), tables and inline styles as
+// review/revision, red only for security alerts), thin yellow marker highlight for the single key point, one small
+// person per email (@2x PNG) served from BRAND_ASSETS (alt="" so blocked images leave no broken box), tables and inline styles as
 // the base with a small <style> block for phone width and dark mode. Links only to geraiexpress.com hosts; no pixels,
 // forms, scripts, web fonts, or attachments. The footer reads only filled legal fields (DEC-218).
 
@@ -61,12 +61,17 @@ const GUIDE_URL = "https://geraiexpress.com/panduan"
 const LOGO_STYLE = "width:172px;height:28px;border:0;outline:none;font-size:18px;line-height:28px;font-weight:700"
 const LOGO = `<img class="em-logo" src="https://geraiexpress.com/email/logo.png" width="172" height="28" alt="GeraiExpress" style="display:block;${LOGO_STYLE};color:#012676"><!--[if !mso]><!--><img class="em-logo-dark" src="https://geraiexpress.com/email/logo-gelap.png" width="172" height="28" alt="GeraiExpress" style="display:none;${LOGO_STYLE};color:#F1F5F9"><!--<![endif]-->`
 
-// Small @2x spot PNGs exported from existing /tokoh and /toko SVGs, registered in BRAND_ASSETS (< 25 KB each).
-const SPOT = {
-  geraiAktif: { url: "https://geraiexpress.com/email/gerai-aktif.png", width: 84, height: 80 },
-  undanganKasir: { url: "https://geraiexpress.com/email/undangan-kasir.png", width: 84, height: 80 },
-  pengajuan: { url: "https://geraiexpress.com/email/pengajuan.png", width: 96, height: 72 },
-} as const
+// People of the public site as @2x palette PNGs of about 10 KB (scripts/brand/email-tokoh.mjs): one per email, no GIF and
+// no SVG, because Gmail draws no SVG. They stand on the lower edge of the header band. The security alert, and the
+// internal notice, carry nobody.
+const person = (name: string, width: number) => ({ url: `https://geraiexpress.com/email/tokoh-${name}.png`, width, height: 104 })
+const PERSON = {
+  daftar: person("baru", 80),
+  kasir: person("kasir", 110),
+  bantuan: person("bantuan", 83),
+  aktif: person("warung", 112),
+  periksa: person("panduan", 71),
+}
 
 type Tone = "blue" | "green" | "amber" | "red"
 const TONES: Record<Tone, { bg: string; tag: string }> = {
@@ -96,19 +101,19 @@ const WIDE = `${TABLE} width="100%"`
 const EMAIL_STYLE =
   "@media only screen and (max-width:480px){" +
   ".em-wrap{padding:12px 10px!important}" +
-  ".em-head{padding:18px 18px!important}" +
+  ".em-head{padding-left:18px!important;padding-right:18px!important}" +
   ".em-body{padding:20px 18px 20px!important}" +
   ".em-foot{padding:16px 8px 8px!important}" +
   ".em-h1{font-size:22px!important;line-height:29px!important}" +
   ".em-btn{width:100%!important}" +
   ".em-btn a{display:block!important;text-align:center!important}" +
   ".em-code{font-size:30px!important;line-height:38px!important;letter-spacing:4px!important}" +
-  ".em-ill{width:78px!important;height:auto!important}" +
-  ".em-ill-cell{width:88px!important;padding-left:10px!important}" +
+  ".em-ill{width:auto!important;height:92px!important}" +
+  ".em-ill-cell{width:auto!important;padding-left:10px!important}" +
   "}" +
   "@media only screen and (max-width:350px){" +
-  ".em-ill{width:64px!important;height:auto!important}" +
-  ".em-ill-cell{width:74px!important;padding-left:8px!important}" +
+  ".em-ill{height:76px!important}" +
+  ".em-ill-cell{padding-left:8px!important}" +
   "}" +
   "@media (prefers-color-scheme:dark){" +
   "body,.em-bg{background-color:#0F172A!important}" +
@@ -190,7 +195,7 @@ interface Layout {
   title: string
   /** Gerai the email is about: one line under the title, with its mini-site address when known. */
   gerai?: { name: string; address?: string | null }
-  /** Optional small @2x spot PNG tucked bottom-right inside the header band; decorative (alt=""). */
+  /** One person standing on the lower edge of the header band, right; decorative (alt=""). */
   illustration?: SpotIllustration
   /** Trusted HTML built from `p`, `muted`, `mark`, `code`, `facts`, `reasonBox`, `steps`, and `button`. */
   body: string
@@ -208,10 +213,11 @@ function layout(l: Layout): string {
     : ""
   const titleBlock = `${tagHtml}<h1 class="em-h1" style="margin:${l.tag ? 4 : 0}px 0 0;font-size:24px;line-height:31px;font-weight:700;letter-spacing:-.015em;color:#0F172A">${esc(l.title)}</h1>${gerai}`
   const headerMain = l.illustration
-    ? `<table ${WIDE}><tr><td valign="bottom" style="padding:0">${titleBlock}</td><td class="em-ill-cell" width="${l.illustration.width + 12}" valign="bottom" align="right" style="width:${l.illustration.width + 12}px;padding-left:12px"><img class="em-ill" src="${l.illustration.url}" width="${l.illustration.width}" height="${l.illustration.height}" alt="" style="display:block;border:0;outline:none;max-width:${l.illustration.width}px;height:auto"></td></tr></table>`
+    ? `<table ${WIDE}><tr><td valign="middle" style="padding:0 0 20px">${titleBlock}</td><td class="em-ill-cell" width="${l.illustration.width + 12}" valign="bottom" align="right" style="width:${l.illustration.width + 12}px;padding-left:12px"><img class="em-ill" src="${l.illustration.url}" width="${l.illustration.width}" height="${l.illustration.height}" alt="" style="display:block;border:0;outline:none;max-width:${l.illustration.width}px;height:auto"></td></tr></table>`
     : titleBlock
+  const h = l.illustration ? 12 : 16
   const help = `Butuh bantuan? ${l.legal.supportEmail ? `Tulis ke ${esc(l.legal.supportEmail)} atau baca` : "Baca"} <a class="em-link" href="${esc(assertLink(GUIDE_URL))}" style="color:#0B4FE3">Panduan GeraiExpress</a>.`
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(l.title)}</title><style>${EMAIL_STYLE}</style></head><body bgcolor="#F1F5FB" style="margin:0;padding:0;background-color:#F1F5FB"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F1F5FB">${esc(l.preheader)}</div><table class="em-bg" ${WIDE} bgcolor="#F1F5FB" style="background-color:#F1F5FB"><tr><td class="em-wrap" align="center" style="padding:28px 16px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table class="em-card" ${WIDE} bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border-radius:16px;overflow:hidden"><tr><td class="em-head em-head-${l.tone}" bgcolor="${t.bg}" style="background-color:${t.bg};padding:20px 28px;text-align:left;${FONT}">${LOGO}<div style="height:16px;line-height:16px;font-size:16px">&nbsp;</div>${headerMain}</td></tr><tr><td class="em-body em-ink" style="padding:24px 28px 24px;text-align:left;${FONT};font-size:16px;line-height:25px;color:#0F172A">${l.body}</td></tr></table><table ${WIDE} style="max-width:520px"><tr><td class="em-foot" style="padding:18px 8px 4px;text-align:left;${FONT};font-size:13px;line-height:20px;color:#475569">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(l.title)}</title><style>${EMAIL_STYLE}</style></head><body bgcolor="#F1F5FB" style="margin:0;padding:0;background-color:#F1F5FB"><div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#F1F5FB">${esc(l.preheader)}</div><table class="em-bg" ${WIDE} bgcolor="#F1F5FB" style="background-color:#F1F5FB"><tr><td class="em-wrap" align="center" style="padding:28px 16px"><!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><table class="em-card" ${WIDE} bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border-radius:16px;overflow:hidden"><tr><td class="em-head em-head-${l.tone}" bgcolor="${t.bg}" style="background-color:${t.bg};padding:20px 28px ${l.illustration ? 0 : 20}px;text-align:left;${FONT}">${LOGO}<div style="height:${h}px;line-height:${h}px;font-size:${h}px">&nbsp;</div>${headerMain}</td></tr><tr><td class="em-body em-ink" style="padding:24px 28px 24px;text-align:left;${FONT};font-size:16px;line-height:25px;color:#0F172A">${l.body}</td></tr></table><table ${WIDE} style="max-width:520px"><tr><td class="em-foot" style="padding:18px 8px 4px;text-align:left;${FONT};font-size:13px;line-height:20px;color:#475569">${[help, ...legalLines(l.legal, l.why).map(esc)].join("<br>")}</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`
 }
 
 export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T], legal: LegalFooter): Rendered {
@@ -228,6 +234,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: `Berlaku 10 menit. ${secret}`,
           tone: "blue",
           title: "Kode verifikasi Anda",
+          illustration: PERSON.daftar,
           body: `${p("Masukkan kode ini untuk verifikasi pendaftaran:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
           legal,
           why,
@@ -249,6 +256,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: `Berlaku 10 menit. ${secret}`,
           tone: "blue",
           title: "Kode masuk Anda",
+          illustration: PERSON.kasir,
           body: `${p("Pakai kode ini untuk masuk ke akun GeraiExpress Anda:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${facts([["Waktu", when], ["Perangkat", device]])}${p(secret)}${muted(ignore, 0)}`,
           legal,
           why,
@@ -267,6 +275,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: `Berlaku 10 menit. ${ignore}`,
           tone: "blue",
           title: "Kode ganti API key Mengantar",
+          illustration: PERSON.bantuan,
           gerai: { name: outletName },
           body: `${p("Masukkan kode ini untuk mengganti API key Mengantar:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
           legal,
@@ -286,6 +295,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: `Berlaku 10 menit. ${ignore}`,
           tone: "blue",
           title: "Kode ganti email",
+          illustration: PERSON.bantuan,
           body: `${p("Masukkan kode ini untuk mengganti email akun Anda:")}${code(otp, "Berlaku 10 menit · sekali pakai")}${p(secret)}${muted(ignore, 0)}`,
           legal,
           why,
@@ -304,6 +314,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: validity,
           tone: "blue",
           title: "Atur ulang kata sandi",
+          illustration: PERSON.bantuan,
           body: `${p(`Tekan tombol di bawah untuk membuat ${mark("kata sandi baru")}.`)}${button(link, "Buat Kata Sandi Baru")}${p(validity)}${muted(ignore, 0)}`,
           legal,
           why,
@@ -324,7 +335,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           tone: "blue",
           title: "Undangan menjadi kasir",
           gerai: { name: outletName },
-          illustration: SPOT.undanganKasir,
+          illustration: PERSON.kasir,
           body: `${p(`${esc(inviterName)} mengundang Anda bergabung sebagai ${mark("kasir")}.`)}${button(link, "Buat Akun Kasir")}${steps(next)}${muted(validity, 0)}`,
           legal,
           why,
@@ -349,7 +360,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
             tone: "green",
             title: "Gerai Anda sudah aktif",
             gerai: { name: outletName, address: slug ? siteAddress(slug) : null },
-            illustration: SPOT.geraiAktif,
+            illustration: PERSON.aktif,
             body: `${p(`Akun Anda ${mark("sudah bisa dipakai")}. Tinggal siapkan tiga hal di bawah ini.`)}${button(link, "Masuk ke Beranda")}${steps(next, true)}`,
             legal,
             why,
@@ -365,6 +376,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           tone: "amber",
           tag: "Perlu diperbaiki",
           title: "Pengajuan belum dapat disetujui",
+          illustration: PERSON.bantuan,
           gerai: { name: outletName },
           body: `${reason ? reasonBox(reason) : ""}${p(reason ? "Perbaiki data yang diminta, lalu ajukan kembali." : "Perbaiki data pengajuan Anda, lalu ajukan kembali.")}${button(link, "Perbaiki Pengajuan", { last: true })}`,
           legal,
@@ -401,7 +413,7 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           tone: "amber",
           title: "Pengajuan sedang diperiksa",
           gerai: { name: outletName, address: domain },
-          illustration: SPOT.pengajuan,
+          illustration: PERSON.periksa,
           body: `${p(`Data Anda sudah kami terima dan ${mark("sedang ditinjau")} tim GeraiExpress.`)}${button(link, "Pantau Status Pendaftaran", { last: true })}`,
           legal,
           why,

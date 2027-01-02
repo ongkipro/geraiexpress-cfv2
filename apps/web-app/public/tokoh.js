@@ -1,5 +1,6 @@
 // Shared by every public page: the shopkeepers and the courier (SVG, `/tokoh/<c>.svg`) change pose, and a `[data-flow]`
-// block shows one step at a time. Everything is readable without this file; nothing here plays by itself.
+// block shows one step at a time. The people of the page heads (`[data-sk]`) make one short gesture when they come into
+// view and again on hover or touch. Everything is readable without this file; nothing here repeats by itself.
 (function () {
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches, files = {}
   function get(u) { return files[u] || (files[u] = fetch(u).then(function (r) { if (!r.ok) throw new Error(u + " " + r.status); return r.text() })) }
@@ -36,6 +37,83 @@
       if (!still) requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add("tk-on") }) })
     }).catch(function () { el.gxBusy = false }) // The <img> stays: the page is complete without the movement.
   }
+
+  // One gesture each: [parts that move as one, pivot x, pivot y, turn in degrees, shift x, shift y, times].
+  var head = ["head", 180, 186, 2.5, 0, 0, 1]
+  var GESTURE = {
+    mitra: [head, ["arm-r pin hand-r-grip", 122, 222, -5, 0, 0, 2]],
+    bantuan: [head, ["hand-r", 118, 318, 16, 0, 0, 3]],
+    tanya: [["head", 180, 186, -2, 0, 0, 1]],
+    panduan: [["head", 180, 186, 0, 0, 3, 1], ["arms book hands-front", 180, 290, 0, 0, -4, 1]],
+    status: [head, ["arms tablet hands-front", 180, 290, 0, 0, -5, 1]],
+    "sama-sama": [["man", 104, 380, -1, 0, 0, 1], ["courier", 256, 380, 1, 0, 0, 1], ["parcel hands", 180, 300, 0, 0, -3, 1]],
+    kasir: [head, ["arm-l", 240, 222, -6, 0, 0, 2]],
+    hitung: [["head", 180, 188, -2, 0, 0, 1], ["arm-l", 242, 214, 2.2, 0, 0, 3]],
+    kirim: [head, ["arm-r-back arm-l-back parcel hand-r hand-l", 180, 290, 0, 0, -5, 1]],
+    warung: [head, ["hand-wave", 63, 196, 16, 0, 0, 3]],
+    baru: [["head", 180, 186, -2, 0, 0, 1], ["arm-r-back arm-l-back carton hand-r hand-l", 180, 290, 0, 0, -5, 1]],
+    jualan: [["head", 180, 188, -2, 0, 0, 1], ["arm-l", 250, 216, 3, 0, 0, 2]],
+  }
+  var NS = "http://www.w3.org/2000/svg", MS = 620
+  // The drawn `transform` of a part stays as it is: the movement goes on a new group around it.
+  function wrap(list) {
+    var g = document.createElementNS(NS, "g")
+    list[0].before(g)
+    g.append.apply(g, list)
+    return g
+  }
+  // A pair of eyes: one or two whites, the circles (sometimes in a group of their own), then as many lashes.
+  function eyes(svg) {
+    return [].filter.call(svg.querySelectorAll('circle[fill="#3B251B"]'), function (c, i) { return i % 2 === 0 }).map(function (c) {
+      var own = !c.previousElementSibling, balls = [], n = own ? c.parentNode : c, whites = [], lashes = []
+      for (var w = n.previousElementSibling, tint = w && w.getAttribute("fill"); w && w.getAttribute("fill") === tint; w = w.previousElementSibling) whites.unshift(w)
+      if (own) { balls.push(n); n = n.nextElementSibling }
+      else while (n && n.tagName === "circle") { balls.push(n); n = n.nextElementSibling }
+      for (; n && lashes.length < whites.length; n = n.nextElementSibling) lashes.push(n)
+      var iris = wrap(balls), lid = wrap(whites.concat(iris, lashes))
+      iris.setAttribute("data-iris", ""); iris.style.transition = "transform .2s"
+      lid.style.transformOrigin = c.getAttribute("cx") + "px " + c.getAttribute("cy") + "px"
+      return lid
+    })
+  }
+  function greet(el) {
+    if (still || !el.gxMoves || Date.now() - el.gxLast < 1800) return
+    el.gxLast = Date.now()
+    el.gxMoves.forEach(function (m) {
+      var q = m[1]
+      m[0].animate([{ transform: "none" }, { transform: "translate(" + q[4] + "px," + q[5] + "px) rotate(" + q[3] + "deg)" }, { transform: "none" }], { duration: q[6] > 1 ? MS * .8 : MS * 1.6, iterations: q[6], easing: "ease-in-out" })
+    })
+    el.gxEyes.forEach(function (g) { g.animate([{ transform: "none" }, { transform: "scaleY(.08)" }, { transform: "none" }], { duration: 190, delay: 260 }) })
+  }
+  function people(el) {
+    if (still || el.gxMoves || el.gxBusy || !el.animate) return greet(el)
+    el.gxBusy = true
+    var c = el.getAttribute("data-sk")
+    get("/tokoh/" + c + ".svg").then(function (t) {
+      var svg = document.importNode(new DOMParser().parseFromString(t, "image/svg+xml").documentElement, true)
+      svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false")
+      var moves = []
+      ;(GESTURE[c] || []).forEach(function (q) {
+        q[0].split(" ").forEach(function (k) {
+          var g = svg.querySelector("#" + c + "-" + k)
+          if (!g) return
+          g = wrap([g]); g.style.transformOrigin = q[1] + "px " + q[2] + "px"; moves.push([g, q])
+        })
+      })
+      el.gxEyes = eyes(svg); el.gxLast = 0; el.replaceChildren(svg); el.gxMoves = moves
+      setTimeout(function () { greet(el) }, 300)
+    }).catch(function () { el.gxBusy = false }) // The <img> stays.
+  }
+  var cast = [].slice.call(document.querySelectorAll("[data-sk]"))
+  cast.forEach(function (el) {
+    el.addEventListener("pointerenter", function () { greet(el) })
+    el.addEventListener("pointerdown", function () { greet(el) })
+  })
+  if ("IntersectionObserver" in window) {
+    var ig = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) { ig.unobserve(x.target); people(x.target) } }) }, { threshold: .4 })
+    cast.forEach(function (el) { ig.observe(el) })
+  }
+
   var all = [].slice.call(document.querySelectorAll("[data-tk]"))
   var watch = new MutationObserver(function (l) { l.forEach(function (m) { pose(m.target) }) })
   all.forEach(function (el) { watch.observe(el, { attributes: true, attributeFilter: ["data-pose"] }) })
@@ -44,17 +122,23 @@
     all.forEach(function (el) { io.observe(el) })
   } else all.forEach(load)
 
-  // Eyes follow the thing that was pressed, for the figures in the same block.
-  document.addEventListener("pointerdown", function (ev) {
+  // Eyes follow the thing that was pressed, and the mouse, for the figures in the same block.
+  function look(ev) {
     var box = ev.target.closest && ev.target.closest("[data-flow],.hero,[data-look]")
     if (!box) return
-    ;[].forEach.call(box.querySelectorAll("[data-tk]"), function (el) {
-      var g = el.querySelector('g[id$="-pupils"]'), r = el.getBoundingClientRect()
-      if (!g || !r.width) return
-      var x = ev.clientX - (r.left + r.width / 2), y = ev.clientY - (r.top + r.height * .27), d = Math.hypot(x, y) || 1
-      g.style.transform = "translate(" + (x / d * 2.2).toFixed(1) + "px," + (y / d * 1.6).toFixed(1) + "px)"
+    ;[].forEach.call(box.querySelectorAll("[data-tk],[data-sk]"), function (el) {
+      var gs = el.querySelectorAll('g[id$="-pupils"],g[data-iris]'), r = el.getBoundingClientRect()
+      if (!gs.length || !r.width) return
+      var x = ev.clientX - (r.left + r.width / 2), y = ev.clientY - (r.top + r.height * .3), d = Math.hypot(x, y) || 1
+      ;[].forEach.call(gs, function (g) { g.style.transform = "translate(" + (x / d * 2.2).toFixed(1) + "px," + (y / d * 1.6).toFixed(1) + "px)" })
     })
-  })
+  }
+  document.addEventListener("pointerdown", look)
+  var waits = 0
+  if (!still) document.addEventListener("pointermove", function (ev) {
+    if (waits || ev.pointerType !== "mouse") return
+    waits = requestAnimationFrame(function () { waits = 0; look(ev) })
+  }, { passive: true })
 
   // One step at a time. Step buttons `[data-step]`, panes `[data-pane]`, `data-poses="p:label k:arrive"` on the button.
   ;[].forEach.call(document.querySelectorAll("[data-flow]"), function (f) {

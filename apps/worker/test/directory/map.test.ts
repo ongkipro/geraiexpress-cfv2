@@ -27,6 +27,7 @@ const g = (
   latitude,
   longitude,
   url: `https://${name.toLowerCase().replace(/[^a-z0-9]/g, "")}.geraimitra.com/`,
+  logo: "/logo-gerai/contoh",
 })
 
 describe("Indonesia map geometry and projection", () => {
