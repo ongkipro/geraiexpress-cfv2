@@ -179,7 +179,9 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
     await expect(mine).toHaveCount(5)
     await expect(mine.first()).toContainText("Sinar Jaya")
     await expect(mine.first()).toContainText("± 0,")
-    await expect(mine.last()).toContainText("Warung Bu Sri")
+    // No point of its own: sorted from the middle of its kecamatan, in whole km.
+    await expect(mine.filter({ hasText: "Warung Bu Sri" })).toContainText(/± \d+ km/)
+    await expect(mine.last()).toContainText("Melati Cell")
     await page.screenshot({ path: info.outputPath("dekat-lokasi.png") })
   }
 
