@@ -72,7 +72,7 @@ export interface Guide {
 /** Every `/panduan/<id>` page went live with the production release of this day. */
 export const GUIDES_PUBLISHED = "2026-12-31"
 /** Last day all guides changed together. One guide changed later carries its own `updated`; never move a date without a real change. */
-const GUIDES_UPDATED = "2027-01-01"
+const GUIDES_UPDATED = "2027-01-02"
 export const guideUpdated = (g: Guide) => g.updated ?? GUIDES_UPDATED
 export const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
 

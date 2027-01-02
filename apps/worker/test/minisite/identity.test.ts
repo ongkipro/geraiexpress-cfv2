@@ -40,6 +40,12 @@ const PROFILE = { name: "Gerai Berkah Jaya", areaId: ORIGIN, areaLabel: "DAGO, C
 const setOutlet = (t: Awaited<ReturnType<typeof site>>, sql: string, ...args: unknown[]) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec(sql, ...args))
 const size = (s: string) => new TextEncoder().encode(s).byteLength
 
+/** The stand-in, never an upload. */
+const drawn = async (url: string) => {
+  const r = await get(url)
+  return r.status === 200 && r.headers.get("content-type") === "image/svg+xml" && (await r.text()).startsWith("<svg ")
+}
+
 describe("mini-site identity (DEC-247)", () => {
   it("/logo serves only this host's tenant logo-purpose image; otherwise 404 and a monogram; never cookies", async () => {
     const a = await site("msidlogo")
@@ -78,20 +84,20 @@ describe("mini-site identity (DEC-247)", () => {
     expect((await post("/settings/profile", a.cookie, { ...PROFILE, openingHours: "09.00–20.00" })).status).toBe(200)
     expect((await get(`${a.base}/logo`)).status).toBe(200)
 
-    // Another gerai: no logo → 404 + monogram; pointing its outlet at gerai A's media id still 404 (not in its object).
-    expect((await get(`${b.base}/logo`)).status).toBe(404)
+    // Another gerai: no logo → the drawn mark (TASK-925); pointing its outlet at gerai A's media id still gives the mark (not in its object).
+    expect(await drawn(`${b.base}/logo`)).toBe(true)
     await setOutlet(b, "UPDATE tenant_outlets SET logo_media_id = ? WHERE is_default = 1", logoId)
-    expect((await get(`${b.base}/logo`)).status).toBe(404)
-    expect((await get(`${b.base}/logo?id=${logoId}`)).status).toBe(404)
+    expect(await drawn(`${b.base}/logo`)).toBe(true)
+    expect(await drawn(`${b.base}/logo?id=${logoId}`)).toBe(true)
     const bHome = await (await get(`${b.base}/`)).text()
-    expect(bHome).toContain('<span class="mark mono" aria-hidden="true">M</span>')
-    expect(bHome).not.toContain("/logo?v=")
+    expect(bHome).toContain('<img class="mark" src="/logo?v=bawaan-biru" alt="" width="42" height="42">')
+    expect(bHome).not.toContain(logoId.slice(0, 8))
 
     // A QRIS (or any non-logo purpose) set as the logo id is never served publicly.
     const qrisId = await upload(a.cookie, "qris")
     await setOutlet(a, "UPDATE tenant_outlets SET logo_media_id = ? WHERE is_default = 1", qrisId)
-    expect((await get(`${a.base}/logo`)).status).toBe(404)
-    expect(await (await get(`${a.base}/`)).text()).toContain('<span class="mark mono" aria-hidden="true">GB</span>')
+    expect(await drawn(`${a.base}/logo`)).toBe(true)
+    expect(await (await get(`${a.base}/`)).text()).toContain('<img class="mark" src="/logo?v=bawaan-biru" alt="" width="42" height="42">')
     expect((await get(`${a.base}/logo`, "POST")).status).toBe(404)
 
     // Sol R1 P2: a logo-purpose row owned by another tenant (present in this object) is never published by the shell.
@@ -100,9 +106,9 @@ describe("mini-site identity (DEC-247)", () => {
     expect(await (await get(`${a.base}/`)).text()).toContain(`/logo?v=${ownId.slice(0, 8)}`)
     await setOutlet(a, "UPDATE media_objects SET tenant_id = ? WHERE id = ?", b.tenantId, ownId)
     const foreign = await (await get(`${a.base}/`)).text()
-    expect(foreign).not.toContain("/logo?v=")
-    expect(foreign).toContain('<span class="mark mono" aria-hidden="true">GB</span>')
-    expect((await get(`${a.base}/logo`)).status).toBe(404)
+    expect(foreign).not.toContain(ownId.slice(0, 8))
+    expect(foreign).toContain('<img class="mark" src="/logo?v=bawaan-biru" alt="" width="42" height="42">')
+    expect(await drawn(`${a.base}/logo`)).toBe(true)
   })
 
   it("Sol R1 P1: a name starting with a supplementary-plane letter renders (initials by code point, valid favicon)", async () => {
@@ -111,7 +117,7 @@ describe("mini-site identity (DEC-247)", () => {
     const r = await get(`${t.base}/`)
     expect(r.status).toBe(200)
     const h = await r.text()
-    expect(h).toContain('<span class="mark mono" aria-hidden="true">𠮷B</span>')
+    expect(h).toContain('<img class="mark" src="/logo?v=bawaan-biru" alt="" width="42" height="42">')
     expect(h).toContain(`href="${favicon("𠮷野家 Berkah").replace(/&/g, "&amp;")}"`)
     expect(decodeURIComponent(favicon("𠮷野家 Berkah"))).toContain(">𠮷</text>")
     for (const p of ["/kirim", "/lacak"]) expect((await get(`${t.base}${p}`)).status, p).toBe(200)

@@ -4,6 +4,7 @@ import { refusedField } from "../../onboarding/service"
 import { accountStep } from "../../onboarding/seller-status"
 import { projectFor } from "../../dto/projection"
 import { signMediaUrl } from "../../media"
+import { defaultLogoUri } from "../../media/logo"
 import { primaryHost } from "../../hostnames/service"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { sandboxEnv } from "../../lib/sandbox"
@@ -30,7 +31,7 @@ export function mountWorkspace(r: Route): void {
       m.role === "gerai_admin" && !isDemoTenantSlug(m.tenantSlug) ? accountStep(c.env, m.tenantId) : Promise.resolve(null),
       m.role === "gerai_admin" ? c.env.DB.prepare("SELECT api_enabled FROM tenants WHERE id = ?").bind(m.tenantId).first<{ api_enabled: number }>() : Promise.resolve(null),
     ])
-    const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : null
+    const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : await defaultLogoUri(c.env, m.tenantId)
     const menus = ["dashboard", "buat-pengiriman", "kiriman", "kontak", ...(m.role === "gerai_admin" ? ["keuangan"] : []), "pengaturan"]
     return ok(
       projectFor(m.role, {

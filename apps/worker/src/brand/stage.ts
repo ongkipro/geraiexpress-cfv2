@@ -6,12 +6,15 @@ import { icon, type IconName } from "./icons"
 
 export const TOKOH = { p: "rest", i: "rest", k: "arrive" } as const
 export type Tokoh = keyof typeof TOKOH
+/** People drawn for one place (TASK-924): still pictures with their own prop, `/tokoh/<name>.svg`. The three above act, these do not. */
+export const SOSOK = ["mitra", "bantuan", "tanya", "panduan", "status", "sama-sama", "kasir", "hitung", "kirim", "warung", "baru", "jualan"] as const
+export type Sosok = (typeof SOSOK)[number]
 export const BENDA = [
   "timbangan", "hp", "laptop", "printer-label", "printer-struk", "pemindai", "paket", "label", "struk", "uang", "laci-kas", "surat-jalan",
   "meja-retur", "qr-rumah", "berkas-excel", "dokumen", "karung", "botol-baterai", "motor", "van",
 ] as const
 export type Benda = (typeof BENDA)[number]
-export const STAGE_ASSETS = ["/tokoh.js", "/tokoh/poses.json", ...[...Object.keys(TOKOH), "k-full", "c-full"].map((c) => `/tokoh/${c}.svg`), ...BENDA.map((b) => `/benda/${b}.svg`), ...["konter-pulsa", "fotokopi", "warung", "laundry", "koperasi", "toko-online"].map((t) => `/toko/${t}.svg`)]
+export const STAGE_ASSETS = ["/tokoh.js", "/tokoh/poses.json", ...[...Object.keys(TOKOH), ...SOSOK, "k-full", "c-full"].map((c) => `/tokoh/${c}.svg`), ...BENDA.map((b) => `/benda/${b}.svg`), ...["konter-pulsa", "fotokopi", "warung", "laundry", "koperasi", "toko-online"].map((t) => `/toko/${t}.svg`)]
 /** Unfolds every step again when `/tokoh.js` does not arrive, so nothing stays behind a button that does nothing. */
 const UNFOLD = `<script>addEventListener("error",function(v){if(v.target&&/tokoh\\.js/.test(v.target.src||""))[].forEach.call(document.querySelectorAll(".flow-on"),function(f){f.classList.remove("flow-on")})},true)</script>`
 export const STAGE_SCRIPT = `${UNFOLD}<script src="/tokoh.js" defer></script>`
@@ -24,6 +27,8 @@ const FOLD = `<script>document.currentScript.parentNode.classList.add("flow-on")
 /** A figure from the waist up. Decorative: the words beside it carry the meaning. */
 export const tokoh = (c: Tokoh, pose: string = TOKOH[c], cls = "", first = false) =>
   `<div class="tk tk-${c}${cls ? ` ${cls}` : ""}" data-tk="${c}" data-pose="${pose}" aria-hidden="true"><img src="/tokoh/${c}.svg" alt="" width="360" height="390"${first ? "" : ' loading="lazy"'} decoding="async"></div>`
+export const sosok = (s: Sosok, first = false) =>
+  `<div class="tk" aria-hidden="true"><img src="/tokoh/${s}.svg" alt="" width="360" height="390"${first ? "" : ' loading="lazy"'} decoding="async"></div>`
 /** `alt` only where the picture is content; beside words that say the same it stays empty. */
 export const benda = (b: Benda, cls = "", alt = "") => `<img class="bd${cls ? ` ${cls}` : ""}" src="/benda/${b}.svg" alt="${e(alt)}" width="160" height="160" loading="lazy" decoding="async">`
 

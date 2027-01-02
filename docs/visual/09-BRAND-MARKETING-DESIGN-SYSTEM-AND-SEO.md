@@ -391,6 +391,7 @@ Bila berbeda dengan §4.2, §6.1, atau §6.2, bagian ini yang berlaku. Fakta, UR
 | `/tokoh/p.svg`, `i.svg`, `k.svg` + `poses.json` | Bapak dan Ibu penjaga toko, kurir. Bagian tubuh punya `data-pivot`; pose di `poses.json`. |
 | `/tokoh/k-full.svg`, `c-full.svg` | Kurir dan pelanggan berdiri, untuk adegan hero. |
 | `/tokoh/<tokoh>-<pose>.svg` | Satu pose diam, untuk aplikasi (Masuk, Daftar, keadaan kosong). |
+| `/tokoh/<nama>.svg` (12, `SOSOK` di `stage.ts`) | Orang untuk satu tempat, gambar diam dengan alatnya sendiri: kepala halaman dan penutup. Satu orang tidak tampil dua kali di satu halaman. |
 | `/benda/*.svg`, `/toko/*.svg` | 20 benda di meja, enam toko. |
 | `icons.ts` | Ikon Lucide yang dipakai, dibuat `scripts/brand/icons.mjs`. |
 

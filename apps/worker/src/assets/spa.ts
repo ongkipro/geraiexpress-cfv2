@@ -96,6 +96,16 @@ export async function serveSpa(request: Request, assets: Fetcher, spa: SpaName, 
   const lower = path.toLowerCase()
   if (lower.endsWith(".map") || path.includes("..") || path.includes("\\") || path.includes("\0")) return notFound()
 
+  // The two searchable pages in a sitemap of their own host; without a day, because none is recorded for them. Nothing is
+  // disallowed: a crawler has to read `noindex` on the other pages.
+  if (spa === "app" && (path === "/sitemap.xml" || path === "/robots.txt")) {
+    const headers = { "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff", ...(production ? {} : { "x-robots-tag": "noindex" }) }
+    const [type, text] = path === "/robots.txt"
+      ? ["text/plain", `User-agent: *\nAllow: /\nSitemap: ${url.origin}/sitemap.xml\n`]
+      : ["application/xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${production ? Object.keys(SEARCHABLE).map((p) => `<url><loc>${url.origin}${p}</loc></url>`).join("") : ""}</urlset>\n`]
+    return new Response(request.method === "HEAD" ? null : text, { headers: { ...headers, "content-type": `${type}; charset=utf-8` } })
+  }
+
   if (path !== "/index.html" && STATIC_FILE.test(path)) {
     const res = await assets.fetch(new Request(new URL(`/${spa}${path}`, url.origin), { method: request.method }))
     if (res.status !== 200) return notFound()

@@ -13,7 +13,7 @@ import { guideLinks, LAST4_NOTE, longDate, renderPanduanGuide, renderPanduanInde
 import { contactOf, type Legal } from "./seo"
 import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
 import { icon, whatsappMark, type IconName } from "./icons"
-import { AWNING, benda, flow, marks, tabs, tokoh, type FlowStep, type Tokoh } from "./stage"
+import { AWNING, benda, flow, marks, tabs, sosok, tokoh, type FlowStep, type Sosok } from "./stage"
 import { HERO_SCRIPT, renderHero } from "./street"
 
 /** The nine active Mengantar partner couriers (Ninja discontinued 2026-09-01). Ordered so a 5 + 4 wrap balances visually (sum 13.43 vs 12.28 at unit height). */
@@ -124,17 +124,17 @@ const FITUR_SIM: Array<{ id: string; tab: string; title: string; line: string; c
 ]
 
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
-export const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
-<div class="close-cast">${tokoh("i")}${tokoh("p", "point")}</div>
+export const closing = (app: string, secondHref: string, secondLabel: string, cast: [Sosok, Sosok]) => `<section class="closing" aria-labelledby="tutup-title">${AWNING}<div class="wrap"><div class="callout" data-look>
+<div class="close-cast">${cast.map((c) => sosok(c)).join("")}</div>
 <h2 id="tutup-title">Buka Loket di Toko Anda</h2>
 <p>Gerai aktif begitu email terverifikasi.</p>
 <div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a><a class="cta ghost" href="${secondHref}">${e(secondLabel)}</a></div>
 </div></div></section>`
 
 /** Inner-page opening: the title, one sentence, and the figure who shows the way. */
-export const pageHead = (h1: string, lead: string, who: [Tokoh, string] | null = ["p", "point"], extra = "") => `<section class="phead" aria-labelledby="page-title"><div class="wrap head${who ? " with-tk" : ""}" data-look>
+export const pageHead = (h1: string, lead: string, who: Sosok | null, extra = "") => `<section class="phead" aria-labelledby="page-title"><div class="wrap head${who ? " with-tk" : ""}" data-look>
 <div class="ph-t"><h1 id="page-title">${h1}</h1>
-<p class="lead">${lead}</p>${extra}</div>${who ? `<div class="ph-tk">${tokoh(who[0], who[1], "", true)}</div>` : ""}
+<p class="lead">${lead}</p>${extra}</div>${who ? `<div class="ph-tk">${sosok(who, true)}</div>` : ""}
 </div></section>`
 
 /** The full wording stays on the page for whoever wants it, closed by default. */
@@ -238,17 +238,17 @@ const HOME_STEPS: FlowStep[] = [
 ]
 
 /** One gerai: its own site, its kecamatan and kota, its street. No phone number (owner, DEC-416). */
-const mitraList = (gerai: ListedGerai[], kota = true) => `<ul class="mitra-l">${gerai.map((g) => `<li><h3><a href="${e(g.url)}">${e(g.name)}</a></h3><p>${e(g.district)}${kota ? `, ${e(g.city)}` : ""}</p><address>${e(g.street)}</address></li>`).join("")}</ul>`
+const mitraList = (gerai: ListedGerai[], kota = true) => `<ul class="mitra-l">${gerai.map((g) => `<li><img src="${e(g.logo)}" alt="" width="48" height="48" loading="lazy" decoding="async"><h3><a href="${e(g.url)}">${e(g.name)}</a></h3><p>${e(g.district)}${kota ? `, ${e(g.city)}` : ""}</p><address>${e(g.street)}</address></li>`).join("")}</ul>`
 
 /** `/mitra` (TASK-922): every listed gerai by kota, as plain links; the map with search is `geraimitra.com`. lazy: one page, split by province past a few hundred gerai. */
 export function renderMitra(app: string, gerai: ListedGerai[], directoryOrigin: string): string {
   const kota = [...new Set(gerai.map((g) => g.city))].map((name) => [name, gerai.filter((g) => g.city === name)] as const)
-  return `${pageHead("Daftar Gerai Mitra", gerai.length ? `${gerai.length} gerai kirim paket di ${kota.length} kota dan kabupaten.` : "Belum ada gerai yang tampil di daftar ini.")}
+  return `${pageHead("Daftar Gerai Mitra", gerai.length ? `${gerai.length} gerai kirim paket di ${kota.length} kota dan kabupaten. Pilih gerai untuk cek ongkir dan resi di situsnya.` : "Belum ada gerai yang tampil di daftar ini.", "mitra")}
 ${kota.length ? `<section class="sec band pertama mitra" aria-label="Gerai mitra per kota"><div class="wrap">
-<div class="mitra-k">${kota.map(([name, list], i) => `<section aria-labelledby="kota-${i}"><h2 id="kota-${i}">${e(name)}</h2>${mitraList(list, false)}</section>`).join("\n")}</div>
+<div class="mitra-k">${kota.map(([name, list], i) => `<section${list.length > 4 ? ' class="lebar"' : ""} aria-labelledby="kota-${i}"><h2 id="kota-${i}">${e(name)} <span>${list.length} gerai</span></h2>${mitraList(list, false)}</section>`).join("\n")}</div>
 <p class="more"><a href="${e(directoryOrigin)}/">Cari gerai terdekat di peta ${icon("right", 20)}</a></p>
 </div></section>` : ""}
-${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
+${closing(app, "/cara-kerja", "Lihat Cara Kerja", ["warung", "hitung"])}`
 }
 
 /** Home (DEC-342): six pictures that answer, about a third of the words it had. The full wording lives on the inner pages. */
@@ -279,7 +279,7 @@ export function renderHome(app: string, gerai: ListedGerai[]): string {
 <p id="e-live" class="sr" aria-live="polite" aria-atomic="true"></p>
 </div>
 <div class="est-out">
-<div class="est-who">${tokoh("i", "point")}
+<div class="est-who">${sosok("hitung")}
 <div id="h-picked" class="e-pick" data-est-start><p class="ep-row"><span>Pelanggan bayar</span><b>Rp 10.500</b></p><p class="ep-row ep-win"><span>Untung toko sampai</span><b>Rp 2.625</b></p></div></div>
 <p class="note">Contoh, dihitung dari diskon ongkir mitra sampai 25%. Besarnya mengikuti layanan.</p>
 <p class="est-host">Situs toko Anda: <strong id="e-host">namatoko.geraimitra.com</strong></p>
@@ -308,8 +308,8 @@ ${marks([["monitor", "Aplikasi kasir"], ["globe", "Situs toko sendiri"], ["users
 
 ${gerai.length ? `<section class="sec mitra" aria-labelledby="mitra-home"><div class="wrap">
 <h2 id="mitra-home">Gerai Mitra Kami</h2>
-${mitraList(gerai.slice(0, 6))}
-<p class="more"><a href="/mitra">Lihat semua gerai mitra ${icon("right", 20)}</a></p>
+${mitraList([...new Map(gerai.toReversed().map((g) => [g.city, g])).values()].toReversed().slice(0, 6))}
+<p class="more"><a href="/mitra">Lihat semua ${gerai.length} gerai mitra ${icon("right", 20)}</a></p>
 </div></section>
 
 ` : ""}<section class="sec faq-home" aria-labelledby="faq-title"><div class="wrap">
@@ -317,7 +317,7 @@ ${mitraList(gerai.slice(0, 6))}
 ${faqList(HOME_FAQ, false)}
 <p class="more"><a href="/tanya-jawab">Semua pertanyaan ${icon("right", 20)}</a></p>
 </div></section>
-${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
+${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir", ["kasir", "warung"])}`
 }
 
 type Pillar = { id: string; label: string; title: string; points: string[]; }
@@ -419,7 +419,7 @@ ${marks([["print", "Label dan struk"], ["lock", "Modal dan laba hanya untuk Pemi
 ${detail("Rincian semua fitur", `${PILLARS.map((p) => `<h3>${p.title}</h3><ul>${p.points.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}<dl class="caps">${CAPABILITIES.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}<div><dt>Halaman lacak publik</dt><dd>Tanpa nomor HP, alamat, &amp; COD</dd></div></dl>`)}
 </div></section>
 <div class="wrap gsee-w">${guideLinks(["kirim", "cetak", "massal", "pickup"], "Panduan Bergambar")}</div>
-${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
+${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir", ["jualan", "panduan"])}`
 }
 
 /** `/ekspedisi`: choose what is sent; the couriers that take it stay lit. */
@@ -473,7 +473,7 @@ ${detail("Rincian layanan dan aturan", `<div class="tbl-wrap"><table class="tbl 
 <h3>Berat Aktual &amp; Volumetrik</h3><p>Sistem memakai yang lebih besar antara berat timbangan dan berat volumetrik kotak (pembagi mengikuti layanan: <code>4.000</code> untuk JNE Reguler dan iDexpress Cargo, <code>6.000</code> untuk layanan lain).</p><h3>Batas Nilai COD</h3><p>Setiap ekspedisi punya batas tagihan COD dan ketentuan nilai barang, misalnya syarat tingkat terkirim untuk COD Pos Indonesia. Kasir hanya melihat layanan yang memenuhi syarat.</p><h3>Barang Berbahaya (DG)</h3><p>Kiriman berisi baterai, cairan, parfum, atau aerosol dapat ditandai di kasir sehingga hanya layanan reguler SiCepat dan iDexpress yang menerimanya yang tampil.</p><p>Ketersediaan rute dan jadwal penjemputan mengikuti cakupan aktif jaringan Mengantar pada titik jemput gerai Anda.</p>`)}
 </div></section>
 <div class="wrap gsee-w">${guideLinks(["cek-ongkir", "ekspedisi-aktif", "banding-berat", "kendala"], "Panduan Bergambar")}</div>
-${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir")}`
+${closing(app, "/simulasi-kasir", "Coba Simulasi Kasir", ["baru", "mitra"])}`
 }
 
 type Step = { label: string; title: string; text: string; who: string; mitra: string; sistem: string }
@@ -572,7 +572,7 @@ ${detail("Rincian langkah, uang, dan alat", `${STEPS.map((x, i) => `<h3>${i + 1}
 </table></div>`)}
 </div></section>
 <div class="wrap gsee-w">${guideLinks(["daftar", "aktifkan-mengantar", "persiapan", "pickup"], "Panduan Bergambar")}</div>
-${closing(app, "/biaya-dan-paket", "Lihat Biaya")}`
+${closing(app, "/biaya-dan-paket", "Lihat Biaya", ["mitra", "warung"])}`
 }
 
 const STANDARD_INCLUDES = [
@@ -652,7 +652,7 @@ ${detail("Yang didapat dan cara uang bergerak", `<h3>Mitra Gerai Standar</h3><p>
 <h3>Kiriman COD</h3><p>Ongkos kirim dipotong saat dana COD cair dari kurir. Jaga Saldo Aman untuk cadangan ongkir bila ada paket retur yang ditolak penerima.</p>`)}
 ${detail("Dibanding cara lain membuka loket", compareTable())}
 </div></section>
-${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
+${closing(app, "/cara-kerja", "Lihat Cara Kerja", ["hitung", "panduan"])}`
 }
 
 /** `awb`: invented numbers in each courier's own prefix and length (public tracking pages, read 2026-12-31, DEC-376/377). */
@@ -863,7 +863,7 @@ ${selBox("bayar", "Cara bayar di loket", [["Tunai", "Tunai"], ["QRIS gerai", "QR
 </div>
 </div>
 </div></section>
-${closing(app, "/fitur", "Lihat Semua Fitur")}`
+${closing(app, "/fitur", "Lihat Semua Fitur", ["mitra", "baru"])}`
 }
 
 const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
@@ -922,26 +922,26 @@ const HOME_FAQ: Array<[string, string]> = [faqAt(0, 4), faqAt(1, 0), faqAt(2, 0)
 
 /** `/panduan`: lightweight catalogue index. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
-  return `${pageHead("Panduan Aplikasi Agen Ekspedisi", "Pilih pekerjaan atau ketik masalahnya.", ["i", "point"])}
+  return `${pageHead("Panduan Aplikasi Agen Ekspedisi", "Pilih pekerjaan atau ketik masalahnya.", "panduan")}
 ${renderPanduanIndex()}
-${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
+${closing(app, "/tanya-jawab", "Baca Tanya Jawab", ["kasir", "warung"])}`
 }
 
 /** `/panduan/<id>`: one light guide page with no tall hero above step 1. */
 export function renderPanduanDetail(g: Guide, app: string, host: string): string {
   return `${renderPanduanGuide(g, host)}
-${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
+${closing(app, "/tanya-jawab", "Baca Tanya Jawab", ["hitung", "baru"])}`
 }
 
 export function renderTanyaJawab(app: string): string {
   const ic: IconName[] = ["store", "print", "cash", "back"]
   const index = `<nav class="faq-index" aria-label="Kelompok pertanyaan">${FAQ_GROUPS.map(([id, title], i) => `<a href="#${id}">${icon(ic[i]!, 26)}<span>${title}</span></a>`).join("")}</nav>`
-  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Daftar Rp 0, cukup HP atau laptop dan printer label.", ["p", "rest"], index)}
+  return `${pageHead("Syarat Jadi Agen Ekspedisi &amp; Tanya Jawab", "Daftar Rp 0, cukup HP atau laptop dan printer label.", "tanya", index)}
 <section class="sec tight"><div class="wrap fgroups">
 ${FAQ_GROUPS.map(([id, title, items]) => `<section class="fgroup" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${faqList(items)}</section>`).join("\n")}
 </div></section>
 <div class="wrap gsee-w">${guideLinks(["daftar", "cod", "massal", "retur"], "Panduan Bergambar")}</div>
-${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami", ["mitra", "panduan"])}`
 }
 
 const STATE_WORD: Record<ServiceState, string> = { normal: "Normal", terganggu: "Terganggu", tidak_terbaca: "Belum terbaca" }
@@ -954,7 +954,7 @@ export function renderStatus(app: string, l: Legal | null, services: Service[], 
   const unread = services.some((s) => s.state === "tidak_terbaca")
   const title = down.length ? `${down.length} Layanan Terganggu` : unread ? "Sebagian Status Belum Terbaca" : "Semua Layanan Normal"
   const at = new Date(now).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })
-  return `${pageHead(title, `Dibaca pukul ${at} WIB.`, ["p", "rest"], `<p class="upd-d"><a class="cta soft" href="/status">${icon("history", 18)}Muat Ulang</a></p>`)}
+  return `${pageHead(title, `Dibaca pukul ${at} WIB.`, down.length || unread ? "bantuan" : "status", `<p class="upd-d"><a class="cta soft" href="/status">${icon("history", 18)}Muat Ulang</a></p>`)}
 <section class="sec band pertama" id="layanan" aria-labelledby="layanan-title"><div class="wrap"><h2 id="layanan-title" class="sr">Status Layanan</h2>
 <ul class="svc">${services.map((s) => `<li${s.state === "terganggu" ? ' class="bad"' : ""}><span class="r-i">${icon(s.icon, 20)}</span><span>${e(s.name)}</span><b class="svc-${s.state}">${icon(STATE_ICON[s.state], 14)}${STATE_WORD[s.state]}</b></li>`).join("")}</ul>
 </div></section>
@@ -962,7 +962,7 @@ export function renderStatus(app: string, l: Legal | null, services: Service[], 
 <div class="card"><h3>Ada Kendala di Loket Anda?</h3><p>Normal berarti tidak ada gangguan yang tercatat.</p><p class="more"><a href="https://wa.me/${c.intl}" rel="noopener">${whatsappMark(18)}<span>&nbsp;Hubungi lewat WhatsApp</span></a></p></div>
 <div class="card"><h3>Versi ${VERSION}</h3><p>Diperbarui ${longDate(UPDATES[0]!.date)}.</p><p class="more"><a href="/pembaruan">Lihat pembaruan${icon("right", 18)}</a></p></div>
 </div></div></section>
-${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami", ["kasir", "baru"])}`
 }
 
 const KIND_CLASS: Record<UpdateKind, string> = { Baru: "baru", "Lebih Baik": "baik", Diperbaiki: "fix" }
@@ -975,14 +975,14 @@ export function renderPembaruan(app: string, anyListed: boolean, directoryOrigin
     return `<article id="v${v}" aria-labelledby="t${v}"><h2 id="t${v}">Versi ${v}${i === 0 ? ' <span class="chip on">Terbaru</span>' : ""}</h2><p class="upd-d"><time datetime="${u.date}">${longDate(u.date)}</time></p>
 <div class="upd-g">${(Object.keys(KIND_CLASS) as UpdateKind[]).map((k) => [k, u.items.filter((x) => x[0] === k)] as const).filter(([, list]) => list.length).map(([k, list]) => `<section><h3 class="k-${KIND_CLASS[k]}">${k}</h3><ul>${list.map(([, text, href]) => { const to = link(href); return `<li>${to ? `<a href="${e(to)}">${e(text)}</a>` : e(text)}</li>` }).join("")}</ul></section>`).join("")}</div></article>`
   }
-  return `${pageHead("Pembaruan Aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", ["p", "rest"])}
+  return `${pageHead("Pembaruan Aplikasi", "Yang baru dan yang dibuat lebih baik di GeraiExpress.", "baru")}
 <section class="sec band pertama" aria-label="Daftar versi"><div class="wrap"><div class="upd">${UPDATES.map(version).join("\n")}</div></div></section>
-${closing(app, "/status", "Lihat Status Layanan")}`
+${closing(app, "/status", "Lihat Status Layanan", ["hitung", "warung"])}`
 }
 
 export function renderHubungi(l: Legal | null, app: string): string {
   const c = contactOf(l)
-  return `${pageHead("Hubungi Kami", "Mau buka gerai, atau mencari paket?", ["i", "rest"])}
+  return `${pageHead("Hubungi Kami", "Mau buka gerai, atau mencari paket?", "bantuan")}
 <section class="sec band pertama"><div class="wrap dua">
 <section aria-labelledby="mitra-title">
 <h2 id="mitra-title">Mau Buka Gerai</h2>
@@ -1007,7 +1007,7 @@ ${marks([["search", "Buka <strong>Cek Resi</strong> di situs gerai, masukkan nom
 </section>
 </div></section>
 ${PENGADUAN}
-${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
+${closing(app, "/tanya-jawab", "Baca Tanya Jawab", ["jualan", "warung"])}`
 }
 
 export function renderKetentuan(l: Legal | null, app: string): string {
@@ -1024,7 +1024,7 @@ export function renderKetentuan(l: Legal | null, app: string): string {
 <h2>4. Pembaruan Ketentuan</h2>
 <p>Ketentuan layanan dapat disesuaikan mengikuti perkembangan regulasi pos, pelindungan data, dan fitur sistem. Versi yang berlaku selalu dipublikasikan secara terbuka pada halaman ini.</p>
 </div></section>
-${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami", ["mitra", "kasir"])}`
 }
 
 // The retention periods come from the jobs that apply them, so the page cannot promise another one.
@@ -1058,17 +1058,17 @@ export function renderPrivasi(l: Legal | null, app: string): string {
 <li>Data kiriman, kontak pengirim dan penerima, serta fotonya: disimpan selama gerai memakai layanan; belum ada penghapusan otomatis.</li>
 </ul>
 </div></section>
-${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami", ["hitung", "panduan"])}`
 }
 
 export function renderJenisUsaha(app: string): string {
-  return `${pageHead("Usaha Agen Paket di Toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", ["p", "point"])}
+  return `${pageHead("Usaha Agen Paket di Toko Anda", "Loketnya menumpang di toko yang sudah berjalan.", "warung")}
 ${jenisUsahaBody()}
-${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
+${closing(app, "/cara-kerja", "Lihat Cara Kerja", ["mitra", "jualan"])}`
 }
 
 export function renderTentang(l: Legal | null, app: string): string {
-  return `${pageHead("Tentang GeraiExpress", "Aplikasi agen multi ekspedisi untuk toko. Uang kiriman dipegang Mengantar.", ["i", "rest"])}
+  return `${pageHead("Tentang GeraiExpress", "Aplikasi agen multi ekspedisi untuk toko. Uang kiriman dipegang Mengantar.", "sama-sama")}
 ${tentangBody(l)}
-${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami", ["kasir", "panduan"])}`
 }

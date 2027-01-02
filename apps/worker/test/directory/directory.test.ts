@@ -176,11 +176,25 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     const h = await r.text()
     expect(r.headers.get("x-robots-tag")).toBeNull()
     expect(h).toContain('<meta name="robots" content="max-image-preview:large">')
-    const name = /<ul class="mitra-l"><li><h3><a href="(https?:[^"]+)">([^<]+)<\/a><\/h3><p>([^<,]+)<\/p>/.exec(h)!
+    const name = /<ul class="mitra-l"><li><img [^>]+><h3><a href="(https?:[^"]+)">([^<]+)<\/a><\/h3><p>([^<,]+)<\/p>/.exec(h)!
     expect(name[1]).toContain("dekatdaftar.")
     const { city } = (await row(t.tenantId)) as { city: string }
-    expect(h).toContain(`<h2 id="kota-0">${city}</h2>`)
+    expect(h).toContain(`<h2 id="kota-0">${city} <span>1 gerai</span></h2>`)
     expect(h).toContain('"@type":"ItemList"')
+    expect(h).toMatch(/"@type":"CollectionPage"[^}]*"mainEntity":\{"@id":"[^"]+\/mitra#daftar"\}/)
+    expect(await page()).toMatch(/<a href="[^"]+\/mitra">Daftar Gerai<\/a>/)
+    // "Kota Surabaya" stands at the S, not at the K; the home shows one gerai per kota.
+    const add = (id: string, city: string) => env.DB.batch([
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?1, ?1, ?1, 'active', 1, 1)").bind(id),
+      env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?1, 1)").bind(id),
+      env.DB.prepare("INSERT INTO gerai_directory (tenant_id, listed, name, street, district, city, updated_at) VALUES (?1, 1, ?1, 'Jl. Contoh 1', 'Contoh', ?2, 1)").bind(id, city),
+    ])
+    for (const [id, c] of [["urut-a", "Kota Surabaya"], ["urut-b", "Kota Surabaya"], ["urut-c", "Blora"], ["urut-d", "Sidoarjo"]] as const) await add(id, c)
+    const order = [...(await (await liveBrand("/mitra")).text()).matchAll(/<h2 id="kota-\d+">([^<]+) <span>/g)].map((m) => m[1]!).filter((c) => c !== city)
+    expect(order).toEqual(["Blora", "Sidoarjo", "Kota Surabaya"])
+    const front = await (await liveBrand("/")).text()
+    expect(front).toContain("urut-a")
+    expect(front).not.toContain("urut-b")
     expect(h).not.toContain("mpin")
     expect(h.slice(h.indexOf('class="mitra-l"'), h.indexOf('class="closing"'))).not.toMatch(/08\d\d|wa\.me|tel:/)
     expect(await (await liveBrand("/sitemap.xml")).text()).toContain("/mitra</loc>")
@@ -188,6 +202,22 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(home).toContain("Gerai Mitra Kami")
     expect(home.match(/href="\/mitra"/g)!.length).toBeGreaterThanOrEqual(3)
     expect((await liveBrand("/gerai-mitra")).headers.get("location")).toBe("/mitra")
+  })
+
+  it("TASK-925: a listed gerai shows its logo, or a drawn mark in the colour of its site; nobody else's can be asked for", async () => {
+    const t = await checkoutGerai("dekatlogo")
+    expect((await liveBrand("/logo-gerai/dekatlogo")).status).toBe(404)
+    await post("/settings/profile", t.cookie, PROFILE)
+    await post("/settings/situs", t.cookie, { color: "hijau" })
+    for (const at of [liveBrand, liveDir]) {
+      const r = await at("/logo-gerai/dekatlogo")
+      expect([r.status, r.headers.get("content-type")]).toEqual([200, "image/svg+xml"])
+      const svg = await r.text()
+      expect(svg).toContain("#15703A")
+      expect(svg).not.toContain("#0B4FE3")
+      expect(await (await at(at === liveBrand ? "/mitra" : "/")).text()).toContain('src="/logo-gerai/dekatlogo"')
+      for (const p of ["/logo-gerai/demo", "/logo-gerai/tidak-ada", "/logo-gerai/../x", "/logo-gerai/"]) expect((await at(p)).status, p).toBe(404)
+    }
   })
 
   it("only a gerai with a working Mengantar account shows; a stored `false` that nobody chose does not hide it", async () => {
@@ -262,6 +292,14 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     await env.DB.prepare("UPDATE gerai_directory SET name = 'Nama Lebih Baru', updated_at = ? WHERE tenant_id = ?").bind(Date.now() + 60_000, t.tenantId).run()
     await syncDirectory(env, t.tenantId)
     expect(await row(t.tenantId)).toMatchObject({ name: "Nama Lebih Baru" })
+    // A run that finds nothing new leaves the day in the sitemaps alone; a change moves it.
+    await env.DB.prepare("UPDATE gerai_directory SET name = 'Gerai Melati', updated_at = ? WHERE tenant_id = ?").bind(Date.parse("2026-05-01T20:00:00Z"), t.tenantId).run()
+    await syncDirectory(env, t.tenantId)
+    expect(await (await liveBrand("/sitemap.xml")).text()).toContain("/mitra</loc><lastmod>2026-05-02</lastmod>")
+    expect(await (await liveDir("/sitemap.xml")).text()).toContain("/</loc><lastmod>2026-05-02</lastmod>")
+    await env.DB.prepare("UPDATE gerai_directory SET name = 'Lama' WHERE tenant_id = ?").bind(t.tenantId).run()
+    await syncDirectory(env, t.tenantId)
+    expect(await (await liveDir("/sitemap.xml")).text()).not.toContain("2026-05-02")
     await env.DB.prepare("DELETE FROM gerai_directory").run()
     await syncAllDirectory(env)
     expect(await row(t.tenantId)).toMatchObject({ listed: 1, name: "Gerai Melati" })

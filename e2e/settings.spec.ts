@@ -228,7 +228,7 @@ test("Profil Gerai: unggah logo 1:1 (max 2 MB) → logo gerai & favicon mini-sit
   // Delete logo cleanly via confirmation AlertDialog.
   await page.getByRole("button", { name: "Hapus", exact: true }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Ya, Hapus" }).click()
-  await expect(page.getByText("Belum ada logo. Inisial nama gerai dipakai.")).toBeVisible()
+  await expect(page.getByText("Memakai logo bawaan. Unggah logo Anda sendiri.")).toBeVisible()
 })
 
 test("Pengaturan › Mengantar: sinkron otomatis aktif tanpa titik peringatan, sinkron API key, dan webhook opsional bisa dibuka", async ({ page, context, request }, info) => {

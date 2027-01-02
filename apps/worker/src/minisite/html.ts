@@ -352,7 +352,7 @@ export function page(s: Shell, body: string, scripts = "", after = ""): string {
   const visit = showVisit
     ? `<section class="band-visit" id="lokasi" aria-labelledby="visit"><div class="wrap"><h2 id="visit">Lokasi &amp; Jam Buka</h2><div class="visit"><div>${where ? `<p class="vrow">${ICONS.lokasi}<span>${e(where)}</span></p>` : ""}${landmark ? `<p class="vrow landmark">${ICONS.flag}<span>Patokan: ${e(landmark)}</span></p>` : ""}${hoursMarkup || plainHours}${cutoffMarkup}</div>${map || chat || reviewHref || hasSocial ? `<div class="visit-side"><div class="acts">${map ? `<a class="btn white" href="${e(map)}" target="_blank" rel="noopener">${ICONS.lokasi}Petunjuk Arah</a>` : ""}${chat}${reviewHref ? `<a class="btn white" href="${e(reviewHref)}" target="_blank" rel="noopener">${ICONS.star}Lihat Ulasan</a>` : ""}</div>${socialHtml}</div>` : ""}</div></div></section>`
     : ""
-  const mark = masked ? '<span class="mark mono" aria-hidden="true">#</span>' : o.logoVersion ? `<img class="mark" src="/logo?v=${e(o.logoVersion)}" alt="Logo ${e(o.name)}" width="42" height="42">` : `<span class="mark mono" aria-hidden="true">${e(initials(o.name))}</span>`
+  const mark = masked ? '<span class="mark mono" aria-hidden="true">#</span>' : o.logoVersion ? `<img class="mark" src="/logo?v=${e(o.logoVersion)}" alt="Logo ${e(o.name)}" width="42" height="42">` : `<img class="mark" src="/logo?v=bawaan-${colorKey}" alt="" width="42" height="42">`
   const iconTags =
     !masked && o.logoVersion
       ? `<link rel="icon" href="/favicon.ico?v=${e(o.logoVersion)}"><link rel="apple-touch-icon" href="/logo?v=${e(o.logoVersion)}">`

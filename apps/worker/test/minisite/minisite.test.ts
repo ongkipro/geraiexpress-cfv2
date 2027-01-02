@@ -414,7 +414,7 @@ describe("mini-site", () => {
     const plain = await plainRes.text()
     expect(plain).not.toContain('data-masked="1"')
     for (const x of OUTLET.filter((x) => x !== "/logo?v=")) expect(plain, x).toContain(x)
-    expect(plain).toContain('<span class="mark mono" aria-hidden="true">GB</span>')
+    expect(plain).toContain('<img class="mark" src="/logo?v=bawaan-biru" alt="" width="42" height="42">')
     // On the gerai's own domain the 4-digit gate links to the tenant-zone page (Turnstile way out).
     await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, created_at, activated_at, probe_ok_at) VALUES ('kirim.tokonetral.id', ?1, 'custom', 'primary', 'active', 1, 1, 1)").bind(t.tenantId).run()
     const own = "http://kirim.tokonetral.id"

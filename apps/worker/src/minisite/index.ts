@@ -31,6 +31,7 @@ import { medals } from "../pricing/quote/engine"
 import { district } from "@gx/domain/geo"
 import { kartu, kartuOf } from "./kartu"
 import { activeCatalog, mergeCouriers, type CourierRow } from "../couriers/catalog"
+import { logoResponse } from "../media/logo"
 import { COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, formatTime, hoursHtml, ICONS, KIRIM_PROGRESS_SCRIPT, LACAK_SCRIPT, LOKET_SCRIPT, mapUrl, ONGKIR_SCRIPT, onTenantZone, openStateText, page, rp, safePhotoPath, servicesSection, shopfrontSvg, splitArea, todayHoursText, turnstile, TURNSTILE_SCRIPT, wa, type Outlet, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
@@ -570,16 +571,6 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
 
 const STATIC_HEADERS = { "x-content-type-options": "nosniff", "content-disposition": "inline", "cross-origin-resource-policy": "same-origin" }
 
-/** The outlet's uploaded logo: only purpose `logo` (image types) of THIS host's tenant, from its own R2 prefix. */
-async function logo(env: Env, c: Ctx, method: string): Promise<Response> {
-  const r = await vaultFor(env, c.tenantId).minisiteLogo(c.tenantId)
-  const m = r.ok ? r.value : null
-  const obj = m && m.key.startsWith(`t/${c.tenantId}/logo/`) ? await env.BUCKET.get(m.key) : null
-  if (!m || !obj) return notFoundHtml(true)
-  // `/logo?v=<media prefix>` changes with every new logo, so an hour of browser cache never shows a stale one for long.
-  return new Response(method === "HEAD" ? null : obj.body, { headers: { ...STATIC_HEADERS, "content-type": m.contentType, "cache-control": "public, max-age=3600" } })
-}
-
 /** A photo the owner put on the site, by its place; `?v=` changes with the picture. */
 async function photo(env: Env, c: Ctx, place: number, method: string): Promise<Response> {
   const r = await vaultFor(env, c.tenantId).minisitePhoto(c.tenantId, place)
@@ -722,7 +713,7 @@ async function route(request: Request, env: Env, c: Ctx): Promise<Response> {
   if (SCRIPT_PATH.test(path) && (m === "GET" || m === "HEAD")) return situsScript(env, url, path, m)
   // The short address keeps the pages small; pages a browser still holds ask for the long one.
   if ((path === "/ikon.svg" || path === "/situs/ikon.svg") && (m === "GET" || m === "HEAD")) return ikonSprite(env, url, m)
-  if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logo(env, c, m) : courierLogo(env, url, path)
+  if ((path === "/logo" || COURIER_PATH.test(path)) && (m === "GET" || m === "HEAD")) return path === "/logo" ? logoResponse(env, c.tenantId, m) : courierLogo(env, url, path)
   if (path === "/" && m === "POST") return ongkir(env, c, request)
   if (path === "/" && (m === "GET" || m === "HEAD")) return beranda(env, c)
   if (path === "/ongkir" && (m === "GET" || m === "HEAD" || m === "POST")) return ongkir(env, c, request)

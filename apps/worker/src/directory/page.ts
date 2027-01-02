@@ -8,7 +8,7 @@ import { fitTitle, OG_TYPES, type Legal } from "../brand/seo"
 import { WORDMARK_SYMBOL, wordmark } from "../brand/wordmark"
 import { directoryHostOf } from "../host/lookup"
 import { escapeHtml as e, notFoundHtml } from "../http/pages"
-import { ANY_LISTED_SQL, listedGerai, type ListedGerai } from "./index"
+import { listedDay, listedGerai, listedLogo, type ListedGerai } from "./index"
 import {
   clusterPins,
   MAP_H,
@@ -165,7 +165,8 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .gitem{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:60px;padding:8px 12px;border-radius:14px;background:transparent;text-decoration:none;color:var(--body);transition:background-color var(--dur-fast) var(--ease)}
 .gitem:hover,.gitem:focus-visible{background:var(--tile)}
 .glist li[data-linked="1"] .gitem{background:var(--tint)}
-.gitem-main{display:grid;gap:2px;min-width:0}
+.gitem-l{flex:none;width:44px;height:44px;border-radius:12px;object-fit:contain;background:var(--tile)}
+.gitem-main{display:grid;gap:2px;min-width:0;flex:1}
 .gitem-main strong{font-size:1rem;color:var(--ink);font-weight:700;line-height:1.28;overflow-wrap:anywhere}
 .gitem-area{font-size:.84375rem;font-weight:600;color:var(--action);line-height:1.34;text-wrap:balance}
 .gitem-seg{display:inline-block}
@@ -224,7 +225,7 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .js .stage:not([data-intro="done"]) .neighbors{animation:fadeSoft .4s var(--ease) both}
 .js .stage:not([data-intro="done"]) .island{animation:islandIn .36s var(--ease) calc(var(--i) * 45ms) both}
 .js .stage:not([data-intro="done"]) .mpin[data-base="1"] .mpin-in{animation:pinIn .32s var(--ease) calc(380ms + var(--p) * 30ms) both}
-.js .stage:not([data-intro="done"]) #gerai-list>li:nth-child(-n+5){animation:rowIn .32s var(--ease) calc(760ms + var(--r) * 52ms) both}
+.js .stage:not([data-intro="done"]) #gerai-list>li:nth-child(-n+5){animation:rowIn .32s var(--ease) calc(120ms + var(--r) * 52ms) both}
 }
 @keyframes fadeSoft{from{opacity:0}to{opacity:1}}
 @keyframes islandIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -863,7 +864,7 @@ function buildDirectoryJsonLd(host: string, brand: string, legal: Legal | null, 
               position: i + 1,
               item: {
                 "@type": "LocalBusiness",
-                "@id": `${g.url}#toko`,
+                "@id": `${g.url}#gerai`,
                 name: g.name,
                 url: g.url,
                 address: {
@@ -894,7 +895,7 @@ function renderItem(g: ListedGerai, i: number): string {
   const reg: IndonesiaRegion | "" = regionOfGerai(g) ?? ""
   const pos = g.latitude !== null && g.longitude !== null ? ` data-pos="${near(g.latitude)},${near(g.longitude)}"${g.approx ? " data-kira" : ""}` : ""
   const rowStyle = i < 5 ? ` style="--r:${i}"` : ""
-  return `<li id="g-${i}" data-idx="${i}" data-region="${reg}" data-kota="${e(g.city)}" data-cari="${e(searchWords(`${g.name} ${g.district} ${g.city}`))}"${pos}${rowStyle}><a class="gitem" href="${e(g.url)}"><span class="gitem-main"><strong>${e(g.name)}</strong><span class="gitem-area">${formatArea(g.district, g.city)}</span><span class="gitem-addr">${e(noWidow(g.street))}</span></span><span class="gitem-tail"><span class="gitem-d" hidden></span><span class="gitem-go" aria-hidden="true">${icon("right", 18)}</span></span></a></li>`
+  return `<li id="g-${i}" data-idx="${i}" data-region="${reg}" data-kota="${e(g.city)}" data-cari="${e(searchWords(`${g.name} ${g.district} ${g.city}`))}"${pos}${rowStyle}><a class="gitem" href="${e(g.url)}"><img class="gitem-l" src="${e(g.logo)}" alt="" width="44" height="44" loading="lazy" decoding="async"><span class="gitem-main"><strong>${e(g.name)}</strong><span class="gitem-area">${formatArea(g.district, g.city)}</span><span class="gitem-addr">${e(noWidow(g.street))}</span></span><span class="gitem-tail"><span class="gitem-d" hidden></span><span class="gitem-go" aria-hidden="true">${icon("right", 18)}</span></span></a></li>`
 }
 
 const MINUS_ICON =
@@ -985,6 +986,8 @@ ${OG_TYPES.map((t) => `<meta property="og:image" content="${e(`${origin}/og/gera
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${e(OG_ALT)}">`).join("\n")}
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${e(`${origin}/og/geraimitra.jpg`)}">
+<meta name="twitter:image:alt" content="${e(OG_ALT)}">
 <script type="application/ld+json">${buildDirectoryJsonLd(o.host, brand, o.legal, o.gerai)}</script>
 <style>${DIRECTORY_CSS}</style></head><body>
 ${WORDMARK_SYMBOL}
@@ -1010,7 +1013,7 @@ ${sheetMarkup}
 </main>
 <footer class="ftr"><div class="wrap"><div class="ftr-in">
 <p>© ${new Date().getUTCFullYear()} ${e(brand)} · Peta: Natural Earth (domain publik)</p>
-<nav aria-label="Tautan terkait"><a href="${e(o.brandOrigin)}/">${e(brand)}</a><a href="${e(o.brandOrigin)}/ketentuan">Ketentuan</a><a href="${e(o.brandOrigin)}/privasi">Privasi</a></nav>
+<nav aria-label="Tautan terkait"><a href="${e(o.brandOrigin)}/">${e(brand)}</a>${o.gerai.length ? `<a href="${e(o.brandOrigin)}/mitra">Daftar Gerai</a>` : ""}<a href="${e(o.brandOrigin)}/ketentuan">Ketentuan</a><a href="${e(o.brandOrigin)}/privasi">Privasi</a></nav>
 </div>${legalLines.length ? `<p class="ftr-legal">${legalLines.map(e).join(" · ")}</p>` : ""}</div></footer>${DIRECTORY_SCRIPT}</body></html>`
 }
 
@@ -1043,6 +1046,7 @@ export async function handleDirectory(request: Request, env: Env, host: string):
   const copy = env.GX_ENV !== "production"
   const robots: Record<string, string> = copy ? { "x-robots-tag": "noindex" } : {}
 
+  if (path.startsWith("/logo-gerai/")) return (await listedLogo(env, path, request.method)) ?? notFoundHtml()
   if (path === "/robots.txt") {
     return new Response(`User-agent: *\nAllow: /\nSitemap: https://${host}/sitemap.xml\n`, {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" },
@@ -1050,8 +1054,8 @@ export async function handleDirectory(request: Request, env: Env, host: string):
   }
 
   if (path === "/sitemap.xml") {
-    const anyListed = await env.DB.prepare(`SELECT ${ANY_LISTED_SQL} AS n`).first<{ n: number }>()
-    const entry = anyListed?.n ? `<url><loc>https://${e(host)}/</loc></url>` : ""
+    const day = await listedDay(env)
+    const entry = day ? `<url><loc>https://${e(host)}/</loc><lastmod>${day}</lastmod></url>` : ""
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entry}</urlset>\n`, {
       headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", ...robots },
     })

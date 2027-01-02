@@ -99,7 +99,8 @@ describe("brand site", () => {
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
     expect(locs).toEqual([...PAGES, ...ORDERED_GUIDES.map((g) => `/panduan/${g.id}`)].map((p) => `https://geraiexpress.localhost${p}`))
     expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2027-01-02</lastmod>")
-    expect(sm).toContain("<loc>https://geraiexpress.localhost/panduan/kirim</loc><lastmod>2027-01-01</lastmod>")
+    expect(sm).toMatch(/<loc>https:\/\/geraiexpress\.localhost\/panduan\/kirim<\/loc><lastmod>2027-01-02<\/lastmod><image:image><image:loc>https:\/\/geraiexpress\.localhost\/panduan\/[a-z0-9-]+\.webp<\/image:loc><\/image:image>/)
+    for (const m of sm.matchAll(/<image:loc>https:\/\/[^/]+([^<]+)</g)) expect((await get(m[1]!)).status, m[1]).toBe(200)
     expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")
   })
@@ -367,7 +368,8 @@ describe("brand site DEC-247", () => {
     }
   })
 
-  it("DEC-342 look: no eyebrow pills, no orphan trailing links; every page closes with the two shopkeepers in the evening colour of the footer", async () => {
+  it("DEC-342 look: no eyebrow pills, no orphan trailing links; every page closes with two shopkeepers of its own in the evening colour of the footer", async () => {
+    const pairs = new Set<string>()
     for (const p of PAGES) {
       const h = await html(p)
       expect(h.toUpperCase(), p).not.toContain("#061B52")
@@ -375,11 +377,16 @@ describe("brand site DEC-247", () => {
       expect(h, p).not.toMatch(/Pelajari [^<]*→/)
       const c = h.slice(h.indexOf('<section class="closing"'), h.indexOf("</section>", h.indexOf('<section class="closing"')))
       expect(c, p).toMatch(/<h2 id="tutup-title">Buka Loket di Toko Anda<\/h2>\n<p>Gerai aktif begitu email terverifikasi\.<\/p>\n<div class="row"><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="cta ghost" href="\/[a-z-]+">[^<]+<\/a><\/div>/)
-      expect([...c.matchAll(/data-tk="(\w)"/g)].map((m) => m[1]), p).toEqual(["i", "p"])
+      // TASK-924: three different people per page, at the head and at the close; no person stands twice on one page.
+      const people = (x: string) => [...x.matchAll(/<div class="tk" aria-hidden="true"><img src="\/tokoh\/([a-z-]+)\.svg"/g)].map((m) => m[1]!)
+      expect(people(c), p).toHaveLength(2)
+      expect(new Set(people(h)).size, p).toBe(people(h).length)
+      pairs.add(people(c).join("+"))
       expect(h, p).toContain('<footer class="ftr">')
       // Figures are decoration: the words beside them carry the meaning.
-      for (const m of h.matchAll(/<div class="tk [^>]*>/g)) expect(m[0], p).toContain('aria-hidden="true"')
+      for (const m of h.matchAll(/<div class="tk[ "][^>]*>/g)) expect(m[0], p).toContain('aria-hidden="true"')
     }
+    expect(pairs.size).toBeGreaterThan(8)
     const css = /<style>([\s\S]*?)<\/style>/.exec(await html("/"))![1]!
     expect(css).toContain("footer.ftr{background:#0a1a52;color:#c9d4f5")
     expect(css).toContain(".closing{padding:0 0 28px;background:#0a1a52")

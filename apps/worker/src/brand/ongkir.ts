@@ -97,7 +97,7 @@ export async function renderOngkir(env: Env, request: Request, app: string, gera
   return {
     status,
     asked,
-    body: `${pageHead("Cek Ongkir dan Tarif Pengiriman", "Isi kecamatan asal, tujuan, dan berat. Yang termurah tampil paling atas.")}
+    body: `${pageHead("Cek Ongkir dan Tarif Pengiriman", "Isi kecamatan asal, tujuan, dan berat. Yang termurah tampil paling atas.", "kirim")}
 <section class="sec tight" aria-label="Cek ongkir"><div class="wrap ck">
 <form class="sim-stage" action="${ONGKIR_PATH}#hasil" method="get" id="ck">
 ${SIDES.map(area).join("\n")}
@@ -110,7 +110,7 @@ ${SIDES.map(area).join("\n")}
 </div></section>
 <section class="sec" aria-labelledby="ck-faq"><div class="wrap"><h2 id="ck-faq">Yang Sering Ditanyakan</h2>
 ${faqList(FAQ)}</div></section>
-${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`,
+${closing(app, "/cara-kerja", "Lihat Cara Kerja", ["mitra", "kasir"])}`,
   }
 }
 

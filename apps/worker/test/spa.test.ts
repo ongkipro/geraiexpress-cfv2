@@ -32,6 +32,18 @@ describe("SPA shells via ASSETS (spec 07 §3.1)", () => {
     }
   })
 
+  it("TASK-926: the gerai app has a sitemap with its two searchable pages, in production only; the owner host has none", async () => {
+    const at = (spa: "app" | "owner", path: string, production: boolean) => serveSpa(new Request(`https://${spa}.geraiexpress.com${path}`), (env as unknown as Env).ASSETS, spa, production)
+    const live = await at("app", "/sitemap.xml", true)
+    expect([live.headers.get("content-type"), live.headers.get("x-robots-tag")]).toEqual(["application/xml; charset=utf-8", null])
+    const locs = (xml: string) => [...xml.matchAll(/<loc>([^<]+)/g)].map((m) => m[1])
+    expect(locs(await live.text())).toEqual(["https://app.geraiexpress.com/masuk", "https://app.geraiexpress.com/daftar"])
+    const copy = await at("app", "/sitemap.xml", false)
+    expect([copy.headers.get("x-robots-tag"), locs(await copy.text())]).toEqual(["noindex", []])
+    expect(await (await at("app", "/robots.txt", true)).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://app.geraiexpress.com/sitemap.xml\n")
+    expect(await (await at("owner", "/sitemap.xml", true)).text()).not.toContain("<urlset")
+  })
+
   it("DEC-400: only Masuk and Daftar of the gerai app may be indexed, and only in production", async () => {
     const at = (spa: "app" | "owner", path: string, production: boolean, init?: RequestInit) =>
       serveSpa(new Request(`https://${spa}.geraiexpress.com${path}`, init), (env as unknown as Env).ASSETS, spa, production)

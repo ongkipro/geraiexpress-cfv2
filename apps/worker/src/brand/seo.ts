@@ -409,8 +409,9 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
       author: { "@type": "Organization", "@id": `${origin}/#organization`, name: brand, url: `${origin}/` },
       publisher: { "@id": `${origin}/#organization` },
     } : {
-      "@type": meta.type ?? "WebPage",
+      "@type": path === MITRA ? "CollectionPage" : meta.type ?? "WebPage",
       "@id": canonical,
+      ...(path === MITRA && gerai.length ? { mainEntity: { "@id": `${canonical}#daftar` } } : {}),
       url: canonical,
       name: meta.crumb,
       description: meta.description,

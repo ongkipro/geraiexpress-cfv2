@@ -27,7 +27,7 @@ import {
   SIM_SCRIPT,
 } from "./pages"
 import { publicAreaSearch } from "../couriers/area-route"
-import { ANY_LISTED_SQL, listedGerai, type ListedGerai } from "../directory"
+import { ANY_LISTED_SQL, listedDay, listedGerai, listedLogo, type ListedGerai } from "../directory"
 import { directoryOriginOf } from "../host/lookup"
 import { GUIDE_BY_ID, GUIDES_PUBLISHED, guideShot, guideUpdated, ORDERED_GUIDES, PANDUAN_ASSETS, PANDUAN_GUIDE_SCRIPT, PANDUAN_INDEX_SCRIPT } from "./panduan"
 import { ONGKIR_PATH, ONGKIR_SCRIPT, renderOngkir } from "./ongkir"
@@ -130,17 +130,19 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
 
   if (path === "/sitemap.xml") {
     const safeHost = e(host)
-    const listed = await env.DB.prepare(`SELECT ${ANY_LISTED_SQL} AS n`).first<{ n: number }>()
+    const listed = await listedDay(env)
     const brandUrls = Object.entries(BRAND_PAGES)
-      .filter(([p]) => p !== MITRA || listed?.n)
-      .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
+      .filter(([p]) => p !== MITRA || listed)
+      .map(([p, m]) => [p, p === MITRA ? listed : m.updated] as const)
+      .map(([p, day]) => `<url><loc>https://${safeHost}${p}</loc>${day ? `<lastmod>${day}</lastmod>` : ""}</url>`)
       .join("")
-    const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>${guideUpdated(g)}</lastmod></url>`).join("")
-    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${brandUrls}${guideUrls}</urlset>\n`, {
+    const guideUrls = ORDERED_GUIDES.map((g) => `<url><loc>https://${safeHost}/panduan/${e(g.id)}</loc><lastmod>${guideUpdated(g)}</lastmod>${guideShot(g) ? `<image:image><image:loc>https://${safeHost}${guideShot(g)}</image:loc></image:image>` : ""}</url>`).join("")
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${brandUrls}${guideUrls}</urlset>\n`, {
       headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600", ...robots },
     })
   }
 
+  if (path.startsWith("/logo-gerai/")) return (await listedLogo(env, path, request.method)) ?? notFoundHtml()
   if (path === "/area") return publicAreaSearch(env, request, "brand-area", true)
 
   const guide = path.startsWith("/panduan/") ? GUIDE_BY_ID.get(path.slice("/panduan/".length)) : undefined

@@ -1,6 +1,7 @@
 // The outlet's QRIS picture and logo.
 import { AppError, ok } from "../../http/envelope"
 import { signMediaUrl } from "../../media"
+import { defaultLogoUri } from "../../media/logo"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { type AppCtx, type Route, now, body, vaultErr } from "./context"
 
@@ -23,7 +24,7 @@ export function mountOutletImages(r: Route): void {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).outletLogo(m.tenantId, set)
     if (!r.ok) return vaultErr(r)
-    return { hasLogo: !!r.value, url: r.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, r.value, now()) : null }
+    return { hasLogo: !!r.value, url: r.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, r.value, now()) : await defaultLogoUri(c.env, m.tenantId) }
   }
   r("GET", "/settings/logo", "app_member", "role", async (c) => ok(await logoView(c)))
   r("POST", "/settings/logo", "app_owner", "role", async (c) => {

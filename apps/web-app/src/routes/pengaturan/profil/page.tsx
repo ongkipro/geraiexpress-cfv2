@@ -154,9 +154,9 @@ function LogoCard({ outletName }: { outletName: string }) {
       const next = await api<{ hasLogo: boolean; url: string | null }>("/settings/logo", { body: { mediaId: null } })
       writeSettingsCache(cacheKey, next)
       setLogo(next)
-      refreshTenantLogo(null)
+      refreshTenantLogo(next.url)
       setConfirm(false)
-      setMsg({ tone: "safe", text: "Logo dihapus. Inisial nama gerai dipakai." })
+      setMsg({ tone: "safe", text: "Logo dihapus. Logo bawaan dipakai." })
     } catch (err) {
       setDelErr(err instanceof ApiError ? err.body.message : "Gagal menghapus logo. Coba lagi.")
     } finally {
@@ -200,7 +200,7 @@ function LogoCard({ outletName }: { outletName: string }) {
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium text-slate-900">
-                {logo ? (logo.hasLogo ? "Logo terpasang." : "Belum ada logo. Inisial nama gerai dipakai.") : "Memuat status logo…"}
+                {logo ? (logo.hasLogo ? "Logo terpasang." : "Memakai logo bawaan. Unggah logo Anda sendiri.") : "Memuat status logo…"}
               </p>
               <p className="text-xs text-muted-foreground">
                 PNG, JPG, atau WEBP, maksimal 2 MB. Paling baik gambar persegi.
