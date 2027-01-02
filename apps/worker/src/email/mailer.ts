@@ -45,9 +45,9 @@ export type DispatchOutcome = "sent" | "retry" | "failed" | "expired" | "suppres
 async function legalFooter(db: D1Database): Promise<LegalFooter> {
   try {
     const r = await db.prepare("SELECT legal_name, support_email FROM platform_legal_profile WHERE id = 1").first<{ legal_name: string | null; support_email: string | null }>()
-    return { legalName: r?.legal_name ?? null, supportEmail: r?.support_email ?? null }
+    return { legalName: r?.legal_name ?? null, supportEmail: r?.support_email || REPLY_TO }
   } catch {
-    return { legalName: null, supportEmail: null }
+    return { legalName: null, supportEmail: REPLY_TO }
   }
 }
 

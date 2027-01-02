@@ -68,7 +68,7 @@ No receipts, shipment updates or promotions by email (receipts go to WhatsApp li
 - Plain-text part always present; HTML is simple (no images required, no URL shorteners, links only to
   `geraiexpress.com` hosts).
 - Footer: `Butuh bantuan?` with two links (`/hubungi-kami`, `/panduan`), the support address and legal name from
-  `platform_legal_profile` (DEC-218), and one short line saying why the user received it. Never "reply to this email": a
+  `platform_legal_profile` (DEC-218; without one, `bantuan@geraiexpress.com`), and one short line saying why the user received it. Never "reply to this email": a
   reply quotes the code.
 - Words: one thing to do, then the limit, then the warning; each said once. Titles in title case (DEC-410).
 - No tracking pixels; no attachments.

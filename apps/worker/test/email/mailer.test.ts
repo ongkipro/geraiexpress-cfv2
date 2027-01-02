@@ -54,6 +54,9 @@ describe("email outbox + sendMail (TASK-104, spec 12 §3)", () => {
     expect(sent[0]).toMatchObject({ to: "ani@contoh.test", subject: "Kode verifikasi GeraiExpress: 482915", from: { email: "noreply@geraiexpress.com", name: "GeraiExpress" }, replyTo: "bantuan@geraiexpress.com" })
     expect(sent[0]?.text).toContain("482915")
     expect(sent[0]?.html).toContain("482915")
+    // The help address stands in every mail, also while the company profile has none.
+    expect(sent[0]?.html).toContain('href="mailto:bantuan@geraiexpress.com"')
+    expect(sent[0]?.text).toContain("Email: bantuan@geraiexpress.com")
     expect(await row("e1")).toMatchObject({ state: "sent", attempts: 1, payload_encrypted: null, to_email_encrypted: null, provider_message_id: "msg-1" })
   })
 
@@ -238,7 +241,7 @@ describe("Indonesian templates (snapshot)", () => {
       expect(new TextEncoder().encode(r.html).byteLength, id).toBeLessThan(30 * 1024)
       expect(r.html, id).not.toMatch(/<script|<form|@font-face|width="1"[^>]*height="1"/i)
       for (const m of r.html.matchAll(/(?:src|href)="([^"]+)"/g)) {
-        expect(m[1], `${id} url ${m[1]}`).toMatch(/^https:\/\/([a-z0-9-]+\.)*geraiexpress\.com\//)
+        expect(m[1], `${id} url ${m[1]}`).toMatch(/^(https:\/\/([a-z0-9-]+\.)*geraiexpress\.com\/|mailto:bantuan@geraiexpress\.com$)/)
       }
     }
   })
