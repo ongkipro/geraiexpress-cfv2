@@ -210,7 +210,7 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .map-col{grid-area:map;align-self:stretch}
 .sheet{grid-area:list;align-self:stretch}
 .stage:not(.empty-stage) .map-frame{height:clamp(486px,100svh - 264px,820px)}
-.stage.empty-stage .map-frame{height:clamp(404px,100svh - 304px,820px)}
+.stage.empty-stage .map-frame{height:clamp(384px,100svh - 320px,820px)}
 .stage.empty-stage .sheet{align-self:center}
 .stage:not(.empty-stage) .sheet{height:clamp(540px,100svh - 210px,874px)}
 .glist{flex:1;align-content:start;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
