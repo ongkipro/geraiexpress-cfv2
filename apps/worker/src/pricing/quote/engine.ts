@@ -222,20 +222,36 @@ export function buildCard(base: CardBase, price: { P: number; N: number; F: numb
   }
 }
 
+/** What Mengantar answers for nearly every courier it has no estimate for: shown, but no ground for a "Tercepat" mark. */
+const DEFAULT_ETA = "2-4 hari"
+/** Sorts a canonical estimate by its first day, then by its last: "2-3 hari" before "2-4 hari". Unknown = Infinity. */
+export function etaRank(eta: string | null): number {
+  const m = /^(\d+)(?:-(\d+))? (hari|jam)$/.exec(eta ?? "")
+  if (!m) return Number.POSITIVE_INFINITY
+  const unit = m[3] === "jam" ? 1 : 24
+  return Number(m[1]) * unit * 10_000 + Number(m[2] ?? m[1]) * unit
+}
+/** The quickest (the first of equals), or null when nobody is slower or its estimate is only the default. */
+export function quickest<T extends { eta: string | null }>(xs: T[]): T | null {
+  const known = xs.filter((x) => Number.isFinite(etaRank(x.eta)))
+  if (!known.length || (xs.length > 1 && new Set(known.map((x) => etaRank(x.eta))).size === 1)) return null
+  const best = known.reduce((a, b) => (etaRank(b.eta) < etaRank(a.eta) ? b : a))
+  return best.eta === DEFAULT_ETA ? null : best
+}
+
 /**
  * Medals (visual 05 §2): cheapest by customer price (COD all-in: by what the sender loses, shipping plus COD fee, since
- * the receiver pays the goods price whichever courier is chosen), fastest by ETA lower bound, largest COD credit to the
+ * the receiver pays the goods price whichever courier is chosen), fastest by ETA (`quickest`), largest COD credit to the
  * sender (nothing is paid out in COD Ongkir). Among two or more cards a value nobody beats is no medal.
  */
 export function medals(cards: QuoteCard[], mode: CodFeeMode): { termurah: string | null; tercepat: string | null; cairTerbesar: string | null } {
   const ok = cards.filter((c) => c.available)
-  const days = (eta: string | null) => (eta ? Number(/(\d+)/.exec(eta)?.[1] ?? Number.POSITIVE_INFINITY) : Number.POSITIVE_INFINITY)
   const by = <T>(xs: QuoteCard[], f: (c: QuoteCard) => T, cmp: (a: T, b: T) => number) =>
     xs.length === 0 || (ok.length > 1 && new Set(xs.map(f)).size === 1) ? null : xs.reduce((a, b) => (cmp(f(b), f(a)) < 0 ? b : a)).serviceCode
   const total = (c: QuoteCard) => (mode === "none" ? c.flow.counterDueIdr : mode === "cod_all_in" ? c.P + c.F : c.flow.codCollectionTotalIdr)
   return {
     termurah: by(ok, total, (a, b) => a - b),
-    tercepat: by(ok.filter((c) => Number.isFinite(days(c.eta))), (c) => days(c.eta), (a, b) => a - b),
+    tercepat: quickest(ok)?.serviceCode ?? null,
     cairTerbesar: mode === "none" || mode === "dfod" ? null : by(ok, (c) => c.flow.senderCodPayableIdr, (a, b) => b - a),
   }
 }

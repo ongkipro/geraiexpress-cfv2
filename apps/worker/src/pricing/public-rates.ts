@@ -5,7 +5,7 @@ import { hit } from "../auth/throttle"
 import type { ObservedRate } from "../do/gerai-vault/types"
 import { AppError } from "../http/envelope"
 import { mockFetch } from "../mengantar/mock"
-import { eligibleServices, type CatalogEntry, type QuoteInput } from "./quote/engine"
+import { eligibleServices, quickest, type CatalogEntry, type QuoteInput } from "./quote/engine"
 import { PUBLIC_DECLARED_VALUE_IDR } from "./quote/messages"
 import { rateRow } from "./quote/rate-row"
 
@@ -44,8 +44,6 @@ function publishPrice(serviceClass: "regular" | "cargo", r: ObservedRate | undef
   return p !== null && Number.isSafeInteger(p) && p > 0 ? p : null
 }
 
-const days = (x: PublicRate) => (x.eta?.endsWith("jam") ? 0 : Number(/\d+/.exec(x.eta ?? "")?.[0] ?? Number.POSITIVE_INFINITY))
-
 /** The priced services of one class, cheapest first. */
 export async function publicRates(env: Env, q: { origin: string; destination: string; weightGram: number; serviceClass: "regular" | "cargo" }, now: number): Promise<PublicRates> {
   const catalog = await env.DB.prepare(
@@ -70,10 +68,9 @@ export async function publicRates(env: Env, q: { origin: string; destination: st
   rates.sort((a, b) => a.priceIdr - b.priceIdr)
   // No mark for a lone courier, for a value they all share, nor while a cheaper or faster one may be missing.
   const mark = rates.length > 1 && !incomplete
-  const quick = [...rates].sort((a, b) => days(a) - days(b))[0]
   return {
     rates, incomplete, belowMinimum: belowMinimum && !rates.length,
     termurah: mark && rates.at(-1)!.priceIdr > rates[0]!.priceIdr ? rates[0]! : null,
-    tercepat: mark && Number.isFinite(days(quick!)) && rates.some((x) => days(x) > days(quick!)) ? quick! : null,
+    tercepat: mark ? quickest(rates) : null,
   }
 }

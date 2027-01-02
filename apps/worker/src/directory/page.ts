@@ -944,7 +944,7 @@ ${hasGerai ? `<div class="map-hud"><button type="button" class="map-back" id="ma
     : ""
 
   const searchBar = hasGerai
-    ? `<div class="stage-search" role="search" aria-label="Cari gerai"><div class="search-box">${icon("search", 20)}<label class="sr" for="gerai-cari">Cari kota, kecamatan, atau nama gerai</label><input id="gerai-cari" type="search" placeholder="Ketik kecamatan atau kota" autocomplete="off"><button type="button" class="clear-btn" id="gerai-clear" hidden aria-label="Hapus pencarian">${icon("no", 16)}</button></div></div>`
+    ? `<div class="stage-search" role="search" aria-label="Cari gerai"><div class="search-box">${icon("search", 20)}<label class="sr" for="gerai-cari">Cari kota, kecamatan, atau nama gerai</label><input id="gerai-cari" type="search" placeholder="Kecamatan atau nama gerai" autocomplete="off"><button type="button" class="clear-btn" id="gerai-clear" hidden aria-label="Hapus pencarian">${icon("no", 16)}</button></div></div>`
     : ""
 
   const hasGeo = o.gerai.some((g) => g.latitude !== null && g.longitude !== null)

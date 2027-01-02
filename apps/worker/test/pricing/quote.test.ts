@@ -193,6 +193,10 @@ describe("medals (PRICE-04)", () => {
     // One known ETA among two cards beats nothing; a lone card is not a tie.
     expect(medals(make("none", [["JNE", 12_000, 0, "2-3 hari"], ["JT", 12_000, 0, null]]), "none")).toEqual({ termurah: null, tercepat: null, cairTerbesar: null })
     expect(medals(make("none", [["JNE", 12_000, 0, "2-3 hari"]]), "none")).toMatchObject({ termurah: "JNE", tercepat: "JNE" })
+    // Seen live 2027-01-02: the cheapest at "2-4 hari" was marked above a courier at "2-3 hari".
+    expect(medals(make("none", [["JTEco", 10_500, 0, "2-4 hari"], ["SAP", 14_500, 0, "2-3 hari"], ["JT", 21_000, 0, "2-4 hari"]]), "none").tercepat).toBe("SAP")
+    // "2-4 hari" is Mengantar's default: being the lowest proves nothing.
+    expect(medals(make("none", [["JTEco", 10_500, 0, "2-4 hari"], ["SiCepat", 14_500, 0, "4-6 hari"]]), "none").tercepat).toBeNull()
   })
   it("the counter gets them: COD all-in crowns the lowest shipping plus fee, COD Ongkir no payout", async () => {
     const t = await geraiWithOutlet("kuotamedali")

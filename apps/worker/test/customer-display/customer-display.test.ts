@@ -37,6 +37,8 @@ async function pair(cookie: string): Promise<Pair> {
 /** The paired device: no cookie at all (a phone that never signed in). */
 const paired = (path: string, gerai: string, kode: string, headers: Record<string, string> = {}) =>
   exports.default.fetch(`${APP}${path}`, { method: "POST", headers: { origin: APP, "content-type": "application/json", ...headers }, body: JSON.stringify({ gerai, kode }) })
+/** Our own clock and random id are no leak, but their digits can spell "0812" (hosted CI, 2027-01-02: 1798868081223). */
+const withoutNoise = (raw: string) => raw.replace(/"updatedAt":\d+/, "").replace(/"pairId":"[0-9a-f-]{36}"/, "")
 const view = (gerai: string, kode: string, headers: Record<string, string> = {}) => paired("/api/app/customer-display/view", gerai, kode, headers)
 const kodeOf = (p: Pair) => new URLSearchParams(new URL(p.pairUrl).hash.slice(1)).get("kode")!
 
@@ -117,7 +119,7 @@ describe("Layar Pelanggan pairing and view", () => {
       senderPayoutIdr: null,
     })
     expect(ownerOnlyKeysIn(body)).toEqual([])
-    for (const leak of ["777123", "777124", "777125", "0857", "Tebet Barat No", "Jl."]) expect(raw).not.toContain(leak)
+    for (const leak of ["777123", "777124", "777125", "0857", "Tebet Barat No", "Jl."]) expect(withoutNoise(raw), leak).not.toContain(leak)
 
     // Paid: amounts, INV, AWB and change come from the tenant object, not from the request.
     const inv = await readyInv(t)
@@ -317,7 +319,7 @@ describe("Sol R1 regressions (TASK-701)", () => {
       ],
     })
     expect(res.status).toBe(200)
-    const pub = await (await view("layarpii", kodeOf(p))).text()
+    const pub = withoutNoise(await (await view("layarpii", kodeOf(p))).text())
     let stored = ""
     await runInDurableObject(vaultFor(env, t.tenantId), (_i, s) => {
       stored = s.storage.sql.exec<{ state_json: string }>("SELECT state_json FROM customer_display_sessions WHERE revoked_at IS NULL").toArray()[0]!.state_json
