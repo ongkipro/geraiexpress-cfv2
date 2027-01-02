@@ -604,14 +604,14 @@ describe("brand site DEC-247", () => {
     expect(contactOf({ support_whatsapp: "0812-0000-0001", support_email: "halo@contoh.test" } as never)).toEqual({ intl: "6281200000001", phone: "+62 812-0000-0001", email: "halo@contoh.test" })
   })
 
-  it("TASK-921: four social icons in every footer, each with a spoken name; the same accounts in the structured data", async () => {
-    const four = ["https://www.instagram.com/geraiexpress.id/", "https://www.facebook.com/geraiexpress.id", "https://www.threads.com/@geraiexpress.id", "https://www.tiktok.com/@geraiexpress.id"]
+  it("TASK-921: three social icons in every footer, each with a spoken name; the same accounts in the structured data", async () => {
+    const three = ["https://www.instagram.com/geraiexpress.id/", "https://www.facebook.com/geraiexpress.id", "https://www.threads.com/@geraiexpress.id"]
     for (const p of PAGES) {
       const list = /<ul class="fsoc"[\s\S]*?<\/ul>/.exec(await html(p))![0]
-      expect([...list.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener" aria-label="(\w+) GeraiExpress"/g)].map((m) => m[1]), p).toEqual(four)
-      expect(list.match(/<svg [^>]*aria-hidden="true">/g), p).toHaveLength(4)
+      expect([...list.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener" aria-label="(\w+) GeraiExpress"/g)].map((m) => m[1]), p).toEqual(three)
+      expect(list.match(/<svg [^>]*aria-hidden="true">/g), p).toHaveLength(3)
     }
-    expect(await html("/")).toContain(`"sameAs":${JSON.stringify(four)}`)
+    expect(await html("/")).toContain(`"sameAs":${JSON.stringify(three)}`)
   })
 
   it("DEC-342 /hubungi-kami: two doors, partners and people looking for a parcel", async () => {

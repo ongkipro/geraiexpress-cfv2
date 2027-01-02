@@ -31,7 +31,7 @@ export const SOCIAL_LINKS = [
   ["instagram", "Instagram", "https://www.instagram.com/geraiexpress.id/"],
   ["facebook", "Facebook", "https://www.facebook.com/geraiexpress.id"],
   ["threads", "Threads", "https://www.threads.com/@geraiexpress.id"],
-  ["tiktok", "TikTok", "https://www.tiktok.com/@geraiexpress.id"],
+  // TikTok: add ["tiktok", "TikTok", "https://www.tiktok.com/@geraiexpress.id"] once the account exists (2027-01-02: it does not).
 ] as const
 
 export interface BrandPageMeta {
