@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { BookOpenIcon, ExternalLinkIcon, LibraryIcon, TicketIcon } from "lucide-react"
+import { BookOpenIcon, ExternalLinkIcon, LibraryIcon, MailIcon, TicketIcon } from "lucide-react"
 import { Button } from "../components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu"
 import { brandOrigin } from "../lib/brand-origin"
@@ -18,9 +18,10 @@ const WhatsappIcon = () => (
 export function SupportMenuItem({ tenant, className }: { tenant: Workspace["tenant"]; className?: string }) {
   const support = useSupport()
   const { href, ...rest } = supportLink(support, tenant)
+  const mail = Boolean(support && !support.whatsapp)
   return (
     <DropdownMenuItem className={className} disabled={!support} render={<a href={support ? href : undefined} {...rest} />}>
-      <WhatsappIcon /> {support && !support.whatsapp ? "Kirim Email" : "Chat WhatsApp"}
+      {mail ? <MailIcon aria-hidden /> : <WhatsappIcon />} {mail ? "Kirim Email" : "Chat WhatsApp"}
     </DropdownMenuItem>
   )
 }

@@ -75,7 +75,7 @@ for (const [name, phone] of [["Ibu Siti Nisa", "081234567890"], ["Toko Hijab Nis
   await o.call(`/contacts/senders/${s.item.id}/verify-wa`, {})
   senders.push(s.item.id)
 }
-const AREA = { areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" }
+const AREA = { areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", postalCode: "12810" }
 for (const [name, phone, street] of [
   ["Rina Kartika", "085712348821", "Jl. Tebet Barat No. 14"],
   ["Dewi Lestari", "085698761234", "Jl. Tebet Barat Dalam II No. 7"],

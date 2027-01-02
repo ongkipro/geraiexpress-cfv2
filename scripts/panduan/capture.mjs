@@ -73,6 +73,11 @@ async function login(page, email) {
   await page.getByRole("button", { name: /^masuk/i }).click()
   await page.waitForURL((u) => !u.pathname.startsWith("/masuk"))
 }
+/** Profit, balance and discount never appear on a public page (visual 09 §6.2): every amount becomes `Rp •••`, every rate `••%`. */
+const hideMoney = (page) => page.evaluate(() => {
+  const w = document.createTreeWalker(document.querySelector("main") ?? document.body, NodeFilter.SHOW_TEXT)
+  while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/Rp[\s\u00a0]*[\d.]+/g, "Rp •••").replace(/\d+([.,]\d+)?[\s\u00a0]?%/g, "••%")
+})
 const settle = async (page, ms = 450) => {
   await page.waitForLoadState("networkidle").catch(() => {})
   await page.waitForTimeout(ms)
@@ -388,6 +393,8 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
         .replaceAll(".geraimitra.localhost", ".geraimitra.com")
         .replaceAll(`.geraiexpress.localhost:${port}`, ".geraiexpress.com")
         .replaceAll(".geraiexpress.localhost", ".geraiexpress.com")
+        // The label wraps the address after a dot, so the local host can stand on its own line.
+        .replaceAll(">localhost/", ">com/")
         .replace(phone, mask)
     const pendingImgs = []
     const walk = (root) => {
@@ -445,7 +452,7 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
     const found = []
     const check = (text, where) => {
       if (!text) return
-      if (text.includes(".geraimitra.localhost")) found.push(`${where}:localhost`)
+      if (text.includes(".geraimitra.localhost") || text.includes(">localhost/")) found.push(`${where}:localhost`)
       const m = text.match(/(?<![\dA-Za-z])(?:\+?62[\s-]?|0)8\d{1,2}[- ]?\d{3,4}[- ]?\d{3,5}(?!\d)/)
       if (m) found.push(`${where}:phone(${m[0]})`)
     }
@@ -472,7 +479,15 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
     const list = Array.isArray(clip) ? clip : [clip]
     const bs = []
     for (const c of list) {
-      const b = await c.first().boundingBox({ timeout: 4000 }).catch(() => null)
+      let b = await c.first().boundingBox({ timeout: 4000 }).catch(() => null)
+      // A title is a block as wide as the page: only its words count, or the crop cuts through the card beside it.
+      if (b) b = await c.first().evaluate((el) => {
+        if (el.tagName !== "H1") return null
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const q = range.getBoundingClientRect()
+        return { x: q.x, y: q.y, width: q.width, height: q.height }
+      }) ?? b
       if (b) bs.push(b)
     }
     if (bs.length) {
@@ -729,6 +744,8 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     })
     // Part 2 of `mengenal`: top search + account menu with Ukuran Teks (100% / 112% / 125%).
     await page.setViewportSize({ width: WN, height: PHONE ? 760 : 660 })
+    // The platform has a WhatsApp number; an empty local database has none.
+    await page.route("**/api/app/support", (r) => r.fulfill({ json: { ok: true, data: { whatsapp: "6281200000000", email: null } } }))
     await page.getByRole("button", { name: /^Menu akun/ }).first().click()
     const menu = page.getByRole("menu").first()
     await menu.waitFor()
@@ -1364,6 +1381,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await settle(page, 1000)
     const statusCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Status koneksi" }) }).first()
     const sellerWebCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Akun Seller Web Mengantar" }) }).first()
+    await hideMoney(page)
     await shot(page, "siap-1-mengantar", {
       clip: PHONE ? [statusCard, sellerWebCard] : [main(page).locator("h1").first(), statusCard, sellerWebCard],
       marks: [
@@ -1383,6 +1401,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.getByRole("button", { name: /Sinkronkan Sekarang/ }).waitFor()
     await settle(page, 800)
     const labaCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Ringkasan laba" }) }).first()
+    await hideMoney(page)
     await shot(page, "keuangan-1-ringkasan", {
       clip: [main(page).locator("h1").first(), labaCard],
       marks: [
@@ -1395,6 +1414,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.getByRole("link", { name: /Ekspor CSV/ }).first().waitFor({ timeout: 10000 })
     await settle(page, 700)
     const mutCard = main(page).locator('[data-slot="card"]').first()
+    await hideMoney(page)
     await shot(page, "keuangan-2-csv", {
       clip: [main(page).locator('[role="tablist"]').or(main(page).getByRole("link", { name: "Ringkasan & Saldo" }).first()).first(), mutCard],
       marks: [
@@ -1435,6 +1455,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     const hourCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Jam jemput utama" }) }).first()
     const listCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Daftar ekspedisi" }) }).first()
     const firstRow = listCard.locator("ul > li").first()
+    await hideMoney(page)
     await shot(page, "ekspedisi-1-atur", {
       clip: PHONE ? [hourCard, firstRow] : [hourCard, listCard.locator("ul > li").nth(0), listCard.locator("ul > li").nth(1), listCard.locator("ul > li").nth(2)],
       marks: [
@@ -1569,7 +1590,8 @@ await section("keamanan akun masuk", async () => {
 // --- D. Registration (new visitor) -----------------------------------------------------------------------------
 await section("daftar", async () => {
   const { ctx, page } = await open({ width: W, height: PHONE ? 1500 : H }, "198.51.100.91")
-  const form = page.locator("[data-auth-col]")
+  // The steps and the form, not the whole column: it is as tall as the window.
+  const form = [page.locator("[data-auth-col] [data-wizard]"), page.locator("[data-auth-col] form")]
   const email = "rina.toko@contoh.test".replace("rina", `rina${Date.now().toString(36).slice(-4)}`)
   // TASK-739: gerai → titik jemput → akun + kode verifikasi.
   await page.goto(`${APP}/daftar`)

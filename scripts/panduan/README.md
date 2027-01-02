@@ -46,6 +46,8 @@ empty again.
   numbers run through a whole guide. When a step is added or removed, renumber both.
 - **Kasir view first.** Flows run as the Kasir; only `Pengaturan` screens are captured as the owner, and none of them
   shows cost, margin, discount or balance (visual 09 §6.2).
+- **Money of the gerai is covered.** `hideMoney` turns every amount into `Rp •••` and every rate into `••%` on `Keuangan`,
+  `Pengaturan › Mengantar` and `Pengaturan › Ekspedisi`, right before the shot.
 - **Synthetic and redacted.** All names and addresses are made up; right before each shot every phone number is
   rewritten to `08xx-xxxx-NNNN` and the local tenant host to `<slug>.geraimitra.com` (AGENTS.md "Example data
   policy"), including inside SVG thermal-label previews. A post-redaction check fails closed if any leak remains.
