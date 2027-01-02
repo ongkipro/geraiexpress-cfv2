@@ -51,7 +51,8 @@ const VIEW_BOUNDS_JSON = JSON.stringify({ ...MAP_VIEW_BOUNDS, w: MAP_W, h: MAP_H
 const DIRECTORY_CSS = `:root{color-scheme:light;--navy:#012676;--ink:#0F172A;--body:#475569;--slate:#526176;--action:#0B4FE3;--action-h:#083CB3;--tint:#EFF6FF;--canvas:#FFFFFF;--tile:#F4F6FA;--land-h:#7BA6E8;--land-dim:#D4E1F5;--neighbor:#D8E5F8;--shadow:0 20px 48px -18px rgba(1,38,118,.12),0 2px 8px rgba(1,38,118,.04);--ease:cubic-bezier(.16,1,.3,1);--dur-fast:150ms;--dur-base:260ms;--dur-cam:420ms}
 *{box-sizing:border-box}
 html{font-size:16px;-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--canvas);line-height:1.55;overflow-x:clip}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--canvas);line-height:1.55;overflow-x:clip;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+main{flex:1 0 auto;display:flex;flex-direction:column}
 a,button{-webkit-tap-highlight-color:transparent}
 a:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #60A5FA;outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -60,8 +61,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 .wrap{--gut:16px;max-width:1360px;margin:0 auto;padding-left:max(var(--gut),env(safe-area-inset-left,0px));padding-right:max(var(--gut),env(safe-area-inset-right,0px))}
 @media(min-width:768px){.wrap{--gut:28px}}
 @media(min-width:1280px){.wrap{--gut:32px}}
+@media(min-width:1800px){.wrap{max-width:1640px}}
 .hdr-wrap{background:#EBF2FC}
-.band{background:linear-gradient(180deg,#EBF2FC 0%,#F5F8FE 100%);padding-bottom:28px}
+.band{flex:1 0 auto;background:linear-gradient(180deg,#EBF2FC 0%,#F5F8FE 100%);padding-bottom:28px}
 @media(min-width:768px){.band{padding-bottom:36px}}
 @media(min-width:1024px){.band{padding-bottom:44px}}
 .hdr{padding:8px 0}@media(min-width:768px){.hdr{padding:12px 0}}
@@ -69,15 +71,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 .brand{--wm-a:#012676;--wm-b:#0B4FE3;display:inline-grid;gap:1px;align-content:center;text-decoration:none;min-height:44px;flex-shrink:0;margin-right:auto}
 .brand .wm{display:block;height:21px;width:auto}@media(min-width:768px){.brand .wm{height:25px}}
 .brand-by{font-size:.75rem;font-weight:600;color:var(--slate);line-height:1.1}
-.hdr-lk{display:none;color:var(--navy);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 12px;align-items:center;border-radius:999px;transition:background-color var(--dur-fast),color var(--dur-fast)}
+.hdr-lk{display:inline-flex;color:var(--navy);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 12px;align-items:center;border-radius:999px;transition:background-color var(--dur-fast),color var(--dur-fast)}
 .hdr-lk:hover{background:rgba(255,255,255,.78);color:var(--action)}
-@media(min-width:720px){.hdr-lk{display:inline-flex}}
-.cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;background:var(--action);color:#fff;text-decoration:none;font-weight:650;font-size:1rem;border:0;cursor:pointer;white-space:nowrap;box-shadow:0 8px 20px -10px rgba(11,79,227,.55);transition:background-color var(--dur-fast),transform var(--dur-fast) var(--ease)}
-.cta:hover{background:var(--action-h);color:#fff}
-.cta:active{background:#062F8F;transform:scale(.98)}
-.cta.sm{min-height:44px;padding:0 18px;font-size:.9375rem}
-.cta.light{background:#fff;color:var(--navy);box-shadow:0 10px 24px -12px rgba(0,12,48,.45)}
-.cta.light:hover{background:#EFF6FF;color:var(--action)}
 .stage{display:grid;gap:12px;padding-top:4px}
 .stage>*{min-width:0}
 .stage-head{display:grid;gap:4px}
@@ -95,9 +90,9 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .clear-btn:hover{background:var(--tile);color:var(--ink)}
 .map-col{display:grid;gap:10px;min-width:0;align-content:start}
 .map-frame{position:relative;width:100%;height:220px;border-radius:20px;overflow:hidden;background:radial-gradient(120% 105% at 48% 46%,#F7FAFF 0%,#E3EEFC 100%);user-select:none;touch-action:pan-y;isolation:isolate}
-@media(min-width:390px){.map-frame{height:242px}}
+@media(min-width:390px){.map-frame{height:clamp(242px,32svh,320px)}}
 @media(min-width:640px){.map-frame{height:304px}}
-@media(min-width:768px){.map-frame{height:336px;border-radius:24px}}
+@media(min-width:768px){.map-frame{height:clamp(336px,42svh,620px);border-radius:24px}}
 .map-frame[data-can-pan="1"]{cursor:grab}
 .map-frame[data-dragging="1"]{cursor:grabbing}
 .map-cam{position:relative;width:100%;height:100%;display:grid;place-items:center;transform-origin:0 0;will-change:transform}
@@ -156,7 +151,7 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .sheet-empty{padding:24px 20px;gap:12px;align-items:flex-start;justify-content:center}
 @media(min-width:768px){.sheet-empty{padding:32px 28px}}
 .empty-h{margin:0;font-size:1.25rem;font-weight:750;color:var(--navy);line-height:1.26;text-wrap:balance}
-.empty-p{margin:0;color:var(--body);font-size:.9375rem;line-height:1.58;max-width:38ch}
+.empty-p{margin:0;text-wrap:balance;color:var(--body);font-size:.9375rem;line-height:1.58;max-width:38ch}
 .near-btn{width:100%;min-height:44px;padding:0 14px;border-radius:12px;background:var(--tint);color:var(--action);font:inherit;font-weight:650;font-size:.9375rem;border:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:background-color var(--dur-fast),color var(--dur-fast)}
 .near-btn:hover{background:#DBEAFE;color:var(--action-h)}
 .near-btn:disabled{opacity:.65;cursor:wait}
@@ -184,16 +179,7 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .gempty{display:grid;gap:8px;justify-items:start;padding:12px 4px}
 .gempty p{margin:0;color:var(--ink);font-weight:650;font-size:1rem}
 .gempty .gempty-sub{font-weight:400;color:var(--body);font-size:.9375rem}
-.gempty .cta{margin-top:4px}
-.one-note{margin:auto 0 0;padding-top:12px;border-top:1px solid rgba(15,23,42,.07);font-size:.875rem;color:var(--body);line-height:1.48}
-.one-note a{color:var(--action);font-weight:650;text-decoration:none}.one-note a:hover{text-decoration:underline}
-.invite{background:var(--navy);color:#fff;padding:40px 0}@media(min-width:768px){.invite{padding:48px 0}}
-.invite-in{display:flex;flex-direction:column;gap:18px;align-items:flex-start}
-@media(min-width:820px){.invite-in{flex-direction:row;align-items:center;justify-content:space-between;gap:32px}}
-.invite h2{margin:0;font-size:clamp(1.3rem,1.02rem + 1vw,1.75rem);font-weight:750;letter-spacing:-.022em;line-height:1.2;text-wrap:balance}
-.invite p{margin:6px 0 0;color:#CBD8F5;font-size:.9375rem;line-height:1.55;max-width:52ch}
-@media(min-width:768px){.invite p{font-size:1rem}}
-.ftr{background:var(--canvas);padding:20px 0 32px;color:var(--slate);font-size:.875rem}
+.ftr{background:var(--canvas);padding:20px 0 max(32px,env(safe-area-inset-bottom,0px));color:var(--slate);font-size:.875rem}
 .ftr-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px}
 .ftr p{margin:0;line-height:1.5}
 .ftr nav{display:flex;flex-wrap:wrap;gap:4px 18px}
@@ -202,12 +188,14 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .ftr-legal{margin-top:6px;font-size:.8125rem;color:var(--slate)}
 @media(min-width:768px) and (max-width:1023px){
 .stage:not(.empty-stage){grid-template-columns:minmax(0,1fr) minmax(260px,.82fr);grid-template-areas:"head search" "map map" "list list";gap:14px 20px;align-items:end}
+.stage.empty-stage{grid-template-areas:"head" "map" "list";gap:14px}
 .stage-head{grid-area:head}.stage-search{grid-area:search}.map-col{grid-area:map}.sheet{grid-area:list}
 }
 @media(min-width:760px) and (max-height:500px){
 .hdr{padding:4px 0}
 .band{padding-bottom:18px}
 .stage:not(.empty-stage){grid-template-columns:minmax(0,1.48fr) minmax(300px,1fr);grid-template-areas:"head search" "map list";gap:8px 16px;align-items:stretch}
+.stage.empty-stage{grid-template-columns:minmax(0,1.48fr) minmax(300px,1fr);grid-template-areas:"head head" "map list";gap:8px 16px;align-items:stretch}
 .stage-head{grid-area:head}.stage-search{grid-area:search;align-self:end}.map-col{grid-area:map}.sheet{grid-area:list;height:270px;padding:10px 12px;gap:6px;overflow:hidden}
 .lead{display:none}
 .map-frame{height:216px}
@@ -221,15 +209,16 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .stage-search{grid-area:search}
 .map-col{grid-area:map;align-self:stretch}
 .sheet{grid-area:list;align-self:stretch}
-.stage:not(.empty-stage) .map-frame{height:486px}
-.stage.empty-stage .map-frame{height:404px}
-.stage:not(.empty-stage) .sheet{height:540px}
-.glist{flex:1;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
+.stage:not(.empty-stage) .map-frame{height:clamp(486px,100svh - 264px,820px)}
+.stage.empty-stage .map-frame{height:clamp(404px,100svh - 304px,820px)}
+.stage.empty-stage .sheet{align-self:center}
+.stage:not(.empty-stage) .sheet{height:clamp(540px,100svh - 210px,874px)}
+.glist{flex:1;align-content:start;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
 }
 @media(min-width:1360px){
 .stage{grid-template-columns:minmax(0,1fr) 388px;gap:16px 28px}
-.stage:not(.empty-stage) .map-frame{height:500px}
-.stage:not(.empty-stage) .sheet{height:554px}
+.stage:not(.empty-stage) .map-frame{height:clamp(500px,100svh - 264px,820px)}
+.stage:not(.empty-stage) .sheet{height:clamp(554px,100svh - 210px,874px)}
 }
 @media(prefers-reduced-motion:no-preference){
 .js .stage:not([data-intro="done"]) .neighbors{animation:fadeSoft .4s var(--ease) both}
@@ -916,7 +905,6 @@ const BACK_ARROW =
 export function renderDirectoryHtml(o: {
   host: string
   brandOrigin: string
-  appOrigin: string
   legal: Legal | null
   gerai: ListedGerai[]
   noindex: boolean
@@ -926,7 +914,6 @@ export function renderDirectoryHtml(o: {
   const title = fitTitle(TITLE_STEM, brand)
   const origin = `https://${o.host}`
   const canonical = `${origin}/`
-  const signupUrl = `${o.appOrigin}/daftar-akun`
   const pins = clusterPins(o.gerai)
   const hasGerai = o.gerai.length > 0
   const legalLines = [
@@ -968,18 +955,12 @@ ${hasGeo ? `<button type="button" class="near-btn" id="gerai-lokasi">${icon("pin
 <h2 id="gerai-title" class="sr">Daftar Gerai</h2>
 <ul class="glist" id="gerai-list">${o.gerai.map(renderItem).join("\n")}</ul>
 <button type="button" class="more-btn" id="gerai-more"${o.gerai.length > 5 ? "" : " hidden"}>Tampilkan gerai lainnya</button>
-<div class="gempty hidden" id="gerai-kosong"><p id="gerai-kosong-msg" role="status">Belum ada gerai di daerah itu.</p><p class="gempty-sub">Punya toko di sana? Jadilah yang pertama.</p><a class="cta sm" href="${e(signupUrl)}">Buka Gerai di Sini</a></div>
-${o.gerai.length === 1 ? `<p class="one-note">Belum ada gerai di kecamatan Anda? <a href="${e(signupUrl)}">Buka gerai di toko Anda</a>.</p>` : ""}
+<div class="gempty hidden" id="gerai-kosong"><p id="gerai-kosong-msg" role="status">Belum ada gerai di daerah itu.</p><p class="gempty-sub">Coba pulau lain di peta, atau ketik kota terdekat.</p></div>
 </section>`
     : `<section class="sheet sheet-empty" aria-labelledby="gerai-kosong-title">
 <h2 id="gerai-kosong-title" class="empty-h">Belum ada gerai yang tampil di halaman ini.</h2>
-<p class="empty-p">Punya konter, fotokopi, warung, atau toko? Jadilah gerai kirim paket pertama di kota Anda.</p>
-<a class="cta" href="${e(signupUrl)}">Buka Gerai di Toko Anda</a>
+<p class="empty-p">Gerai mitra GeraiExpress segera tampil di peta ini.</p>
 </section>`
-
-  const inviteBand = hasGerai
-    ? `<section class="invite" aria-labelledby="invite-title"><div class="wrap invite-in"><div><h2 id="invite-title">Belum Ada Gerai di Kecamatan Anda?</h2><p>Buka loket kirim paket sembilan ekspedisi di toko Anda. Daftar Rp 0, aktif setelah email terverifikasi.</p></div><a class="cta light" href="${e(signupUrl)}">Buka Gerai di Toko Anda</a></div></section>`
-    : ""
 
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>document.documentElement.className="js"</script>
@@ -1012,7 +993,6 @@ ${WORDMARK_SYMBOL}
 <header class="hdr"><div class="wrap hdr-in">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar">${wordmark(26)}<span class="brand-by">by Mengantar</span></a>
 <a class="hdr-lk" href="${e(o.brandOrigin)}/">Tentang ${e(brand)}</a>
-<a class="cta sm" href="${e(signupUrl)}">Daftar Gerai</a>
 </div></header>
 </div>
 <main id="konten-utama">
@@ -1028,7 +1008,6 @@ ${regionChips}
 </div>
 ${sheetMarkup}
 </div></section>
-${inviteBand}
 </main>
 <footer class="ftr"><div class="wrap"><div class="ftr-in">
 <p>© ${new Date().getUTCFullYear()} ${e(brand)} · Peta: Natural Earth (domain publik)</p>
@@ -1096,7 +1075,7 @@ export async function handleDirectory(request: Request, env: Env, host: string):
     listedGerai(env),
   ])
   const noindex = copy || !gerai.length
-  const html = renderDirectoryHtml({ host, brandOrigin, appOrigin, legal, gerai, noindex })
+  const html = renderDirectoryHtml({ host, brandOrigin, legal, gerai, noindex })
 
   return new Response(html, {
     status: 200,

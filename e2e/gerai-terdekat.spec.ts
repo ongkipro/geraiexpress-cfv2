@@ -134,10 +134,10 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
   await box.fill("")
   await expect(page.locator("#map-reset")).toBeHidden()
 
-  // Tapping an island filters the list and moves the map; empty island shows honest message + signup invite.
+  // Tapping an island filters the list and moves the map; empty island shows honest message.
   await page.getByRole("button", { name: "Sumatra", exact: true }).click()
   await expect(page.getByText("Belum ada gerai di Sumatra.")).toBeVisible()
-  await expect(page.locator('#gerai-kosong a[href$="/daftar-akun"]')).toBeVisible()
+  await expect(page.locator("#gerai-kosong")).toBeVisible()
   await expect(page.locator("#map-reset")).toBeVisible()
   await page.locator("#map-reset").click()
   await expect(page.locator("#gerai-kosong")).toBeHidden()
@@ -185,7 +185,22 @@ test("Gerai Terdekat di geraimitra.com: pindah 301, peta Indonesia, pin, pulau, 
 
   for (const c of await mine.locator("a").all()) expect((await c.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(mine.first().getByRole("link")).toHaveAttribute("href", /^https:\/\/dk\d/)
-  await expect(page.locator('a[href$="/daftar-akun"]').first()).toBeVisible()
+  // The page fills every screen and no part lies over another: phone, phone on its side, tablet, desktop, large desktop.
+  const was = page.viewportSize()!
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1280, 720], [2560, 1440]] as const) {
+    await page.setViewportSize({ width, height })
+    const r = await page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+      const parts = [".stage-head", ".stage-search", ".map-col", ".sheet"].map(box)
+      const over = parts.some((a, i) => parts.slice(i + 1).some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))
+      const el = document.documentElement
+      return { over, wide: el.scrollWidth > el.clientWidth, gap: Math.round(window.innerHeight - box(".ftr").bottom - window.scrollY) > 0 }
+    })
+    expect(r, `${width}x${height}`).toEqual({ over: false, wide: false, gap: false })
+  }
+  await page.setViewportSize(was)
+  // A page for the customers of our gerai: no sign-up button (owner 2027-01-02).
+  await expect(page.locator('a[href*="daftar"]')).toHaveCount(0)
 
   // Brand site links to geraimitra in its nav once a gerai is listed.
   if (isPhone(info)) {

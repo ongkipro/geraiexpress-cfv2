@@ -26,7 +26,7 @@ beforeEach(async () => {
 })
 
 describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
-  it("empty: shows map + honest line + daftar-akun invite, noindex, out of both sitemaps, and unlinked from brand", async () => {
+  it("empty: shows map + honest line, no sign-up button, noindex, out of both sitemaps, and unlinked from brand", async () => {
     const r = await liveDir("/")
     expect([r.status, r.headers.get("x-robots-tag"), r.headers.get("set-cookie")]).toEqual([200, "noindex", null])
     const h = await r.text()
@@ -34,7 +34,9 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(h).toContain("Belum ada gerai yang tampil di halaman ini.")
     expect(h).toContain('class="id-map"')
     expect(h).not.toContain('class="mpin')
-    expect(h).toContain("https://app.geraiexpress.localhost/daftar-akun")
+    expect(h).not.toContain("daftar-akun")
+    // Without its own areas the map lay over the title on tablets and on phones held sideways (seen live 2027-01-02).
+    expect(h.match(/\.stage\.empty-stage\{[^}]*grid-template-areas/g)).toHaveLength(3)
     expect(await (await liveDir("/sitemap.xml")).text()).not.toContain(`<loc>https://${DIR_HOST}/</loc>`)
     expect(await (await liveBrand("/")).text()).not.toContain(DIR_HOST)
     expect(await (await liveBrand("/sitemap.xml")).text()).not.toContain("/gerai-terdekat")
@@ -84,7 +86,7 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
     expect(h).toContain(`<meta property="og:image" content="https://${DIR_HOST}/og/geraimitra.webp">`)
     expect(h).toContain(`<meta property="og:image" content="https://${DIR_HOST}/og/geraimitra.jpg">`)
     expect(h).toContain("Gerai Terdekat dari Saya")
-    expect(h).toContain("https://app.geraiexpress.localhost/daftar-akun")
+    expect(h).not.toContain("daftar-akun")
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(h)![1]!) as { "@graph": Array<{ "@type": string; mainEntity?: { numberOfItems: number } }> }
     expect(ld["@graph"].find((g) => g["@type"] === "CollectionPage")?.mainEntity?.numberOfItems).toBe(1)
     const t2 = /<title>([^<]+)<\/title>/.exec(h)![1]!
