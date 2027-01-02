@@ -1,6 +1,7 @@
 // Which kecamatan a typed word can mean (DEC-397). Mengantar answers 50 loose kelurahan in no useful order, so a short word
 // ("suko") misses Sukodono and Sukoharjo. The official names say what to ask for; ids always come from Mengantar.
 import { KECAMATAN } from "./kecamatan-data"
+import { POINTS } from "./kecamatan-points"
 import { spellingOf } from "./kecamatan-spelling"
 
 export interface Kecamatan { name: string; city: string }
@@ -70,4 +71,35 @@ export const sameKecamatan = (k: Kecamatan, district: string | null | undefined)
 export const sameCity = (k: Kecamatan, city: string | null | undefined) => {
   const a = tight(k.city), b = tight(city ?? "")
   return b.length > 2 && (b.includes(a) || a.includes(b))
+}
+
+const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+const two = (s: string, i: number) => DIGITS.indexOf(s[i]!) * 64 + DIGITS.indexOf(s[i + 1]!)
+type Point = { latitude: number; longitude: number }
+type Placed = { city: string; theirCity: string | undefined; at: Point }
+let points: Map<string, Placed[]> | undefined
+/** Mengantar adds `KOTA` to the kecamatan a town is named after (`BLORA KOTA`). */
+const core = (s: string) => tight(s.replace(/\bkota\b/gi, ""))
+
+/** About the middle of a kecamatan as Mengantar writes it, null when it is unknown: never a guess from the kota alone. */
+export function kecamatanPoint(district: string, city: string): Point | null {
+  if (!points) {
+    points = new Map()
+    const rows = all()
+    let i = 0
+    for (const line of POINTS.split("\n"))
+      for (let c = 0; c < line.length; c += 4) {
+        const r = rows[i++]!
+        const code = line.slice(c, c + 4)
+        if (code === "....") continue
+        const at = { latitude: Math.round(two(code, 0) - 1200) / 100, longitude: Math.round((two(code, 2) / 85 + 95) * 100) / 100 }
+        for (const k of new Set([core(r.name), ...(r.theirs ? [core(r.theirs.name)] : [])])) points.set(k, [...(points.get(k) ?? []), { city: tight(r.city), theirCity: r.theirs && tight(r.theirs.city), at }])
+      }
+  }
+  const want = tight(city.replace(/^(kota|kabupaten|kab\.?) /i, ""))
+  for (const name of [district, ...district.split(/[/()]/)]) {
+    const hit = (core(name) ? points.get(core(name)) : undefined)?.find((p) => p.city === want || p.theirCity === want)
+    if (hit) return hit.at
+  }
+  return null
 }

@@ -555,7 +555,7 @@ setTimeout(function(){
           if(sp)parts.push("Gerai terpilih: "+sp.getAttribute("aria-label")+".");
         }else if(activePinId){
           var bp=pinById[activePinId];
-          if(bp)parts.push("Wilayah terpilih: "+bp.dataset.city+".");
+          if(bp)parts.push("Gerai di sekitar "+bp.dataset.city+".");
         }else if(region){
           parts.push("Gerai di "+(RNAME[region]||region)+".");
         }else if(words.length){
@@ -802,7 +802,7 @@ setTimeout(function(){
           r.km=r.dataset.pos?km(me,r.dataset.pos.split(",").map(Number)):Infinity;
           var badge=r.querySelector(".gitem-d");
           if(badge&&r.km<Infinity){
-            badge.textContent="± "+(r.km<10?r.km.toFixed(1).replace(".",","):Math.round(r.km).toLocaleString("id-ID"))+" km";
+            badge.textContent="± "+("kira" in r.dataset?Math.max(1,Math.round(r.km)).toLocaleString("id-ID"):r.km<10?r.km.toFixed(1).replace(".",","):Math.round(r.km).toLocaleString("id-ID"))+" km";
             badge.hidden=false;
           }
         });
@@ -872,7 +872,7 @@ function buildDirectoryJsonLd(host: string, brand: string, legal: Legal | null, 
                   addressLocality: `${g.district}, ${g.city}`,
                   addressCountry: "ID",
                 },
-                ...(g.latitude !== null && g.longitude !== null
+                ...(!g.approx && g.latitude !== null && g.longitude !== null
                   ? { geo: { "@type": "GeoCoordinates", latitude: Number(near(g.latitude)), longitude: Number(near(g.longitude)) } }
                   : {}),
               },
@@ -892,7 +892,7 @@ function renderPin(p: MapPin, i: number): string {
 
 function renderItem(g: ListedGerai, i: number): string {
   const reg: IndonesiaRegion | "" = regionOfGerai(g) ?? ""
-  const pos = g.latitude !== null && g.longitude !== null ? ` data-pos="${near(g.latitude)},${near(g.longitude)}"` : ""
+  const pos = g.latitude !== null && g.longitude !== null ? ` data-pos="${near(g.latitude)},${near(g.longitude)}"${g.approx ? " data-kira" : ""}` : ""
   const rowStyle = i < 5 ? ` style="--r:${i}"` : ""
   return `<li id="g-${i}" data-idx="${i}" data-region="${reg}" data-kota="${e(g.city)}" data-cari="${e(searchWords(`${g.name} ${g.district} ${g.city}`))}"${pos}${rowStyle}><a class="gitem" href="${e(g.url)}"><span class="gitem-main"><strong>${e(g.name)}</strong><span class="gitem-area">${formatArea(g.district, g.city)}</span><span class="gitem-addr">${e(noWidow(g.street))}</span></span><span class="gitem-tail"><span class="gitem-d" hidden></span><span class="gitem-go" aria-hidden="true">${icon("right", 18)}</span></span></a></li>`
 }

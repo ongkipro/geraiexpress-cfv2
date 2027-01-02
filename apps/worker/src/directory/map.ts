@@ -149,7 +149,7 @@ export interface MapPin {
 /**
  * Deterministic proximity clustering in projected SVG units with an agglomerative merge pass so no two rendered
  * overview pins touch or overlap, even at 360px phone widths.
- * Gerai without coordinates (or outside Indonesia bounds) are skipped — no pin is ever invented.
+ * Gerai without any position are skipped; one without its own point stands in the middle of its kecamatan (`approx`).
  * Output is ordered west-to-east so initial pin entrance choreography flows smoothly across the archipelago.
  */
 export function clusterPins(gerai: readonly ListedGerai[], radius = 72): MapPin[] {

@@ -3,13 +3,14 @@
 // their own public site already shows; the gerai's object stays the source (ADR-0006), read again after every save that
 // can change it and once a day for all.
 import { areaName, district } from "@gx/domain/geo"
+import { kecamatanPoint } from "../couriers/kecamatan"
 import { DEMO_TENANT_ID } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { platformHostOf } from "../host/lookup"
 
 /** What the object answers: null = not listed. */
 export type DirectoryEntry = { name: string; street: string; area: string | null; latitude: number | null; longitude: number | null }
-export type ListedGerai = { name: string; street: string; district: string; city: string; latitude: number | null; longitude: number | null; url: string }
+export type ListedGerai = { name: string; street: string; district: string; city: string; latitude: number | null; longitude: number | null; /** The middle of the kecamatan: the owner gave no point. */ approx?: boolean; url: string }
 
 /** SQL on `tenants t`: approved, not the demo, its Mengantar account connected and neither refused nor switched off there. */
 const ELIGIBLE = `t.status = 'active' AND t.id != '${DEMO_TENANT_ID}' AND EXISTS (SELECT 1 FROM tenant_onboarding o WHERE o.tenant_id = t.id
@@ -52,5 +53,8 @@ export async function listedGerai(env: Env): Promise<ListedGerai[]> {
        (SELECT hostname FROM tenant_hostnames h WHERE h.tenant_id = t.id AND h.kind = 'custom' AND h.role = 'primary' AND h.state = 'active' AND h.probe_ok_at IS NOT NULL LIMIT 1) AS custom
      FROM ${SHOWN} ORDER BY d.city, d.district, d.name`,
   ).all<Omit<ListedGerai, "url"> & { slug: string; custom: string | null }>()
-  return rows.results.map(({ slug, custom, ...g }) => ({ ...g, url: `https://${custom ?? platformHostOf(env, slug)}/` }))
+  return rows.results.map(({ slug, custom, ...g }) => {
+    const at = g.latitude === null || g.longitude === null ? kecamatanPoint(g.district, g.city) : null
+    return { ...g, ...(at ? { ...at, approx: true } : {}), url: `https://${custom ?? platformHostOf(env, slug)}/` }
+  })
 }

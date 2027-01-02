@@ -3,6 +3,7 @@
 // redirects permanently (301) to it.
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
+import { kecamatanPoint } from "../../src/couriers/kecamatan"
 import { beforeEach, describe, expect, it } from "vitest"
 import { syncAllDirectory, syncDirectory } from "../../src/directory"
 import { handleDirectory } from "../../src/directory/page"
@@ -127,6 +128,28 @@ describe("Gerai Terdekat on geraimitra.com (TASK-911, DEC-404)", () => {
 
     await post("/settings/situs", t.cookie, { listed: false })
     expect(await row(t.tenantId)).toEqual({ listed: 0, name: null, street: null, district: null, city: null, latitude: null })
+  })
+
+  it("a gerai without its own point stands in the middle of its kecamatan, as an estimate; an unknown kecamatan has none", async () => {
+    const near = (d: string, c: string, lat: number, lng: number) => {
+      const p = kecamatanPoint(d, c)
+      expect(p, `${d}, ${c}`).not.toBeNull()
+      expect(Math.abs(p!.latitude - lat) + Math.abs(p!.longitude - lng), `${d}, ${c}`).toBeLessThan(0.1)
+    }
+    near("GUBENG", "SURABAYA", -7.28, 112.76)
+    near("TANAH ABANG", "JAKARTA PUSAT", -6.21, 106.81)
+    near("BLORA KOTA", "BLORA", -6.96, 111.43)
+    near("KEDUNGKANDANG", "MALANG", -7.99, 112.66)
+    near("Coblong", "Kota Bandung", -6.89, 107.61)
+    expect([kecamatanPoint("TIDAK ADA", "SURABAYA"), kecamatanPoint("GUBENG", "MEDAN"), kecamatanPoint("KOTA", "")]).toEqual([null, null, null])
+
+    const t = await checkoutGerai("dekatkira")
+    await post("/settings/profile", t.cookie, PROFILE)
+    await env.DB.prepare("UPDATE gerai_directory SET latitude = NULL, longitude = NULL WHERE tenant_id = ?").bind(t.tenantId).run()
+    const h = await page()
+    expect(h).toMatch(/data-pos="[^"]+" data-kira/)
+    expect(h).toMatch(/class="mpin[ "]/)
+    expect(h).not.toContain("GeoCoordinates")
   })
 
   it("only a gerai with a working Mengantar account shows; a stored `false` that nobody chose does not hide it", async () => {
