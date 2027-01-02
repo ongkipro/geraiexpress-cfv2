@@ -71,9 +71,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 .brand{--wm-a:#012676;--wm-b:#0B4FE3;display:inline-grid;gap:1px;align-content:center;text-decoration:none;min-height:44px;flex-shrink:0;margin-right:auto}
 .brand .wm{display:block;height:21px;width:auto}@media(min-width:768px){.brand .wm{height:25px}}
 .brand-by{font-size:.75rem;font-weight:600;color:var(--slate);line-height:1.1}
-.hdr-lk{display:inline-flex;color:var(--navy);text-decoration:none;font-size:.9375rem;font-weight:600;min-height:44px;padding:0 12px;align-items:center;border-radius:8px;position:relative}
-.hdr-lk::after{content:"";position:absolute;left:12px;right:12px;bottom:7px;height:2px;border-radius:999px;background:var(--action);transform:scaleX(0);transform-origin:100% 50%;transition:transform .32s cubic-bezier(.22,1,.36,1)}
-.hdr-lk:hover::after{transform:none;transform-origin:0 50%}
 .stage{display:grid;gap:12px;padding-top:4px}
 .stage>*{min-width:0}
 .stage-head{display:grid;gap:4px}
@@ -140,13 +137,14 @@ h1{margin:0;color:var(--navy);font-size:clamp(1.45rem,1.1rem + 1.55vw,2.2rem);fo
 .zbtn{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:12px;background:rgba(255,255,255,.94);color:var(--navy);cursor:pointer;box-shadow:0 8px 20px -10px rgba(1,38,118,.26),0 1px 3px rgba(1,38,118,.08);transition:background-color var(--dur-fast),color var(--dur-fast),opacity var(--dur-fast)}
 .zbtn:hover:not(:disabled){background:#fff;color:var(--action)}
 .zbtn:disabled{opacity:.42;cursor:default}
-.regions{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none;min-width:0;-webkit-overflow-scrolling:touch}
+.regions{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;margin-left:-10px;padding:2px 0;scrollbar-width:none;min-width:0;-webkit-overflow-scrolling:touch}
 .regions::-webkit-scrollbar{display:none}
 @media(max-width:767px){.regions{padding-right:20px;-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent 100%)}}
-.regions button{flex:none;min-height:44px;padding:0 13px;border:0;border-radius:999px;background:rgba(255,255,255,.88);color:var(--navy);font:inherit;font-size:.84375rem;font-weight:600;white-space:nowrap;cursor:pointer;transition:background-color var(--dur-fast),color var(--dur-fast)}
-@media(min-width:768px) and (max-width:1023px){.regions{gap:5px}.regions button{padding:0 11px;font-size:.8125rem}}
-.regions button:hover{background:#fff;color:var(--action)}
-.regions button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.regions button{flex:none;min-height:44px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:.9375rem;font-weight:600;white-space:nowrap;cursor:pointer;position:relative;transition:color var(--dur-fast)}
+.regions button::after{content:"";position:absolute;left:10px;right:10px;bottom:7px;height:2px;border-radius:999px;background:var(--action);transform:scaleX(0);transform-origin:100% 50%;transition:transform .32s cubic-bezier(.22,1,.36,1)}
+@media(min-width:768px) and (max-width:1023px){.regions{gap:2px}.regions button{font-size:.875rem}}
+.regions button:hover::after,.regions button[aria-pressed="true"]::after{transform:none;transform-origin:0 50%}
+.regions button[aria-pressed="true"]{color:var(--action)}
 .sheet{background:#fff;border-radius:20px;box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
 @media(min-width:768px){.sheet{padding:16px 18px;border-radius:24px;gap:12px}}
 .sheet-empty{padding:24px 20px;gap:12px;align-items:flex-start;justify-content:center}
@@ -993,7 +991,6 @@ ${WORDMARK_SYMBOL}
 <div class="hdr-wrap">
 <header class="hdr"><div class="wrap hdr-in">
 <a class="brand" href="/" aria-label="${e(brand)}, by Mengantar">${wordmark(26)}<span class="brand-by">by Mengantar</span></a>
-<a class="hdr-lk" href="${e(o.brandOrigin)}/">Tentang ${e(brand)}</a>
 </div></header>
 </div>
 <main id="konten-utama">

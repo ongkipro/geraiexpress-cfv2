@@ -422,7 +422,7 @@ Gambar induk masuk lewat `node scripts/brand/tokoh.mjs <folder induk>`; skrip me
 
 ### 9.8 Peta gerai (`geraimitra.com`, DEC-404, DEC-413)
 
-- Peta Indonesia dengan pin di kiri, cari dan daftar gerai di kanan; di HP: cari, peta, pilihan pulau, daftar. `/gerai-terdekat` pindah ke sini. Halaman untuk pelanggan gerai: tanpa tombol daftar (TASK-916). Tinggi halaman `100dvh`; tinggi peta memakai `svh`, supaya tidak bergerak saat bilah Safari muncul dan hilang.
+- Peta Indonesia dengan pin di kiri, cari dan daftar gerai di kanan; di HP: cari, peta, pilihan pulau, daftar. `/gerai-terdekat` pindah ke sini. Halaman untuk pelanggan gerai: tanpa tombol daftar (TASK-916) dan tanpa tautan di header (TASK-918). Pilihan pulau dan menu situs gerai memakai penanda yang sama dengan geraiexpress.com: garis bawah 2px yang masuk dari kiri, di situs gerai dengan warna gerainya. Tinggi halaman `100dvh`; tinggi peta memakai `svh`, supaya tidak bergerak saat bilah Safari muncul dan hilang.
 - Pin yang berdekatan menjadi satu pin berangka; diklik, peta mendekat dan daftar hanya berisi gerai di wilayah itu. Satu jari di peta tetap menggulir halaman.
 - Daftar: nama, kecamatan dan kota, alamat; 5 baris, lalu `Tampilkan gerai lainnya`. Nomor telepon tidak ditampilkan. Jarak dihitung di browser; posisi pengunjung tidak dikirim.
 - Tanpa JavaScript daftar dan pin tetap berupa tautan. Gerakan berhenti bila pengunjung meminta gerakan dikurangi.
